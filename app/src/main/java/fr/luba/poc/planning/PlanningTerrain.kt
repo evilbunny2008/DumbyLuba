@@ -125,7 +125,10 @@ internal class PlanningTerrain(val request: PlanningRequest) {
                 val centers = union(zones.map { polygon(it.points) })
                     .buffer(-(inset + rounding), 16).buffer(rounding, 16)
                     .difference(union(holes.map { polygon(it).buffer(noGoInset, 16) } +
-                        request.obstacles.map { disc(it.center,it.radiusM/cos(Math.PI/64)) }))
+                        // Point obstacles kept out like the no-go zones: the robot centre stays at [obstacleDiscs]
+                        // (radius, margin and turning clearance), so the ring it cannot reach is not a residue
+                        // (2026-11-29: a 5 cm clothes line pole left ~0.5 m² "unmowed" and refused a 21 m² zone).
+                        obstacleDiscs.take(request.obstacles.size).map { disc(Point(it.x,it.y),it.radiusM) }))
                 // Narrow passages mowed by their own passes ([NarrowPassages]): part of the target as well.
                 val necks = NarrowPassages.target(zones.flatMap { NarrowPassages.necks(it.points, holes, obstacleDiscs, robot, config.outerOffsetM, config.spacingM) }, config.cutWidthM)
                 zonesTarget.intersection(centers.buffer(config.cutWidthM / 2, 16).let { c -> necks?.let(c::union) ?: c })
