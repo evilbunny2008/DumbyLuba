@@ -1718,3 +1718,10 @@ Version 1.20.2 (193): **Headlamp button on the map**. The headlamp switch moves 
 map's right side bar (under the layers button): a tap switches the light, the button turns green once the robot reports
 it on; the state is read when the map opens. It needs the robot link (Bluetooth or gateway), not the Mammotion account,
 so it also works in local mode. The Service entry and its page are removed.
+
+Version 1.20.3 (194): **Gateway reachable again after a Wi-Fi access point switch**. The gateway phone on the robot
+switched Wi-Fi access point and, once reconnected, no pilot could find it: its mDNS announcement had only been made when
+the gateway started, so the pilot, with the old address saved, had nothing to find. The gateway now watches its Wi-Fi
+(network and address): after a switch or a return of the Wi-Fi, it reopens the pilot listener and announces itself
+again, and the pilot finds it at its new address. A listener that keeps failing is reopened instead of retried forever.
+Only the gateway phone needs this version. Tests: `GatewayRelistenTest`, `GatewayServiceTest`.

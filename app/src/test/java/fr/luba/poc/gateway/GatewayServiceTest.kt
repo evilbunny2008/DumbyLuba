@@ -73,6 +73,26 @@ class GatewayServiceTest {
         assertEquals(port, GatewayService.boundPort)
     }
 
+    @Test fun `Wi-Fi access point switched, listener reopened and announced again`() {
+        start()
+        val first = GatewayService.boundPort!!
+        // First report: state recorded, nothing reopened.
+        GatewayService.wifiReport("100", listOf("192.168.1.20"))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(GatewayRelisten.SETTLE_MS + 100))
+        assertEquals(first, GatewayService.boundPort)
+        // Handover to another access point, same address handed out: old network lost, new one addressed.
+        GatewayService.wifiReport("100", null)
+        GatewayService.wifiReport("101", listOf("192.168.1.20"))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(GatewayRelisten.SETTLE_MS + 100))
+        val second = GatewayService.boundPort!!
+        assertTrue("listener reopened", second != first)
+        assertTrue(GatewayService.status.value.lastEvents.any { it.contains("écoute et annonce relancées") })
+        // The new listener accepts pilots, the old one is closed.
+        java.net.Socket("127.0.0.1", second).close()
+        assertTrue(runCatching { java.net.Socket("127.0.0.1", first).close() }.isFailure)
+        assertTrue(GatewayService.status.value.running)
+    }
+
     @Test fun `pilot accepted with the right code then released, wrong code refused`() {
         start()
         val port = GatewayService.boundPort!!

@@ -10,6 +10,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
@@ -50,6 +55,28 @@ class GatewayService : Service() {
     private var robot: GatewayRobot? = null
     private var tilt: PhoneTiltSensor? = null
     private val main = Handler(Looper.getMainLooper())
+    /**
+     * Wi-Fi networks and their IPv4 addresses ([GatewayRelisten.keys]), updated on the main thread. On a change (access
+     * point switched, Wi-Fi back), the listener is reopened and the mDNS announcement made again: the pilot then finds
+     * the gateway at its new address.
+     */
+    private val wifiNetworks = mutableMapOf<String, Set<String>>()
+    private var wifiState: Set<String>? = null
+    private val networkWatch = object : ConnectivityManager.NetworkCallback() {
+        override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
+            val addresses = properties.linkAddresses.map { it.address }.filterIsInstance<Inet4Address>().mapNotNull { it.hostAddress }
+            main.post { wifiNetworks[network.toString()] = GatewayRelisten.keys(network.toString(), addresses); scheduleWifiCheck() }
+        }
+        override fun onLost(network: Network) { main.post { wifiNetworks.remove(network.toString()); scheduleWifiCheck() } }
+    }
+    private val wifiCheck = Runnable {
+        val current = wifiNetworks.values.flatten().toSet()
+        if (GatewayRelisten.needed(wifiState, current))
+            relisten(tr("Wi-Fi changed (${localAddress() ?: "?"}): listening and announcing again", "Wi-Fi changé (${localAddress() ?: "?"}) : écoute et annonce relancées"))
+        // Wi-Fi lost: the last addressed state is kept, so the next network (even with the same address) is a change.
+        if (current.isNotEmpty()) wifiState = current else if (wifiState != null) wifiState = emptySet()
+    }
+    private fun scheduleWifiCheck() { main.removeCallbacks(wifiCheck); main.postDelayed(wifiCheck, GatewayRelisten.SETTLE_MS) }
     private val screenWatch = object : Runnable {
         override fun run() {
             if (robot?.autonomy?.running == true) main.postDelayed(this, 5_000)
@@ -92,10 +119,12 @@ class GatewayService : Service() {
             tilt = PhoneTiltSensor(this).also { it.start() }
             instance = this
             GatewayConfig.robot(this)?.let { (address, name) -> shared.connect(address, name) }
-            val socket = ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(listenPort)) }
-            server = socket
-            Thread({ accept(socket) }, "gateway-accept").apply { isDaemon = true }.start()
+            listen()
             register()
+            runCatching {
+                getSystemService(ConnectivityManager::class.java)?.registerNetworkCallback(
+                    NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), networkWatch)
+            }
             update { it.copy(running = true, message = tr("Waiting for the pilot phone", "En attente du téléphone de pilotage"), address = localAddress()) }
         } catch (error: Exception) {
             update { it.copy(running = false, message = tr("Start refused: ${error.message ?: error.javaClass.simpleName}",
@@ -127,15 +156,49 @@ class GatewayService : Service() {
             .addAction(Notification.Action.Builder(null, tr("Stop the gateway", "Arrêter la passerelle"), stop).build()).build()
     }
 
+    /** Opens the pilot listener (all addresses, [listenPort]) and its accept thread. */
+    private fun listen() {
+        val socket = ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(listenPort)) }
+        server = socket
+        Thread({ accept(socket) }, "gateway-accept").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * Listener closed and reopened, mDNS announcement withdrawn and made again (main thread). Sessions already accepted
+     * keep their own socket. A refused reopening is retried, the gateway never stays without a listener.
+     */
+    private fun relisten(reason: String) {
+        if (instance !== this || robot == null) return
+        main.removeCallbacks(relistenRetry)
+        report(reason)
+        runCatching { server?.close() }
+        try { listen() } catch (error: Exception) {
+            report(tr("Listening again refused: ${error.javaClass.simpleName}, new try in 5 s", "Nouvelle écoute refusée : ${error.javaClass.simpleName}, nouvel essai dans 5 s"))
+            main.postDelayed(relistenRetry, 5_000)
+            return
+        }
+        unregister()
+        register()
+        update { it.copy(address = localAddress() ?: it.address) }
+    }
+    private val relistenRetry = Runnable { relisten(tr("Listening for pilots again", "Nouvelle écoute des pilotes")) }
+
     private fun accept(socket: ServerSocket) {
+        var failures = 0
         while (!socket.isClosed) {
             val client = try { socket.accept() } catch (error: Exception) {
                 if (socket.isClosed) break
                 // Never exit silently: the system would still accept connections with nobody answering them.
                 report(tr("Waiting for pilots: ", "Attente des pilotes : ") + "${error.javaClass.simpleName} ${error.message ?: ""}".trim())
+                // Listener broken (network gone under it): reopened rather than retried forever.
+                if (++failures >= GatewayRelisten.ACCEPT_FAILURES) {
+                    main.post { relisten(tr("Listener failing: reopened", "Écoute en échec : rouverte")) }
+                    break
+                }
                 try { Thread.sleep(500) } catch (_: InterruptedException) { break }
                 continue
             }
+            failures = 0
             Thread({ serve(client) }, "gateway-session").apply { isDaemon = true }.start()
         }
     }
@@ -212,6 +275,10 @@ class GatewayService : Service() {
         runCatching { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener); nsdListener = listener }
     }
 
+    private fun unregister() {
+        nsdListener?.let { listener -> runCatching { getSystemService(NsdManager::class.java)?.unregisterService(listener) } }; nsdListener = null
+    }
+
     private fun localAddress(): String? = runCatching {
         NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
             .flatMap { it.inetAddresses.toList() }.firstOrNull { it is Inet4Address }?.hostAddress
@@ -227,8 +294,10 @@ class GatewayService : Service() {
         main.removeCallbacks(renewWake)
         tilt?.stop(); tilt = null
         if (instance === this) instance = null
+        main.removeCallbacks(wifiCheck); main.removeCallbacks(relistenRetry)
+        runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkWatch) }
         runCatching { server?.close() }; server = null
-        nsdListener?.let { listener -> runCatching { getSystemService(NsdManager::class.java)?.unregisterService(listener) } }; nsdListener = null
+        unregister()
         screen?.let { if (it.isHeld) it.release() }; screen = null
         // Pilot plugged in: safety stop written by the gateway, pilot told, then Bluetooth closed. Off the main thread
         // (up to a few seconds if GATT lags); CPU and Wi-Fi locks kept until the end.
@@ -272,6 +341,14 @@ class GatewayService : Service() {
         @Volatile internal var listenPort = GatewayProtocol.PORT
         /** Port actually opened by the running gateway (tests). */
         internal val boundPort: Int? get() = instance?.server?.localPort
+        /** Wi-Fi report as the network callback delivers it (tests): network name and its IPv4 addresses. */
+        @VisibleForTesting internal fun wifiReport(network: String, addresses: List<String>?) {
+            val service = instance ?: return
+            service.main.post {
+                if (addresses == null) service.wifiNetworks.remove(network) else service.wifiNetworks[network] = GatewayRelisten.keys(network, addresses)
+                service.scheduleWifiCheck()
+            }
+        }
 
         /** Gateway: keep this robot and connect to it over Bluetooth (link maintained). */
         fun connectRobot(context: Context, address: String, name: String?) {
