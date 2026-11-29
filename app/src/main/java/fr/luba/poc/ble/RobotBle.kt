@@ -1304,6 +1304,15 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             else fail(tr("GATT: ${error.javaClass.simpleName}", "GATT : ${error.javaClass.simpleName}"))
         }
     }
+    /**
+     * Pause of the mowing (map bar): robot and blades stopped like any stop, but the link stays up and the progress is
+     * kept, so the resume panel continues the mowing where it stopped. [stop] remains the full STOP, link closed.
+     */
+    fun pause() {
+        if (closing || !state.value.robotRoute.running) return
+        routes.cancelLiftResume(tr("Paused", "Mise en pause"))
+        requestStop(false, tr("Paused by the user", "Mise en pause par l'utilisateur"), intentional = true)
+    }
     fun stop() {
         routes.cancelLiftResume(tr("Manual STOP", "STOP manuel"))
         wantLink = false; reconnectTimer?.cancel(); reconnectTimer = null

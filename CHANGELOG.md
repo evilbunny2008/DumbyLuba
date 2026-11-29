@@ -1741,3 +1741,9 @@ the gateway. Second, the lift sensor (-2801) tripped during pivots on uneven gro
 **Resume after a brief lift** (off by default, it overrides a safety stop), resumes the mowing once the robot is level
 and still for 10 s, at most 3 times per mowing and never twice at the same spot; the STOP button (app or robot) cancels
 it, and a refused or failed resume raises an alert. Tests: `LiftResumeTest`.
+
+Version 1.22.0 (197): **Pause button on the mowing bar**. The only way to stop a mowing from the map was STOP, the full
+safety stop, which also closes the robot link (and the gateway connection). The mowing bar now has a **Pause** button
+next to STOP: the robot and blades stop as with any stop, without an alarm, but the link stays up and the progress is
+kept, so the resume panel ("Paused") continues the mowing where it stopped. A pending automatic resume after a lift is
+canceled. Test: `InterruptionSummaryTest`.

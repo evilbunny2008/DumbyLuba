@@ -359,4 +359,6 @@ internal class MapScreenArgs(
     val startDemo: Boolean,
     /** Headlamp switch of the side bar (true = on). */
     val onHeadlamp: (Boolean) -> Unit,
+    /** Pause of the mowing (link kept), resumed from the resume panel. */
+    val onPause: () -> Unit,
 )
