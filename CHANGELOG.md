@@ -1725,3 +1725,9 @@ the gateway started, so the pilot, with the old address saved, had nothing to fi
 (network and address): after a switch or a return of the Wi-Fi, it reopens the pilot listener and announces itself
 again, and the pilot finds it at its new address. A listener that keeps failing is reopened instead of retried forever.
 Only the gateway phone needs this version. Tests: `GatewayRelistenTest`, `GatewayServiceTest`.
+
+Version 1.20.4 (195): **Map camera window reaches the left edge**. Once enlarged, the camera window on the map could be
+dragged to the top and right edges but stopped about 56 dp short of the left one: its original margins (left of the
+camera button, below the top bar) squeezed the drawn window while its bounds were computed at its full width. The window
+is now measured at its own width and overflows those margins on the side opposite its anchor corner, so it can be moved
+and enlarged up to every edge of the screen.
