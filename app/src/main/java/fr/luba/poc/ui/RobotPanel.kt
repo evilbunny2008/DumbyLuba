@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -137,6 +138,13 @@ fun RobotPanel(
 ) {
     val page = ServicePage.of(tab)
     val back = { onTabChange(page.parent) }
+    // Saved state (scroll, fields) of the page and of the pages back leads to: back to the summary or a parent page
+    // finds it where it was left; a page left otherwise starts again from the top next time it is opened.
+    val pages = rememberSaveableStateHolder()
+    LaunchedEffect(page) {
+        val kept = generateSequence(page) { if (it == ServicePage.HUB) null else ServicePage.of(it.parent) }.map { it.key }.toSet()
+        ServicePage.entries.filter { it.key !in kept }.forEach { pages.removeState(it.key) }
+    }
     BackHandler(enabled = page != ServicePage.HUB, onBack = back)
     var refusal by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(state.navTest.status) {
@@ -171,7 +179,7 @@ fun RobotPanel(
         if (uri != null) robot.export(uri, archive = true, anonymize = false)
     }
 
-    if (page == ServicePage.HUB) { ServiceHub(robot, state, modifier, onTabChange); return }
+    if (page == ServicePage.HUB) { pages.SaveableStateProvider(page.key) { ServiceHub(robot, state, modifier, onTabChange) }; return }
 
     // Guards shared by the tests: connection and no robot mission running.
     val busy = state.robotRoute.running || state.manualActive || state.mowing.active || state.navTest.running ||
@@ -183,7 +191,7 @@ fun RobotPanel(
             SafetyNotice(tr("Mowing is in progress: finish it from the map before starting a test.", "Une tonte est en cours : terminez-la depuis la carte avant de lancer un essai."))
     }
 
-    when (page) {
+    pages.SaveableStateProvider(page.key) { when (page) {
         ServicePage.CONNECTION -> ConnectionPage(robot, state, back) { onTabChange(ServicePage.RELAY.key) }
         ServicePage.SETUP -> SetupCheckPage(robot, state, back, onTabChange)
         ServicePage.RELAY -> PushedPage(page.title, back, modifier) {
@@ -237,7 +245,7 @@ fun RobotPanel(
         }
         ServicePage.ADVANCED -> AdvancedPage(robot, state, back, modifier)
         ServicePage.HUB -> Unit
-    }
+    } }
 }
 
 /**

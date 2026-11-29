@@ -1809,3 +1809,8 @@ reconnection posted one more "Link restored" notification on top of the loss one
   RTK loss notification is removed. The panel keeps the entries, and an outage returning within the 15 min cooldown is
   posted silently.
 Tests: `LocalNotificationsTest`.
+
+Version 1.25.1 (206): **Service keeps its scroll position on back**. Opening an entry of the Service summary then going
+back scrolled the summary to the top every time. `RobotPanel` now keeps the saved state (scroll, fields) of the
+summary and of parent pages (Manual control, Obstacles) in a `SaveableStateHolder` while a page opened from them is
+shown; a page left by back or otherwise starts from the top the next time it is opened.
