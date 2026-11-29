@@ -1786,3 +1786,26 @@ the robot (and the gateway connection), so the app looked unresponsive afterward
 map) now call `RobotBle.halt()`: the same safety stop (route, tests, campaign and automatic resume cancelled, zero speed,
 blades off, progress kept for the resume panel) with the link kept. Without a ready link, the full stop as before. The
 notification STOP and removing the app from the task list still stop and disconnect. Test: `RobotBleHaltTest`.
+
+Version 1.24.0 (204): **Gateway stays reachable and keeps its own Wi-Fi log**. On 2026-11-29 the gateway phone, screen
+off and no pilot connected, did not answer on its address nor announce itself for 7 minutes, until its screen was turned
+on, and nothing on it said why.
+- `GatewayLog`: the gateway's own journal, `gateway-log.jsonl` (capped at 2 MB plus one previous part), with its start,
+  stop and every message of the gateway screen.
+- `GatewayWifiWatch`: every 10 s, Wi-Fi, address, signal, channel, screen, Doze, listener, pilot and a probe of the
+  router. Logged on the first sample, on every change, when the router stops answering (2 probes) and again with the
+  outage length, and every minute. The router probe doubles as a heartbeat keeping the Wi-Fi active with the screen off.
+- Wi-Fi lock held as long as the gateway runs (it was released when the pilot left), plus a multicast lock
+  (`CHANGE_WIFI_MULTICAST_STATE`) so the mDNS announcement is still answered with the screen off.
+Tests: `GatewayWifiWatchTest`; `GatewayServiceTest` now expects the Wi-Fi lock kept after the pilot leaves.
+
+Version 1.25.0 (205): **Outage notifications can be turned off and clear themselves on reconnection**. Every
+reconnection posted one more "Link restored" notification on top of the loss one, which was tiresome.
+- Notifications → ⚙ → Outages: "Notify prolonged outages" (on by default) covers Prolonged BLE loss, Robot offline,
+  Gateway disconnected and Prolonged RTK loss. Off: neither notified nor listed in the panel; an `alert_muted` event is
+  still written to the log. `OutageAlertSettings`.
+- Telemetry back: the Bluetooth, offline and gateway notifications are removed (`LocalNotifications.resolve`), and the
+  robot's group summary with them when nothing else is shown; no "Link restored" notification any more. FIX back: the
+  RTK loss notification is removed. The panel keeps the entries, and an outage returning within the 15 min cooldown is
+  posted silently.
+Tests: `LocalNotificationsTest`.

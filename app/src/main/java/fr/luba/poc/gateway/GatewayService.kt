@@ -21,18 +21,22 @@ import android.net.wifi.WifiManager
 import android.os.*
 import android.util.Log
 import androidx.annotation.VisibleForTesting
+import fr.luba.poc.BuildConfig
+import fr.luba.poc.Clock
 import fr.luba.poc.MainActivity
 import fr.luba.poc.ble.GattLink
 import fr.luba.poc.i18n.I18n
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.protocol.ModelSupport
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -50,6 +54,14 @@ class GatewayService : Service() {
     private var wifi: WifiManager.WifiLock? = null
     private var screen: PowerManager.WakeLock? = null
     private var nsdListener: NsdManager.RegistrationListener? = null
+    /** mDNS announcement answered with the screen off: Android drops multicast to apps without this lock. */
+    private var multicast: WifiManager.MulticastLock? = null
+    private val log by lazy { GatewayLog(filesDir) }
+    /** Wi-Fi IPv4 address and router of each Wi-Fi network (network callback, read by the Wi-Fi watch thread). */
+    private val wifiAddresses = ConcurrentHashMap<String, String>()
+    private val wifiRouters = ConcurrentHashMap<String, InetAddress>()
+    private val wifiWatch = GatewayWifiWatch()
+    private var watchThread: HandlerThread? = null
     private val limiter = AttemptLimiter()
     private val admission = GatewayAdmission(::report)
     private var robot: GatewayRobot? = null
@@ -65,9 +77,15 @@ class GatewayService : Service() {
     private val networkWatch = object : ConnectivityManager.NetworkCallback() {
         override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
             val addresses = properties.linkAddresses.map { it.address }.filterIsInstance<Inet4Address>().mapNotNull { it.hostAddress }
-            main.post { wifiNetworks[network.toString()] = GatewayRelisten.keys(network.toString(), addresses); scheduleWifiCheck() }
+            val key = network.toString()
+            addresses.firstOrNull()?.let { wifiAddresses[key] = it } ?: wifiAddresses.remove(key)
+            properties.routes.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }?.gateway?.let { wifiRouters[key] = it } ?: wifiRouters.remove(key)
+            main.post { wifiNetworks[key] = GatewayRelisten.keys(key, addresses); scheduleWifiCheck() }
         }
-        override fun onLost(network: Network) { main.post { wifiNetworks.remove(network.toString()); scheduleWifiCheck() } }
+        override fun onLost(network: Network) {
+            wifiAddresses.remove(network.toString()); wifiRouters.remove(network.toString())
+            main.post { wifiNetworks.remove(network.toString()); scheduleWifiCheck() }
+        }
     }
     private val wifiCheck = Runnable {
         val current = wifiNetworks.values.flatten().toSet()
@@ -80,7 +98,7 @@ class GatewayService : Service() {
     private val screenWatch = object : Runnable {
         override fun run() {
             if (robot?.autonomy?.running == true) main.postDelayed(this, 5_000)
-            else if (admission.current == null) { holdScreen(false); wifi?.let { if (it.isHeld) it.release() } }
+            else if (admission.current == null) holdScreen(false)
         }
     }
     private val renewWake = object : Runnable {
@@ -107,7 +125,23 @@ class GatewayService : Service() {
             main.postDelayed(renewWake, WAKE_MS / 2)
             @Suppress("DEPRECATION")
             wifi = (applicationContext.getSystemService(WIFI_SERVICE) as WifiManager)
-                .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "DumbyLuba:gateway").apply { setReferenceCounted(false) }
+                .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "DumbyLuba:gateway").apply { setReferenceCounted(false); acquire() }
+            // Held as long as the gateway runs, not only while a pilot is connected (2026-11-29: unreachable for 7 minutes
+            // once the pilot had closed its connection). Android 14+ only honours it with the screen on: the router probe
+            // of the Wi-Fi watch keeps the Wi-Fi active with the screen off.
+            multicast = (applicationContext.getSystemService(WIFI_SERVICE) as WifiManager)
+                .createMulticastLock("DumbyLuba:gateway-mdns").apply { setReferenceCounted(false); acquire() }
+            log.write("gateway_start", tr("Gateway started", "Passerelle démarrée"), mapOf("appVersion" to BuildConfig.VERSION_NAME,
+                "appVersionCode" to BuildConfig.VERSION_CODE, "androidApi" to Build.VERSION.SDK_INT, "model" to Build.MODEL))
+            watchThread = HandlerThread("gateway-wifi-watch").apply { start() }.also { thread ->
+                val handler = Handler(thread.looper)
+                handler.post(object : Runnable {
+                    override fun run() {
+                        runCatching { sampleWifi() }
+                        handler.postDelayed(this, GatewayWifiWatch.SAMPLE_MS)
+                    }
+                })
+            }
             val shared = GatewayRobot({ address, listener ->
                 GattLink.open(this, getSystemService(BluetoothManager::class.java)?.adapter, address, listener)
             }, ::report, onState = { robotState ->
@@ -214,8 +248,6 @@ class GatewayService : Service() {
         update { it.copy(pilot = current.peer, message = tr("Pilot connected: ${current.peer}", "Pilote connecté : ${current.peer}")) }
         try { current.run() } finally {
             admission.release(current)
-            // Autonomous tracking continued without pilot: Wi-Fi kept active so the pilot can come back (released by screenWatch).
-            if (!shared.autonomy.running && admission.current == null) wifi?.let { if (it.isHeld) it.release() }
             // Autonomous tracking still running without pilot (Wi-Fi down): the screen stays on until it ends, as while controlling.
             if (shared.autonomy.running) main.post(screenWatch) else holdScreen(false)
             // Connection refused (code, version, attempts) or dropped before authentication: the gateway keeps waiting
@@ -279,12 +311,34 @@ class GatewayService : Service() {
         nsdListener?.let { listener -> runCatching { getSystemService(NsdManager::class.java)?.unregisterService(listener) } }; nsdListener = null
     }
 
+    /**
+     * One Wi-Fi watch sample (watch thread): router probe (also the heartbeat), Wi-Fi, screen, Doze, listener, pilot,
+     * written to the [GatewayLog] when [GatewayWifiWatch] says so; router outages also go to the gateway screen.
+     */
+    @Suppress("DEPRECATION")
+    private fun sampleWifi() {
+        val router = wifiRouters.values.firstOrNull()
+        val reachable = router?.let { runCatching { it.isReachable(ROUTER_TIMEOUT_MS) }.getOrDefault(false) }
+        val address = wifiAddresses.values.firstOrNull()
+        val info = if (address == null) null else runCatching { (applicationContext.getSystemService(WIFI_SERVICE) as WifiManager).connectionInfo }.getOrNull()
+        val power = getSystemService(PowerManager::class.java)
+        val sample = GatewayWifiSample(address != null, address, info?.rssi?.takeIf { it > -127 }, info?.linkSpeed?.takeIf { it > 0 },
+            info?.frequency?.takeIf { it > 0 }, power.isInteractive, power.isDeviceIdleMode, server?.isClosed == false,
+            admission.current != null, reachable)
+        wifiWatch.observe(Clock.now(), sample).forEach { entry ->
+            log.write(entry.event, entry.detail, entry.fields)
+            if (entry.event.startsWith("gateway_router")) report(entry.detail, persist = false)
+        }
+    }
+
     private fun localAddress(): String? = runCatching {
         NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
             .flatMap { it.inetAddresses.toList() }.firstOrNull { it is Inet4Address }?.hostAddress
     }.getOrNull()
 
-    private fun report(text: String) {
+    private fun report(text: String) = report(text, persist = true)
+    private fun report(text: String, persist: Boolean) {
+        if (persist) log.write("gateway_report", text)
         val stamp = SimpleDateFormat("HH:mm:ss", I18n.locale).format(Date())
         update { it.copy(lastEvents = (it.lastEvents + "$stamp $text").takeLast(30), address = localAddress() ?: it.address) }
         Log.i("DumbyLubaGateway", text)
@@ -292,6 +346,9 @@ class GatewayService : Service() {
 
     override fun onDestroy() {
         main.removeCallbacks(renewWake)
+        watchThread?.quitSafely(); watchThread = null
+        multicast?.let { if (it.isHeld) it.release() }; multicast = null
+        log.write("gateway_stop", tr("Gateway stopped", "Passerelle arrêtée"))
         tilt?.stop(); tilt = null
         if (instance === this) instance = null
         main.removeCallbacks(wifiCheck); main.removeCallbacks(relistenRetry)
@@ -323,6 +380,7 @@ class GatewayService : Service() {
         private const val NOTIFICATION_ID = 8767
         private const val ACTION_STOP = "STOP_GATEWAY"
         private const val WAKE_MS = 10 * 60 * 1000L
+        private const val ROUTER_TIMEOUT_MS = 1500
         private val mutable = MutableStateFlow(GatewayStatus())
         val status = mutable.asStateFlow()
         private fun update(change: (GatewayStatus) -> GatewayStatus) { synchronized(mutable) { mutable.value = change(mutable.value) } }

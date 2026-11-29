@@ -113,7 +113,8 @@ class GatewayServiceTest {
         channel.send(GatewayProtocol.CLOSE); channel.close()
         assertTrue(waitFor { GatewayService.status.value.pilot == null })
         assertEquals("En attente du téléphone de pilotage", GatewayService.status.value.message)
-        assertTrue(waitFor { shadowOf(wifi).activeLockCount == 0 })
+        // Kept after the pilot leaves (2026-11-30): the gateway must stay reachable for its return.
+        assertTrue(shadowOf(wifi).activeLockCount > 0)
     }
 
     @Test fun `search requested by the pilot, gateway Bluetooth off, reason sent to the pilot`() {

@@ -978,7 +978,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             watchdog.recordValidReport(lastTelemetry)
             alertMonitor.report()
             alertLastTelemetryAt = lastTelemetry
-            if (alertLinkFault && !alertMonitor.communicationLost) alerts.alert(AlertKind.RECOVERY, Severity.INFO)
+            if (alertLinkFault && !alertMonitor.communicationLost || alertMonitor.severity(AlertKind.GATEWAY_LOST) != null) alerts.linkRestored()
             alertMonitor.condition(AlertKind.GATEWAY_LOST, null) { _, _ -> }
             alertLinkFault = false
             alertCommunicationExpected = true

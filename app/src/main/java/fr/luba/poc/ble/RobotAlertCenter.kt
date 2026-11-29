@@ -110,15 +110,34 @@ internal class RobotAlertCenter(private val host: RobotBle) {
         else tr("End of the working hours ${WorkWindowSetting.value.label} · BLE return · blades OFF", "Fin de la plage horaire ${WorkWindowSetting.value.label} · retour BLE · lames OFF")
 
     internal fun alert(kind: AlertKind, severity: Severity, detail: String = kind.title, photo: String? = null) {
+        if (kind in OutageAlertSettings.KINDS && !OutageAlertSettings.enabled(host.getApplication())) {
+            event("alert_muted", tr("Outage alert not notified (turned off): ${kind.title}", "Alerte de coupure non notifiée (désactivée) : ${kind.title}"),
+                mapOf("kind" to kind.name, "severity" to severity.name, "detail" to detail))
+            return
+        }
         val ui = state.value
         val known = ui.lastKnown?.takeIf { ui.selected == null || it.robotId == ui.selected.address }
         val point = known?.last
         val position = point?.let { tr("x=%.2f m, y=%.2f m · %s (last FIX)", "x=%.2f m, y=%.2f m · %s (dernier FIX)").format(I18n.locale, it.x, it.y,
             SimpleDateFormat("dd/MM HH:mm:ss", I18n.locale).format(Date(it.at))) }
         notifications.emit(RobotAlert(kind, severity, Clock.now(), AlertContext(
-            ui.selected?.address ?: known?.robotId ?: tr("unknown", "inconnu"), ui.selected?.name ?: known?.robotName ?: "Robot",
+            alertRobotId(), ui.selected?.name ?: known?.robotName ?: "Robot",
             tr("${ui.connection.label} · state ${ui.telemetry.robotState ?: known?.robotState ?: "unknown"} · ${ui.robotRoute.phase}", "${ui.connection.label} · état ${ui.telemetry.robotState ?: known?.robotState ?: "inconnu"} · ${ui.robotRoute.phase}"),
             ui.telemetry.battery ?: known?.battery, position), detail, photo = photo))
+    }
+    /** Robot identifier of the alerts (notification tag), as in [alert]. */
+    private fun alertRobotId(): String {
+        val ui = state.value
+        val known = ui.lastKnown?.takeIf { ui.selected == null || it.robotId == ui.selected.address }
+        return ui.selected?.address ?: known?.robotId ?: tr("unknown", "inconnu")
+    }
+    /**
+     * Telemetry back after a link outage: the Bluetooth, offline and gateway notifications are removed, no "Link restored"
+     * notification (2026-11-30: one more notification per reconnection was tiresome).
+     */
+    internal fun linkRestored() {
+        event("alert_resolved", tr("Link back: outage notifications removed", "Liaison revenue : notifications de coupure retirées"))
+        notifications.resolve(alertRobotId(), OutageAlertSettings.LINK_KINDS)
     }
     /**
      * "Obstacle encountered" notification for a bumper contact followed by a back-off (local route, move to a point),
@@ -167,12 +186,14 @@ internal class RobotAlertCenter(private val host: RobotBle) {
         val ui = state.value
         val now = SystemClock.elapsedRealtime()
         val t = ui.telemetry
+        val rtkLost = alertMonitor.severity(AlertKind.RTK_LOST) != null
         alertMonitor.tick(now, if(alertCommunicationExpected) alertLastTelemetryAt else now, t.battery,
             ui.ready && alertDeviceAt?.let { now-it in 0..5000 } == true,
             // RTK loss: watched only during movement (route, mowing, manual control, test), never with the robot idle at the base.
             RtkAlertPolicy.watched(ui.ready, motionActive(), alertLinkFault),
-            RtkAlertPolicy.freshFix(t, alertRtkAt, now),
-            ::alert)
+            RtkAlertPolicy.freshFix(t, alertRtkAt, now)) { kind, severity -> if (kind == AlertKind.RECOVERY) linkRestored() else alert(kind, severity) }
+        // FIX back: the "Prolonged RTK loss" notification is removed rather than left in the shade.
+        if (rtkLost && alertMonitor.severity(AlertKind.RTK_LOST) == null) notifications.resolve(alertRobotId(), setOf(AlertKind.RTK_LOST))
         // Rain observed or forecast within 30 min during a mowing: alert only, no command to the robot.
         val weather = WeatherService.flow.value
         val rain = if (weather.monitoring && weather.location != null && (ui.mowing.running || ui.robotRoute.running))
