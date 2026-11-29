@@ -500,14 +500,13 @@ private fun ConnectionPage(robot: RobotBle, state: RobotUi, back: () -> Unit, op
     val context = LocalContext.current
     var permissionStatus by remember { mutableStateOf("") }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted.values.all { it }) { permissionStatus = ""; robot.scan(autoConnect = true) }
+        if (granted.filterKeys { it !in fr.luba.poc.onboarding.localNetworkPermissions() }.values.all { it }) { permissionStatus = ""; robot.scan(autoConnect = true) }
         else permissionStatus = tr("Allow Bluetooth in the Android settings (Android 8 to 11: location turned on).", "Autorisez le Bluetooth dans les paramètres Android (Android 8 à 11 : localisation activée).")
     }
     val disconnected = state.connection == ConnectionState.Disconnected
     // Search with automatic connection if a single robot is found (logic in RobotBle).
     val startScan = {
-        permissions.launch(if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-            else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION))
+        permissions.launch(fr.luba.poc.onboarding.bluetoothPermissions())
     }
     // Automatic search when the page opens and no robot is connected.
     LaunchedEffect(Unit) {

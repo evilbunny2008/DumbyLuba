@@ -73,9 +73,8 @@ fun GatewayPanel(linkIdle: Boolean, disconnect: () -> Unit = {}) {
         else message = tr("Bluetooth permissions are required for the gateway.", "Les permissions Bluetooth sont nécessaires à la passerelle.")
     }
     fun becomeGateway() {
-        val needed = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT) +
+        val needed = fr.luba.poc.onboarding.bluetoothPermissions() +
             (if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray())
-            else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
         permissions.launch(needed)
     }
 
@@ -203,7 +202,7 @@ private fun PilotSideGroups(linkIdle: Boolean, panel: GatewayPanelState) {
         announced = null
         announced = withContext(Dispatchers.IO) { runCatching { GatewayClient.discoverAll(context, 3000) }.getOrDefault(emptyList()) }
     }
-    fun findAndTest(target: GatewayConfig) {
+    fun runTest(target: GatewayConfig) {
         busy = true; message = tr("Searching for the gateway…", "Recherche de la passerelle…")
         scope.launch {
             val outcome = withContext(Dispatchers.IO) { runCatching { GatewayClient.find(context, target) } }
@@ -212,6 +211,17 @@ private fun PilotSideGroups(linkIdle: Boolean, panel: GatewayPanelState) {
             if (outcome.isSuccess) GatewayConfig.read(context).takeIf { it.role == GatewayRole.OFF }?.let { GatewayConfig.save(context, it.copy(role = GatewayRole.CLIENT)) }
             config = GatewayConfig.read(context); host = config.host; busy = false
         }
+    }
+    // Android 17: without the local network permission the test can only time out; asked first, refusal explained.
+    var pendingTest by remember { mutableStateOf<GatewayConfig?>(null) }
+    val localNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val target = pendingTest; pendingTest = null
+        if (grants.values.all { it }) target?.let(::runTest) else message = tr("Local network access refused: allow \"Nearby devices\" for DumbyLuba in the Android settings, otherwise the gateway cannot be reached.",
+            "Accès au réseau local refusé : autorisez « Appareils à proximité » pour DumbyLuba dans les réglages Android, sinon la passerelle est injoignable.")
+    }
+    fun findAndTest(target: GatewayConfig) {
+        val missing = fr.luba.poc.onboarding.localNetworkPermissions().filter { context.checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) { pendingTest = target; localNetwork.launch(missing.toTypedArray()) } else runTest(target)
     }
     var scanning by remember { mutableStateOf(false) }
     if (scanning) QrScanDialog(onPairing = { pairing ->

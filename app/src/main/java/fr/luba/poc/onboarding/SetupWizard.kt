@@ -45,9 +45,18 @@ enum class WizardExit { HOME, DEMO_MAP, SETUP_CHECK }
 /** Pages of the assistant; the path depends on the use chosen on [WELCOME]. */
 enum class WizardPage { WELCOME, PILOT_PERMISSIONS, PILOT_GATEWAY, PILOT_DONE, GATEWAY_PERMISSIONS, GATEWAY_PHONE, DIRECT_PERMISSIONS }
 
-/** Permissions needed to search for and connect to the robot over Bluetooth (location for the scan up to Android 11). */
-fun bluetoothPermissions(): Array<String> = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-    else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+/**
+ * Permissions needed to search for and connect to the robot over Bluetooth (location for the scan up to Android 11),
+ * plus the local network from Android 17 ([localNetworkPermissions]): the robot is also reached through the Wi-Fi gateway.
+ */
+fun bluetoothPermissions(): Array<String> = (if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+    else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)) + localNetworkPermissions()
+
+/**
+ * Android 17 with target 37: connections to the Wi-Fi gateway (192.168.x.x) and its mDNS search are blocked without
+ * ACCESS_LOCAL_NETWORK, and fail as a timeout ("unreachable (timed out) and gateway not found on the Wi-Fi", 2026-11-30).
+ */
+fun localNetworkPermissions(): Array<String> = if (Build.VERSION.SDK_INT >= 37) arrayOf("android.permission.ACCESS_LOCAL_NETWORK") else emptyArray()
 
 /** Bluetooth plus notifications (Android 13+), asked in one go. */
 fun setupPermissions(): Array<String> = bluetoothPermissions() + if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray()
@@ -140,7 +149,7 @@ private fun PermissionsPage(title: String, why: String, onBack: () -> Unit, onNe
     val context = LocalContext.current
     var refused by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (granted(context, bluetoothPermissions())) onNext() else refused = true
+        if (granted(context, bluetoothPermissions().filter { it !in localNetworkPermissions() }.toTypedArray())) onNext() else refused = true
     }
     BackRow(onBack)
     ScreenTitle(title)

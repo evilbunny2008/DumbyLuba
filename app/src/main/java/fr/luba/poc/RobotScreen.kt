@@ -216,17 +216,18 @@ private fun ShellEffects(robot: RobotBle, shell: RobotShellUi, nav: AppNavigatio
     LaunchedEffect(bladesOffRoute) { if (bladesOffRoute) SetupProgress.mark(context, SetupStep.BLADES_OFF_ROUTE) }
     // Background Bluetooth search every time the app returns to the foreground, whatever the screen:
     // direct connection to the only robot found, otherwise a message and the selection page.
-    val btPermissions = if (Build.VERSION.SDK_INT >= 31) arrayOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT)
-        else arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
+    val btPermissions = fr.luba.poc.onboarding.bluetoothPermissions()
     val btPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { granted -> if (granted.values.all { it }) robot.scan(autoConnect = true) }
+    ) { granted -> if (granted.filterKeys { it !in fr.luba.poc.onboarding.localNetworkPermissions() }.values.all { it }) robot.scan(autoConnect = true) }
     var btPermissionAsked by rememberSaveable { mutableStateOf(false) }
     val latestShell by rememberUpdatedState(shell)
     LifecycleStartEffect(Unit) {
         val s = latestShell
         if (s.connection == ConnectionState.Disconnected && !s.scanning && !s.campaignRunning && !s.bladeTestActive) {
             if (btPermissions.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) robot.scan(autoConnect = true)
+            else if (btPermissionAsked && btPermissions.filter { it !in fr.luba.poc.onboarding.localNetworkPermissions() }
+                    .all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) robot.scan(autoConnect = true)
             else if (!btPermissionAsked) { btPermissionAsked = true; btPermissionLauncher.launch(btPermissions) }
         }
         onStopOrDispose { }

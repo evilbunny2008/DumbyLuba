@@ -1814,3 +1814,11 @@ Version 1.25.1 (206): **Service keeps its scroll position on back**. Opening an 
 back scrolled the summary to the top every time. `RobotPanel` now keeps the saved state (scroll, fields) of the
 summary and of parent pages (Manual control, Obstacles) in a `SaveableStateHolder` while a page opened from them is
 shown; a page left by back or otherwise starts from the top the next time it is opened.
+
+Version 1.25.2 (207): **Gateway reachable again on Android 17**. On 2026-11-30 the pilot's "Find and test" failed with
+"192.168.2.57 unreachable (timed out) and gateway not found on the Wi-Fi" while the gateway answered from a PC on the
+same Wi-Fi (challenge received in 0.6 s). Since the app targets API 37, Android 17 blocks connections to the local
+network and its mDNS search without `ACCESS_LOCAL_NETWORK`, and a blocked TCP connection fails as a timeout.
+- `ACCESS_LOCAL_NETWORK` declared, and asked with the Bluetooth permissions on Android 17+ (`localNetworkPermissions`):
+  automatic search, Service search, setup assistant, becoming the gateway. Refusing it does not block direct Bluetooth.
+- "Find and test" asks for it first; refused, it says to allow "Nearby devices" instead of timing out.
