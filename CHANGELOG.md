@@ -1767,3 +1767,9 @@ mowing was interrupted made every resume fail with "Route outside the safe surfa
 planned at the start, and some now cross the pole. The refusal now names the obstacle added or changed since the mowing
 started and says to start a new mowing (its plan goes around it) or remove the obstacle to resume. Test:
 `RobotBleResumeObstacleTest`.
+
+Version 1.23.3 (201): **A small point obstacle no longer makes the route "not validated"**. The robot keeps radius +
+margin + turning clearance from an obstacle, but the coverage target only removed the obstacle itself: the ring the
+blades can never reach counted as unmowed. A 5 cm clothes line pole took Backdoor (21 m²) from 98.8 % to 93.8 %, under
+the 95 % threshold. That ring is now left out of the target, like the inset of the no-go zones (Backdoor with the pole:
+96.4 %, validated). Test: `PointObstacleCoverageTest`.
