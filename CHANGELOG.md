@@ -1731,3 +1731,13 @@ dragged to the top and right edges but stopped about 56 dp short of the left one
 camera button, below the top bar) squeezed the drawn window while its bounds were computed at its full width. The window
 is now measured at its own width and overflows those margins on the side opposite its anchor corner, so it can be moved
 and enlarged up to every edge of the screen.
+
+Version 1.21.0 (196): **Stale lifts ignored, optional resume after a brief lift**. A Yuka Mini 600 mowing the Frontyard
+was stopped over and over by its lift and tilt sensors, and each resume waited for the user. Two causes. First, the
+robot publishes its error history with its own date: tilts (-1004) that happened while it was stopped (unlocked by hand
+on its buttons) arrived 2 to 25 s later and stopped the fresh resume, robot still. A lift dated before the tracking
+started, with the robot not reporting itself lifted now, is now logged (`lift_stale`) and ignored, on the pilot and on
+the gateway. Second, the lift sensor (-2801) tripped during pivots on uneven ground. A new switch, Smart features →
+**Resume after a brief lift** (off by default, it overrides a safety stop), resumes the mowing once the robot is level
+and still for 10 s, at most 3 times per mowing and never twice at the same spot; the STOP button (app or robot) cancels
+it, and a refused or failed resume raises an alert. Tests: `LiftResumeTest`.
