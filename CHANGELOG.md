@@ -1747,3 +1747,11 @@ safety stop, which also closes the robot link (and the gateway connection). The 
 next to STOP: the robot and blades stop as with any stop, without an alarm, but the link stays up and the progress is
 kept, so the resume panel ("Paused") continues the mowing where it stopped. A pending automatic resume after a lift is
 canceled. Test: `InterruptionSummaryTest`.
+
+Version 1.23.0 (198): **A lifted place is skipped like a blockage**. With "Resume after a brief lift" on, the mowing
+resumed at the place where the lift sensor had tripped, and the robot, pivoting on the same uneven ground, was lifted
+again there. The automatic resume now skips the place as the app already does for a blockage: the segment around the
+lift is deferred to the end of the mowing and the rest goes on; lifted again while retrying that segment, the short
+piece is given up (counted as skipped) and the mowing still goes on. Lifted again at the same place before getting
+away from it, the resume is left to the user. Up to 5 automatic resumes per mowing (3 before). Tests:
+`RobotBleLiftResumeTest`, `LiftResumeTest`.
