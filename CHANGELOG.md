@@ -1761,3 +1761,9 @@ out until the robot link was ready, and on the account map. For a model with a h
 tested, or any robot that has already answered a headlamp read) it is now always enabled, except on the demo map; a tap
 without the robot link says "Headlamp: robot not connected". Other models keep the button enabled only with the link up.
 Test: `HeadlampTest`.
+
+Version 1.23.2 (200): **Resume refused by a new obstacle says so**. A clothes line pole saved as an obstacle after a
+mowing was interrupted made every resume fail with "Route outside the safe surface": the resume replays the stripes
+planned at the start, and some now cross the pole. The refusal now names the obstacle added or changed since the mowing
+started and says to start a new mowing (its plan goes around it) or remove the obstacle to resume. Test:
+`RobotBleResumeObstacleTest`.

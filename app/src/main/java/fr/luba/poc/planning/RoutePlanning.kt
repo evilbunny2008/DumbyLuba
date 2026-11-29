@@ -186,10 +186,23 @@ object RoutePlanning {
         val avoidance = MissionAvoidance.forResume(checkpoint, difficulties, registered)
         val planningBase = checkpoint.planningBase(base)
         val routes = mission(map, avoidance.planningObstacles(registered), accesses, planningBase, recordedBoundary, avoidance.avoidAreas)
-        return MowingSimulation(routes, planningBase.point, checkpoint.preview, map, config.copy(returnPercent = checkpoint.returnPercent.toDouble(),
-            resumePercent = checkpoint.resumePercent.toDouble(), baseEntryHeadingDegrees = planningBase.entryHeadingDegrees,
-            baseApproachMeters = planningBase.approachDistanceM), bladeZones = checkpoint.bladeZones, onPreparationProgress = progress)
+        return try {
+            MowingSimulation(routes, planningBase.point, checkpoint.preview, map, config.copy(returnPercent = checkpoint.returnPercent.toDouble(),
+                resumePercent = checkpoint.resumePercent.toDouble(), baseEntryHeadingDegrees = planningBase.entryHeadingDegrees,
+                baseApproachMeters = planningBase.approachDistanceM), bladeZones = checkpoint.bladeZones, onPreparationProgress = progress)
+        } catch (e: IllegalArgumentException) {
+            // The resume replays the stripes planned at the start: an obstacle added or changed since then can cross them
+            // (2026-11-29: clothes line pole saved after the interruption, "Route outside the safe surface").
+            val changed = changedSince(registered, checkpoint.startedAt)
+            if (changed.isEmpty()) throw e
+            throw IllegalArgumentException(tr("${changed.joinToString { it.label.ifBlank { it.kind.label.lowercase() } }}: obstacle added or changed since this mowing started, and its planned stripes cross it. Start a new mowing (its plan goes around the obstacle), or remove the obstacle to resume.",
+                "${changed.joinToString { it.label.ifBlank { it.kind.label.lowercase() } }} : obstacle ajouté ou modifié depuis le début de cette tonte, et ses bandes prévues le traversent. Lancez une nouvelle tonte (son plan le contourne), ou supprimez l'obstacle pour reprendre."), e)
+        }
     }
+
+    /** Registered obstacles created or edited after [startedAt] (Unix ms): unknown to the plan of a mowing started then. */
+    fun changedSince(registered: List<LocalObstacle>, startedAt: Long): List<LocalObstacle> =
+        registered.filter { maxOf(it.createdAtMs, it.updatedAtMs) > startedAt }
 
     fun physical(map: RobotMap,obstacles: List<LocalObstacle>,recordedBoundary: Boolean = true): TrajectoryPlanner =
         navigation(map,RobotEnvelope.LUBA2.halfWidthM+0.05,
