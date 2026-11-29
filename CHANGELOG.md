@@ -1755,3 +1755,9 @@ lift is deferred to the end of the mowing and the rest goes on; lifted again whi
 piece is given up (counted as skipped) and the mowing still goes on. Lifted again at the same place before getting
 away from it, the resume is left to the user. Up to 5 automatic resumes per mowing (3 before). Tests:
 `RobotBleLiftResumeTest`, `LiftResumeTest`.
+
+Version 1.23.1 (199): **Headlamp button always enabled on models with a headlamp**. The map's headlamp button was greyed
+out until the robot link was ready, and on the account map. For a model with a headlamp (the Yuka family, Yuka mini 600
+tested, or any robot that has already answered a headlamp read) it is now always enabled, except on the demo map; a tap
+without the robot link says "Headlamp: robot not connected". Other models keep the button enabled only with the link up.
+Test: `HeadlampTest`.
