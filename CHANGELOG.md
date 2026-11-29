@@ -1773,3 +1773,16 @@ margin + turning clearance from an obstacle, but the coverage target only remove
 blades can never reach counted as unmowed. A 5 cm clothes line pole took Backdoor (21 m²) from 98.8 % to 93.8 %, under
 the 95 % threshold. That ring is now left out of the target, like the inset of the no-go zones (Backdoor with the pole:
 96.4 %, validated). Test: `PointObstacleCoverageTest`.
+
+Version 1.23.4 (202): **Passes come up to a thin obstacle's avoided area**. The pass generator applied the zone's 0.6 m
+boundary margin to a local obstacle smaller than it: a 5 cm clothes line pole without margin kept the passes 67 cm away
+instead of its avoided area (radius + turning clearance, 48 cm), leaving 0.5 m² unmowed around it, and Backdoor stayed
+"not validated" (93.8 %) even after the pole's margin was set to 0. The reserve is now the obstacle's avoided area plus
+2 cm; larger obstacles keep the same reserve as before. Backdoor with the pole: 97.5 %, validated. Test:
+`PointObstacleCoverageTest.passesComeUpToTheAvoidedAreaOfAThinPole`.
+
+Version 1.23.5 (203): **On-screen STOP keeps the link**. STOP on the pilot was the full stop that also closed the link to
+the robot (and the gateway connection), so the app looked unresponsive afterwards. The STOP buttons on screen (bottom bar,
+map) now call `RobotBle.halt()`: the same safety stop (route, tests, campaign and automatic resume cancelled, zero speed,
+blades off, progress kept for the resume panel) with the link kept. Without a ready link, the full stop as before. The
+notification STOP and removing the app from the task list still stop and disconnect. Test: `RobotBleHaltTest`.

@@ -1315,6 +1315,19 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         routes.cancelLiftResume(tr("Paused", "Mise en pause"))
         requestStop(false, tr("Paused by the user", "Mise en pause par l'utilisateur"), intentional = true)
     }
+    /**
+     * On-screen STOP: the same safety stop (route, tests, campaign and automatic resume cancelled, zero speed, blades off)
+     * but the link stays up, so the robot is still watched and can be resumed at once. 2026-11-30: STOP on the pilot closed
+     * the link to the gateway and the app looked unresponsive. Without a ready link (connecting, reconnecting), the full
+     * [stop], which also cancels the reconnection. The notification STOP and removing the app keep [stop].
+     */
+    fun halt() {
+        if (closing || gatt == null || !state.value.ready) { stop(); return }
+        routes.cancelLiftResume(tr("Manual STOP", "STOP manuel"))
+        alerts.intentionalAlertStop()
+        campaign.abortCampaign(tr("Manual STOP", "STOP manuel"))
+        requestStop(false, tr("Manual STOP", "STOP manuel"), intentional = true)
+    }
     fun stop() {
         routes.cancelLiftResume(tr("Manual STOP", "STOP manuel"))
         wantLink = false; reconnectTimer?.cancel(); reconnectTimer = null

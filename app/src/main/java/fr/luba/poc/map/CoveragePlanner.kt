@@ -58,6 +58,16 @@ object CoveragePlanner {
             Point(disc.x + radius * cos(angle), disc.y + radius * sin(angle))
         }
     }
+    /**
+     * Pass ends and loops kept out of a local obstacle: [disc] (radius, margin and turning clearance included) plus the
+     * 2 cm chord reserve. A disc smaller than [clearance] + 5 cm used to be inflated to the 5 cm hole plus the whole
+     * boundary [clearance] (2026-11-29: a 5 cm clothes line pole kept the passes at 67 cm instead of 50 cm, 0.5 m²
+     * unmowed around it and Backdoor "not validated"); larger discs keep the same reserve as before.
+     */
+    private fun obstacleReserve(disc: ObstacleDisc, clearance: Double): JtsGeometry {
+        val inner = min(clearance, disc.radiusM - 0.05)
+        return polygon(plannerHole(disc, inner)).buffer(inner + 0.02, 16)
+    }
     private fun polygon(points: List<Point>): Polygon {
         require(points.size >= 3 && points.all { it.x.isFinite() && it.y.isFinite() }) { tr("Invalid boundary", "Contour invalide") }
         val coords = points.map { Coordinate(it.x,it.y) }.toMutableList()
@@ -220,7 +230,7 @@ object CoveragePlanner {
                 // artificially close the passages at the periphery.
                 // Along a no-go zone, same margin as along the boundary (fixed 5 cm before, 2026-10-14).
                 holes.forEach { ring = ring.difference(polygon(it).buffer(distance, 16)) }
-                obstacles.forEach { ring = ring.difference(polygon(plannerHole(it,clearance)).buffer(clearance + 0.02,16)) }
+                obstacles.forEach { ring = ring.difference(obstacleReserve(it,clearance)) }
                 if (ring.isEmpty) break
                 parts(ring).filterIsInstance<Polygon>().forEach { poly -> outerRings.add(points(poly.exteriorRing)) }
             }
@@ -233,7 +243,7 @@ object CoveragePlanner {
         val chassisArea by lazy { area.buffer(-(RecordedBoundary.centerInsetM(robot) - 1e-5), 16) }
         if (withBorders && recordedBoundary) {
             // Reserve of the learned obstacles, the same as the one removed from the outer loops.
-            val obstacleReserves = obstacles.map { polygon(plannerHole(it,clearance)).buffer(clearance + 0.02,16) }
+            val obstacleReserves = obstacles.map { obstacleReserve(it,clearance) }
             val noGoPolygons = holes.map(::polygon).filter { it.intersects(area) }
             for (k in 0 until holePasses) {
                 // Center at half a width plus the outer loop margin of the boundary: the chassis stays outside the no-go zone
@@ -349,7 +359,7 @@ object CoveragePlanner {
                     else org.locationtech.jts.operation.union.UnaryUnionOp.union(loops.map(::polygon)).buffer(noGoOverlapInset,16)
                 coverage = coverage.difference(reserved.union(exclusion.buffer(noGoPivotInset,16)))
             }
-            obstacles.forEach { coverage = coverage.difference(polygon(plannerHole(it,clearance)).buffer(clearance+0.02,16)) }
+            obstacles.forEach { coverage = coverage.difference(obstacleReserve(it,clearance)) }
             // Recorded boundary = side of the chassis: pass ends at the pivot radius of the physical area (edges, no-go zones,
             // obstacles), the chassis pivots there without leaving the zone or entering a no-go zone.
             coverage = coverage.intersection(physicalFree.buffer(-(robot.turnClearanceM + 0.02),16))

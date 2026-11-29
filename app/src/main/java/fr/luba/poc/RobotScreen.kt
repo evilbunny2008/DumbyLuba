@@ -156,7 +156,7 @@ internal fun RobotScreen(
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
         bottomBar = {
             RobotBottomBar(shell, nav, stopAvailable = stopAvailable, tabBar = !nav.pushed(localOnly),
-                updateAvailable = update.available != null, onStop = robot::stop)
+                updateAvailable = update.available != null, onStop = robot::halt)
         },
     ) { padding ->
         // The home screen extends under the status bar (robot showcase); the other screens keep the margin.

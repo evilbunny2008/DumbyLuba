@@ -225,7 +225,7 @@ private fun DevicePages(
                 if ((context as? Activity)?.isChangingConfigurations != true)
                     robot.stopNavTest(tr("Move to a point stopped / left the map", "Arrêt du déplacement au point / sortie carte"), userInitiated = true)
             },
-            onStop = robot::stop,
+            onStop = robot::halt,
             startDemo = nav.demoMap,
             onHeadlamp = { robot.headlamp(it) },
             onPause = robot::pause,

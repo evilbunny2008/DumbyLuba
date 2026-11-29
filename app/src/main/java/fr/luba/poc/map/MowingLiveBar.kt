@@ -80,7 +80,7 @@ fun MowingLiveBar(state: RobotUi, onStop: () -> Unit, onPause: () -> Unit, onDet
                         maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     Text(route.status, style = MaterialTheme.typography.labelSmall, color = colors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                // Pause keeps the link and the progress (resume panel); STOP is the full safety stop and disconnects.
+                // Pause keeps the progress (resume panel); STOP is the full safety stop. Both keep the link ([fr.luba.poc.ble.RobotBle.halt]).
                 if (route.running) IconButton(onClick = onPause) { Icon(Icons.Rounded.Pause, contentDescription = tr("Pause the mowing", "Mettre la tonte en pause"), tint = colors.TextPrimary) }
                 if (route.running) StopAction(onStop)
                 IconButton(onClick = onDetails) { Icon(Icons.Rounded.MoreHoriz, contentDescription = tr("Route and local mowing details", "Détails du trajet et de la tonte locale")) }

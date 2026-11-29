@@ -37,4 +37,16 @@ class PointObstacleCoverageTest {
         assertTrue("${bare.metrics!!.targetAreaM2} vs ${result.metrics.targetAreaM2}",
             bare.metrics.targetAreaM2 - result.metrics.targetAreaM2 >= Math.PI * keepOut * keepOut * 0.9)
     }
+
+    @Test(timeout = 600000) fun passesComeUpToTheAvoidedAreaOfAThinPole() {
+        // 2026-11-29: a 5 cm pole without margin kept the passes 67 cm away (the 0.6 m boundary margin applied to it)
+        // instead of its avoided area (radius + turning clearance, 48 cm): 0.5 m² unmowed around it.
+        val pole = PlanningObstacle(Point(3.0, 1.75), 0.05)
+        val result = plan(listOf(pole))
+        assertTrue("${result.status}: ${result.diagnostics}", result.valid)
+        val avoided = pole.radiusM + fr.luba.poc.obstacles.RobotEnvelope.LUBA2.turnClearanceM
+        val closest = result.mission.filter { it.cutting }.flatMap { it.path.zipWithNext() }
+            .minOf { (a, b) -> Geometry.distance(pole.center, a, b) }
+        assertTrue("closest pass $closest m, avoided area $avoided m", closest >= avoided - 1e-6 && closest <= avoided + 0.06)
+    }
 }
