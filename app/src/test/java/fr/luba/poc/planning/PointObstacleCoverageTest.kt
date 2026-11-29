@@ -1,0 +1,40 @@
+package fr.luba.poc.planning
+
+import fr.luba.poc.map.Geometry
+import fr.luba.poc.map.MapShape
+import fr.luba.poc.map.Point
+import fr.luba.poc.map.RobotMap
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 2026-11-29: a clothes line pole saved as a point obstacle (radius 5 cm, margin 10 cm) in a 21 m² zone made every plan
+ * "Route not validated: Residual area …". The robot centre keeps radius + margin + turning clearance from the obstacle,
+ * but the coverage target only removed the obstacle disc: the ring the blades can never reach counted as unmowed, more
+ * than the 5 % allowed on a small zone. The ring is now left out of the target, like the inset of the no-go zones.
+ */
+class PointObstacleCoverageTest {
+    private val zone = MapShape(1L, 0, listOf(Point(0.0, 0.0), Point(6.0, 0.0), Point(6.0, 3.5), Point(0.0, 3.5)), "Small lawn")
+
+    private fun plan(obstacles: List<PlanningObstacle>): CandidateResult {
+        val map = RobotMap(listOf(zone), true, "test")
+        val seed = Geometry.plan(zone.points, emptyList(), spacing = 0.15, recordedBoundary = true)
+        return RoutePlanning.calculate(PlanningRequest(map, listOf(zone.id), seed.cuttingPaths.first().first(), obstacles = obstacles,
+            config = PlanningConfig(spacingM = 0.15, minimumCoverage = 0.95, boundary = BoundaryMeaning.RECORDED_TRACE,
+                candidateBudget = 4, localSearchBudget = 8))).selected
+    }
+
+    @Test(timeout = 600000) fun smallPoleInASmallZoneStillValidates() {
+        val pole = PlanningObstacle(Point(3.0, 1.75), 0.05 + 0.10)
+        val result = plan(listOf(pole))
+        assertTrue("${result.status}: ${result.diagnostics}", result.valid)
+        assertEquals(0, result.metrics!!.geometricViolations)
+        // The unreachable ring is out of the target: smaller than without the pole, by at least the cut-free disc.
+        val bare = plan(emptyList())
+        assertTrue(bare.valid)
+        val keepOut = pole.radiusM + fr.luba.poc.obstacles.RobotEnvelope.LUBA2.turnClearanceM - PlanningConfig().cutWidthM / 2
+        assertTrue("${bare.metrics!!.targetAreaM2} vs ${result.metrics.targetAreaM2}",
+            bare.metrics.targetAreaM2 - result.metrics.targetAreaM2 >= Math.PI * keepOut * keepOut * 0.9)
+    }
+}
