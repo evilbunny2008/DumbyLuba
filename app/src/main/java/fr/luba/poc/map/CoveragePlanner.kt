@@ -147,33 +147,6 @@ object CoveragePlanner {
     /** Historical outer loop offset (test reference); the interface offers more. */
     const val RECORDED_OUTER_OFFSET_M = 0.08
     const val MAX_OUTER_OFFSET_M = 1.0
-    /** Half-angle of the keep-out cones of [facingKeepOut]: refused turns came with the obstacle within 25° of the nose. */
-    const val FACING_HALF_ANGLE_DEG = 30.0
-
-    /**
-     * Rows ending facing a local obstacle: the Yuka mini refuses to turn on the spot facing an obstacle close ahead (error
-     * -2804 or no rotation at all, [fr.luba.poc.autonomy.TurnStart]); on 2026-11-30 every refusal was within 1.06 m of
-     * the clothes line pole and within 25° of facing it, at the ends of rows that stopped 0.50 m from it. Two cones per
-     * obstacle, apex at its centre, radius [clearanceM], half-angle [FACING_HALF_ANGLE_DEG], along the rows ([rotated]
-     * is the coverage turned so the rows run along x): a row end inside one would face the obstacle closer than
-     * [clearanceM]. Rows passing beside it are untouched; the grass in the cones stays unmowed.
-     */
-    internal fun facingKeepOut(rotated: JtsGeometry, radians: Double, obstacles: List<ObstacleDisc>, clearanceM: Double): JtsGeometry {
-        if (clearanceM <= 0.0 || obstacles.isEmpty() || rotated.isEmpty) return rotated
-        val turn = AffineTransformation.rotationInstance(-radians)
-        val half = Math.toRadians(FACING_HALF_ANGLE_DEG)
-        val cones = obstacles.flatMap { disc ->
-            val centre = Coordinate(disc.x, disc.y).also { turn.transform(it, it) }
-            listOf(0.0, Math.PI).map { axis ->
-                val arc = (0..16).map { k -> val a = axis - half + 2 * half * k / 16
-                    Coordinate(centre.x + clearanceM * cos(a), centre.y + clearanceM * sin(a)) }
-                factory.createPolygon((listOf(Coordinate(centre)) + arc + Coordinate(centre)).toTypedArray())
-            }
-        }
-        return try { rotated.difference(org.locationtech.jts.operation.union.UnaryUnionOp.union(cones)) }
-            catch (e: org.locationtech.jts.geom.TopologyException) { rotated }
-    }
-
     /** Distance between the outer loop and the end of the passes: half a cut, adjoining cuts. */
     const val ZIGZAG_LOOP_INSET_M = Geometry.CUT_WIDTH_M / 2
     fun plan(zone: List<Point>, holes: List<List<Point>>, spacing: Double, margin: Double,
@@ -201,9 +174,7 @@ object CoveragePlanner {
              /** Spiral mode: chains driven from the edge inwards (as built) or from the centre outwards. */
              spiralDirection: SpiralDirection = SpiralDirection.FROM_EDGE,
              /** Zamboni: oblique U-turns along the slanted borders, blocks ordered ([ZamboniOptions]). */
-             zamboniOptions: ZamboniOptions = ZamboniOptions(),
-             /** Rows ending facing a local obstacle stop this far from its centre (0: off, [facingKeepOut]). */
-             facingObstacleClearanceM: Double = 0.0): Preview {
+             zamboniOptions: ZamboniOptions = ZamboniOptions(), facingObstacleClearanceM: Double = 0.0): Preview {
         val tour = mode == CoverageMode.TOUR
         val withBorders = mode.isSurvey || includeBorders
         val outerPasses = if (mode.isSurvey) 1 else borderPasses
@@ -447,7 +418,7 @@ object CoveragePlanner {
         data class SweepLine(val path: List<Point>, val cell: Int)
         fun sweep(angle: Int, phase: Double = sweepOptions?.phase ?: 0.5): List<SweepLine> {
             val radians = Math.toRadians(angle.toDouble())
-            val rotated = facingKeepOut(AffineTransformation.rotationInstance(-radians).transform(inset), radians, obstacles, facingObstacleClearanceM)
+            val rotated = FacingKeepOut.apply(AffineTransformation.rotationInstance(-radians).transform(inset), radians, obstacles, facingObstacleClearanceM)
             val inverse = AffineTransformation.rotationInstance(radians)
             if (sweepOptions?.decompose != null) {
                 return sweepOptions.decompose.invoke(rotated).flatMapIndexed { cell, geometry ->

@@ -1917,3 +1917,17 @@ notification: a pure pivot never counted as "no progress". A spin that turns les
 ("Turn blocked", `PivotStall`), on the gateway and on the pilot, and is handled like a refused turn: back-off and gentle
 restart once, then the "robot looks stuck" stop at the same place.
 Tests: `TurnStartTest.aSpinThatDoesNotTurnIsReportedAsABlockedTurn`.
+
+Version 1.25.15 (220): **Rows no longer end facing an obstacle up close, and the back-off after a refused turn is
+settable**. With nothing on the lawn, every refused turn of 2026-11-30 came within 1.06 m of the clothes line pole and
+within 25° of facing it, while the robot could always reverse: most likely the firmware refusing to turn towards an
+obstacle its camera sees close ahead, not the robot pressed against something. Three changes:
+- Planner: a "Turn clearance in front of obstacles" setting (mowing task, default 1.2 m, 0 = off) cuts two 30° cones along
+  the rows in front of and behind each mapped obstacle, so a row never ends facing it closer than that (`FacingKeepOut`).
+  Rows passing beside it are kept; the grass in the cones is left unmowed.
+- Recovery: "Back-off after a refused turn" (default 1.0 m, 0.2–2 m, was a fixed 20 cm), shortened to what the map allows
+  behind the robot.
+- Messages: the recovery status and the stop now name the mapped obstacle ahead and its distance, say the robot most likely
+  refuses to turn towards it, and point to the two settings; with no mapped obstacle ahead they say something unmapped
+  may be in front of it.
+Tests: `FacingKeepOutTest`, `TurnStartTest.aSecondRefusalAtTheSamePlaceSaysTheRobotLooksStuck`.

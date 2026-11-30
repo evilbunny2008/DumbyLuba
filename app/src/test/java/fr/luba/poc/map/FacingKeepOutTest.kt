@@ -19,7 +19,7 @@ class FacingKeepOutTest {
                 val bearing = Math.toDegrees(atan2(pole.y - end.y, pole.x - end.x))
                 val off = abs(((bearing - heading) % 360 + 540) % 360 - 180)
                 val d = end.distance(Point(pole.x, pole.y))
-                d.takeIf { off < CoveragePlanner.FACING_HALF_ANGLE_DEG - 2 && it < within }
+                d.takeIf { off < FacingKeepOut.FACING_HALF_ANGLE_DEG - 2 && it < within }
             }
         }
 

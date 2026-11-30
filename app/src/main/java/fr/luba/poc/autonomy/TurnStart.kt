@@ -3,6 +3,7 @@ package fr.luba.poc.autonomy
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.Point
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.sign
 
 /**
@@ -68,7 +69,7 @@ object TurnStart {
     /** Nearest of [obstacles] (centres) ahead of a robot at [at] facing [headingDegrees], or null. */
     fun obstacleAhead(at: Point, headingDegrees: Double, obstacles: List<Point>): Point? = obstacles.filter { o ->
         val d = at.distance(o)
-        d <= AHEAD_M && d > 1e-6 && abs(((Math.toDegrees(kotlin.math.atan2(o.y - at.y, o.x - at.x)) - headingDegrees) % 360 + 540) % 360 - 180) <= AHEAD_DEG
+        d <= AHEAD_M && d > 1e-6 && abs(((Math.toDegrees(atan2(o.y - at.y, o.x - at.x)) - headingDegrees) % 360 + 540) % 360 - 180) <= AHEAD_DEG
     }.minByOrNull { at.distance(it) }
 
     /**
