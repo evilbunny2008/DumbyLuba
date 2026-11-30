@@ -1,0 +1,44 @@
+package fr.luba.poc.autonomy
+
+import fr.luba.poc.i18n.AppLanguage
+import fr.luba.poc.i18n.I18n
+import fr.luba.poc.map.Point
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+
+class TurnStartTest {
+    @After fun reset() { I18n.chosen = AppLanguage.SYSTEM; I18n.override = null }
+
+    @Test fun rotationRampsUpFromStandstillAndStaysGentleAfterARefusal() {
+        assertEquals(-150, TurnStart.limit(-450, 0, gentle = false))
+        assertEquals(300, TurnStart.limit(450, 400, gentle = false))
+        assertEquals(-450, TurnStart.limit(-450, 800, gentle = false))
+        // A small correction is never raised.
+        assertEquals(40, TurnStart.limit(40, 0, gentle = false))
+        assertEquals(0, TurnStart.limit(0, 0, gentle = false))
+        assertEquals(-200, TurnStart.limit(-450, 2_000, gentle = true))
+        assertEquals(450, TurnStart.limit(450, 4_000, gentle = true))
+    }
+
+    @Test fun refusalIsTheErrorCodeInEitherLanguage() {
+        assertTrue(TurnStart.refused("Robot error -2804 · The robot control is delayed due to poor Bluetooth connection"))
+        assertTrue(TurnStart.refused("Erreur robot -2804 · Le contrôle du robot est retardé"))
+        assertFalse(TurnStart.refused("Robot error -2801"))
+        assertFalse(TurnStart.refused(null))
+    }
+
+    /** 2026-11-30: four refusals in a row at x -3.11, y -3.42. */
+    @Test fun aSecondRefusalAtTheSamePlaceSaysTheRobotLooksStuck() {
+        val spot = Point(-3.11, -3.42)
+        assertNull(TurnStart.refusal(emptyList(), spot))
+        for (language in listOf(AppLanguage.ENGLISH, AppLanguage.FRENCH)) {
+            I18n.chosen = language
+            val stuck = TurnStart.refusal(listOf(spot), Point(-3.0, -3.3))
+            assertNotNull(stuck); assertTrue(stuck!!, stuck.contains("-3.0") || stuck.contains("-3,0"))
+        }
+        assertNull("elsewhere", TurnStart.refusal(listOf(spot), Point(2.0, 1.0)))
+        val many = (1..TurnStart.MAX_PER_MISSION).map { Point(it * 3.0, 0.0) }
+        assertNotNull(TurnStart.refusal(many, Point(-10.0, -10.0)))
+    }
+}
