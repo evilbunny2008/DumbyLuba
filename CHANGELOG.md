@@ -1931,3 +1931,8 @@ obstacle its camera sees close ahead, not the robot pressed against something. T
   refuses to turn towards it, and point to the two settings; with no mapped obstacle ahead they say something unmapped
   may be in front of it.
 Tests: `FacingKeepOutTest`, `TurnStartTest.aSecondRefusalAtTheSamePlaceSaysTheRobotLooksStuck`.
+
+Version 1.25.16 (221): **The joystick works at low battery**. It refused any movement at 30 % or less ("Battery unknown
+or ≤30 %"), so on 2026-12-01 at 01:00, with the robot stopped next to the clothes line pole at 30 %, it could not even be
+driven back to the dock by hand. The joystick (blades OFF) is now refused only at 5 % or less, or with an unknown level.
+Tests: `RobotBleManuelTest`.

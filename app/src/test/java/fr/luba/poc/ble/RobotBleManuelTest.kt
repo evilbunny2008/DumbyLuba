@@ -223,8 +223,16 @@ class RobotBleManuelTest {
         assertFalse(bench.state.manualActive)
     }
 
-    @Test fun `battery at floor, manual control refused`() {
+    /** 2026-12-01: refused at 30 %, the robot could not be driven back to the dock by hand. */
+    @Test fun `low battery still drives, refused only nearly empty`() {
         bench.sim.battery = 30.0
+        bench.connect()
+        bench.ble.beginManualGesture()
+        assertTrue(bench.state.manualStatus, hold(250, 0, 1500))
+    }
+
+    @Test fun `battery at floor, manual control refused`() {
+        bench.sim.battery = ManualDrive.JOYSTICK_BATTERY_FLOOR.toDouble()
         bench.connect()
         bench.ble.beginManualGesture()
         assertFalse(bench.ble.manualInput(200, 0))

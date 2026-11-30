@@ -65,6 +65,13 @@ internal class ManualDrive(private val host: RobotBle) {
     private val queue get() = host.queue
     private val state get() = host.state
 
+    /**
+     * Battery floor of the joystick (blades OFF). 30 % until 2026-12-01: at 30 % after a stop next to the clothes line
+     * pole, the joystick refused to move the robot at all, so it could not even be driven back to the dock by hand. Only
+     * a nearly empty battery (or an unknown level) refuses now.
+     */
+    internal companion object { const val JOYSTICK_BATTERY_FLOOR = 5 }
+
     private var manualJob: Job? = null
     private var manualCommand = 0 to 0
     private var manualInputAt = 0L
@@ -106,7 +113,7 @@ internal class ManualDrive(private val host: RobotBle) {
             // 20: manual mode kept by the previous gesture for bumper detection (released a moment ago).
             check(t.robotState in listOf(11,20)) { tr("Robot not ready", "Robot non prêt") }
             val failure = TeachSafety.tickFailure(if (devicePrevious == 0L) null else SystemClock.elapsedRealtime()-devicePrevious,
-                t.battery,t.sensorStatus,30)
+                t.battery,t.sensorStatus,JOYSTICK_BATTERY_FLOOR)
             check(failure == null) { failure ?: tr("State unavailable", "État indisponible") }
             // Beyond the mapped zones or at a no-go zone, 25 does not prevent driving freely ([edgeLatchIgnored]); nor does a
             // positioning condition (41 weak satellite signal, 2026-10-22): the joystick does not need RTK and brings the robot under open sky.
@@ -138,7 +145,7 @@ internal class ManualDrive(private val host: RobotBle) {
                             check(now-manualInputAt <= 500) { tr("Joystick input stale", "Entrée joystick périmée") }
                             check(ModelTrial.testAllowed(state.value.selected?.name, now)) { tr("Model trial ended", "Essai du modèle terminé") }
                             val guard = TeachSafety.tickFailure(if (devicePrevious == 0L) null else now-devicePrevious,
-                                currentTelemetry.battery,currentTelemetry.sensorStatus,30)
+                                currentTelemetry.battery,currentTelemetry.sensorStatus,JOYSTICK_BATTERY_FLOOR)
                             // Precise reason in the log: on 10-14, "Protection / incompatible robot state" did not say that
                             // the robot had just published self-check 25.
                             check(guard == null) { guard ?: "" }
