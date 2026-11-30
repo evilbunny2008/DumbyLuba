@@ -112,6 +112,8 @@ class GatewayRobot(
     /** Acceleration of the phone mounted on the robot (fresh reading), attached to signal surveys for slope and terrain. */
     private val tilt: () -> PhoneGravity? = { null },
     private val orphanLimitMs: Long = GatewayAutonomy.ORPHAN_LIMIT_MS,
+    /** Gateway log only (not sent to the pilot): event, detail, fields ([StartTrace]). */
+    private val trace: (String, String, Map<String, Any?>) -> Unit = { _, _, _ -> },
     /** Automatic retries to the kept robot stop once the gateway has been unused (no pilot, no tracking) this long. */
     private val idleRetryMs: Long = IDLE_RETRY_MS,
 ) {
@@ -150,6 +152,8 @@ class GatewayRobot(
     @Volatile private var closed = false
     private var batchCounter = 0
     @Volatile private var ownWritten: ((String, Long) -> Unit)? = null
+    /** Writes and robot states of the first seconds of a tracking (under lock), null outside. */
+    private var startTrace: StartTrace? = null
     /** GATT code of the first tracking write refused by the robot, or null. */
     @Volatile private var ownWriteFailedCode: Int? = null
     private fun monotonicMs() = System.nanoTime() / 1_000_000
@@ -394,6 +398,7 @@ class GatewayRobot(
      */
     private fun urgentStop(reason: String, contact: LegContact?) {
         synchronized(lock) {
+            startTrace?.let { it.note(monotonicMs(), "URGENT $reason"); flushTrace("urgent stop") }
             if (!ready || link == null) return
             purgeOwnLocked()
             val payloads = if (contact != null) listOf(Commands().stop()) else (safety.emergencyPayloads() ?: listOf(Commands().stop()))
@@ -407,7 +412,7 @@ class GatewayRobot(
     private inner class LegHostImpl : LegHost {
         override fun env(hooks: LegHooks): LegEnv {
             observer.clearFailure(); observer.active = true; ownWriteFailedCode = null
-            synchronized(lock) { detachment.rearm() }
+            synchronized(lock) { detachment.rearm(); flushTrace("next tracking"); startTrace = StartTrace(monotonicMs(), queue.size) }
             return GatewayLegEnv(hooks)
         }
         override fun emergencyStop(): String = ownEmergencyStop()
@@ -521,6 +526,12 @@ class GatewayRobot(
         op.done?.offer(code)
         when (op) {
             is Op.Write -> {
+                startTrace?.let { t ->
+                    val now = monotonicMs()
+                    if (t.expired(now)) flushTrace("6 s")
+                    else if (op.last || op.owner != null) t.write(now, op.label ?: if (op.owner != null) "PILOT" else "STOP",
+                        op.setpoint, (Clock.now() - inFlightSince).toInt(), code, queue.size)
+                }
                 op.owner?.written(code, (Clock.now() - inFlightSince).toInt().coerceAtLeast(0))
                 if (op.label != null) {
                     if (code != RobotLink.GATT_SUCCESS) { if (ownWriteFailedCode == null) ownWriteFailedCode = code }
@@ -529,6 +540,14 @@ class GatewayRobot(
             }
             is Op.Rssi -> if (op.owner != null) op.owner.rssi(rssi, code) else ownRssi(rssi, code)
         }
+    }
+
+    /** Writes the start trace to the gateway log (under lock; written outside it). */
+    private fun flushTrace(why: String) {
+        val t = startTrace ?: return
+        startTrace = null
+        val (detail, fields) = t.entry(why)
+        timer.execute { runCatching { trace(StartTrace.EVENT, detail, fields) } }
     }
 
     /** Robot position less than 2 s old, or null. */
@@ -632,6 +651,7 @@ class GatewayRobot(
         override fun onNotification(link: RobotLink, bytes: ByteArray) = live {
             val boundary = !safety.incomingAssembling
             safety.notified(bytes)
+            startTrace?.state(monotonicMs(), observer.view.telemetry.robotState)
             val p = pilot ?: return@live
             if (!pilotSynced && boundary) pilotSynced = true
             if (pilotSynced) p.notification(bytes)

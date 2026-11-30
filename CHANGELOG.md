@@ -1841,3 +1841,10 @@ the robot, but every tracking starting with the blades waited for the robot to r
   Bluetooth connection" at the start of a cutting tracking) is withdrawn: -2804 came back with it (19:46:31, 19:50:03)
   and it delayed the simulated robot's commands. The cause of -2804 is not known yet.
 Tests: `LegRunnerTest.fixedHeightStartsCuttingWithoutAHeightReport`.
+
+Version 1.25.6 (211): **Gateway log: what the robot received at the start of each tracking**. -2804 "robot control is
+delayed due to poor Bluetooth connection" came back on 1.25.5 at 20:13:58, 2.4 s into a blades-OFF link after a back-off,
+the robot turning in place, link at -26 dBm: blades and height are not the cause, and neither phone recorded the writes.
+- `StartTrace`: the gateway's writes during the first 6 s of a tracking (label, motion setpoint, write time, queue) and
+  the robot states seen, written to the gateway log as `gateway_start_trace` when the window ends, on an immediate stop
+  (-2804 included) or at the next tracking. Not sent to the pilot.

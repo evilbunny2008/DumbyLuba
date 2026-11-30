@@ -148,7 +148,8 @@ class GatewayService : Service() {
                 update { it.copy(robot = robotState) }
                 // Notification: robot state (connected over Bluetooth, controlled or not) visible without opening the app.
                 runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(robotState.label)) }
-            }, onRemember = { address, name -> GatewayConfig.saveRobot(this, address, name) }, hostCheck = { health()?.autonomyFailure() }, cuttingCheck = { health()?.cuttingFailure() }, tilt = { tilt?.current()?.first })
+            }, onRemember = { address, name -> GatewayConfig.saveRobot(this, address, name) }, hostCheck = { health()?.autonomyFailure() }, cuttingCheck = { health()?.cuttingFailure() }, tilt = { tilt?.current()?.first },
+                trace = { event, detail, fields -> log.write(event, detail, fields) })
             robot = shared
             tilt = PhoneTiltSensor(this).also { it.start() }
             instance = this
