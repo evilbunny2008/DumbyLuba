@@ -263,8 +263,9 @@ private fun MowingSettingsGroups(form: MowingTaskForm, sheets: MapSheets, planni
             InfoNote(tr("Cutting height too high for several passes (at least 5 mm apart, ${cutHeights.maxMm} mm at most).", "Hauteur de coupe trop haute pour plusieurs passes (5 mm d'écart au moins, ${cutHeights.maxMm} mm au plus)."))
         SliderRow(tr("Task speed", "Vitesse de la tâche"), form.mowingSpeed, { form.mowingSpeed = it }, 0.2f..0.6f,
             valueLabel = "${Format.num(form.mowingSpeed.toDouble(), 2)} m/s")
-        // Perimeter offset (5 cm to 1 m) with the height and the speed; settings kept.
-        OuterOffsetSetting.Slider(form.borderPasses > 0)
+        // Perimeter offset (5 cm to 1 m) with the height and the speed; settings kept. Always settable: without a border
+        // loop it still sets how close the rows come to the boundary ([CoveragePlanner], bare inset).
+        OuterOffsetSetting.Slider(true)
     }
     WorkWindowGroup()
     SmartFeaturesGroup()

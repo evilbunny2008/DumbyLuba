@@ -1884,3 +1884,7 @@ lifts, pauses), so a short return looked several times longer than it is: on 202
 the runtime, the 25 % energy margin, the 60 s docking allowance and the reserve are unchanged. The finish-without-recharge
 estimate still uses the mowing factor, since it covers mowing.
 Tests: `ReturnReserveTest.aShortReturnIsPricedAtADriveNotAtTheMowingPace`.
+
+Version 1.25.11 (216): **The "Outer margin" setting can be changed with no border loop**. The slider was disabled whenever
+the outer border passes were set to 0, although the planner still uses the margin then: without a loop, the rows stop at
+the margin plus half a cut from the boundary (`CoveragePlanner`, bare inset). It is now always settable.
