@@ -298,6 +298,18 @@ class RobotBleDiversTest {
         } finally { server.close() }
     }
 
+    /** 2026-12-01 at 02:15: gateway app closed after an update, the pilot connected directly and the link kept dropping. */
+    @Test fun `gateway unreachable, no direct Bluetooth until the user asks for it`() {
+        val closed = java.net.ServerSocket(0).also { it.close() }.localPort
+        fr.luba.poc.gateway.GatewayConfig.save(bench.app, fr.luba.poc.gateway.GatewayConfig(fr.luba.poc.gateway.GatewayRole.CLIENT, "127.0.0.1", closed, pilotCode = "123456"))
+        bench.ble.scan(autoConnect = true)
+        bench.awaitReal(15_000, "end of scan") { !bench.state.scanning }
+        assertTrue(bench.state.status, bench.state.status.contains("nouvelle tentative"))
+        assertTrue(bench.state.events.none { it.contains("Bluetooth direct") || it.contains("Détection BLE pendant") })
+        bench.ble.scanDirectRequested()
+        assertTrue(bench.state.events.any { it.contains("Bluetooth direct demandé") })
+    }
+
     @Test fun `Bluetooth scan, adapter off then robot paired and listed`() {
         val adapter = bench.app.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter
         shadowOf(adapter).setEnabled(false)

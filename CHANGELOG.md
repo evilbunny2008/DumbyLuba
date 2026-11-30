@@ -1957,3 +1957,10 @@ Version 1.25.19 (224): **No deck height on the Yuka mini**. Its cutting height i
 longer shows any height for it: no cutting height, cutting passes or first pass height in the task settings (a single
 pass is planned), no height in the route summary, the running mowing, the live bar, the account status or the debug and
 blade test pages, and no "Cutting height" page in Service. The LUBA 2 keeps them all.
+
+Version 1.25.20 (225): **The pilot no longer connects to the robot over direct Bluetooth by itself**. With a gateway set up,
+a search that did not reach it fell back to direct Bluetooth: on 2026-12-01 at 02:15, with the gateway app closed by an
+update, the pilot took the robot's Bluetooth link from too far, it kept dropping and the mowing could not start (this is
+also the "app keeps connecting directly to the mower" seen earlier). An unreachable gateway is now retried, with a hint to
+check the app is open on the gateway phone; direct Bluetooth only happens from Service → Connection, "Connect over
+direct Bluetooth". Tests: `RobotBleDiversTest`.

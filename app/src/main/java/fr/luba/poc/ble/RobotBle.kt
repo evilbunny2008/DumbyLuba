@@ -650,9 +650,23 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             }
         } catch (error: Exception) { stopScan(); status(tr("Scan: ${error.javaClass.simpleName}", "Scan : ${error.javaClass.simpleName}")) }
     }
-    /** Search performed by the gateway phone mounted on the robot; same automatic resolution afterwards. */
-    /** [directFallback]: gateway unreachable → direct Bluetooth search (search requested); false for automatic reconnection. */
-    private fun scanThroughGateway(config: GatewayConfig, autoConnect: Boolean, directFallback: Boolean = true) {
+    /**
+     * Direct Bluetooth search asked for by the user while a gateway is configured (Connection page, "Connect over direct
+     * Bluetooth"): the only way this phone takes the robot's Bluetooth link itself. Until 2026-12-01 a search that did
+     * not reach the gateway fell back to direct Bluetooth on its own; with the gateway app closed after an update, the
+     * pilot connected directly at 02:15, the link dropped at that range and the mowing could not start. Cleared once the
+     * gateway is reached again.
+     */
+    fun scanDirectRequested() {
+        if (gatt != null || state.value.campaign.running || state.value.bladeTestActive) return
+        gatewayFallback = true
+        event("direct_requested", tr("Direct Bluetooth requested by the user", "Bluetooth direct demandé par l'utilisateur"))
+        scanDirect(autoConnect = false, fallback = true)
+    }
+
+    /** Search performed by the gateway phone mounted on the robot; same automatic resolution afterwards. Never falls back
+     * to direct Bluetooth by itself ([scanDirectRequested]): an unreachable gateway is retried later. */
+    private fun scanThroughGateway(config: GatewayConfig, autoConnect: Boolean) {
         stopScan()
         update { it.copy(scanning = true, devices = emptyList(), status = tr("Searching for the robot through the Wi-Fi gateway…", "Recherche du robot par la passerelle Wi-Fi…")) }
         event("scan", tr("BLE detection through the gateway", "Détection BLE par la passerelle"), mapOf("autoConnect" to autoConnect, "gateway" to config.host))
@@ -673,15 +687,16 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 status(tr("Gateway reached, but Bluetooth search impossible: ${refused.message}", "Passerelle jointe, mais recherche Bluetooth impossible : ${refused.message}"))
                 return@launch
             }
-            if (outcome.isFailure && !directFallback) {
-                // Automatic reconnection: the robot stays free for the gateway, new attempt later.
+            if (outcome.isFailure) {
+                // The robot stays free for the gateway: new attempt later, direct Bluetooth only on request.
                 gatewayFailures++
                 scanTimeout = null
                 stopScan()
                 val next = GatewayRetry.delayMs(gatewayFailures) / 1000
                 if (gatewayFailures == 1) event("gateway_retry_failed", tr("Gateway unreachable: automatic reconnection", "Passerelle injoignable : reconnexion automatique"),
                     mapOf("error" to outcome.exceptionOrNull()?.message))
-                status(tr("Gateway unreachable (${outcome.exceptionOrNull()?.message ?: "?"}): new attempt in $next s", "Passerelle injoignable (${outcome.exceptionOrNull()?.message ?: "?"}) : nouvelle tentative dans $next s") +
+                status(tr("Gateway unreachable (${outcome.exceptionOrNull()?.message ?: "?"}): new attempt in $next s. Check the DumbyLuba app is open on the gateway phone.",
+                    "Passerelle injoignable (${outcome.exceptionOrNull()?.message ?: "?"}) : nouvelle tentative dans $next s. Vérifiez que l'app DumbyLuba est ouverte sur le téléphone passerelle.") +
                     GatewayHealthStore.weakWifiHint())
                 return@launch
             }
@@ -689,14 +704,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 if (gatewayFailures > 0) event("gateway_retry_reached", tr("Gateway reached again", "Passerelle de nouveau jointe"), mapOf("failures" to gatewayFailures))
                 gatewayFailures = 0
             }
-            gatewayFallback = outcome.isFailure
-            if (outcome.isFailure) {
-                // Redmi absent or off: fall back to direct Bluetooth so control is not blocked.
-                event("gateway_fallback", tr("Gateway unreachable: direct Bluetooth search", "Passerelle injoignable : recherche Bluetooth directe"), mapOf("error" to outcome.exceptionOrNull()?.message))
-                scanTimeout = null
-                scanDirect(auto, fallback = true)
-                return@launch
-            }
+            gatewayFallback = false
             outcome.onSuccess { found ->
                 found.forEach { device -> event("scan_result", tr("Robot detected by the gateway", "Robot détecté par la passerelle"), mapOf("name" to device.name, "address" to device.address, "rssiDbm" to device.rssi)) }
                 update { it.copy(devices = found.sortedBy { d -> d.name }) }
@@ -1362,7 +1370,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         if (reconnectTimer?.isActive == true || closing) return
         val config = GatewayConfig.read(getApplication())
         if (config.role != GatewayRole.CLIENT || !config.validPilotCode()) return
-        scanThroughGateway(config, autoConnect = true, directFallback = false)
+        scanThroughGateway(config, autoConnect = true)
     }
     /** Consecutive failures of the automatic reconnection to the gateway (spacing of attempts). */
     private var gatewayFailures = 0

@@ -522,8 +522,16 @@ private fun ConnectionPage(robot: RobotBle, state: RobotUi, back: () -> Unit, op
         val gatewayRole = remember { GatewayConfig.read(context).role }
         if (gatewayRole == GatewayRole.GATEWAY)
             GatewayRobotNote()
-        if (gatewayRole == GatewayRole.CLIENT)
+        if (gatewayRole == GatewayRole.CLIENT) {
             InfoNote(tr("Search and connection through the gateway (Service → Wi-Fi gateway).", "Recherche et connexion par la passerelle (Service → Passerelle Wi-Fi)."))
+            // Direct Bluetooth only on request ([RobotBle.scanDirectRequested]): it takes the robot's only Bluetooth link.
+            if (disconnected) {
+                InfoNote(tr("Without the gateway, this phone can connect to the robot itself over Bluetooth: short range, and the gateway can no longer reach the robot until you disconnect.",
+                    "Sans la passerelle, ce téléphone peut se connecter lui-même au robot en Bluetooth : portée courte, et la passerelle ne peut plus joindre le robot tant que vous ne vous déconnectez pas."))
+                SecondaryPillButton(tr("Connect over direct Bluetooth", "Connecter en Bluetooth direct"), robot::scanDirectRequested, Modifier.fillMaxWidth(),
+                    enabled = !state.scanning && !state.campaign.running, icon = Icons.Rounded.Bluetooth)
+            }
+        }
         // Direct Bluetooth and a gateway announced on the Wi-Fi: offer to go through it instead of taking the robot's only link.
         val seen = state.gatewaySeen
         if (gatewayRole == GatewayRole.OFF && seen != null && disconnected) {
