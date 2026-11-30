@@ -73,6 +73,8 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         OuterOffsetSetting.init(applicationContext)
+        fr.luba.poc.map.FacingObstacleSetting.init(applicationContext)
+        fr.luba.poc.map.TurnBackOffSetting.init(applicationContext)
         BladeMaintenanceSettings.init(applicationContext)
         AccountMode.init(applicationContext)
         WorkWindowSetting.init(applicationContext)

@@ -15,9 +15,12 @@ import kotlin.math.sign
  * envelope; the heading moved 5° at most. 23 other starts with the same full-speed spin, elsewhere, went through. The
  * robot refuses to turn when it is pressed against something, and says Bluetooth.
  *
- * Hence: every range starts its rotation progressively ([limit]); after a refusal the pilot backs off and restarts with
- * a gentle turn ([LegSpec.gentleStart]); a second refusal at the same place stops the mission with a message saying the
- * robot looks stuck ([refusal]).
+ * Hence: every range starts its rotation progressively ([limit]); after a refusal the pilot backs off
+ * ([fr.luba.poc.map.TurnBackOffSetting]) and restarts with a gentle turn ([LegSpec.gentleStart]); a second refusal at
+ * the same place stops the mission ([refusal]). With nothing on the lawn (checked on 2026-11-30), every refusal of that
+ * evening was within 1.06 m of the clothes line pole and within 25° of facing it, while the robot could always reverse:
+ * most likely the firmware refusing to turn towards an obstacle its camera sees close ahead, so the planner also keeps
+ * row ends back from mapped obstacles ([fr.luba.poc.map.FacingObstacleSetting]).
  */
 object TurnStart {
     /** Firmware code of the refusal. */
@@ -28,8 +31,6 @@ object TurnStart {
     /** Gentle start after a refusal: rotation capped at [GENTLE_ANGULAR] for [GENTLE_MS]. */
     const val GENTLE_ANGULAR = 200
     const val GENTLE_MS = 4_000L
-    /** Back-off before the gentle restart. */
-    const val BACK_OFF_M = 0.20
     /** A refusal closer than this to a previous one: the same place. */
     const val SAME_SPOT_M = 0.5
     /** Refusals recovered in one mission. */
@@ -60,18 +61,45 @@ object TurnStart {
         return (sign(angular.toDouble()).toInt()) * minOf(abs(angular), cap)
     }
 
-    /** Refusal of a recovery: null to back off and restart gently, otherwise the reason to stop the mission. */
-    fun refusal(recovered: List<Point>, at: Point): String? = when {
-        recovered.any { it.distance(at) < SAME_SPOT_M } -> stuck(at)
-        recovered.size >= MAX_PER_MISSION -> tr("The robot refused to turn $MAX_PER_MISSION times in this mowing (error $CODE): check the wheels and the ground, then resume",
-            "Le robot a refusé de tourner $MAX_PER_MISSION fois pendant cette tonte (erreur $CODE) : vérifier les roues et le sol, puis reprendre")
+    /** Obstacle looked for ahead of the robot: within this distance and this angle of its nose. */
+    const val AHEAD_M = 2.5
+    const val AHEAD_DEG = 45.0
+
+    /** Nearest of [obstacles] (centres) ahead of a robot at [at] facing [headingDegrees], or null. */
+    fun obstacleAhead(at: Point, headingDegrees: Double, obstacles: List<Point>): Point? = obstacles.filter { o ->
+        val d = at.distance(o)
+        d <= AHEAD_M && d > 1e-6 && abs(((Math.toDegrees(kotlin.math.atan2(o.y - at.y, o.x - at.x)) - headingDegrees) % 360 + 540) % 360 - 180) <= AHEAD_DEG
+    }.minByOrNull { at.distance(it) }
+
+    /**
+     * Refusal of a recovery at [at]: null to back off and restart gently, otherwise the reason to stop the mission.
+     * [aheadM]: distance of a mapped obstacle ahead of the robot ([obstacleAhead]), null if none.
+     */
+    fun refusal(recovered: List<Point>, at: Point, aheadM: Double? = null): String? = when {
+        recovered.any { it.distance(at) < SAME_SPOT_M } -> stuck(at, aheadM)
+        recovered.size >= MAX_PER_MISSION -> tr("The robot refused to turn $MAX_PER_MISSION times in this mowing (error $CODE or no rotation). Check the robot, then resume",
+            "Le robot a refusé de tourner $MAX_PER_MISSION fois pendant cette tonte (erreur $CODE ou aucune rotation). Vérifier le robot, puis reprendre")
         else -> null
     }
 
-    fun stuck(at: Point): String = tr(
-        "The robot looks stuck at x %.1f, y %.1f: it refused to turn twice here, even gently after backing off (error $CODE, which the firmware reports as a poor Bluetooth connection; the link is fine). Check for something against it or under it, free it, then resume",
-        "Le robot semble coincé en x %.1f, y %.1f : il a refusé de tourner deux fois ici, même doucement après un recul (erreur $CODE, que le firmware présente comme une mauvaise liaison Bluetooth ; la liaison est bonne). Vérifier ce qui le bloque, le dégager, puis reprendre",
+    /** Mission stopped: the robot refused to turn twice at [at]. */
+    fun stuck(at: Point, aheadM: Double? = null): String = if (aheadM != null) tr(
+        "The robot refused to turn twice at x %.1f, y %.1f, with a mapped obstacle %.1f m ahead. It most likely refuses to turn towards an obstacle it sees close in front (the firmware reports error $CODE as a poor Bluetooth connection; the link is fine). Drive it clear with the joystick, then resume; raise \"Turn clearance in front of obstacles\" or \"Back-off after a refused turn\" if it keeps happening here",
+        "Le robot a refusé de tourner deux fois en x %.1f, y %.1f, avec un obstacle cartographié à %.1f m devant. Il refuse très probablement de tourner vers un obstacle qu'il voit de près (le firmware présente l'erreur $CODE comme une mauvaise liaison Bluetooth ; la liaison est bonne). Le dégager au joystick, puis reprendre ; augmenter « Dégagement de rotation devant les obstacles » ou « Recul après un refus de tourner » si cela se répète ici",
+    ).format(at.x, at.y, aheadM) else tr(
+        "The robot refused to turn twice at x %.1f, y %.1f, even gently after backing off (error $CODE, which the firmware reports as a poor Bluetooth connection, or no rotation at all). No mapped obstacle is ahead: something unmapped may be in front of it or the ground may hold a wheel. Drive it clear with the joystick, then resume",
+        "Le robot a refusé de tourner deux fois en x %.1f, y %.1f, même doucement après un recul (erreur $CODE, que le firmware présente comme une mauvaise liaison Bluetooth, ou aucune rotation). Aucun obstacle cartographié devant : quelque chose de non cartographié est peut-être devant lui, ou le sol retient une roue. Le dégager au joystick, puis reprendre",
     ).format(at.x, at.y)
+
+    /** Status while recovering: back-off of [backOffM] (0: none possible), mapped obstacle [aheadM] ahead or null. */
+    fun recovering(backOffM: Double, aheadM: Double?): String {
+        val why = if (aheadM != null) tr("obstacle %.1f m ahead".format(aheadM), "obstacle à %.1f m devant".format(aheadM))
+            else tr("no mapped obstacle ahead", "aucun obstacle cartographié devant")
+        return if (backOffM >= 0.05) tr("The robot refused to turn (%s) · backing off %.1f m, then a gentle turn".format(why, backOffM),
+            "Le robot a refusé de tourner (%s) · recul de %.1f m, puis rotation douce".format(why, backOffM))
+        else tr("The robot refused to turn (%s) · no room to back off, gentle turn from here".format(why),
+            "Le robot a refusé de tourner (%s) · pas de place pour reculer, rotation douce d'ici".format(why))
+    }
 }
 
 /**

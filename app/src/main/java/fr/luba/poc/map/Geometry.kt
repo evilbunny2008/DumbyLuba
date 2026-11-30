@@ -209,8 +209,9 @@ object Geometry {
              robot:RobotEnvelope = RobotEnvelope.LUBA2,
              recordedBoundary:Boolean=false, basePoint:Point?=null,
              outerOffsetM:Double=CoveragePlanner.RECORDED_OUTER_OFFSET_M,
-             turnStyle:TurnStyle=TurnStyle.FAST, speedMps:Double=0.3, cutWidthM:Double=spacing, onProgress:(Preview)->Unit={}):Preview =
+             turnStyle:TurnStyle=TurnStyle.FAST, speedMps:Double=0.3, cutWidthM:Double=spacing, facingObstacleClearanceM:Double=0.0,
+             onProgress:(Preview)->Unit={}):Preview =
         CoveragePlanner.plan(zone,holes,spacing,margin,mode,borders,borderPasses,noGoPasses,obstacles,robot,recordedBoundary,basePoint,onProgress,
-            outerOffsetM=outerOffsetM,turnStyle=turnStyle,speedMps=speedMps,cutWidthM=cutWidthM)
+            outerOffsetM=outerOffsetM,turnStyle=turnStyle,speedMps=speedMps,cutWidthM=cutWidthM,facingObstacleClearanceM=facingObstacleClearanceM)
     fun demo()=RobotMap(listOf(MapShape(1,0,listOf(Point(0.0,0.0),Point(16.0,0.0),Point(16.0,11.0),Point(0.0,11.0))),MapShape(2,1,listOf(Point(6.0,4.0),Point(9.0,4.0),Point(9.0,7.0),Point(6.0,7.0)))),true,"DÉMONSTRATION · " + tr("fictional map", "carte fictive"))
 }

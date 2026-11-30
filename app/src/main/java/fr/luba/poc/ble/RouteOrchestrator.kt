@@ -700,23 +700,30 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val heading=routeReckoning.heading(requireNotNull(live.heading))
             val now=SystemClock.elapsedRealtime()
             turnRefusals.removeAll { now-it.second>TURN_REFUSAL_MEMORY_MS }
-            val refusal=TurnStart.refusal(turnRefusals.map { it.first },position)
+            val aheadPoint=TurnStart.obstacleAhead(position,heading,dockFitted(state.value.obstacles+presumedObstacles+discovered).map { Point(it.x,it.y) })
+            val refusal=TurnStart.refusal(turnRefusals.map { it.first },position,aheadPoint?.distance(position))
             turnRefusals.add(position to now)
             event("route_turn_refused",tr("Robot refused to turn (error ${TurnStart.CODE})", "Le robot a refusé de tourner (erreur ${TurnStart.CODE})"),
                 mapOf("edge" to refused.index,"x" to position.x,"y" to position.y,"heading" to heading,"count" to turnRefusals.size,
                     "reason" to refused.message,"stopped" to (refusal!=null)))
             refusal?.let { error(it) }
             gentleStartNext=true
-            routeStatus(RoutePhase.FOLLOWING,tr("The robot refused to turn: probably pressed against something · backing off %.0f cm, then a gentle turn",
-                "Le robot a refusé de tourner : probablement appuyé contre quelque chose · recul de %.0f cm, puis rotation douce").format(TurnStart.BACK_OFF_M*100))
+            // Straight back-off of the set length ([TurnBackOffSetting]), shortened to what the map allows behind the robot.
+            val physical=routePhysicalRoutes ?: missionRoutes
+            val wanted=TurnBackOffSetting.meters
             val rad=Math.toRadians(heading)
-            val target=Point(position.x-TurnStart.BACK_OFF_M*cos(rad),position.y-TurnStart.BACK_OFF_M*sin(rad))
-            try {
-                safetyTests.reverseStraight(position,target,heading,routePhysicalRoutes ?: missionRoutes,heightMm,"ROUTE",recovering=true,degreesPerUnit=routeReckoning.degreesPerUnit)
+            val behind=listOf(Point(position.x-(wanted+0.2)*cos(rad),position.y-(wanted+0.2)*sin(rad)),position)
+            val target=ObstacleBypass.backOffCandidates(physical,position,heading,behind,wanted).lastOrNull()
+            val ahead=aheadPoint
+            event("route_turn_refused_back_off",tr("Back-off after the refused turn", "Recul après le refus de tourner"),
+                mapOf("wantedM" to wanted,"possibleM" to target?.distance(position),"obstacleAheadM" to ahead?.distance(position)))
+            routeStatus(RoutePhase.FOLLOWING,TurnStart.recovering(target?.distance(position) ?: 0.0,ahead?.distance(position)))
+            if (target!=null) try {
+                safetyTests.reverseStraight(position,target,heading,physical,heightMm,"ROUTE",recovering=true,degreesPerUnit=routeReckoning.degreesPerUnit)
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (failed: Exception) {
-                // Back-off impossible (edge behind, slip): the gentle turn is still tried from here.
-                event("route_turn_refused_back_off",tr("Back-off after the refused turn not done: ${failed.message}", "Recul après le refus de tourner non fait : ${failed.message}"))
+                // Back-off interrupted (slip, protection): the gentle turn is still tried from where the robot is.
+                event("route_turn_refused_back_off",tr("Back-off after the refused turn not finished: ${failed.message}", "Recul après le refus de tourner non terminé : ${failed.message}"))
             }
             return recoverDrift(RouteDrift(refused.index,tr("Turn refused by the robot (error ${TurnStart.CODE})", "Rotation refusée par le robot (erreur ${TurnStart.CODE})")),protection=true)
         }

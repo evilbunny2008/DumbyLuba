@@ -35,6 +35,8 @@ data class PlanningConfig(val spacingM: Double = 0.25, val marginM: Double = 0.6
     val outerOffsetM: Double = CoveragePlanner.RECORDED_OUTER_OFFSET_M,
     /** U-turns between the passes ([fr.luba.poc.map.TurnOptimizer]). */
     val turnStyle: TurnStyle = TurnStyle.FAST,
+    /** Rows ending facing a local obstacle stop this far from it ([fr.luba.poc.map.CoveragePlanner.facingKeepOut]); 0: off. */
+    val facingObstacleClearanceM: Double = 0.0,
     /** Direction of the passes of the straight-row modes ([fr.luba.poc.map.usesOrientation]). */
     val orientation: OrientationMode = OrientationMode.AUTOMATIC,
     /** Angle of [OrientationMode.MANUAL]: direction of the passes, counter-clockwise from the map's x axis. */

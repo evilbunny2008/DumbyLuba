@@ -266,6 +266,9 @@ private fun MowingSettingsGroups(form: MowingTaskForm, sheets: MapSheets, planni
         // Perimeter offset (5 cm to 1 m) with the height and the speed; settings kept. Always settable: without a border
         // loop it still sets how close the rows come to the boundary ([CoveragePlanner], bare inset).
         OuterOffsetSetting.Slider(true)
+        // Refused turns near obstacles ([fr.luba.poc.autonomy.TurnStart]): row ends kept back, back-off distance.
+        FacingObstacleSetting.Slider()
+        TurnBackOffSetting.Slider()
     }
     WorkWindowGroup()
     SmartFeaturesGroup()

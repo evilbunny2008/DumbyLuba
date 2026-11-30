@@ -38,6 +38,14 @@ class TurnStartTest {
             assertNotNull(stuck); assertTrue(stuck!!, stuck.contains("-3.0") || stuck.contains("-3,0"))
         }
         assertNull("elsewhere", TurnStart.refusal(listOf(spot), Point(2.0, 1.0)))
+        // With the clothes line pole 0.7 m ahead, the message names it and the settings to raise.
+        I18n.override = "en"
+        val pole = Point(-3.80, -3.26)
+        val ahead = TurnStart.obstacleAhead(spot, 167.0, listOf(pole, Point(5.0, 5.0)))
+        assertEquals(pole, ahead)
+        assertNull("behind the robot", TurnStart.obstacleAhead(spot, -13.0, listOf(pole)))
+        val named = TurnStart.refusal(listOf(spot), spot, ahead!!.distance(spot))!!
+        assertTrue(named, named.contains("0.7 m ahead") && named.contains("Turn clearance in front of obstacles"))
         val many = (1..TurnStart.MAX_PER_MISSION).map { Point(it * 3.0, 0.0) }
         assertNotNull(TurnStart.refusal(many, Point(-10.0, -10.0)))
     }
