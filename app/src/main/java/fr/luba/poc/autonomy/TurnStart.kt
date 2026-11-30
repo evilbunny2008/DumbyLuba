@@ -35,8 +35,18 @@ object TurnStart {
     /** Refusals recovered in one mission. */
     const val MAX_PER_MISSION = 4
 
-    /** Stop reason (gateway or pilot, either language) that is a turn refused by the robot. */
-    fun refused(reason: String?): Boolean = reason != null && reason.contains(CODE.toString())
+    /** A spin on the spot that turned less than [STALL_DEGREES] in [STALL_MS] is blocked ([PivotStall]). */
+    const val STALL_MS = 6_000L
+    const val STALL_DEGREES = 10.0
+    private val BLOCKED_MARKERS = listOf("Turn blocked", "Rotation bloquée")
+
+    /** Stop reason (gateway or pilot, either language) that is a turn refused by the robot, or a spin that did not turn. */
+    fun refused(reason: String?): Boolean = reason != null &&
+        (reason.contains(CODE.toString()) || BLOCKED_MARKERS.any { reason.contains(it, ignoreCase = true) })
+
+    /** Stop reason of a blocked spin on edge [edge] (numbered from 1). */
+    fun blocked(edge: Int): String = tr("Turn blocked: heading unchanged for ${STALL_MS / 1000} s while spinning on the spot (edge $edge)",
+        "Rotation bloquée : cap inchangé depuis ${STALL_MS / 1000} s en pivot sur place (arête $edge)")
 
     /**
      * Rotation set point [angular] [sinceStartMs] after the first motion command of a range: progressive over [RAMP_MS],
@@ -62,4 +72,24 @@ object TurnStart {
         "The robot looks stuck at x %.1f, y %.1f: it refused to turn twice here, even gently after backing off (error $CODE, which the firmware reports as a poor Bluetooth connection; the link is fine). Check for something against it or under it, free it, then resume",
         "Le robot semble coincé en x %.1f, y %.1f : il a refusé de tourner deux fois ici, même doucement après un recul (erreur $CODE, que le firmware présente comme une mauvaise liaison Bluetooth ; la liaison est bonne). Vérifier ce qui le bloque, le dégager, puis reprendre",
     ).format(at.x, at.y)
+}
+
+/**
+ * Spin on the spot that does not turn. 2026-11-30, 23:59:30: after the back-off, the gentle spin (200) was sent for
+ * more than 40 s with the heading fixed at 168.4°, robot 1 m from the clothes line pole, no error from the robot. A pure
+ * pivot never counted as "no progress", so the tracking went on forever, silently. Fed with every motion command and
+ * the heading measured by the robot.
+ */
+class PivotStall(private val windowMs: Long = TurnStart.STALL_MS, private val minDegrees: Double = TurnStart.STALL_DEGREES) {
+    private var since = -1L
+    private var startHeading = 0.0
+
+    /** True once a spin on the spot ([linear] 0, [angular] not 0) has turned less than [minDegrees] for [windowMs]. */
+    fun update(now: Long, linear: Int, angular: Int, heading: Double?): Boolean {
+        if (linear != 0 || angular == 0 || heading == null || !heading.isFinite()) { since = -1L; return false }
+        if (since < 0 || turned(startHeading, heading) >= minDegrees) { since = now; startHeading = heading; return false }
+        return now - since >= windowMs
+    }
+
+    private fun turned(a: Double, b: Double): Double = abs(((b - a) % 360 + 540) % 360 - 180)
 }

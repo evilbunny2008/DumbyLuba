@@ -1909,3 +1909,11 @@ turn gently (150, 232, 312) and still got -2804: spinning there sweeps the chass
 general robot-error handling (`RobotAlertCenter`) stopped the mowing on the -2804 itself, before the gateway's result
 reached the back-off and gentle restart of 1.25.12. During gateway tracking a -2804 is now left to that result (the
 gateway has already stopped the robot); elsewhere it still stops as before.
+
+Version 1.25.14 (219): **A spin on the spot that does not turn no longer leaves the robot standing silently**. On
+2026-12-01 at 23:59:30 (pilot clock) the back-off and gentle restart of 1.25.13 ran, then the gentle spin (200) was sent
+for more than 40 s with the heading fixed at 168.4°, robot 1 m from the clothes line pole, no error from the robot and no
+notification: a pure pivot never counted as "no progress". A spin that turns less than 10° in 6 s now stops the tracking
+("Turn blocked", `PivotStall`), on the gateway and on the pilot, and is handled like a refused turn: back-off and gentle
+restart once, then the "robot looks stuck" stop at the same place.
+Tests: `TurnStartTest.aSpinThatDoesNotTurnIsReportedAsABlockedTurn`.

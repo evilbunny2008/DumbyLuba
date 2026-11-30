@@ -41,4 +41,19 @@ class TurnStartTest {
         val many = (1..TurnStart.MAX_PER_MISSION).map { Point(it * 3.0, 0.0) }
         assertNotNull(TurnStart.refusal(many, Point(-10.0, -10.0)))
     }
+
+    /** 2026-11-30, 23:59:30: gentle spin sent for 40 s, heading fixed at 168.4°. */
+    @Test fun aSpinThatDoesNotTurnIsReportedAsABlockedTurn() {
+        val stall = PivotStall()
+        var t = 0L
+        var blocked = false
+        while (t <= TurnStart.STALL_MS + 200) { blocked = stall.update(t, 0, -200, 168.4); if (blocked) break; t += 200 }
+        assertTrue("blocked after ${t} ms", blocked && t >= TurnStart.STALL_MS)
+        assertTrue(TurnStart.refused(TurnStart.blocked(1)))
+        // Turning normally, or driving, never trips it; across north too.
+        val turning = PivotStall()
+        assertFalse((0..100).any { i -> turning.update(i * 200L, 0, 300, (355.0 + i * 3) % 360) })
+        val driving = PivotStall()
+        assertFalse((0..100).any { i -> driving.update(i * 200L, 120, 0, 90.0) })
+    }
 }

@@ -16,6 +16,7 @@ import fr.luba.poc.autonomy.LegProgress
 import fr.luba.poc.autonomy.LegRunner
 import fr.luba.poc.autonomy.LegSpec
 import fr.luba.poc.autonomy.RemoteLegs
+import fr.luba.poc.autonomy.PivotStall
 import fr.luba.poc.autonomy.TurnStart
 import fr.luba.poc.diagnostics.*
 import fr.luba.poc.difficulty.DifficultyKind
@@ -799,6 +800,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val follower=PathFollower(path,from,to,finalArrivalM).also { it.slide = difficulties.slideVelocity(); routeReckoning.slide = it.slide }
             // First motion command of the range: rotation started progressively from standstill ([TurnStart]).
             var motionStart=-1L
+            val pivotStall=PivotStall()
             val gentle=gentleStartNext
             val manoeuvreStats = ManoeuvreStats(path)
             val returnFrom=ReturnDrift.returnFrom(path,engine.baseApproach)
@@ -944,6 +946,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 val linear = command.linear
                 if (motionStart<0 && (linear!=0 || command.angular!=0)) motionStart=now
                 val angular = TurnStart.limit(command.angular,now-motionStart,gentle)
+                if (pivotStall.update(now,linear,angular,reportedHeading)) throw RouteTurnRefused(follower.index,TurnStart.blocked(follower.index+1))
                 if (linear == 0) progressAt=now
                 if (now-progressAt >= 15000) throw RouteBlocked(follower.index,tr("No progress for 15 s (edge ${follower.index+1})", "Absence de progression depuis 15 s (arête ${follower.index+1})"))
                 check(now-begin < budgetMs) { tr("Range too long: %.0f m not covered in %d s", "Plage trop longue : %.0f m non parcourus en %d s").format(meters,budgetMs/1000) }
