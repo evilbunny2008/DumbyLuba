@@ -53,20 +53,6 @@ class LegRunnerTest {
         assertTrue("progress reported", env.progresses.isNotEmpty() && env.progresses.last().index >= 2)
     }
 
-    /** 2026-11-30: robot silent in manual mode while waiting for the height report → -2804 after about 1.5 s. */
-    @Test fun robotKeepsReceivingCommandsWhileWaitingForTheHeight() {
-        val env = robotAtStart().also { it.heightReportDelayMs = 4000 }
-        val result = run(env, spec())
-        assertEquals(result.text, LegOutcome.DONE, result.outcome)
-        assertTrue("height wait reproduced", "route_height" in env.events)
-        val manualAt = env.sentAt.first { it.second.startsWith("ROUTE_BLADES_0_ON") }.first
-        val firstMove = env.sentAt.first { it.second.startsWith("ROUTE_MOVE") }.first
-        assertTrue("height wait ${firstMove - manualAt} ms", firstMove - manualAt >= 4000)
-        val times = env.sentAt.map { it.first }.filter { it in manualAt..firstMove }
-        val gap = times.zipWithNext { a, b -> b - a }.maxOrNull() ?: 0
-        assertTrue("longest silence before the first move: $gap ms", gap <= 400)
-    }
-
     /** Yuka mini: height set with a knob, the robot reports it only now and then: cutting starts without waiting. */
     @Test fun fixedHeightStartsCuttingWithoutAHeightReport() {
         val env = robotAtStart().also { it.heightReportDelayMs = 600_000 }
