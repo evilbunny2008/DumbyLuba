@@ -103,6 +103,18 @@ object DriftRecovery {
     fun bodyInside(physical: TrajectoryPlanner, position: Point, headingDegrees: Double): Boolean =
         physical.footprintSafe(RobotPose(position, headingDegrees))
 
+    /** Mapped obstacles within this distance: a back-off must not bring the robot closer to them. */
+    const val OBSTACLE_BACK_OFF_RANGE_M = 1.5
+
+    /**
+     * Back-off from [position] to [backOff] bringing the robot closer to one of [obstacles] (centres) within
+     * [OBSTACLE_BACK_OFF_RANGE_M]. 2026-12-01 at 00:55: 10 cm back towards the clothes line pole, 0.72 m behind the
+     * robot, refused by the robot (-2804) and the mowing stopped.
+     */
+    fun towardsObstacle(position: Point, backOff: Point, obstacles: List<Point>): Boolean = obstacles.any { o ->
+        o.distance(position) < OBSTACLE_BACK_OFF_RANGE_M && o.distance(backOff) < o.distance(position) - 0.01
+    }
+
     /** Trail breaks ([MissionTrail.BREAK]) excluded: never back off along an untravelled jump. */
     private fun distanceToTrail(p: Point, trail: List<Point>): Double = MissionTrail.distance(p, trail)
 
@@ -191,7 +203,8 @@ object DriftRecovery {
      * area ([EdgeContactKind.LIMIT]), back-off of at least 30 cm first ([limitStarts]).
      */
     fun plan(routes: TrajectoryPlanner, physical: TrajectoryPlanner, path: List<SimEdge>, origins: List<Int>?, index: Int,
-             position: Point, headingDegrees: Double, trail: List<Point>, skipM: Double = 0.0, afterContact: Boolean = false): DriftPlan {
+             position: Point, headingDegrees: Double, trail: List<Point>, skipM: Double = 0.0, afterContact: Boolean = false,
+             obstacles: List<Point> = emptyList()): DriftPlan {
         require(index in path.indices) { tr("Interrupted edge outside the route", "Arête interrompue hors trajet") }
         require(origins == null || origins.size == path.size)
         require(position.x.isFinite() && position.y.isFinite() && headingDegrees.isFinite()) { tr("Invalid robot pose", "Pose du robot invalide") }
@@ -202,7 +215,8 @@ object DriftRecovery {
         // the mowing stopped, while the manual resume from the same pose left with a 30 cm escape ahead.
         // After a contact at the limit ([afterContact]): a back-off first, always ([limitStarts]); no escape ahead.
         val starts: List<Point?> = if (afterContact) limitStarts(physical, position, headingDegrees, trail)
-            else starts(physical, position, headingDegrees, trail).let { if (inside) it else it + null }
+            else starts(physical, position, headingDegrees, trail).filter { it == null || !towardsObstacle(position, it, obstacles) }
+                .let { if (inside) it else it + null }
         fun noStart() = (if (trail.isEmpty()) tr("Back-off impossible: robot trail missing", "Recul impossible : trace du robot absente")
             else tr("Back-off impossible: chassis outside the zone along the whole trail within %.0f cm behind the robot",
                 "Recul impossible : châssis hors de la zone sur toute la trace à moins de %.0f cm derrière le robot").format(MAX_BACK_OFF_M * 100)) +

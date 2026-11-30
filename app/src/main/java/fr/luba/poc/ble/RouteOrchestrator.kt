@@ -808,6 +808,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             // First motion command of the range: rotation started progressively from standstill ([TurnStart]).
             var motionStart=-1L
             val pivotStall=PivotStall()
+            val escapeLatch=FollowObstacleGuard.EscapeLatch()
             val gentle=gentleStartNext
             val manoeuvreStats = ManoeuvreStats(path)
             val returnFrom=ReturnDrift.returnFrom(path,engine.baseApproach)
@@ -966,21 +967,23 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     else RobotPose(Point(position.x+reach*cos(rad),position.y+reach*sin(rad)),heading)
                 // Clearance out of an obstacle's reserve: same checks, obstacles at their physical radius.
                 // Recorded obstacles and those discovered during the mission (contacts) checked together.
-                val escaping = follower.escaping(position)
-                val intruding = dockFitted(state.value.obstacles + presumedObstacles + discovered).filter { obstacle ->
+                val escapeEdge = follower.escaping(position)
+                val guarded = dockFitted(state.value.obstacles + presumedObstacles + discovered)
+                fun hits(escaping: Boolean) = guarded.filter { obstacle ->
                     FollowObstacleGuard.intrudes(Point(obstacle.x,obstacle.y),position,next.position,
                         obstacle.radiusM,obstacle.exclusionRadiusM,obstacle.id in plannedObstacles,escaping)
                 }
+                val intruding = hits(escapeLatch.update(escapeEdge) { hits(false).isNotEmpty() })
                 // Obstacle added during the mission (absent from the prepared route): bypass.
                 val added = intruding.filter { it.id !in plannedObstacles }
                 if (shown && added.isNotEmpty()) throw ObstacleEncounter(follower.index, null, added, tr("Obstacle added on the route", "Obstacle ajouté sur le trajet"))
                 // Obstacle already bypassed by the route, robot entered its reserve (slip, pivot): back-off and link.
                 if (intruding.isNotEmpty() && added.isEmpty()) throw RouteDrift(follower.index,DriftRecovery.OBSTACLE_RESERVE)
                 check(intruding.isEmpty()) { tr("Local obstacle added inside the robot envelope", "Obstacle local ajouté dans l'enveloppe robot") }
-                val envelopeRoutes = if (escaping) routePhysicalRoutes ?: missionRoutes else missionRoutes
+                val envelopeRoutes = if (escapeEdge) routePhysicalRoutes ?: missionRoutes else missionRoutes
                 // Oriented envelope only with a confirmed heading; otherwise slow advance, centre and deviation checked.
                 // Escape in a straight line of a chassis already overlapping an edge: allowed while it only moves away.
-                val leaving = escaping && next.position != position && envelopeRoutes.leavesStraight(position,next.position,heading)
+                val leaving = escapeEdge && next.position != position && envelopeRoutes.leavesStraight(position,next.position,heading)
                 if (headingTrusted && !leaving && envelopeRoutes.motionCollision(RobotPose(position,heading),next)!=null)
                     throw RouteDrift(follower.index,tr("Robot envelope outside the safe corridor", "Enveloppe robot hors du couloir sûr"))
                 if (blades && now>=keepalive) { host.send(commands.manualBlades(true,heightMm),"ROUTE_BLADES_KEEPALIVE"); keepalive=now+600 }
@@ -1645,7 +1648,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val pathNow=routeEdges; val originsNow=routeOrigins; val routesNow=missionRoutes
             val plan=try { withContext(Dispatchers.Default) {
                 DriftRecovery.plan(routesNow,physical,pathNow,originsNow,drift.index.coerceIn(pathNow.indices),position,heading,trail,
-                    skipM=if (protection) 0.0 else driftStreak*DriftRecovery.SAME_SPOT_M) } }
+                    skipM=if (protection) 0.0 else driftStreak*DriftRecovery.SAME_SPOT_M,
+                    obstacles=dockFitted(state.value.obstacles+presumedObstacles+discovered).map { Point(it.x,it.y) }) } }
                 catch (error: IllegalArgumentException) { throw IllegalStateException(tr("${drift.message}: ${error.message}", "${drift.message} : ${error.message}")) }
             event("route_drift_recovery",tr("Trajectory exit recovered: back-off then link to the route", "Sortie de trajectoire rattrapée : recul puis raccord au trajet"),mapOf("reason" to drift.message,
                 "edge" to drift.index,"x" to position.x,"y" to position.y,"heading" to heading,"count" to driftRecoveries,"streak" to driftStreak,

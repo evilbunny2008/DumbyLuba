@@ -23,6 +23,21 @@ import kotlin.math.max
 object FollowObstacleGuard {
     const val PLANNED_TOLERANCE_M = 0.15
 
+    /**
+     * Escape rules kept after the escape edge until the robot is out of the tracking reserve. 2026-12-01 at 00:55: start
+     * 0.47 m from the clothes line pole (margin just raised to 0.4 m), escape of 0.75 m ending 0.74 m from it, inside the
+     * tracking reserve (0.78 m) where the route planner still allowed the next edge: stopped on edge 3 while moving away
+     * ("Local obstacle inside the robot envelope"), then a back-off towards the pole refused by the robot (-2804).
+     */
+    class EscapeLatch {
+        private var latched = false
+        /** [escapeEdge]: on an escape edge; [inside]: the robot is still inside the tracking reserve of an obstacle. */
+        fun update(escapeEdge: Boolean, inside: () -> Boolean): Boolean {
+            latched = escapeEdge || latched && inside()
+            return latched
+        }
+    }
+
     fun reachM(radiusM: Double, exclusionRadiusM: Double, planned: Boolean, escaping: Boolean,
                robot: RobotEnvelope = RobotEnvelope.LUBA2): Double = robot.turnClearanceM + when {
         escaping -> radiusM

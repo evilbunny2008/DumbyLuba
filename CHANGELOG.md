@@ -1936,3 +1936,10 @@ Version 1.25.16 (221): **The joystick works at low battery**. It refused any mov
 or ≤30 %"), so on 2026-12-01 at 01:00, with the robot stopped next to the clothes line pole at 30 %, it could not even be
 driven back to the dock by hand. The joystick (blades OFF) is now refused only at 5 % or less, or with an unknown level.
 Tests: `RobotBleManuelTest`.
+Also in 1.25.16: **leaving an obstacle's reserve no longer stops the mowing just after the escape**. On 2026-12-01 at
+00:55, after raising the clothes line pole's margin to 0.4 m, the robot started 0.47 m from it, escaped straight ahead to
+0.74 m and was stopped on the next edge while moving away ("Local obstacle inside the robot envelope", tracking reserve
+0.78 m); the recovery then backed it 10 cm towards the pole, the robot refused (-2804) and the mowing stopped. The escape
+rules now stay on until the robot is out of the tracking reserve (it is still stopped if it moves back towards the
+obstacle), on the gateway and the pilot, and the recovery never backs off towards a mapped obstacle within 1.5 m (the
+escape ahead is used instead). Tests: `EscapeNearPoleTest`.

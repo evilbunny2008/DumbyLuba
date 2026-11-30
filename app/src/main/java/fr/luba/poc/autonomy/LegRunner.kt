@@ -267,6 +267,7 @@ class LegRunner(
         // First motion command of the range: rotation started progressively from standstill ([TurnStart]).
         var motionStart = -1L
         val pivotStall = PivotStall()
+        val escapeLatch = FollowObstacleGuard.EscapeLatch()
         val follower = PathFollower(path, from, to, finalArrivalM).also { it.slide = slideVelocity }
         val returnFrom = ReturnDrift.returnFrom(path, spec.baseApproach)
         // End of range confirmed by a position measured after the stop (except the base approach, followed by docking).
@@ -440,17 +441,18 @@ class LegRunner(
                 val next = if (linear == 0) RobotPose(position, heading + if (angular > 0) 6.0 else -6.0)
                     else RobotPose(Point(position.x + reach * cos(rad), position.y + reach * sin(rad)), heading)
                 // Escape out of an obstacle reserve: same checks, obstacles at their physical radius.
-                val escaping = follower.escaping(position)
+                val escapeEdge = follower.escaping(position)
+                val escaping = escapeLatch.update(escapeEdge) { obstacleHits(position, next.position, false).isNotEmpty() }
                 val intruding = obstacleHits(position, next.position, escaping)
                 // Obstacle added during the mission (absent from the prepared route): bypass.
                 val added = intruding.filter { !it.planned }
                 if (spec.shown && added.isNotEmpty()) throw LegEncounter(follower.index, null, added, tr("Obstacle added on the route", "Obstacle ajouté sur le trajet"))
                 // Obstacle already bypassed by the route: the pilot resumes with a back-off and a link ([DriftRecovery]).
                 check(intruding.isEmpty()) { if (added.isEmpty()) DriftRecovery.OBSTACLE_RESERVE else tr("Local obstacle added inside the robot envelope", "Obstacle local ajouté dans l'enveloppe robot") }
-                val envelopeGuard = if (escaping) physicalGuard ?: guard else guard
+                val envelopeGuard = if (escapeEdge) physicalGuard ?: guard else guard
                 // Oriented envelope only with a confirmed heading; otherwise slow advance, centre and deviation checked.
                 // Escape in a straight line of a chassis already overlapping an edge: allowed while it only moves away.
-                val leaving = escaping && next.position != position && envelopeGuard?.leavesStraight(position, next.position, heading) == true
+                val leaving = escapeEdge && next.position != position && envelopeGuard?.leavesStraight(position, next.position, heading) == true
                 check(!headingTrusted || envelopeGuard == null || leaving || envelopeGuard.motionCollision(RobotPose(position, heading), next) == null) { tr("Robot envelope outside the safe corridor", "Enveloppe robot hors du couloir sûr") }
                 if (blades && now >= keepalive) { env.send(commands.manualBlades(true, heightMm), "ROUTE_BLADES_KEEPALIVE"); keepalive = now + 600 }
                 if (!blades && bumperWatch && now >= keepalive) { env.send(commands.manualMow(1, 0, heightMm), "ROUTE_BUMPER_KEEPALIVE_OFF"); keepalive = now + 500 }
