@@ -1902,3 +1902,10 @@ when it is pressed against something.
 - A second refusal at the same place (within 50 cm, remembered 30 min across resumes) stops the mowing with a message
   saying the robot looks stuck there; a mowing resumed by hand from such a place restarts gently.
 Tests: `TurnStartTest`, `LegRunnerTest.aSpinFromStandstillStartsProgressivelyAndGentlyAfterARefusal`.
+
+Version 1.25.13 (218): **The back-off after a refused turn now actually runs during gateway mowing**. On 2026-11-30 at
+23:47 the robot stopped facing the clothes line pole (centre 0.50 m from it, heading 171°, pole at 166°), started its
+turn gently (150, 232, 312) and still got -2804: spinning there sweeps the chassis corners into the pole. The pilot's
+general robot-error handling (`RobotAlertCenter`) stopped the mowing on the -2804 itself, before the gateway's result
+reached the back-off and gentle restart of 1.25.12. During gateway tracking a -2804 is now left to that result (the
+gateway has already stopped the robot); elsewhere it still stops as before.
