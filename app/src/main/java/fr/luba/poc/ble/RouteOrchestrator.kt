@@ -984,6 +984,10 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     }
                     return runRemoteLeg(link, spec, path, obstacles = { dockFitted(state.value.obstacles + discovered) },
                         planned = { plannedObstacles }, originOf = { index -> routeOrigins?.get(index) ?: index })
+                } catch (cut: RemoteLegs.UploadCut) {
+                    // Wi-Fi cut during the upload: sent again on the new connection.
+                    if (attempt >= 4) throw cut
+                    event("gateway_upload_resend", tr("Gateway link cut during the upload: route sent again", "Liaison passerelle coupée pendant l'envoi : trajet renvoyé"))
                 } catch (refused: RemoteLegs.RefusedLeg) {
                     // Route forgotten by the gateway (restarted): a single new send.
                     if (attempt >= 2) throw refused

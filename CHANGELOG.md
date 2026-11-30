@@ -1857,3 +1857,11 @@ mowing restarted by hand 11 s after the lift.
   otherwise the start would be refused and the resume given up.
 - Pause no longer opens the mowing report over the map: the interrupted mowing is still saved in the history, and the
   report opens as before when the mowing finishes or stops for another reason.
+
+Version 1.25.8 (213): **A Wi-Fi cut while a route is sent to the gateway no longer leaves the robot standing**. On
+2026-11-30 at 20:33:56 the automatic resume after a lift worked (1.2 s), then the gateway link was cut 1 s later in the
+middle of the route upload: the receipt was lost with the old connection and the pilot waited for it up to 60 s, robot
+idle, until a manual pause and resume 25 s later.
+- `RemoteLegs.linkResumed`: on the gateway reconnection, an upload still waiting for its receipt fails at once
+  (`UploadCut`) and the route is sent again on the new connection (`gateway_upload_resend`, up to 3 times).
+Tests: `RemoteLegsUploadTest.anUploadCutByTheWifiFailsAtTheReconnectionAndIsSentAgain`.
