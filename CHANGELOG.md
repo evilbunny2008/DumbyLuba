@@ -1865,3 +1865,22 @@ idle, until a manual pause and resume 25 s later.
 - `RemoteLegs.linkResumed`: on the gateway reconnection, an upload still waiting for its receipt fails at once
   (`UploadCut`) and the route is sent again on the new connection (`gateway_upload_resend`, up to 3 times).
 Tests: `RemoteLegsUploadTest.anUploadCutByTheWifiFailsAtTheReconnectionAndIsSentAgain`.
+
+Version 1.25.9 (214): **The headlamp button works while the gateway mows**. On 2026-11-30 at 22:11 four headlamp
+presses during a route did nothing: during gateway tracking the pilot writes nothing to the robot (a pilot write takes
+control back and stops the route), so the command was silently dropped; it only passed once the mowing was paused.
+- Headlamp on/off and its state read are now handed to the gateway (frame `LEG_ACCESSORY` 0x89), which writes them
+  between its own setpoints without stopping the route; anything other than a headlamp command is refused
+  (`GatewayAccessory`). The gateway announces it with the `accessory` capability; with an older gateway the pilot says
+  to update it instead of dropping the press silently.
+- Both phones must be on 1.25.9.
+Tests: `GatewayAccessoryTest`, `GatewayDiscoveryTextTest`.
+
+Version 1.25.10 (215): **The robot no longer heads home at 25–30 % with a 15 % return threshold**. The return reserve
+("Never Die Outside") priced the drive back with the mowing duration factor (about 4 with 10 cm rows: pivots, row ends,
+lifts, pauses), so a short return looked several times longer than it is: on 2026-11-29 the robot went back at 27 to
+30 %, and on 2026-11-30 a 23 m return driven in 60 s plus 93 s of docking (under 1 point of battery) was decided at
+18 %. The return is now priced as a drive (`ReturnReserve.RETURN_TIME_FACTOR` = 1, the path's shape is in the detour);
+the runtime, the 25 % energy margin, the 60 s docking allowance and the reserve are unchanged. The finish-without-recharge
+estimate still uses the mowing factor, since it covers mowing.
+Tests: `ReturnReserveTest.aShortReturnIsPricedAtADriveNotAtTheMowingPace`.

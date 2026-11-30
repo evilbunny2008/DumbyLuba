@@ -102,4 +102,17 @@ class ReturnReserveTest {
         assertTrue("reserve returns $reserveReturns", reserveReturns > 0)
         println("RESERVE reference scenarios: $completed completed of ${zones.size * 2}, $reserveReturns with a reserve return")
     }
+
+    /** Return of 2026-11-30 21:06: 22.8 m straight, detour 1.07, 0.3 m/s estimate, runtime 73 min, mowing factor 3.93. */
+    @Test fun aShortReturnIsPricedAtADriveNotAtTheMowingPace() {
+        val meters = ReturnReserve.returnMeters(22.84, 1.066, 1.0)
+        val drive = FinishPolicy.neededPercent(FinishPolicy.restSeconds(meters, 0.3, ReturnReserve.RETURN_TIME_FACTOR), 73.19)
+        val mowingPace = FinishPolicy.neededPercent(FinishPolicy.restSeconds(meters, 0.3, 3.93), 73.19)
+        // Measured: about 60 s of driving plus 93 s of docking, under 1 point of battery.
+        assertTrue("drive $drive", drive < 5)
+        assertTrue("mowing pace $mowingPace", mowingPace > 10)
+        // With the default reserve of 10 the 15 % low threshold decides; at the mowing pace the robot left at 22 %.
+        assertEquals(15, ReturnReserve.threshold(15, 90, drive, 10))
+        assertEquals(22, ReturnReserve.threshold(15, 90, mowingPace, 10))
+    }
 }

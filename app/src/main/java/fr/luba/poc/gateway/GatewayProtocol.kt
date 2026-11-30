@@ -36,6 +36,8 @@ object GatewayProtocol {
     const val CAP_AUTONOMY = "autonomy"
     /** The gateway can run the station exit itself ([fr.luba.poc.autonomy.LegSpec.dockExit]). */
     const val CAP_DOCK_EXIT = "dock-exit"
+    /** The gateway writes the headlamp commands the pilot hands it during tracking ([fr.luba.poc.autonomy.LegFrames.LEG_ACCESSORY]). */
+    const val CAP_ACCESSORY = "accessory"
     /**
      * The gateway updates itself over Wi-Fi (ESP32): it accepts the [CONFIG] frame and announces a planned restart
      * with the [OTA_BEGIN_EVENT] event. A gateway that does not announce it never receives [CONFIG].
@@ -54,7 +56,7 @@ object GatewayProtocol {
      * line, so it changes nothing for them; the ESP32 does not send it.
      */
     private const val APP_LINE = "app="
-    fun welcome(capabilities: List<String> = listOf(CAP_AUTONOMY, CAP_DOCK_EXIT), appVersion: String? = BuildConfig.VERSION_NAME): ByteArray =
+    fun welcome(capabilities: List<String> = listOf(CAP_AUTONOMY, CAP_DOCK_EXIT, CAP_ACCESSORY), appVersion: String? = BuildConfig.VERSION_NAME): ByteArray =
         (GATEWAY_NAME + (if (capabilities.isEmpty()) "" else "\ncaps=" + capabilities.joinToString(",")) +
             (appVersion?.let { "\n$APP_LINE$it" } ?: "")).toByteArray(Charsets.UTF_8)
     fun capabilities(welcome: Frame): Set<String> = welcome.text().lineSequence().drop(1).firstOrNull { it.startsWith("caps=") }

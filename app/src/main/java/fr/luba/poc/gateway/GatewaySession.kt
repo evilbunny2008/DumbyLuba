@@ -119,6 +119,7 @@ class GatewaySession(
                     GatewayProtocol.RSSI -> robot.readRssi(pilot)
                     GatewayProtocol.CLOSE -> { intentional = true; break }
                     LegFrames.LEG_HELLO -> legPilot = true
+                    LegFrames.LEG_ACCESSORY -> if (attached) robot.accessory(pilot, frame.payload)
                     else -> {
                         // Autonomous tracking: only once the robot link was opened by this pilot, which announced it.
                         if (attached && legPilot && robot.autonomy.onFrame(frame.type, frame.payload)) Unit

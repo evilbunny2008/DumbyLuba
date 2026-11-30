@@ -20,6 +20,7 @@ import fr.luba.poc.EventHealth
 import fr.luba.poc.EventLog
 import fr.luba.poc.alerts.*
 import fr.luba.poc.autonomy.AutonomySettings
+import fr.luba.poc.autonomy.LegFrames
 import fr.luba.poc.autonomy.LegTransport
 import fr.luba.poc.autonomy.RemoteLegs
 import fr.luba.poc.camera.CameraRobotObserver
@@ -1218,6 +1219,17 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             "robotTimestamp" to message.timestamp, "positionRateHz" to t.positionRate))
     }
     /** [periodic]: command re-sent at a fixed interval, not queued if the previous one is not yet written. */
+    /** Headlamp during gateway tracking: handed to the gateway, which writes it without stopping the route. */
+    private fun relayAccessory(payload: ByteArray, label: String) {
+        val link = gatt as? GatewayLink
+        if (link?.supportsAccessory != true) {
+            status(tr("Headlamp: update the gateway app to switch it while mowing", "Phare : mettre à jour l'application de la passerelle pour l'allumer pendant la tonte"))
+            return
+        }
+        val sent = link.legTransport.send(LegFrames.LEG_ACCESSORY, payload)
+        event("gateway_accessory", tr("$label handed to the gateway", "$label confié à la passerelle"), mapOf("label" to label, "sent" to sent))
+    }
+
     internal fun send(payload: ByteArray, label: String, nativeReturn: Boolean = false, periodic: Boolean = false) {
         check(ExternalNavigationPolicy.allows(payload, nativeReturn)) { tr("Firmware navigation forbidden: use the local BLE route", "Navigation firmware interdite : utiliser le trajet BLE local") }
         if (gatt == null) return
@@ -1236,7 +1248,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         }
         // Autonomous tracking: the gateway alone writes to the robot (link keep-alive included). Every stop order is
         // preceded by stopping the tracking (cancelRobotRoute), which lifts this hold.
-        if (remoteLegActive) return
+        if (remoteLegActive) { if (GatewayAccessory.allows(payload)) relayAccessory(payload, label); return }
         if (queue.size > 64) { fail(tr("GATT queue saturated", "File GATT saturée")); return }
         if (periodic && MotionSetpoints.periodicPending(queue, current, label) { (it as? Operation.Write)?.label }) {
             periodicSkipped++

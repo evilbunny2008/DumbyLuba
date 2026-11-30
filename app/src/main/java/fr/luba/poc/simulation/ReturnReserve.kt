@@ -27,6 +27,13 @@ object ReturnReserve {
      * instead of a robot leaving at 60 % to come straight back at 55 %.
      */
     const val MIN_CYCLE_POINTS = 15
+    /**
+     * Duration factor of the drive back: 1, the return path's shape being already in the detour. The mowing duration
+     * factor (about 4 with 10 cm rows: pivots, row ends, lifts, pauses) is not the return's: until 2026-11-30 it was
+     * applied, so a 23 m return measured at 60 s plus 93 s of docking (under 1 point of battery) was priced at several
+     * times that, and the robot headed back at 27 to 30 % with a 15 % low threshold (2026-11-29).
+     */
+    const val RETURN_TIME_FACTOR = 1.0
 
     /**
      * Allowed reserves for the low threshold [low]: [MIN_PERCENT] to [MAX_PERCENT], and never above [low] (beyond, the

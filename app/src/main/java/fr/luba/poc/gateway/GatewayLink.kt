@@ -94,6 +94,8 @@ class GatewayLink private constructor(private val host: String, private val port
     val supportsLegs: Boolean get() = channel?.capabilities?.contains(GatewayProtocol.CAP_AUTONOMY) == true
     /** Gateway able to run the station exit itself (otherwise: exit driven from here, over Wi-Fi). */
     val supportsDockExit: Boolean get() = supportsLegs && channel?.capabilities?.contains(GatewayProtocol.CAP_DOCK_EXIT) == true
+    /** Gateway that writes the headlamp commands during its tracking ([LegFrames.LEG_ACCESSORY]). */
+    val supportsAccessory: Boolean get() = supportsLegs && channel?.capabilities?.contains(GatewayProtocol.CAP_ACCESSORY) == true
     /** Gateway updated over Wi-Fi (ESP32): it receives the [GatewayOta.duringMowing] setting. */
     val supportsOta: Boolean get() = channel?.capabilities?.contains(GatewayProtocol.CAP_OTA) == true
 

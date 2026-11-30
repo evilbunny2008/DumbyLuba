@@ -686,8 +686,9 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val t=state.value.telemetry
             val here=Point(t.x ?: return null, t.y ?: return null)
             val meters=ReturnReserve.returnMeters(here.distance(engine.baseApproach), returnDetour, engine.base.distance(engine.baseApproach))
-            val (autonomy,factor)=MowingCalibration.finishModel(record)
-            return runCatching { FinishPolicy.neededPercent(FinishPolicy.restSeconds(meters,record.speedMps,factor),autonomy) }.getOrNull()
+            // Runtime from the mowing; duration factor of a drive back, not of the mowing ([ReturnReserve.RETURN_TIME_FACTOR]).
+            val (autonomy,_)=MowingCalibration.finishModel(record)
+            return runCatching { FinishPolicy.neededPercent(FinishPolicy.restSeconds(meters,record.speedMps,ReturnReserve.RETURN_TIME_FACTOR),autonomy) }.getOrNull()
         }
         /** Threshold watched now: the low threshold raised by the return reserve (refreshed every 5 s), or the finish floor. */
         fun batteryWatch(): Int {

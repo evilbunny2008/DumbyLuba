@@ -22,6 +22,12 @@ object LegFrames {
     const val LEG_ACK = 0x87
     /** The pilot announces that it understands the autonomous tracking frames: the gateway sends none before that (older pilot). */
     const val LEG_HELLO = 0x88
+    /**
+     * Accessory command (headlamp) written by the gateway between its own setpoints, without stopping the tracking
+     * ([fr.luba.poc.protocol.GatewayAccessory]). Only towards a gateway announcing [fr.luba.poc.gateway.GatewayProtocol.CAP_ACCESSORY]:
+     * an older one closes the connection on an unknown frame.
+     */
+    const val LEG_ACCESSORY = 0x89
 
     // Gateway → pilot
     const val BLOB_OK = 0x90

@@ -20,6 +20,7 @@ import fr.luba.poc.map.Point
 import fr.luba.poc.protocol.Blufi
 import fr.luba.poc.protocol.Commands
 import fr.luba.poc.protocol.CutHeightRange
+import fr.luba.poc.protocol.GatewayAccessory
 import fr.luba.poc.protocol.ModelSupport
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -362,6 +363,16 @@ class GatewayRobot(
             if (pilot !== from || !ready) { from.written(-1); return@synchronized }
             queue.addLast(Op.Write(frame, from)); pump()
         }
+    }
+
+    /**
+     * Headlamp command handed by the pilot ([fr.luba.poc.autonomy.LegFrames.LEG_ACCESSORY]): written like a tracking
+     * command, between the setpoints, without stopping the tracking. Anything else is refused.
+     */
+    fun accessory(from: GatewayPilot, payload: ByteArray) {
+        if (!GatewayAccessory.allows(payload)) { report(tr("Accessory command refused (not a headlamp command)", "Commande d'accessoire refusée (pas une commande de phare)")); return }
+        if (synchronized(lock) { pilot !== from }) return
+        submitOwn(payload, "ACCESSORY")
     }
 
     fun readRssi(from: GatewayPilot) = synchronized(lock) {
