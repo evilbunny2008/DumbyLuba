@@ -1888,3 +1888,17 @@ Tests: `ReturnReserveTest.aShortReturnIsPricedAtADriveNotAtTheMowingPace`.
 Version 1.25.11 (216): **The "Outer margin" setting can be changed with no border loop**. The slider was disabled whenever
 the outer border passes were set to 0, although the planner still uses the margin then: without a loop, the rows stop at
 the margin plus half a cut from the boundary (`CoveragePlanner`, bare inset). It is now always settable.
+
+Version 1.25.12 (217): **A turn refused by the robot (-2804) no longer ends the mowing, and is no longer blamed on
+Bluetooth**. The gateway's start traces of 2026-11-30 (23:17:08, 23:17:48, 23:18:33, 23:32:17) show -2804 ("robot control
+is delayed due to poor Bluetooth connection") dated by the robot at the very instant of a full-speed spin on the spot,
+every write confirmed in 35 to 64 ms, always at the same place (x -3.11, y -3.42) right after a stop for an obstacle; the
+heading moved 5° at most. 23 other full-speed spins from standstill, elsewhere, went through. The robot refuses to turn
+when it is pressed against something.
+- Every range starts its rotation progressively: 150 at the first command, full rate after 0.8 s (`TurnStart`), on the
+  gateway and on the pilot.
+- After a refusal the pilot backs off 20 cm and restarts with a gentle turn (capped at 200 for 4 s, LegSpec flag 128;
+  an older gateway ignores it).
+- A second refusal at the same place (within 50 cm, remembered 30 min across resumes) stops the mowing with a message
+  saying the robot looks stuck there; a mowing resumed by hand from such a place restarts gently.
+Tests: `TurnStartTest`, `LegRunnerTest.aSpinFromStandstillStartsProgressivelyAndGentlyAfterARefusal`.

@@ -30,9 +30,11 @@ class RobotBleLiftResumeTest {
         bench.close()
     }
 
-    private fun watch() { bench.sim.onTick = { bench.newEvents().forEach { e ->
-        if (Regex("oulèvement|soulevé|reporté|abandonn|Reprise|reprise").containsMatchIn(e)) seen += e } } }
-    private fun seen(text: String) = seen.count { it.contains(text) }
+    private fun collect() = bench.newEvents().forEach { e ->
+        if (Regex("oulèvement|soulevé|reporté|abandonn|Reprise|reprise").containsMatchIn(e)) seen += e }
+    private fun watch() { bench.sim.onTick = { collect() } }
+    /** Events since the last tick included: the resume is immediate since 1.25.7, within the tick that ends the wait. */
+    private fun seen(text: String) = collect().let { seen.count { it.contains(text) } }
 
     private fun lift() {
         bench.sim.selfCheck = 14
