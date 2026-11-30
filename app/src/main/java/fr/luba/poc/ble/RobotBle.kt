@@ -1313,6 +1313,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     fun pause() {
         if (closing || !state.value.robotRoute.running) return
         routes.cancelLiftResume(tr("Paused", "Mise en pause"))
+        taskHistory.paused = true
         requestStop(false, tr("Paused by the user", "Mise en pause par l'utilisateur"), intentional = true)
     }
     /**

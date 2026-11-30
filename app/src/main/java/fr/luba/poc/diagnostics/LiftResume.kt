@@ -24,8 +24,14 @@ object LiftResume {
     const val LIFTED_SELF_CHECK = 14L
     /** Robot and phone clocks: a lift dated up to this much before the start still counts. */
     const val CLOCK_TOLERANCE_S = 1L
-    /** Robot level (not lifted), no new lift and not moved for this long before resuming. */
-    const val SETTLE_MS = 10_000L
+    /**
+     * Robot level (not lifted), no new lift and not moved for this long before resuming. 0 since 2026-11-30 (was 10 s,
+     * so about 20 s after a lift, read as no resume at all): resumed as soon as the robot is level and two readings
+     * [POLL_MS] apart agree within [STILL_M].
+     */
+    const val SETTLE_MS = 0L
+    /** Robot state checked this often while waiting to resume. */
+    const val POLL_MS = 250L
     /** Movement still allowed while settled (RTK noise of a robot at rest). */
     const val STILL_M = 0.05
     /** Automatic resume abandoned if the robot has not settled after this long. */

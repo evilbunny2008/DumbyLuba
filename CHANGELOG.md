@@ -1848,3 +1848,12 @@ the robot turning in place, link at -26 dBm: blades and height are not the cause
 - `StartTrace`: the gateway's writes during the first 6 s of a tracking (label, motion setpoint, write time, queue) and
   the robot states seen, written to the gateway log as `gateway_start_trace` when the window ends, on an immediate stop
   (-2804 included) or at the next tracking. Not sent to the pilot.
+
+Version 1.25.7 (212): **Mowing resumes straight away after a brief lift**. The automatic resume waited for 10 s without a
+lift and then 10 s level and still, about 20 s in all; on 2026-11-30 at 20:21:54 it was taken for no resume and the
+mowing restarted by hand 11 s after the lift.
+- `LiftResume.SETTLE_MS` 0 (was 10 s), robot state polled every 250 ms (`POLL_MS`, was 1 s): resumed as soon as the robot
+  is level, two positions agree within 5 cm and the stop of the lift is fully written (blades OFF, back-off, queue),
+  otherwise the start would be refused and the resume given up.
+- Pause no longer opens the mowing report over the map: the interrupted mowing is still saved in the history, and the
+  report opens as before when the mowing finishes or stops for another reason.

@@ -138,8 +138,12 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
      * the calibration from previous mowings. A resume extends the record of the interrupted mowing;
      * a resume without a record (mowing older than the history) is not measured.
      */
+    /** Pause pressed ([RobotBle.pause]): the measurement ends and is saved, but no report pops up over the map. */
+    @Volatile internal var paused = false
+
     internal fun historyBegin(engine: MowingSimulation, checkpoint: MissionCheckpoint?, resumed: Boolean, battery: Int?,
                              kind: TaskKind = TaskKind.MOW, heightMm: Int = checkpoint?.heightMm ?: 60) {
+        paused = false
         historyJob?.cancel(); historyJob = null
         trackStop()
         val robotId = checkpoint?.robotId ?: state.value.selected?.address ?: return
@@ -413,8 +417,11 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
             if (updated != current) { update { it.copy(zoneOrientations = updated) }; orientationWrites.trySend(updated) }
         }
         orientationPlan = null
-        // Report opened at the end of a mowing only; surveys and routes remain available in the history.
-        update { it.copy(mowingRecord = null, mowingReport = if (mowing) final else it.mowingReport) }
+        // Report opened at the end of a mowing only, not on a pause; surveys, routes and paused mowings remain available
+        // in the history.
+        val show = mowing && !paused
+        paused = false
+        update { it.copy(mowingRecord = null, mowingReport = if (show) final else it.mowingReport) }
         historyPersist(final)
         taskEvent(TaskEventType.END, final.reason?.let { reasonText(it) } ?: final.outcome.label,
             mapOf("outcome" to final.outcome.name, "progress" to final.progress))

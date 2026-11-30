@@ -1955,7 +1955,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         }
         val spot = requireNotNull(at)
         val since = SystemClock.elapsedRealtime()
-        val waiting = tr("Automatic resume once the robot is level and still for ${LiftResume.SETTLE_MS / 1000} s", "Reprise automatique dès que le robot est à plat et immobile ${LiftResume.SETTLE_MS / 1000} s")
+        val waiting = tr("Automatic resume as soon as the robot is level and still", "Reprise automatique dès que le robot est à plat et immobile")
         event("lift_resume_planned", tr("Lift: mowing resumes by itself once the robot is level and still", "Soulèvement : tonte reprise seule une fois le robot à plat et immobile"),
             mapOf("reason" to reason, "x" to spot.x, "y" to spot.y, "resumes" to liftResumeSpots.size))
         update { it.copy(autoResumeStatus = waiting) }
@@ -1965,7 +1965,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             var stillAt: Point? = null
             var lastRefusal = tr("robot not level and still in time", "robot pas à plat et immobile à temps")
             while (SystemClock.elapsedRealtime() - since < LiftResume.WINDOW_MS) {
-                delay(1000)
+                delay(LiftResume.POLL_MS)
                 val now = SystemClock.elapsedRealtime()
                 val s = state.value
                 if (userDisconnected) { event("lift_resume_cancelled", tr("Resume canceled: disconnection requested", "Reprise annulée : déconnexion demandée")); done(tr("Automatic resume canceled", "Reprise automatique annulée")); return@launch }
@@ -1980,6 +1980,10 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     lastRefusal = if (!LiftResume.level(t.selfCheck)) tr("robot still reporting a lift", "robot signale encore un soulèvement") else tr("robot link or position not available", "liaison ou position du robot indisponible")
                     continue
                 }
+                // Stop of the lift still being written (blades OFF, back-off…): started now, the route would be refused and the
+                // automatic resume given up.
+                if (s.taskStopPending || s.backOffPending || s.unlockPending || bladeMayBeOn || bladeOffPending ||
+                    preparationJob?.isActive == true || queue.size > 4) { lastRefusal = tr("robot stop still in progress", "arrêt du robot encore en cours"); continue }
                 if (stillAt == null || stillAt.distance(position) > LiftResume.STILL_M) { stillAt = position; stillSince = now; continue }
                 if (now - stillSince < LiftResume.SETTLE_MS) continue
                 liftResumeSpots += spot
