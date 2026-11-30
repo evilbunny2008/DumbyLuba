@@ -1911,7 +1911,7 @@ reached the back-off and gentle restart of 1.25.12. During gateway tracking a -2
 gateway has already stopped the robot); elsewhere it still stops as before.
 
 Version 1.25.14 (219): **A spin on the spot that does not turn no longer leaves the robot standing silently**. On
-2026-12-01 at 23:59:30 (pilot clock) the back-off and gentle restart of 1.25.13 ran, then the gentle spin (200) was sent
+2026-11-30 at 23:59:30 (pilot clock) the back-off and gentle restart of 1.25.13 ran, then the gentle spin (200) was sent
 for more than 40 s with the heading fixed at 168.4°, robot 1 m from the clothes line pole, no error from the robot and no
 notification: a pure pivot never counted as "no progress". A spin that turns less than 10° in 6 s now stops the tracking
 ("Turn blocked", `PivotStall`), on the gateway and on the pilot, and is handled like a refused turn: back-off and gentle
