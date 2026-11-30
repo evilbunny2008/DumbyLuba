@@ -252,8 +252,9 @@ internal object AutomaticPlanner {
             // Compare the generated geometry, independent of the loop origins.
             val sameFootprint=sameCoveragePaths(raw.runs+raw.borders,reference.runs+reference.borders)
             val minimumArea=if(sameFootprint || mode.isSurvey) 0.0 else timed("coverage_reference") {
-                (MissionEvaluator.coverage(reference.cuttingPaths.map { MissionLeg(it,true) },t.target,c.cutWidthM/2,
-                    c.indexedCoverage,c.coverageCellM).covered-0.002*t.target.area).coerceAtLeast(0.0)
+                val target=evaluator.target(raw)
+                (MissionEvaluator.coverage(reference.cuttingPaths.map { MissionLeg(it,true) },target,c.cutWidthM/2,
+                    c.indexedCoverage,c.coverageCellM).covered-0.002*target.area).coerceAtLeast(0.0)
             }
             var selected=timed("evaluation") { evaluator.evaluate("continuous-local",raw,minimumArea) }
             candidates.add(selected)

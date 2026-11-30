@@ -52,7 +52,8 @@ open class DistanceSetting(val defaultM: Double, private val key: String, val ra
  */
 object TurnBackOffSetting : DistanceSetting(1.0, "turn_refusal_back_off_m", 0.2..2.0,
     { tr("Back-off after a refused turn", "Recul après un refus de tourner") },
-    { tr("%.1f m straight back".format(it), "%.1f m en ligne droite".format(it)) })
+    // Short value: a long one squeezes the label into a two-character column (2026-12-01).
+    { "%.1f m".format(it) })
 
 /**
  * Rows ending facing a mapped obstacle stop this far from it ([fr.luba.poc.map.CoveragePlanner], keep-out cones), so the
@@ -61,4 +62,4 @@ object TurnBackOffSetting : DistanceSetting(1.0, "turn_refusal_back_off_m", 0.2.
  */
 object FacingObstacleSetting : DistanceSetting(1.2, "facing_obstacle_clearance_m", 0.0..2.0,
     { tr("Turn clearance in front of obstacles", "Dégagement de rotation devant les obstacles") },
-    { if (it <= 0.0) tr("off", "désactivé") else tr("rows end %.1f m before an obstacle ahead".format(it), "rangs arrêtés à %.1f m d'un obstacle devant".format(it)) })
+    { if (it <= 0.0) tr("off", "désactivé") else "%.1f m".format(it) })

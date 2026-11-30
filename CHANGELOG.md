@@ -1943,3 +1943,12 @@ Also in 1.25.16: **leaving an obstacle's reserve no longer stops the mowing just
 rules now stay on until the robot is out of the tracking reserve (it is still stopped if it moves back towards the
 obstacle), on the gateway and the pilot, and the recovery never backs off towards a mapped obstacle within 1.5 m (the
 escape ahead is used instead). Tests: `EscapeNearPoleTest`.
+
+Version 1.25.17 (222): **The turn clearance in front of obstacles no longer blocks the route**. The grass it leaves unmowed on
+purpose (0.66 m² in front of the clothes line pole in the Backdoor zone on 2026-12-01) counted as a residue: 94.6 %
+coverage, "Route not validated", Start disabled. It is now left out of the coverage target, like the ring around
+obstacles. Tests: `PointObstacleCoverageTest.turnClearanceInFrontOfAPoleStillValidates`.
+
+Version 1.25.18 (223): **Readable turn settings**. "Turn clearance in front of obstacles" was shown as a column two
+characters wide: its value ("rows end 1.2 m before an obstacle ahead") took the whole row. The two turn settings now show
+just the distance ("1.2 m", "off").

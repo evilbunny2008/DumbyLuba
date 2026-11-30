@@ -1,5 +1,6 @@
 package fr.luba.poc.ui
 
+import fr.luba.poc.protocol.ModelSupport
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -139,8 +140,9 @@ private fun MowDebugMap(state: RobotUi, pieces: List<List<Point>>, mission: Pain
 private fun MowDebugSettings(robot: RobotBle, state: RobotUi, height: Int, onHeight: (Int) -> Unit, spacing: Float, onSpacing: (Float) -> Unit,
                              supervised: Boolean, onSupervised: (Boolean) -> Unit, locked: Boolean) {
     SettingsGroup(title = tr("Mowing settings", "Réglages de la tonte")) {
-        SliderRow(tr("Cutting height", "Hauteur de coupe"), height.toFloat(), { onHeight(it.toInt()) }, state.cutHeights.floatRange(),
-            valueLabel = "$height mm", steps = state.cutHeights.sliderSteps, enabled = !locked)
+        if (!ModelSupport.fixedCutHeight(state.selected?.name))
+            SliderRow(tr("Cutting height", "Hauteur de coupe"), height.toFloat(), { onHeight(it.toInt()) }, state.cutHeights.floatRange(),
+                valueLabel = "$height mm", steps = state.cutHeights.sliderSteps, enabled = !locked)
         SliderRow(tr("Pass spacing", "Espacement des passes"), spacing, { onSpacing((it * 20).let(Math::round) / 20f) }, 0.15f..0.35f,
             valueLabel = "${(spacing * 100).toInt()} cm", steps = 3, enabled = !locked)
         SliderRow(tr("Forward speed", "Vitesse d'avance"), state.trajectorySpeedPercent.toFloat(), { robot.setTrajectorySpeed(it.toInt()) }, 10f..100f,
@@ -185,7 +187,7 @@ internal fun MowDebugRouteStatus(state: RobotUi) {
         LubaProgress(done, Modifier.fillMaxWidth())
         KeyValueRow("Segment", "${route.index}/${route.count}")
     }
-    KeyValueRow(tr("Cutting height", "Hauteur de coupe"), "${route.heightMm} mm")
+    if (!ModelSupport.fixedCutHeight(state.selected?.name)) KeyValueRow(tr("Cutting height", "Hauteur de coupe"), "${route.heightMm} mm")
     KeyValueRow(tr("Battery", "Batterie"), state.telemetry.battery?.let { "$it %" } ?: "—")
     if (route.running) InfoNote(tr("Mowing continues if you leave this page; STOP remains available here and on the map.", "La tonte continue si vous quittez cette page ; STOP reste disponible ici et sur la carte."))
 }

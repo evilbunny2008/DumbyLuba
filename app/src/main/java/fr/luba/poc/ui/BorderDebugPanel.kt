@@ -1,5 +1,6 @@
 package fr.luba.poc.ui
 
+import fr.luba.poc.protocol.ModelSupport
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -301,7 +302,7 @@ private fun BorderDebugSettings(robot: RobotBle, state: RobotUi, selected: Borde
         ToggleRow(tr("Blades running", "Lames en marche"), BorderDraft.blades, { BorderDraft.blades = it }, enabled = !locked,
             subtitle = if (BorderDraft.blades) tr("The loop mows the border; links and return with the blades stopped", "Le tour tond la bordure ; raccords et retour lames arrêtées")
                 else tr("Following only, blades stopped along the whole route", "Suivi seul, lames arrêtées sur tout le trajet"))
-        if (BorderDraft.blades) SliderRow(tr("Cutting height", "Hauteur de coupe"), height.toFloat(), { onHeight(it.toInt()) }, state.cutHeights.floatRange(),
+        if (BorderDraft.blades && !ModelSupport.fixedCutHeight(state.selected?.name)) SliderRow(tr("Cutting height", "Hauteur de coupe"), height.toFloat(), { onHeight(it.toInt()) }, state.cutHeights.floatRange(),
             valueLabel = "$height mm", steps = state.cutHeights.sliderSteps, enabled = !locked)
         SliderRow(tr("Travel speed", "Vitesse d'avance"), state.trajectorySpeedPercent.toFloat(), { robot.setTrajectorySpeed(it.toInt()) }, 10f..100f,
             valueLabel = "${state.trajectorySpeedPercent} %", enabled = !locked)

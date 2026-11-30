@@ -40,4 +40,23 @@ object FacingKeepOut {
         return try { rotated.difference(UnaryUnionOp.union(cones)) }
             catch (e: TopologyException) { rotated }
     }
+
+    /**
+     * The cones of [apply] in map coordinates, for rows at [angleDeg] (counter-clockwise from the x axis): grass left
+     * unmowed on purpose, taken out of the coverage target ([fr.luba.poc.planning.MissionEvaluator]). 2026-12-01: the
+     * 0.66 m² left in front of the clothes line pole brought the Backdoor zone to 94.6 % and the route was refused.
+     */
+    fun cones(obstacles: List<ObstacleDisc>, angleDeg: Double, clearanceM: Double): JtsGeometry? {
+        if (clearanceM <= 0.0 || obstacles.isEmpty()) return null
+        val half = Math.toRadians(FACING_HALF_ANGLE_DEG)
+        val base = Math.toRadians(angleDeg)
+        val polygons = obstacles.flatMap { disc ->
+            listOf(base, base + Math.PI).map { axis ->
+                val arc = (0..16).map { k -> val a = axis - half + 2 * half * k / 16
+                    Coordinate(disc.x + clearanceM * cos(a), disc.y + clearanceM * sin(a)) }
+                factory.createPolygon((listOf(Coordinate(disc.x, disc.y)) + arc + Coordinate(disc.x, disc.y)).toTypedArray())
+            }
+        }
+        return UnaryUnionOp.union(polygons)
+    }
 }

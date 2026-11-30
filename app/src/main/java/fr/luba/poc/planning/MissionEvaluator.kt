@@ -1,12 +1,14 @@
 package fr.luba.poc.planning
 
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.map.FacingKeepOut
 import fr.luba.poc.map.Point
 import fr.luba.poc.map.Preview
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sqrt
 import org.locationtech.jts.geom.Geometry as JtsGeometry
+import org.locationtech.jts.geom.TopologyException
 import org.locationtech.jts.operation.overlayng.OverlayNG
 import org.locationtech.jts.operation.overlayng.OverlayNGRobust
 
@@ -84,6 +86,11 @@ internal class MissionEvaluator(private val terrain: PlanningTerrain, val transi
         }
         return listOf(distance,transit,angle,stops)
     }
+    /** Coverage target of [preview]: grass left on purpose in front of the obstacles ([FacingKeepOut]) is not a residue. */
+    fun target(preview: Preview): JtsGeometry = (preview.zoneAngles + preview.angle).distinct().mapNotNull { angle ->
+        FacingKeepOut.cones(terrain.obstacleDiscs, angle.toDouble(), config.facingObstacleClearanceM) }
+        .fold(terrain.target) { area, cones -> try { area.difference(cones) } catch (_: TopologyException) { area } }
+
     fun evaluate(name: String,preview: Preview,minimumArea: Double = 0.0): CandidateResult {
         val mission = assemble(preview.cuttingPaths) ?: return CandidateResult(name,PlanStatus.NO_SOLUTION_FOUND,
             preview,null,null,listOf(tr("Oriented link not found; no proof of global impossibility",
@@ -92,7 +99,8 @@ internal class MissionEvaluator(private val terrain: PlanningTerrain, val transi
         val fullPath = assembled.filterIndexed { i,p -> i == 0 || p != assembled[i-1] }
         var violations = if (terrain.envelope.pathCollision(fullPath,request.startHeading,request.startHeading) == null) 0 else 1
         // The cut is a disc centred on the reference point, an explicit assumption distinct from the chassis rectangle.
-        val coverage = coverage(mission,terrain.target,config.cutWidthM/2,config.indexedCoverage,config.coverageCellM)
+        val target = target(preview)
+        val coverage = coverage(mission,target,config.cutWidthM/2,config.indexedCoverage,config.coverageCellM)
         mission.filter { it.cutting }.forEach { leg ->
             if (!terrain.physical.covers(line(leg.path).buffer(config.cutWidthM/2/cos(Math.PI/64),16))) violations++
         }
@@ -115,7 +123,7 @@ internal class MissionEvaluator(private val terrain: PlanningTerrain, val transi
         val uTurns=passDirections.zipWithNext().count { (a,b) -> angleDifference(a.second,b.second)>=150.0 }
         val metrics = MissionMetrics(distance,transit,uTurns,stops.toInt(),angle,
             distance/config.speedMps+angle/config.turnDegreesPerSecond+stops*config.stopSeconds,
-            terrain.target.area,coverage.covered, (terrain.target.area-coverage.covered).coerceAtLeast(0.0),
+            target.area,coverage.covered, (target.area-coverage.covered).coerceAtLeast(0.0),
             coverage.repeated,coverage.extra,violations)
         val score=config.weights.score(metrics)
         val status = when {

@@ -1,5 +1,6 @@
 package fr.luba.poc.ui
 
+import fr.luba.poc.protocol.ModelSupport
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -308,8 +309,9 @@ private fun MovingBench(robot: RobotBle, state: RobotUi, height: Int, onHeight: 
         KeyValueRow(tr("Planned with blades running", "Prévu lames en marche"), "${Format.num(nav.plannedCutMeters, 1)} m")
     }
     SettingsGroup(title = tr("Test settings", "Réglages de l'essai")) {
-        SliderRow(tr("Cutting height", "Hauteur de coupe"), height.toFloat(), { onHeight(it.toInt()) }, state.cutHeights.floatRange(),
-            valueLabel = "$height mm", steps = state.cutHeights.sliderSteps, enabled = !running)
+        if (!ModelSupport.fixedCutHeight(state.selected?.name))
+            SliderRow(tr("Cutting height", "Hauteur de coupe"), height.toFloat(), { onHeight(it.toInt()) }, state.cutHeights.floatRange(),
+                valueLabel = "$height mm", steps = state.cutHeights.sliderSteps, enabled = !running)
         SliderRow(tr("Travel speed", "Vitesse d'avance"), state.trajectorySpeedPercent.toFloat(), { robot.setTrajectorySpeed(it.toInt()) }, 10f..100f,
             valueLabel = "${state.trajectorySpeedPercent} %", enabled = !running)
         SliderRow(tr("Radius around the start", "Rayon autour du départ"), radius, onRadius, 2f..8f, valueLabel = "${Format.num(radius.toDouble())} m", steps = 11, enabled = !running)
