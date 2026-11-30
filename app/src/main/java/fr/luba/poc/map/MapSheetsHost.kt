@@ -1,5 +1,6 @@
 package fr.luba.poc.map
 
+import fr.luba.poc.protocol.ModelSupport
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -74,7 +75,7 @@ internal fun MapSignalsSheet(
             }
             if (state.robotRoute.started) SettingsGroup(title = tr("Local mowing", "Tonte locale")) {
                 KeyValueRow(tr("State", "État"), state.robotRoute.status)
-                KeyValueRow(tr("Height", "Hauteur"), "${state.robotRoute.heightMm} mm")
+                if (!ModelSupport.fixedCutHeight(state.selected?.name)) KeyValueRow(tr("Height", "Hauteur"), "${state.robotRoute.heightMm} mm")
                 KeyValueRow(tr("Recharge", "Recharge"), tr("return ${state.robotRoute.returnPercent} % · resume ${state.robotRoute.resumePercent} %", "retour ${state.robotRoute.returnPercent} % · reprise ${state.robotRoute.resumePercent} %"))
                 KeyValueRow(tr("Recharges", "Recharges"), rechargeLine(state))
                 if (state.robotRoute.running) SliderRow(tr("Travel speed", "Vitesse de déplacement"), state.trajectorySpeedPercent.toFloat(), { onTrajectorySpeed(it.toInt()) },

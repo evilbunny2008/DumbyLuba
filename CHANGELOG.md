@@ -1952,3 +1952,8 @@ obstacles. Tests: `PointObstacleCoverageTest.turnClearanceInFrontOfAPoleStillVal
 Version 1.25.18 (223): **Readable turn settings**. "Turn clearance in front of obstacles" was shown as a column two
 characters wide: its value ("rows end 1.2 m before an obstacle ahead") took the whole row. The two turn settings now show
 just the distance ("1.2 m", "off").
+
+Version 1.25.19 (224): **No deck height on the Yuka mini**. Its cutting height is set by hand with a knob, so the app no
+longer shows any height for it: no cutting height, cutting passes or first pass height in the task settings (a single
+pass is planned), no height in the route summary, the running mowing, the live bar, the account status or the debug and
+blade test pages, and no "Cutting height" page in Service. The LUBA 2 keeps them all.

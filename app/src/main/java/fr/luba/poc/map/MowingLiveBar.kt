@@ -1,5 +1,6 @@
 package fr.luba.poc.map
 
+import fr.luba.poc.protocol.ModelSupport
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,7 +51,8 @@ fun MowingLiveBar(state: RobotUi, onStop: () -> Unit, onPause: () -> Unit, onDet
     val route = state.robotRoute
     val record = state.mowingRecord?.takeIf { route.cutProgress != null }
     val stats = MowingLiveStats.of(state.telemetry, route, record?.totals?.totalSeconds, record?.forecast?.totalSeconds,
-        recharges = record?.recharges, expectedRecharges = record?.forecast?.recharges)
+        recharges = record?.recharges, expectedRecharges = record?.forecast?.recharges,
+        fixedHeight = ModelSupport.fixedCutHeight(state.selected?.name))
     // End recomputed on the measured cutting speed, battery use and charge rate of this mowing.
     val eta = record?.takeIf { route.running && route.cutProgress?.let { it < 1.0 } == true }?.let {
         LiveEta.of(it, state.telemetry.battery, route.cutProgress, Clock.now(),
