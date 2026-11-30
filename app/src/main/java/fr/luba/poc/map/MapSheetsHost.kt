@@ -182,7 +182,7 @@ internal fun MapSettingsDialogs(
 internal fun MapSimulationDialog(
     sheets: MapSheets, form: MowingTaskForm, sim: SimulationUi, simulation: SimulationSession, preview: Preview?, base: MapBase?,
     map: RobotMap, selected: Set<Long>, onSelection: (Set<Long>) -> Unit, demo: Boolean, zoneSelectionAllowed: Boolean,
-    prep: RoutePreparationState, routeRunning: Boolean, onStart: () -> Unit,
+    prep: RoutePreparationState, routeRunning: Boolean, onStart: () -> Unit, onMow: (() -> Unit)? = null,
 ) {
     if (sheets.simulationDialog) SimulationDialog(
         ui = sim, preview = preview, base = base, map = map, selected = selected, manualBase = demo,
@@ -194,6 +194,7 @@ internal fun MapSimulationDialog(
         onClose = { sheets.simulationDialog = false }, onClear = { if (!routeRunning) { simulation.clear(); sheets.simulationDialog = false; sheets.selectingZones = true } },
         onPreview = { sheets.simulationDialog = false; form.mowingStep = 1; sheets.mowingDialog = true },
         onStart = onStart, chargeLow = form.chargeLow, chargeHigh = form.chargeHigh,
+        onMow = onMow?.let { mow -> { sheets.simulationDialog = false; mow() } },
     )
 }
 

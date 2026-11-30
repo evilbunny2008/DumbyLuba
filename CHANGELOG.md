@@ -1964,3 +1964,8 @@ update, the pilot took the robot's Bluetooth link from too far, it kept dropping
 also the "app keeps connecting directly to the mower" seen earlier). An unreachable gateway is now retried, with a hint to
 check the app is open on the gateway phone; direct Bluetooth only happens from Service → Connection, "Connect over
 direct Bluetooth". Tests: `RobotBleDiversTest`.
+
+Version 1.25.21 (226): **Simulation dialog: real buttons to finish it or mow the route**. "Finish and prepare another
+scenario" was bold text that did not look like an action, so a finished simulation seemed impossible to leave. It is now a
+button, and once a simulation has run, "Mow this route" hands the same route to the robot (when connected), as the Run
+this route panel already did.

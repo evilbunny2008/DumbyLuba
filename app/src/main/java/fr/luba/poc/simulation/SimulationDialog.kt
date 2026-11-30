@@ -7,13 +7,16 @@ import androidx.compose.ui.Modifier
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.*
 import fr.luba.poc.ui.components.*
+import fr.luba.poc.ui.theme.Dimens
 import fr.luba.poc.ui.theme.MammotionColors
 
 @Composable
 fun SimulationDialog(ui:SimulationUi, preview:Preview?, base:MapBase?, map:RobotMap, manualBase:Boolean, selected:Set<Long>, onSelection:(Set<Long>)->Unit,zoneSelectionAllowed:Boolean,
     initialProgress:Float,onProgress:(Float)->Unit,battery:Float,onBattery:(Float)->Unit,autonomy:Float,onAutonomy:(Float)->Unit,
     chargeTime:Float,onChargeTime:(Float)->Unit,building:Boolean,onSpeed:(Int)->Unit,onToggle:()->Unit,onClose:()->Unit,
-    onClear:()->Unit,onPreview:()->Unit,onStart:()->Unit,chargeLow:Float=20f,chargeHigh:Float=90f) {
+    onClear:()->Unit,onPreview:()->Unit,onStart:()->Unit,chargeLow:Float=20f,chargeHigh:Float=90f,
+    /** Hands the simulated route to the real robot, blades running; null when that is not possible (not connected…). */
+    onMow:(()->Unit)? = null) {
     LubaDialog(onDismissRequest=onClose,dismissEnabled=!building,title=if (ui.engine?.preview?.mode?.isSurvey == true || preview?.mode?.isSurvey == true) tr("Survey simulation", "Simulation du relevé") else tr("Mowing simulation", "Simulation de tonte"),content={
         InfoNote(tr("Accelerated local simulation: no command is sent to the robot.", "Simulation locale accélérée : aucun ordre n'est envoyé au robot."))
         if(ui.state==null) {
@@ -43,7 +46,8 @@ fun SimulationDialog(ui:SimulationUi, preview:Preview?, base:MapBase?, map:Robot
                 if(s.phase !in setOf(SimPhase.COMPLETE,SimPhase.BLOCKED)) SecondaryPillButton(if(ui.playing) "Pause" else tr("Resume", "Reprendre"),onToggle,Modifier.fillMaxWidth())
             }
             LogLines(s.log.takeLast(12).reversed(),title=tr("Log", "Journal"))
-            TextAction(tr("Finish and prepare another scenario", "Terminer et préparer un autre scénario"),onClear,Modifier.fillMaxWidth())
+            // A button, not bold text: on 2026-12-01 it was not recognised as an action.
+            SecondaryPillButton(tr("Finish and prepare another scenario", "Terminer et préparer un autre scénario"),onClear,Modifier.fillMaxWidth())
         }
         SettingsGroup(title = tr("Playback speed", "Vitesse de lecture")) {
             ChipChoice(listOf(1,5,20,60,120,300).map { it to "×$it" },ui.speed,onSpeed)
@@ -53,6 +57,9 @@ fun SimulationDialog(ui:SimulationUi, preview:Preview?, base:MapBase?, map:Robot
     },footer={
         if(ui.state==null) PrimaryPillButton(if(building) tr("Checking accesses…", "Vérification des accès…") else tr("Start the simulation", "Lancer la simulation"),onStart,Modifier.fillMaxWidth(),
             enabled=!building && preview!=null && base!=null && (manualBase || base.entryHeadingDegrees!=null))
-        else SecondaryPillButton(tr("Show on map", "Voir sur la carte"),onClose,Modifier.fillMaxWidth())
+        else Column(verticalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
+            if(onMow!=null) PrimaryPillButton(tr("Mow this route", "Tondre ce trajet"),onMow,Modifier.fillMaxWidth())
+            SecondaryPillButton(tr("Show on map", "Voir sur la carte"),onClose,Modifier.fillMaxWidth())
+        }
     })
 }

@@ -669,7 +669,9 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
         onToggleDemo = { mapView.demo = !mapView.demo; preview = null }, onFetchMap = { mapView.demo = false; args.onFetchMap() }, onOpenAccount = args.onOpenAccount,
         onOpenDrivenRecord = args.onOpenDrivenRecord, onSaveCorrections = args.onSaveCorrections)
     MapSimulationDialog(sheets, form, sim, simulation, preview.takeIf { preparedSimulation != null }, mapBase, planningMap, frame.selected, { frame.selected = it },
-        mapView.demo, zoneSelectionAllowed, prep, state.robotRoute.running, latestAction(::startMowingSimulation))
+        mapView.demo, zoneSelectionAllowed, prep, state.robotRoute.running, latestAction(::startMowingSimulation),
+        sim.engine?.takeIf { state.ready && !mapView.demo && !args.cloud && !state.robotRoute.running && it.preview.localOnly != true && !it.preview.mode.isSurvey }
+            ?.let { engine -> { simulation.pause(); args.onStartRobotRoute(engine, true, engine.preview.cutHeights.firstOrNull() ?: cuttingHeight); Unit } })
     // Task pages: named composable reading the state holders (MowingTaskPages.kt). Local functions passed through
     // latestAction: a bare reference ran on the settings of an old composition (LatestAction.kt).
     MowingTaskPages(sheets, form, prep, state, map, planningMap, preview, frame.selected, localObstacles, mapView.demo, args.cloud, passHeights, cuttingHeight,
