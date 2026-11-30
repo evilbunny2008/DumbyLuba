@@ -1822,3 +1822,31 @@ network and its mDNS search without `ACCESS_LOCAL_NETWORK`, and a blocked TCP co
 - `ACCESS_LOCAL_NETWORK` declared, and asked with the Bluetooth permissions on Android 17+ (`localNetworkPermissions`):
   automatic search, Service search, setup assistant, becoming the gateway. Refusing it does not block direct Bluetooth.
 - "Find and test" asks for it first; refused, it says to allow "Nearby devices" instead of timing out.
+
+Version 1.25.3 (208): **Mowing resumes by itself after the gateway's Bluetooth queue saturates**. On 2026-11-30 the
+gateway phone, on weak Bluetooth, stopped its autonomous tracking three times in one morning with "BLE interrupted:
+write queue saturated (5–6 frames pending)", and each time the mowing ended with its progress kept for a manual resume.
+- `LinkStall`: a congested link (write queue saturated, write unconfirmed for a moment) with the robot stop confirmed by
+  the gateway is now resumed like a tracking lost by the gateway: 5 s pause for the queue to drain, then resume from the
+  robot's real position (`route_link_stall_recovery`), up to 8 times per mission. A closed link, a write refused by the
+  robot or an unconfirmed stop still end the mission.
+Tests: `LinkStallTest`.
+
+Version 1.25.4 (209): **No more -2804 "robot control is delayed due to poor Bluetooth connection" at the start of a
+tracking**. Every -2804 of 2026-11-30 (8 of them, morning and evening, gateway on 2.4 then 5 GHz, Doze on or off) came
+2.1 to 2.9 s after a tracking started, never during the drive: the gateway had put the robot in manual mode and asked for
+the blades, then waited for a new height report (60 mm already set, reported before the blade command) without writing
+anything, and the robot raises -2804 after about 1.5 s without a command in manual mode.
+- `LegRunner`: the waits before the first move (height report, blade stop) send a zero-speed command every 200 ms
+  (`ROUTE_WAIT_START`) plus the blade or bumper keepalive, like the other waits of the tracking.
+Tests: `LegRunnerTest.robotKeepsReceivingCommandsWhileWaitingForTheHeight` (`SimulatedRobotEnv.heightReportDelayMs`:
+4000 ms without a command before the fix).
+
+Version 1.25.5 (210): **Yuka mini: cutting starts without waiting for a height report**. Its cutting height is a knob on
+the robot, but every tracking starting with the blades waited for the robot to report the requested height: 4 to 67 s on
+2026-11-30, and 146 s without a report at 19:47 (stopped by "Range too long: 1 m not covered in 146 s").
+- `ModelSupport.fixedCutHeight`: `Yuka-MN` names. `LegSpec.fixedHeight` (flag 64, ignored by an older gateway) set by
+  the pilot; the gateway's `LegRunner`, the pilot's own tracking and the cutting test skip the height wait for it.
+- The -2804 "robot control is delayed due to poor Bluetooth connection" at the start of a cutting tracking is not
+  explained yet: 1.25.4's zero-speed commands did not stop it (19:46:31, 19:50:03).
+Tests: `LegRunnerTest.fixedHeightStartsCuttingWithoutAHeightReport`.

@@ -277,9 +277,22 @@ class LegRunner(
         var nextSync = begin; var nextReports = begin
         val heightSince = env.wall()
         val heightBudgetMs = HeightSequence.timeoutMs(env.view().telemetry.bladeHeightMm, heightMm)
-        var heightReady = !blades
+        var heightReady = !blades || spec.fixedHeight
         /** Protection raised while waiting for the contact code: time and stop reason if no contact follows. */
         var latch: Pair<Long, String>? = null
+        /**
+         * Waits before the first move (blade stop, height report): the robot is in manual mode and raises -2804 "robot
+         * control is delayed due to poor Bluetooth connection" after about 1.5 s without a command. 2026-11-30: every
+         * -2804 of the day 2.1 to 2.9 s after the start of a tracking, height 60 mm already set but reported before the
+         * blade command, the gateway silent while waiting for a new report; written off as a weak link.
+         */
+        fun holdStill(now: Long) {
+            env.send(commands.movement(0, 0), "ROUTE_WAIT_START"); reckoning.sent(now, 0, 0)
+            if (now < keepalive) return
+            if (blades) env.send(commands.manualBlades(true, heightMm), "ROUTE_BLADES_KEEPALIVE")
+            else if (bumperWatch) env.send(commands.manualMow(1, 0, heightMm), "ROUTE_BUMPER_KEEPALIVE_OFF")
+            keepalive = now + if (blades) 600 else 500
+        }
         // Bumper contact on the main edges: bypass rather than stopping the mission.
         env.armBypass(spec.shown)
         try {
@@ -337,6 +350,7 @@ class LegRunner(
                 if (blades && bladeGate.confirmed(view.devicePrevious, bladeBits)) bladeObserved = true
                 if (!blades && !(bladeGate.confirmed(view.devicePrevious, bladeBits))) {
                     check(now - begin < 3000) { tr("Blade stop not confirmed", "Arrêt lames non confirmé") }
+                    holdStill(now)
                     env.delay(200); continue
                 }
                 if (!heightReady) {
@@ -348,6 +362,7 @@ class LegRunner(
                         if (blades && bladeObserved) check(bladeBits == 1) { tr("Blade rotation interrupted", "Rotation des lames interrompue") }
                         if (spec.shown) env.progress(LegProgress(spec.legId, from + 1, path.size, tr("Height setting $heightMm mm · ${live.bladeHeightMm ?: "—"} mm reported", "Réglage hauteur $heightMm mm · ${live.bladeHeightMm ?: "—"} mm rapportés"), blades))
                         progressAt = now
+                        holdStill(now)
                         env.delay(200); continue
                     }
                 }
