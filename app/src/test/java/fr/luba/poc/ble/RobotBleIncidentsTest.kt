@@ -221,8 +221,9 @@ class RobotBleIncidentsTest {
         bench.connect()
         WorkWindowSetting.set(closedWindow())
         bench.until(10 * 60_000, "automatic return") { bench.sim.charging }
-        bench.until(60_000, "end of return") { !bench.state.robotRoute.running }
-        assertTrue(bench.state.robotRoute.status, bench.state.robotRoute.status.contains("contact de charge confirmé"))
+        bench.until(60_000, "end of return") { !bench.state.nativeReturnActive }
+        // Official Mammotion return straight away, as the "Recharge" button (2026-12-01).
+        assertTrue(bench.state.nativeReturnStatus, bench.state.nativeReturnStatus.contains("contact de charge confirmé"))
         assertTrue(bench.sim.trace.none { it.second == "blades-on" })
         assertEquals(1, bench.sim.nativeReturnRequests.size)
         // Only once per period outside working hours.

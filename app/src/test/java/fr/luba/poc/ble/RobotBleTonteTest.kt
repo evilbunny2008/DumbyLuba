@@ -216,7 +216,7 @@ class RobotBleTonteTest {
         assertTrue(bench.sim.trace.none { it.second == "blades-on" })
         bench.advance(3000)
         assertTrue(bench.ble.baseAction(engine, leave = false))
-        assertEquals("Déjà sur la base : charge observée", bench.state.robotRoute.status)
+        assertEquals("Déjà sur la base : charge observée", bench.state.nativeReturnStatus)
         val exit = bench.now
         // Robot docked: the map's station is the one observed while charging, the station route is re-prepared.
         val leave = bench.stationEngine()
