@@ -2070,3 +2070,6 @@ only once state 20 is observed (`ManualDrive`). On release or any stop the blade
 from elsewhere writes the blade OFF as for any blade activity. Refused above 30 % battery only (blade test floor) and for
 validated models; the tick resets when leaving the page, so recording by driving never mows. The safety notice changes
 while it is ticked. Tests: `RobotBleManuelTest`.
+
+Version 1.25.35 (240): the "Rolling U-turns: maximum cost" slider goes up to × 10 (was × 3), in steps of 0.1, the choice
+left to the user (`LawnTurnCostSetting`); default still × 2.0.

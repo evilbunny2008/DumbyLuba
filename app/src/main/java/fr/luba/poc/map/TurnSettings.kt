@@ -63,9 +63,10 @@ object TurnBackOffSetting : DistanceSetting(1.0, "turn_refusal_back_off_m", 0.2.
 /**
  * Lawn friendly ([TurnStyle.LAWN]): a cell takes its passes one in several, for rolling U-turns, up to this many times
  * the cost of its zigzag with pivots ([CoveragePlanner.LAWN_COST_TOLERANCE] by default). Higher: rolling U-turns in more
- * places, at the price of more transits between pieces; 1.0: only where they are no dearer (2026-12-01).
+ * places, at the price of more transits between pieces; 1.0: only where they are no dearer (2026-12-01). Up to × 10,
+ * the choice left to the user.
  */
-object LawnTurnCostSetting : DistanceSetting(CoveragePlanner.LAWN_COST_TOLERANCE, "lawn_turn_cost_tolerance", 1.0..3.0,
+object LawnTurnCostSetting : DistanceSetting(CoveragePlanner.LAWN_COST_TOLERANCE, "lawn_turn_cost_tolerance", 1.0..10.0,
     { tr("Rolling U-turns: maximum cost", "Demi-tours en roulant : coût maximal") },
     { "× %.1f".format(it) })
 
