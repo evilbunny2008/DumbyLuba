@@ -21,6 +21,7 @@ import fr.luba.poc.ble.RobotUi
 import fr.luba.poc.map.CoverageMode
 import fr.luba.poc.map.MapScreen
 import fr.luba.poc.map.MapShape
+import fr.luba.poc.map.MowingTaskSettings
 import fr.luba.poc.map.OrientationRule
 import fr.luba.poc.map.Point
 import fr.luba.poc.map.Preview
