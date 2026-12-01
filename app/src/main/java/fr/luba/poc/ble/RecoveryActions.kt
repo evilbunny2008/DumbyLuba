@@ -340,11 +340,11 @@ internal class RecoveryActions(private val host: RobotBle) {
     }
 
     /**
-     * Official Mammotion return, on the user's explicit choice, triggered only once the robot has stopped in
-     * front of the base (native [baseAction]). Blades off and zero speed first; tracking waits for the RETURN
-     * state, then the charging contact. "Stop the Mammotion task" cancels it.
+     * Official Mammotion return, on the user's choice ("Recharge", [RouteOrchestrator.baseAction]), from wherever the
+     * robot is. Blades off and zero speed first; tracking waits for the RETURN state, then the charging contact. "Stop the
+     * Mammotion task" cancels it. False when refused here; [notStarted] when the robot does not enter its return state.
      */
-    internal fun nativeReturnToBase() {
+    internal fun nativeReturnToBase(notStarted: () -> Unit = {}): Boolean {
         try {
             check(state.value.ready && gatt != null && !closing && log.healthy) { tr("BLE connection required", "Connexion BLE requise") }
             check(!state.value.robotRoute.running && !state.value.navTest.running && !state.value.manualActive &&
@@ -352,7 +352,7 @@ internal class RecoveryActions(private val host: RobotBle) {
             check(!state.value.nativeReturnActive && !state.value.taskStopPending) { tr("Native return or cancellation already in progress", "Retour natif ou annulation déjà en cours") }
             check(devicePrevious>0 && SystemClock.elapsedRealtime()-devicePrevious<=2000) { tr("Robot state stale", "État robot périmé") }
             val t=state.value.telemetry
-            if (t.chargeState in setOf(1,2)) { update { it.copy(nativeReturnStatus=tr("Already on the base: charging observed", "Déjà sur la base : charge observée")) }; return }
+            if (t.chargeState in setOf(1,2)) { update { it.copy(nativeReturnStatus=tr("Already on the base: charging observed", "Déjà sur la base : charge observée")) }; return true }
             check(t.robotState != 14) { tr("Mammotion return already in progress", "Retour Mammotion déjà en cours") }
             host.purgeQueuedCommands()
             host.send(commands.manualBlades(false,t.bladeHeightMm ?: 60),"NATIVE_RETURN_BLADES_OFF")
@@ -383,7 +383,8 @@ internal class RecoveryActions(private val host: RobotBle) {
                         }
                         if (!returning && now-requestedAt>15000) {
                             update { it.copy(nativeReturnStatus=tr("Native return not started by the robot (state ${live.robotState})", "Retour natif non démarré par le robot (état ${live.robotState})")) }
-                            event("native_return_refused",tr("No return state observed", "Aucun état retour observé"),mapOf("robotState" to live.robotState)); return@launch
+                            event("native_return_refused",tr("No return state observed", "Aucun état retour observé"),mapOf("robotState" to live.robotState))
+                            update { it.copy(nativeReturnActive=false) }; notStarted(); return@launch
                         }
                         if (now-requestedAt>30*60*1000L) {
                             update { it.copy(nativeReturnStatus=tr("Native return taking too long: check the robot", "Retour natif trop long : vérifier le robot")) }; return@launch
@@ -393,6 +394,7 @@ internal class RecoveryActions(private val host: RobotBle) {
                     update { it.copy(nativeReturnStatus=tr("Native return tracking lost (BLE): check the robot", "Suivi du retour natif perdu (BLE) : vérifier le robot")) }
                 } finally { update { it.copy(nativeReturnActive=false) } }
             }
-        } catch(e: Exception) { update { it.copy(nativeReturnStatus=tr("Native return refused: ${e.message}", "Retour natif refusé : ${e.message}")) } }
+            return true
+        } catch(e: Exception) { update { it.copy(nativeReturnStatus=tr("Native return refused: ${e.message}", "Retour natif refusé : ${e.message}")) }; return false }
     }
 }

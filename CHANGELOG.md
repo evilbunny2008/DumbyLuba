@@ -2052,3 +2052,12 @@ steps of 0.1, default × 2.0, kept in the "planner" preferences), shown under "L
 rolling U-turns in more places, with more transits between pieces; × 1.0: only where they are no dearer than pivots.
 The route is computed again when it changes. Passed to the planner through `PlanningConfig.lawnCostTolerance`. Tests:
 `LawnTurnToleranceTest`.
+
+Version 1.25.33 (238): **Recharge through the Mammotion return, without the supervision tick**. "Recharge" used to drive
+the local DumbyLuba route to the front of the base (supervision ticked on the pilot) and only then hand the docking to
+the official Mammotion return. It now sends the official return straight away from wherever the robot is, as the
+Mammotion app does (`RouteOrchestrator.baseAction`, `RecoveryActions.nativeReturnToBase`); refused here, or not started
+by the robot within 15 s, the local route takes over as before (event `native_return_fallback`). The "I am supervising
+the robot…" tick is gone from both Recharge buttons (station dialog, and the account return when Bluetooth is not
+connected); "Leave the station" keeps it. The out-of-hours return goes the same way. Tests: `RobotBleTonteTest`,
+`RobotBleSecuriteTest`.

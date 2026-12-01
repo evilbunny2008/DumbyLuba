@@ -3,8 +3,8 @@ package fr.luba.poc.protocol
 import fr.luba.poc.proto.LubaMsgProto.LubaMsg
 
 /** BLE is the transport; NAV missions would still hand the route over to the firmware.
- * Only exception: the native return to base (action 5, [nativeReturn]) for docking, once the local route has driven
- * the robot to the approach point in front of the base. Native mowing and native base exit remain forbidden. */
+ * Only exception: the native return to base (action 5, [nativeReturn]): "Recharge" from anywhere, or the docking at the
+ * end of the local route. Native mowing and native base exit remain forbidden. */
 object ExternalNavigationPolicy {
     const val NATIVE_RETURN_ACTION = 5
     fun allows(payload: ByteArray, nativeReturn: Boolean = false): Boolean {

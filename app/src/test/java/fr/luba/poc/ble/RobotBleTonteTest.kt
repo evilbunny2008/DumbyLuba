@@ -184,17 +184,35 @@ class RobotBleTonteTest {
         assertTrue(bench.sim.trace.none { it.second.startsWith("move") })
     }
 
-    @Test fun `recharge, local route to the approach point then official docking, then leaving the base`() {
+    /** 2026-12-01: "Recharge" sends the official Mammotion return from wherever the robot is, like the Mammotion app. */
+    @Test fun `recharge away from the base, official Mammotion return straight away`() {
+        bench.sim.place(Point(6.5, 4.5), 200.0)
+        bench.installMap()
+        bench.connect()
+        assertTrue(bench.dump(), bench.ble.baseAction(bench.stationEngine(), leave = false))
+        assertTrue(bench.state.nativeReturnActive)
+        bench.until(5 * 60_000, "docking") { !bench.state.nativeReturnActive }
+        assertEquals("Retour natif terminé : contact de charge confirmé", bench.state.nativeReturnStatus)
+        assertTrue(bench.sim.charging)
+        assertTrue(bench.sim.trace.none { it.second.startsWith("move") || it.second == "blades-on" })
+    }
+
+    @Test fun `recharge, Mammotion return not started by the robot, local route to the approach point then official docking, then leaving the base`() {
         bench.sim.place(Point(6.5, 4.5), 200.0)
         bench.installMap()
         bench.connect()
         val engine = bench.stationEngine()
+        bench.sim.refuseNativeReturn = true
         assertTrue(bench.dump(), bench.ble.baseAction(engine, leave = false))
+        bench.until(30_000, "local route after the refused return") { bench.state.robotRoute.running }
+        val requested = bench.sim.nativeReturnRequests.size
+        bench.sim.refuseNativeReturn = false
         bench.until(5 * 60_000, "return to base") { !bench.state.robotRoute.running }
         assertEquals(bench.dump(), RoutePhase.COMPLETE, bench.state.robotRoute.phase)
         assertTrue(bench.state.robotRoute.status, bench.state.robotRoute.status.contains("contact de charge confirmé"))
         assertTrue(bench.sim.charging)
-        bench.assertNativeDockOnlyAtApproach(engine)
+        // The first request (refused) was away from the base; the docking one at the approach point.
+        assertTrue(bench.sim.nativeReturnRequests.drop(requested).all { it.distance(engine.baseApproach) <= 0.25 })
         assertTrue(bench.sim.trace.none { it.second == "blades-on" })
         bench.advance(3000)
         assertTrue(bench.ble.baseAction(engine, leave = false))

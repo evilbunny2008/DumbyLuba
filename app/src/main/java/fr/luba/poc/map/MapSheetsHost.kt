@@ -215,7 +215,7 @@ internal fun MapStationDialogs(
     if (sheets.baseDialog && !cloudStation) StationDialog(state, actions.baseBusy, actions.baseSupervised, { actions.baseSupervised = it },
         error = prep.error.takeIf { it.startsWith("Base") },
         leaveEnabled = actions.baseSupervised && stationEnabled && !actions.baseBusy,
-        rechargeEnabled = actions.baseSupervised && stationEnabled && !actions.baseBusy,
+        rechargeEnabled = stationEnabled && !actions.baseBusy,
         onLeave = { onBaseAction(true) }, onRecharge = { onBaseAction(false) },
         onStopMammotionTask = onStopMammotionTask, onDismiss = { sheets.baseDialog = false })
 }
@@ -293,14 +293,16 @@ private fun StationDialog(
     LubaDialog(onDismissRequest = onDismiss, title = tr("Charging station", "Station de charge"), content = {
         if (presence == StationPresence.ON_BASE) InfoNote(tr("Robot on its base. Leave the station: straight exit driving forward, slowly, " +
             "blades stopped.", "Robot sur sa base. Quitter la station : sortie en marche avant, en ligne droite et lentement, lames arrêtées."))
-        else InfoNote(tr("Recharge: DumbyLuba drives the robot in front of the base along the verified local route (50 cm from the edges, blades " +
-            "stopped), then the official Mammotion return handles the docking.",
-            "Recharger : DumbyLuba conduit le robot devant la base par le trajet local vérifié (50 cm des bords, lames " +
-            "arrêtées), puis le retour officiel Mammotion assure l'accostage."))
-        SafetyNotice(tr("Stay nearby, stop within reach.", "Restez à proximité, arrêt accessible."))
-        LubaCheckRow(if (presence == StationPresence.ON_BASE) tr("I am supervising the robot and the exit in front of the station is clear",
-            "Je supervise le robot et la sortie devant la station est dégagée")
-            else tr("I am supervising the robot and the way to the station is clear", "Je supervise le robot et l'accès à la station est dégagé"), supervised, onSupervised)
+        else InfoNote(tr("Recharge: the official Mammotion return brings the robot back and docks it, as in the Mammotion app. " +
+            "If the robot does not start it, DumbyLuba drives it in front of the base along the verified local route, blades stopped.",
+            "Recharger : le retour officiel Mammotion ramène le robot et l'accoste, comme dans l'app Mammotion. " +
+            "Si le robot ne le lance pas, DumbyLuba le conduit devant la base par le trajet local vérifié, lames arrêtées."))
+        // Supervision only for leaving the station (2026-12-01: Recharge goes through the Mammotion return, no tick).
+        if (presence.canLeave) {
+            SafetyNotice(tr("Stay nearby, stop within reach.", "Restez à proximité, arrêt accessible."))
+            LubaCheckRow(tr("I am supervising the robot and the exit in front of the station is clear",
+                "Je supervise le robot et la sortie devant la station est dégagée"), supervised, onSupervised)
+        }
         val lines = listOfNotNull(tr("Preparing the station route…", "Préparation du trajet de station…").takeIf { busy },
             state.robotRoute.status.takeIf { state.robotRoute.started },
             state.nativeReturnStatus.takeIf { it.isNotBlank() },

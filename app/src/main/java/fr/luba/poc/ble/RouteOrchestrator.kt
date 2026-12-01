@@ -432,8 +432,10 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     }
 
     /**
-     * Charging station. Recharge: local DumbyLuba route to the approach point in front of the base (blades OFF),
-     * confirmed stop, then docking through the official Mammotion return ([startRoute], docking phase).
+     * Charging station. Recharge: the official Mammotion return from wherever the robot is (2026-12-01, the user's
+     * choice: no supervision needed, like the Mammotion app); refused, or not started by the robot within 15 s, the local
+     * DumbyLuba route to the approach point in front of the base (blades OFF), then docking through the official return
+     * ([startRoute], docking phase).
      */
     fun baseAction(engine: MowingSimulation, leave: Boolean): Boolean {
         val intent = if (leave) RouteIntent.LEAVE_BASE else RouteIntent.RETURN_TO_BASE
@@ -441,13 +443,10 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             if (state.value.nativeReturnActive || state.value.telemetry.robotState == 14) {
                 update { it.copy(nativeReturnStatus=tr("Mammotion return already in progress", "Retour Mammotion déjà en cours")) }; return false
             }
-            val t = state.value.telemetry
-            // Already stopped in front of the base: no local route, official return directly.
-            if (t.chargeState !in setOf(1,2) && t.x != null && t.y != null &&
-                Point(t.x,t.y).distance(engine.baseApproach) <= RobotBle.NATIVE_HANDOFF_APPROACH_M) {
-                recovery.nativeReturnToBase(); return !state.value.nativeReturnStatus.startsWith(tr("Native return refused", "Retour natif refusé"))
-            }
-            update { it.copy(nativeReturnStatus="") }
+            val local = { event("native_return_fallback", tr("Mammotion return not possible: local route to the base", "Retour Mammotion impossible : trajet local vers la base"),
+                mapOf("status" to state.value.nativeReturnStatus)); startRoute(engine,false,state.value.telemetry.bladeHeightMm ?: 60,intent) }
+            if (recovery.nativeReturnToBase { local() }) return true
+            return local()
         }
         return startRoute(engine,false,state.value.telemetry.bladeHeightMm ?: 60,intent)
     }

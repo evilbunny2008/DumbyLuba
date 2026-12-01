@@ -75,7 +75,11 @@ class RobotBleSecuriteTest {
         bench.sim.place(Point(6.5, 4.5), 200.0)
         bench.installMap(); bench.connect()
         bench.sim.nativeReturnSpeed = 0.05
+        // Mammotion return refused away from the base: local route, then the official docking.
+        bench.sim.refuseNativeReturn = true
         assertTrue(bench.dump(), bench.ble.baseAction(bench.stationEngine(), leave = false))
+        bench.until(30_000, "local route") { bench.state.robotRoute.running }
+        bench.sim.refuseNativeReturn = false
         bench.until(5 * 60_000, "official docking in progress") { bench.sim.nativeReturn && bench.state.telemetry.robotState == 14 }
         val since = bench.now
         bench.ble.stop()
