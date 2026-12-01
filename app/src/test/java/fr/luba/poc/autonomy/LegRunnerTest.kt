@@ -271,6 +271,20 @@ class LegRunnerTest {
         assertEquals(LegOutcome.FAILED, run(elsewhere, spec(cutting = false).copy(offMapSections = far)).outcome)
     }
 
+    /** 2026-12-02: sync of a zone beyond the robot's zones, 25 raised before the planned section beyond the map. */
+    @Test fun latchFreeMoveIgnoresAContactFreeLatchAnywhereButNotWithTheBumperOrBlades() {
+        val env = robotAtStart()
+        env.onTick = { if (it.elapsedMs > 15_000 && it.selfCheck == 0L) it.selfCheck = 25L }
+        val result = run(env, spec(cutting = false).copy(latchFree = true))
+        assertEquals(result.text, LegOutcome.DONE, result.outcome)
+        val bumper = robotAtStart()
+        bumper.onTick = { if (it.elapsedMs > 15_000 && it.selfCheck == 0L) { it.selfCheck = 25L; it.bumperBits = 1 } }
+        assertEquals(LegOutcome.FAILED, run(bumper, spec(cutting = false).copy(latchFree = true)).outcome)
+        val plain = robotAtStart()
+        plain.onTick = { if (it.elapsedMs > 15_000 && it.selfCheck == 0L) it.selfCheck = 25L }
+        assertEquals(LegOutcome.FAILED, run(plain, spec(cutting = false)).outcome)
+    }
+
     @Test fun fleetingProtectionStillStopsTheRunForThePause() {
         val env = robotAtStart()
         var latchedAt = 0L

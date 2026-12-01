@@ -56,6 +56,8 @@ class SimulatedRobotEnv(
     var pivotSlide: Point? = null
     /** Published self-check (0 nominal; 25: collision lock of 2026-10-15). */
     var selfCheck: Long = 0L
+    /** Bumper / lift bits added to the published sensor status (bits 0-2). */
+    var bumperBits = 0
     var bypassArmed = false; private set
     var staleEverything = false
     /** Heading missing from telemetry (missing data). */
@@ -93,7 +95,7 @@ class SimulatedRobotEnv(
         Telemetry(
             battery = battery, robotState = if (manual) 20 else 11, selfCheck = selfCheck,
             chargeState = if (dock?.let { it.distance(Point(x, y)) < 0.08 } == true) 1 else 0,
-            sensorStatus = (if (bladesOn) 1 else 0) shl 9,
+            sensorStatus = ((if (bladesOn) 1 else 0) shl 9) or bumperBits,
             x = published.x, y = published.y, heading = (((publishedHeading + headingBias) % 360 + 360) % 360).takeUnless { dropHeading },
             bladeHeightMm = heightMm, driverHeightMm = heightMm, lastDriverHeightAt = heightReportedAt.takeIf { it > 0 && clock >= heightVisibleAt }, heightMoving = false,
             lastPositionAt = positionWall, lastDeviceAt = wallBase + devicePrevious, lastReportAt = wallBase + devicePrevious,

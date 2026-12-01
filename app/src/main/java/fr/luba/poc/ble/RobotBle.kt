@@ -1229,7 +1229,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 routes.planLiftResume(tr("Robot locked after the stop", "Robot verrouillé après l'arrêt"), if (t.x != null && t.y != null) Point(t.x, t.y) else null)
             }
             if (previousTelemetry.selfCheck != t.selfCheck && manualDrive.edgeLatchIgnored(t))
-                event("off_map_latch_ignored", tr("Self-check 25 beyond the mapped zones or at a no-go zone: ignored for blade-OFF moves", "Self-check 25 hors des zones cartographiées ou contre une zone interdite : ignoré pour les déplacements lames arrêtées"),
+                event("off_map_latch_ignored", tr("Self-check 25 without contact (outside the task area): ignored for the joystick", "Self-check 25 sans contact (hors zone de travail) : ignoré pour le joystick"),
                     mapOf("x" to t.x, "y" to t.y, "sensorStatus" to t.sensorStatus))
         }
     }

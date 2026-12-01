@@ -753,7 +753,8 @@ internal class NavigationRunner(private val host: RobotBle) {
                     baseApproach = null, guardId = guardId, physicalGuardId = guardId, calibration = calibration.saved(),
                     obstacles = state.value.obstacles.map { o -> LegObstacle(o.id, o.x, o.y, o.radiusM, o.exclusionRadiusM, o.id in planned) },
                     sampling = false, slideField = difficulties.slideFor(path), speedCaps = PathSpeedCaps { routes.speedZones }.of(path).take(LegSpec.MAX_SPEED_CAPS),
-                    offMapSections = if (navConfig.pointDestination && !navConfig.tonte) LegSpec.boundedSections(plan.offMap) else emptyList()).fitted()
+                    offMapSections = if (navConfig.pointDestination && !navConfig.tonte) LegSpec.boundedSections(plan.offMap) else emptyList(),
+                    latchFree = navConfig.pointDestination && !navConfig.tonte).fitted()
                 if (spec.encode().size > LegFrames.MAX_PAYLOAD) return null
                 update { it.copy(navTest = it.navTest.copy(status = tr("Drive tracked by the gateway · point $fromPoint/${plan.points.size-1}", "Déplacement suivi par la passerelle · point $fromPoint/${plan.points.size-1}"))) }
                 return host.routes.runRemoteLeg(link, spec, path, obstacles = { state.value.obstacles }, planned = { planned }, originOf = { -1 },

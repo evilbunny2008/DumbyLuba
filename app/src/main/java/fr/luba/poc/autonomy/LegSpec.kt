@@ -111,6 +111,14 @@ data class LegSpec(
      * after [returnCost].
      */
     val dockRestHeading: Double? = null,
+    /**
+     * Blade-OFF move to a point (sync with the Mammotion app included): self-check 25 without contact ignored wherever the
+     * robot stands, bumper and lift clear ([fr.luba.poc.protocol.OffMapLatch.joystickIgnored]), not only on
+     * [offMapSections]. 2026-12-02: a zone recorded beyond the robot's zones could not be synced, the robot raising 25
+     * 0.12 m outside Big shed, before the planned section beyond the map. Optional trailing field, after
+     * [dockRestHeading]: an older gateway ignores it (sections only), an older pilot does not send it.
+     */
+    val latchFree: Boolean = false,
 ) {
     init {
         // Decoded on the gateway: the messages go back to the pilot in the refusal, in the gateway phone's language.
@@ -167,6 +175,7 @@ data class LegSpec(
             }
             out.writeBoolean(dockRestHeading != null)
             dockRestHeading?.let { out.writeDouble(it) }
+            out.writeBoolean(latchFree)
         }
     }.toByteArray()
 
@@ -193,13 +202,14 @@ data class LegSpec(
             val returnCost = if (input.available() > 0 && input.readBoolean()) ReturnCost(input.readUnsignedShort(), input.readUnsignedShort(),
                 input.readUnsignedShort(), input.readDouble(), input.readDouble()) else null
             val dockRestHeading = if (input.available() > 0 && input.readBoolean()) input.readDouble() else null
+            val latchFree = input.available() > 0 && input.readBoolean()
             LegSpec(legId, routeId, from, cutting = flags and 1 != 0, shown = flags and 2 != 0, watchBattery = flags and 4 != 0,
                 departure = flags and 8 != 0, lastArrivalM = arrival.takeIf { hasArrival }, heightMm = height, speedPercent = speed,
                 returnPercent = low, baseApproach = if (hasBase) Point(bx, by) else null, guardId = guard, physicalGuardId = physical,
                 calibration = if (hasCalibration) DeadReckoning.Calibration(mpu, dpu) else null, obstacles = obstacles,
                 sampling = flags and 16 != 0, dockExit = flags and 32 != 0, baseZone = baseZone, slideField = slideField,
                 offMapSections = offMap, speedCaps = speedCaps, adaptiveSpeed = adaptiveSpeed, fixedHeight = flags and 64 != 0,
-                gentleStart = flags and 128 != 0, returnCost = returnCost, dockRestHeading = dockRestHeading)
+                gentleStart = flags and 128 != 0, returnCost = returnCost, dockRestHeading = dockRestHeading, latchFree = latchFree)
         }
 
         const val MAX_OFF_MAP_SECTIONS = 8

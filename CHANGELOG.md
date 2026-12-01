@@ -2212,3 +2212,22 @@ for null again after `fromBase` had already done it ("Condition is always 'true'
 Version 1.32.4 (260): **Record by driving: tap a note to see the map under it.** The notes floating over the map (how
 to record the chosen kind, robot position unknown, no RTK FIX, paused, outline closed, refusals) hid part of the map. A
 tap now hides a note; it shows again if it goes away and comes back later (RTK lost again, a new refusal).
+
+Version 1.32.5 (261): **Self-check 25 without contact no longer blocks the joystick.** 2026-12-02, 09:59 to 10:16, Back
+driveway where the lawn turns to gravel: the robot raised self-check 25 ("outside the task area") again and again inside
+the mapped zone, with no contact code, no robot error and the bumper clear. The app took it for a collision: false
+obstacle saved on the map, joystick refused, "Unlock" backing off 30 cm without clearing it; moving the robot by hand
+then STOP and Start did not clear it either. The joystick (blades OFF) now ignores 25 wherever the robot stands as long
+as the bumper and lift sensors are clear (`OffMapLatch.joystickIgnored`), so it can be driven back onto the lawn; the
+map shows "Outside the robot's task area" instead of "Robot stuck against an obstacle". A real contact still stops the
+joystick through the bumper bits. Moves to a point and mowing keep their rule. Tests: `OffMapLatchTest`.
+
+Version 1.32.6 (262): **Blade-OFF moves to a point and the sync drive no longer stop on self-check 25 without contact.**
+2026-12-02, 10:26 and 10:31: the sync of "DL zone 1", recorded by driving beyond the robot's zones (its map no longer
+has Back driveway), drove from the patio along Big shed and stopped 0.12 m outside it on 25 ("outside the task area"),
+before reaching the planned section beyond the map where 25 was allowed; the next attempts were then refused as a
+"collision lock". The robot raises 25 as soon as it leaves its zones, which a zone beyond them cannot avoid. Moves to a
+point with blades OFF (sync approach and outline trace included) now ignore 25 wherever the robot stands while the
+bumper and lift are clear, on the pilot (`ManualDrive.offMapLatchIgnored`) and on the gateway (`LegSpec.latchFree`,
+optional trailing field). A real contact still stops them through the bumper bits and the contact code; mowing keeps
+its rule. Tests: `LegRunnerTest`, `OffMapLatchTest`.

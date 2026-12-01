@@ -85,21 +85,19 @@ internal class ManualDrive(private val host: RobotBle) {
     fun beginManualGesture() { manualBlocked = false }
 
     /**
-     * Self-check 25 ignored for a blade-OFF move (joystick, move to a point): robot beyond the mapped zones, bumper and
-     * lift clear ([fr.luba.poc.protocol.OffMapLatch]).
+     * Self-check 25 ignored for a blade-OFF move to a point (sync with the Mammotion app included), bumper and lift clear,
+     * wherever the robot stands ([fr.luba.poc.protocol.OffMapLatch.joystickIgnored]). 2026-12-02: the sync of a zone
+     * recorded beyond the robot's zones stopped on 25 0.12 m outside Big shed, before its planned section beyond the map.
      */
-    internal fun offMapLatchIgnored(t: Telemetry): Boolean =
-        OffMapLatch.ignored(t.selfCheck, host.guardSensors(t.sensorStatus),
-            PointPlanner.beyondMapped(state.value.robotMap, t.x?.let { x -> t.y?.let { y -> Point(x, y) } }))
+    internal fun offMapLatchIgnored(t: Telemetry): Boolean = OffMapLatch.joystickIgnored(t.selfCheck, host.guardSensors(t.sensorStatus))
 
     /**
-     * Self-check 25 ignored for the joystick: robot beyond the mapped zones or at a no-go zone, bumper and lift clear
-     * ([fr.luba.poc.protocol.OffMapLatch.atEdge]). 2026-10-25, 15:33: rear of the chassis inside a no-go zone after a
-     * pivot, back-off impossible, joystick refused: the only way out was forward, by hand.
+     * Self-check 25 ignored for the joystick, bumper and lift clear, wherever the robot stands
+     * ([fr.luba.poc.protocol.OffMapLatch.joystickIgnored]). 2026-10-25, 15:33: rear of the chassis inside a no-go zone
+     * after a pivot, back-off impossible, joystick refused: the only way out was forward, by hand. 2026-12-02: the same
+     * inside a zone, where the lawn turns to gravel.
      */
-    internal fun edgeLatchIgnored(t: Telemetry): Boolean =
-        OffMapLatch.ignored(t.selfCheck, host.guardSensors(t.sensorStatus),
-            OffMapLatch.atEdge(state.value.robotMap, t.x?.let { x -> t.y?.let { y -> Point(x, y) } }))
+    internal fun edgeLatchIgnored(t: Telemetry): Boolean = OffMapLatch.joystickIgnored(t.selfCheck, host.guardSensors(t.sensorStatus))
 
     /**
      * Blades on while driving (2026-12-01, "Mow while driving"): same sequence as the blade test, manual mowing mode

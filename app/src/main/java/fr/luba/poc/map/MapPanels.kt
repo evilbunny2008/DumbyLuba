@@ -137,15 +137,16 @@ internal fun MapSideBar(
 internal class RobotProtection(state: RobotUi, demo: Boolean, cloud: Boolean) {
     val selfCheck = state.telemetry.selfCheck
     val stopLock = StopUnlock.locked(selfCheck)
-    // Self-check 25 beyond the mapped zones or at a no-go zone, bumper clear: not a lock for the joystick (2026-10-20 and
-    // 2026-10-25, [fr.luba.poc.protocol.OffMapLatch]); a note replaces the "Robot stuck" panel.
+    // Self-check 25 with the bumper clear: not a lock for the joystick (2026-10-20, 2026-10-25 and 2026-12-02,
+    // [fr.luba.poc.protocol.OffMapLatch.joystickIgnored]); a note replaces the "Robot stuck" panel.
+    private val robotPoint = state.telemetry.x?.let { x -> state.telemetry.y?.let { y -> Point(x, y) } }
     val offMapLatch = state.ready && !demo && !cloud && !state.mowing.active && !state.robotRoute.running &&
-        OffMapLatch.ignored(selfCheck,
-            BumperRest.guard(state.selected?.name, state.telemetry.sensorStatus, state.bumperRest, SystemClock.elapsedRealtime()),
-            OffMapLatch.atEdge(state.robotMap, state.telemetry.x?.let { x -> state.telemetry.y?.let { y -> Point(x, y) } }))
+        OffMapLatch.joystickIgnored(selfCheck,
+            BumperRest.guard(state.selected?.name, state.telemetry.sensorStatus, state.bumperRest, SystemClock.elapsedRealtime()))
+    /** Beyond the mapped zones: the move to a point ignores 25 there too. */
+    val beyondLatch = offMapLatch && PointPlanner.beyondMapped(state.robotMap, robotPoint)
     /** At a no-go zone only: the move to a point keeps its stop on 25 there, only the joystick ignores it. */
-    val exclusionLatch = offMapLatch &&
-        !PointPlanner.beyondMapped(state.robotMap, state.telemetry.x?.let { x -> state.telemetry.y?.let { y -> Point(x, y) } })
+    val exclusionLatch = offMapLatch && !beyondLatch && PointPlanner.atExclusion(state.robotMap, robotPoint)
     val robotBlocked = state.ready && !demo && !cloud && ((StopUnlock.blocked(selfCheck) && !offMapLatch) || state.unlockPending)
     /** Forbidden time range of the Mammotion app (self-check 23): nothing to unlock. */
     val forbiddenTime = SelfCheck.forbiddenTime(selfCheck)
@@ -195,10 +196,14 @@ internal fun RobotProtectionPanel(
             NoteTone.WARNING) { positioningHidden = true }
     }
     else if (protection.offMapLatch && !robotBlocked && !offMapHidden && !state.navTest.running && !state.manualActive)
-        MapFloatingNote(if (protection.exclusionLatch) tr("Against a no-go zone (self-check 25): drive the robot out with the joystick, blades stopped.",
-                "Contre une zone interdite (self-check 25) : sortir le robot au joystick, lames arrêtées.")
-            else tr("Beyond the mapped zones (self-check 25): ignored, joystick and move to a point stay available, blades stopped.",
-                "Hors des zones cartographiées (self-check 25) : ignoré, joystick et déplacement au point restent possibles, lames arrêtées."),
+        MapFloatingNote(when {
+                protection.exclusionLatch -> tr("Against a no-go zone (self-check 25): drive the robot out with the joystick, blades stopped.",
+                    "Contre une zone interdite (self-check 25) : sortir le robot au joystick, lames arrêtées.")
+                protection.beyondLatch -> tr("Beyond the mapped zones (self-check 25): ignored, joystick and move to a point stay available, blades stopped.",
+                    "Hors des zones cartographiées (self-check 25) : ignoré, joystick et déplacement au point restent possibles, lames arrêtées.")
+                else -> tr("Outside the robot's task area (self-check 25, no contact), e.g. where the lawn turns to gravel: drive it back onto the lawn with the joystick, blades stopped. Mowing and moves to a point wait for it to clear.",
+                    "Hors de la zone de travail du robot (self-check 25, sans contact), par exemple là où la pelouse devient gravier : le ramener sur la pelouse au joystick, lames arrêtées. La tonte et le déplacement au point attendent sa levée.")
+            },
             NoteTone.INFO) { offMapHidden = true }
     else if (robotBlocked) {
         val collision = CollisionLatch.latched(selfCheck)

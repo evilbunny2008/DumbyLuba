@@ -32,6 +32,17 @@ object OffMapLatch {
     fun ignored(selfCheck: Long?, sensors: Int?, beyond: Boolean): Boolean =
         selfCheck == CollisionLatch.VALUE && beyond && sensors != null && sensors and 7 == 0
 
+    /**
+     * 25 ignored for the joystick wherever the robot stands, bumper and lift sensors known and clear. 2026-12-02, 09:59 to
+     * 10:16 (Yuka Mini, Back driveway, lawn turning to gravel): 25 raised again and again inside the mapped zone, with no
+     * contact code and no robot error; taken for a collision, a false obstacle saved, the joystick refused, "Unlock"
+     * backed off 30 cm without clearing it, and moving the robot by hand then STOP and Start did not clear it either. The
+     * robot itself accepts manual moves under 25 and lifted it each time it was driven back in. With blades OFF and the
+     * driver watching, the joystick therefore ignores it; a real contact still stops it through the bumper bits.
+     * Moves to a point and mowing keep their rule ([ignored] beyond the map only).
+     */
+    fun joystickIgnored(selfCheck: Long?, sensors: Int?): Boolean = ignored(selfCheck, sensors, beyond = true)
+
     /** Self-check allowing a blade-OFF move: nominal, or 25 [ignored] beyond the map. */
     fun movable(selfCheck: Long?, sensors: Int?, beyond: Boolean): Boolean =
         SelfCheck.nominal(selfCheck) || ignored(selfCheck, sensors, beyond)

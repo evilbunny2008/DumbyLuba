@@ -20,6 +20,11 @@ class OffMapLatchTest {
         assertFalse("STOP lock", OffMapLatch.ignored(11L, 0, beyond = true))
         assertFalse("other protection", OffMapLatch.ignored(41L, 0, beyond = true))
         assertTrue(OffMapLatch.movable(10L, 0, beyond = false))
+        // Joystick: 25 without contact ignored inside the zones too (2026-12-02, lawn turning to gravel), never with a bumper bit.
+        assertTrue(OffMapLatch.joystickIgnored(25L, 0))
+        assertFalse("bumper pressed", OffMapLatch.joystickIgnored(25L, 1))
+        assertFalse("sensors unknown", OffMapLatch.joystickIgnored(25L, null))
+        assertFalse("STOP lock", OffMapLatch.joystickIgnored(11L, 0))
         assertFalse(OffMapLatch.movable(25L, 0, beyond = false))
     }
 
@@ -77,6 +82,8 @@ class OffMapLatchTest {
             heightMm = 60, speedPercent = 50, returnPercent = 20, baseApproach = null, guardId = 3, physicalGuardId = 3,
             calibration = null, obstacles = emptyList(), sampling = false, offMapSections = sections)
         assertEquals(sections, LegSpec.decode(spec.encode()).offMapSections)
+        assertTrue(LegSpec.decode(spec.copy(latchFree = true).encode()).latchFree)
+        assertFalse(LegSpec.decode(spec.encode()).latchFree)
         assertEquals(emptyList<List<Point>>(), LegSpec.decode(spec.copy(offMapSections = emptyList()).encode()).offMapSections)
         assertTrue(OffMapLatch.onSections(Point(22.0, 10.8), sections))
         assertFalse(OffMapLatch.onSections(Point(22.0, 11.5), sections))
