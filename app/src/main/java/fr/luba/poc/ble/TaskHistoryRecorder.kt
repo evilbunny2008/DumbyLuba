@@ -140,6 +140,18 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
      */
     /** Pause pressed ([RobotBle.pause]): the measurement ends and is saved, but no report pops up over the map. */
     @Volatile internal var paused = false
+    /**
+     * Report of a mowing stopped by a lift held back while an automatic resume may follow ([LiftResume]): shown by
+     * [releaseHeldReport] once the robot turns out to be locked, dropped by [dropHeldReport] when the mowing resumes.
+     */
+    @Volatile internal var holdReport = false
+    private var heldReport: MowingRecord? = null
+
+    internal fun releaseHeldReport() {
+        holdReport = false
+        heldReport?.let { held -> heldReport = null; update { it.copy(mowingReport = held) } }
+    }
+    internal fun dropHeldReport() { holdReport = false; heldReport = null }
 
     internal fun historyBegin(engine: MowingSimulation, checkpoint: MissionCheckpoint?, resumed: Boolean, battery: Int?,
                              kind: TaskKind = TaskKind.MOW, heightMm: Int = checkpoint?.heightMm ?: 60) {
@@ -419,7 +431,8 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
         orientationPlan = null
         // Report opened at the end of a mowing only, not on a pause; surveys, routes and paused mowings remain available
         // in the history.
-        val show = mowing && !paused
+        val show = mowing && !paused && !holdReport
+        if (mowing && holdReport) heldReport = final
         paused = false
         update { it.copy(mowingRecord = null, mowingReport = if (show) final else it.mowingReport) }
         historyPersist(final)

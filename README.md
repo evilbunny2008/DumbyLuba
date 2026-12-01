@@ -105,7 +105,7 @@ The app UI is available in English and French: it follows the phone language, or
 ## Added in this fork
 
 Features in this fork that the [original repository](https://github.com/cleborgne-pro/DumbyLuba) (1.19.0) does not
-have, as of 1.25.26. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG.md) from 1.19.1 on.
+have, as of 1.25.27. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG.md) from 1.19.1 on.
 
 **Robot models**
 - **Yuka mini (`Yuka-MN…`) with full control**: routes, mowing and joystick, not read-only.
@@ -113,6 +113,8 @@ have, as of 1.25.26. Bug fixes are not listed here: see the [CHANGELOG](CHANGELO
     planned, and the blades start without waiting for a height report.
   - Wider tracking limits for its rear-wheel drive and front casters: 15 cm when leaving the dock (LUBA 2: 10 cm) and
     45 cm on the route (LUBA 2: 30 cm).
+  - Shown as a Yuka mini: its own illustration on the home screen and Robot page, and a top view with rear drive
+    wheels and front casters on the maps.
 
 **Planning**
 - **Task settings remembered per area**: selecting a zone, or a set of zones, brings back the mode, spacing, direction,

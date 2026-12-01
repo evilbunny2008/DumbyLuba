@@ -45,6 +45,11 @@ object LiftResume {
      * this long: handled as a lift (2026-12-01 12:36: "Blade rotation interrupted", then self-check 14 a second later).
      */
     const val LOCKED_AFTER_STOP_MS = 15_000L
+    /**
+     * Still reporting itself lifted this long after the stop: the robot has locked itself (it waits for its buttons),
+     * not a brief lift. The mowing report and the notifications are held back until then (2026-12-01).
+     */
+    const val LOCKED_MS = 5_000L
     const val MAX_PER_MISSION = 5
     /** A new lift closer than this to an automatically resumed one: the same place. */
     const val SAME_SPOT_M = 1.5

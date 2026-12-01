@@ -1995,6 +1995,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     internal fun cancelLiftResume(reason: String) {
         if (liftResumeJob?.isActive != true) return
         liftResumeJob?.cancel(); liftResumeJob = null
+        host.taskHistory.releaseHeldReport()
         update { it.copy(autoResumeStatus = "") }
         event("lift_resume_cancelled", tr("Automatic resume after the lift canceled: $reason", "Reprise automatique après le soulèvement annulée : $reason"))
     }
@@ -2006,10 +2007,10 @@ internal class RouteOrchestrator(private val host: RobotBle) {
      * retry) and the mowing resumes from there. At most [LiftResume.MAX_PER_MISSION] times per mowing; refused, or the
      * robot not settled within [LiftResume.WINDOW_MS], the resume is left to the user with an alert.
      */
-    internal fun planLiftResume(reason: String, at: Point?) {
-        if (!SmartFeatures.liftResume || liftResumeJob?.isActive == true) return
-        val engine = checkpointEngine ?: return
-        val mission = routeCheckpoint?.startedAt ?: state.value.missionCheckpoint?.startedAt ?: return
+    internal fun planLiftResume(reason: String, at: Point?, announce: () -> Unit = {}): Boolean {
+        if (!SmartFeatures.liftResume || liftResumeJob?.isActive == true) return false
+        val engine = checkpointEngine ?: return false
+        val mission = routeCheckpoint?.startedAt ?: state.value.missionCheckpoint?.startedAt ?: return false
         if (mission != liftResumeMission) { liftResumeMission = mission; liftResumeSpots.clear() }
         // Lifted while retrying a segment deferred at that place: that segment will be given up.
         val retry = at != null && state.value.missionCheckpoint?.activeBlocked?.let { it.distance(at) < SmartResume.SAME_SPOT_M } == true
@@ -2019,7 +2020,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     mapOf("x" to at?.x, "y" to at?.y, "resumes" to liftResumeSpots.size))
                 alerts.alert(AlertKind.RESUME_FAILED, Severity.WARNING, tr("Lift: no automatic resume (${decision.reason}). Check the robot and the ground, then resume manually.",
                     "Soulèvement : pas de reprise automatique (${decision.reason}). Vérifiez le robot et le sol, puis reprenez à la main."))
-                return
+                return false
             }
             LiftResume.Decision.Resume -> Unit
         }
@@ -2034,17 +2035,28 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             var stillSince = 0L
             var stillAt: Point? = null
             var lastRefusal = tr("robot not level and still in time", "robot pas à plat et immobile à temps")
+            // Lifted for LOCKED_MS in a row: the robot has locked itself and waits for its buttons; report and alerts then.
+            var liftedSince = 0L
+            var announced = false
             while (SystemClock.elapsedRealtime() - since < LiftResume.WINDOW_MS) {
                 delay(LiftResume.POLL_MS)
                 val now = SystemClock.elapsedRealtime()
                 val s = state.value
                 if (userDisconnected) { event("lift_resume_cancelled", tr("Resume canceled: disconnection requested", "Reprise annulée : déconnexion demandée")); done(tr("Automatic resume canceled", "Reprise automatique annulée")); return@launch }
-                if (s.robotRoute.running) { update { it.copy(autoResumeStatus = "") }; return@launch }
+                if (s.robotRoute.running) { if (!announced) host.taskHistory.dropHeldReport(); update { it.copy(autoResumeStatus = "") }; return@launch }
                 val checkpoint = s.missionCheckpoint
                 if (checkpoint == null || checkpoint.startedAt != mission) { event("lift_resume_cancelled", tr("No mowing to resume (abandoned)", "Aucune tonte à reprendre (abandonnée)")); done(tr("Automatic resume canceled", "Reprise automatique annulée")); return@launch }
                 val t = s.telemetry
                 val fresh = s.ready && gatt != null && !closing && lastTelemetry != 0L && now - devicePrevious <= 3000
                 val position = if (t.x != null && t.y != null) Point(t.x, t.y) else null
+                if (fresh && !LiftResume.level(t.selfCheck)) {
+                    if (liftedSince == 0L) liftedSince = now
+                    if (!announced && now - liftedSince >= LiftResume.LOCKED_MS) {
+                        announced = true
+                        event("lift_locked", tr("Robot locked after the lift: waiting for it to be unlocked on its buttons", "Robot verrouillé après le soulèvement : attente du déverrouillage sur ses boutons"))
+                        announce()
+                    }
+                } else liftedSince = 0L
                 if (!fresh || position == null || !LiftResume.level(t.selfCheck) || now - host.lastLiftAt < LiftResume.SETTLE_MS) {
                     stillSince = 0L; stillAt = null
                     lastRefusal = if (!LiftResume.level(t.selfCheck)) tr("robot still reporting a lift", "robot signale encore un soulèvement") else tr("robot link or position not available", "liaison ou position du robot indisponible")
@@ -2072,7 +2084,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     return@launch
                 }
                 if (startRoute(engine, next.cutting, next.heightMm, RouteIntent.FOLLOW, next)) {
-                    alerts.resolve(AlertKind.LIFTED, AlertKind.RESUME_FAILED)
+                    if (!announced) host.taskHistory.dropHeldReport()
+                    alerts.resolve(AlertKind.LIFTED, AlertKind.RESUME_FAILED, AlertKind.UNEXPECTED_STOP)
                     event("lift_resume_resumed", tr("Mowing resumed on its own after a brief lift", "Tonte reprise seule après un bref soulèvement"),
                         mapOf("afterMs" to now - since, "edge" to next.edge, "progress" to next.progress, "resumes" to liftResumeSpots.size))
                     done(if (deferral.abandonedM > 0.0) tr("Mowing resumed: %.1f m given up where it was lifted again", "Tonte reprise : %.1f m abandonnés là où il a été soulevé de nouveau").format(deferral.abandonedM)
@@ -2082,10 +2095,12 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 lastRefusal = state.value.robotRoute.status.removePrefix(tr("Start refused: ", "Départ refusé : "))
                 break
             }
+            if (!announced) announce()
             event("lift_resume_failed", tr("Automatic resume impossible after the lift", "Reprise automatique impossible après le soulèvement"), mapOf("reason" to lastRefusal))
             done(tr("Automatic resume impossible: $lastRefusal", "Reprise automatique impossible : $lastRefusal"))
             alerts.alert(AlertKind.RESUME_FAILED, Severity.WARNING, tr("Lift: automatic resume impossible ($lastRefusal). Resume manually.", "Soulèvement : reprise automatique impossible ($lastRefusal). Reprendre à la main."))
         }
+        return true
     }
 
     /** Recharge cycle of a mowing in progress (return at the low threshold, docking, charging, until leaving the base) ([DockResume]). */

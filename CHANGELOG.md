@@ -2001,3 +2001,16 @@ The automatic resume after a lift now waits up to 30 minutes for the robot to be
 minutes), and a mowing stopped for another reason (12:36, "Blade rotation interrupted") that the robot then locks within
 15 s is resumed the same way, unless the user had pressed STOP or pause (app or robot). The lift notification is removed
 once the mowing is going again. Needs "Resume after a brief lift" on (smart features). Tests: `RobotBleLiftResumeTest`.
+
+Version 1.25.27 (232): **The Yuka mini looks like a Yuka mini**. A connected `Yuka-MN…` robot is now its own model
+(`RobotModel.YUKA_MINI`, "Yuka mini") with a project illustration on the home screen and the Robot page
+(`robot_illustration_yuka_mini`, original drawing, not a Mammotion photo), and the maps draw it from above with two large
+rear drive wheels and small front casters (`drawYukaMini`, chosen by `RobotLook` on connection) instead of the
+four-wheel LUBA 2. Drawn in the LUBA 2 footprint the planner uses. Other Yuka models keep the generic entry.
+
+Version 1.25.28 (233): **No mowing report nor notification for a brief lift, only when the robot locks itself**. With
+"Resume after a brief lift" on, a lift reported by the robot during a mowing now stops it quietly: the mowing report and
+the Lift / Unexpected stop notifications are held back while the automatic resume waits. They come once the robot is
+still reporting itself lifted 5 s later (locked, waiting for its buttons: `LiftResume.LOCKED_MS`), when the automatic
+resume is refused or fails, or when the wait is cancelled; a mowing that resumes drops them (the interruption stays in
+the history). Tests: `RobotBleLiftResumeTest`.

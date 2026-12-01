@@ -52,6 +52,10 @@ class RobotBleLiftResumeTest {
         bench.advance(20_000)
         lift()
         bench.until(60_000, "automatic resume") { bench.state.robotRoute.running }
+        // Brief lift: neither the mowing report nor a notification.
+        assertEquals(null, bench.state.mowingReport)
+        assertFalse(bench.alerted(AlertKind.LIFTED))
+        assertFalse(bench.alerted(AlertKind.UNEXPECTED_STOP))
         assertTrue(seen.joinToString("\n"), seen("reportés en fin de tonte") > 0)
         assertTrue(bench.state.missionCheckpoint?.deferred.orEmpty().isNotEmpty())
         bench.until(60 * 60_000, "end of mowing") { !bench.state.robotRoute.running }
@@ -81,6 +85,9 @@ class RobotBleLiftResumeTest {
         bench.until(30_000, "lift stop") { !bench.state.robotRoute.running }
         bench.advance(10 * 60_000)
         assertFalse(bench.state.robotRoute.running)
+        // Locked: the report and the notification come once it has stayed lifted.
+        assertTrue(bench.state.mowingReport != null)
+        assertTrue(bench.alerted(AlertKind.LIFTED))
         bench.sim.selfCheck = 0
         bench.until(60_000, "automatic resume") { bench.state.robotRoute.running }
     }

@@ -774,7 +774,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         val survey = signalSurveys.switchRobot(device.address)
         update { it.copy(signalSurvey = survey, surveySaveError = false, lastKnown = positionStore.read(device.address), positionSaveError = false, selected = device, mapReadFailure = null, productType = storedProductType(device.address), missionCheckpoint = it.missionCheckpoint?.takeIf { cp -> cp.robotId == device.address } ?: checkpointStore.read(device.address), pointResume = it.pointResume?.takeIf { p -> p.robotId == device.address } ?: pointResumeStore.read(device.address), motorWatchdog = watchdogResult(device.address), rssi = device.rssi, connection = ConnectionState.Connecting, telemetry = Telemetry(), bumperRest = 0, ageMs = null, ready = false, mtu = 23).withMammotionMap(mapCache.read(device.address) ?: RobotMap()) }
         stationReader = StationReader(state.value.robotMap.station)
-        TrackingTolerance.use(device.name)
+        TrackingTolerance.use(device.name); RobotLook.use(device.name)
         event("connect", tr("Connecting ${device.name} ${device.address}", "Connexion ${device.name} ${device.address}"))
         try {
             val gateway = GatewayConfig.read(getApplication())
@@ -1512,6 +1512,12 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     @Volatile private var userStopAt = 0L
     /** Last lift detected (elapsed realtime): an automatic resume waits for the robot to settle after it ([LiftResume]). */
     @Volatile internal var lastLiftAt = 0L
+    /** Lift held quiet ([liftDetected]) after all: the robot is locked, or the resume will not happen. Report and alerts. */
+    private fun announceLift(reason: String) {
+        taskHistory.releaseHeldReport()
+        alerts.alert(AlertKind.LIFTED, Severity.CRITICAL, reason)
+        alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, reason)
+    }
     /** Immediate stop on lift: critical alert, zero-speed STOP and end of any activity in progress. */
     private fun liftDetected(reason: String, source: String) {
         val t = state.value.telemetry
@@ -1523,16 +1529,19 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         liftGuard.reset()
         lastLiftAt = SystemClock.elapsedRealtime()
         val routeRunning = state.value.robotRoute.running
-        alerts.alert(AlertKind.LIFTED, Severity.CRITICAL, reason)
-        requestStop(false, reason)
-        // Lift reported by the robot itself during a mowing: optional automatic resume ([LiftResume]).
-        if (routeRunning && source == "error_code") routes.planLiftResume(reason, if (t.x != null && t.y != null) Point(t.x, t.y) else null)
+        // Lift reported by the robot itself during a mowing, automatic resume on: no report nor notification for a
+        // brief lift, only once the robot turns out to be locked ([announceLift]) or the resume does not happen.
+        val quiet = routeRunning && source == "error_code" && SmartFeatures.liftResume
+        if (quiet) taskHistory.holdReport = true else alerts.alert(AlertKind.LIFTED, Severity.CRITICAL, reason)
+        requestStop(false, reason, quiet = quiet)
+        if (routeRunning && source == "error_code" &&
+            !routes.planLiftResume(reason, if (t.x != null && t.y != null) Point(t.x, t.y) else null) { announceLift(reason) } && quiet) announceLift(reason)
         if (manualStall) {
             manualContactUntil = SystemClock.elapsedRealtime() + ManualContact.GRACE_MS
             if (state.value.ready && !closing) send(commands.errorQuery(), "MANUAL_STALL_ERRORS")
         }
     }
-    internal fun requestStop(close: Boolean, reason: String, intentional: Boolean = false) {
+    internal fun requestStop(close: Boolean, reason: String, intentional: Boolean = false, quiet: Boolean = false) {
         if (stopPending) {
             // A shutdown must still close a link whose non-closing STOP is already in flight.
             if (close && !closing) {
@@ -1554,7 +1563,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         if (!intentional) DifficultyClassifier.fromReason(reason)?.let { difficulties.recordDifficulty(it, reason) }
         val external = state.value.robotRoute.running
         if (!alertLinkFault) alertCommunicationExpected = false
-        if(!intentional && (external || state.value.navTest.running || state.value.manualActive)) {
+        if(!intentional && !quiet && (external || state.value.navTest.running || state.value.manualActive)) {
             alerts.alertRouteFailure(reason)
             alerts.alertMotionFailure(reason)
             alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, reason)
