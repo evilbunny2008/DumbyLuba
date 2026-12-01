@@ -42,7 +42,7 @@ object MultiZonePlanner {
              recordedBoundary: Boolean = false, basePoint: Point? = null, bordersFirst: Boolean? = null, nearbyNoGo: Boolean = false, progress: (Int,Int,String)->Unit = { _,_,_-> }, onLive: (Preview)->Unit = {},
              outerOffsetM: Double = CoveragePlanner.RECORDED_OUTER_OFFSET_M,
              turnStyle: TurnStyle = TurnStyle.FAST, speedMps: Double = 0.3, cutWidthM: Double = spacing,
-             facingObstacleClearanceM: Double = 0.0): Preview {
+             facingObstacleClearanceM: Double = 0.0, lawnCostTolerance: Double = CoveragePlanner.LAWN_COST_TOLERANCE): Preview {
         if (mode.isSurvey) return SurveyPlanner.plan(zones,holes,spacing,margin,mode,obstacles,robot,
             recordedBoundary,basePoint,progress,onLive,outerOffsetM)
         require(zones.isNotEmpty()) { tr("Select at least one zone", "Sélectionnez au moins une zone") }
@@ -57,7 +57,7 @@ object MultiZonePlanner {
                 // On each improvement of a zone (orientation, direction, order), the partial route is published again:
                 // the map is drawn progressively, zone after zone.
                 Geometry.plan(zone.points,holes,spacing,margin,mode,borders,borderPasses,noGoPasses,obstacles,robot,recordedBoundary,entryPoint,outerOffsetM,
-                    turnStyle,speedMps,cutWidthM,facingObstacleClearanceM) { partial ->
+                    turnStyle,speedMps,cutWidthM,facingObstacleClearanceM,lawnCostTolerance) { partial ->
                     onLive(combine(zones,done+schedule(partial),mode,basePoint))
                 }
             } catch(e:IllegalArgumentException) { throw IllegalArgumentException("${zone.name.ifBlank { "Zone ${index+1}" }} : ${e.message}",e) }

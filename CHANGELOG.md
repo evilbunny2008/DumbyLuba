@@ -2045,3 +2045,10 @@ at most 30 cm left in the acute corner), and keeps the rolling order up to twice
 rolling U-turns in its 3 eligible sections, at the price of 29 pieces instead of 15 (transits without cutting) and about
 10 m more on 695 m. The "Rolling U-turns" line of the route preview also shows in the Optimised mode, which uses the same
 order. Tests: `LawnTurnToleranceTest`.
+
+Version 1.25.32 (237): **Maximum cost of rolling U-turns as a setting**. The limit of 1.25.31 (rolling order kept up to
+twice the zigzag cost) is now the slider "Rolling U-turns: maximum cost" (`LawnTurnCostSetting`, × 1.0 to × 3.0 in
+steps of 0.1, default × 2.0, kept in the "planner" preferences), shown under "Lawn friendly" when it is on. Higher:
+rolling U-turns in more places, with more transits between pieces; × 1.0: only where they are no dearer than pivots.
+The route is computed again when it changes. Passed to the planner through `PlanningConfig.lawnCostTolerance`. Tests:
+`LawnTurnToleranceTest`.

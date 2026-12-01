@@ -94,7 +94,7 @@ object CoverageEngine {
         val baseline=try { timed("baseline_generation") {
             MultiZonePlanner.plan(terrain.zones,terrain.holes,c.spacingM,c.marginM,mode,c.borders,
                 c.borderPasses,c.noGoPasses,terrain.obstacleDiscs,request.robot,c.boundary==BoundaryMeaning.RECORDED_TRACE,
-                request.start,c.bordersFirst,c.nearbyNoGo,progress={ _,_,_->checkpoint() },outerOffsetM=c.outerOffsetM,facingObstacleClearanceM=c.facingObstacleClearanceM,turnStyle=c.turnStyle,speedMps=c.speedMps,cutWidthM=c.cutWidthM).copy(localOnly=true)
+                request.start,c.bordersFirst,c.nearbyNoGo,progress={ _,_,_->checkpoint() },outerOffsetM=c.outerOffsetM,facingObstacleClearanceM=c.facingObstacleClearanceM,lawnCostTolerance=c.lawnCostTolerance,turnStyle=c.turnStyle,speedMps=c.speedMps,cutWidthM=c.cutWidthM).copy(localOnly=true)
         } } catch (e: IllegalArgumentException) {
             val failed=CandidateResult("baseline",PlanStatus.NO_SOLUTION_FOUND,null,null,null,listOf(e.message ?: tr("Generation impossible", "Génération impossible")))
             return PlanningResult(request.hash,strategy,failed,listOf(failed),terrain.assumptions,phases,transitions.queries,transitions.hits)
@@ -138,7 +138,7 @@ object CoverageEngine {
                                 option.copy(decompose={ BoustrophedonDecomposer().cells(it) }) else option
                             val raw=CoveragePlanner.plan(zone.points,terrain.holes,c.spacingM,c.marginM,CoverageMode.LINES,c.borders,
                                 c.borderPasses,c.noGoPasses,terrain.obstacleDiscs,request.robot,c.boundary==BoundaryMeaning.RECORDED_TRACE,
-                                entry,sweepOptions=settings,outerOffsetM=c.outerOffsetM,facingObstacleClearanceM=c.facingObstacleClearanceM,turnStyle=c.turnStyle,speedMps=c.speedMps,cutWidthM=c.cutWidthM)
+                                entry,sweepOptions=settings,outerOffsetM=c.outerOffsetM,facingObstacleClearanceM=c.facingObstacleClearanceM,lawnCostTolerance=c.lawnCostTolerance,turnStyle=c.turnStyle,speedMps=c.speedMps,cutWidthM=c.cutWidthM)
                             previews.add(MowingOrder.apply(raw,c.bordersFirst,c.nearbyNoGo,entry))
                         }
                         MultiZonePlanner.combine(terrain.zones,previews,CoverageMode.LINES,request.start).copy(localOnly=true)

@@ -13,9 +13,9 @@ import org.junit.Test
 class LawnTurnToleranceTest {
     @After fun reset() = Geometry.useRobot(null)
 
-    private fun plan(outline: DoubleArray) = CoveragePlanner.plan(outline.toList().chunked(2) { Point(it[0], it[1]) }, emptyList(),
+    private fun plan(outline: DoubleArray, tolerance: Double = CoveragePlanner.LAWN_COST_TOLERANCE) = CoveragePlanner.plan(outline.toList().chunked(2) { Point(it[0], it[1]) }, emptyList(),
         0.12, 0.6, CoverageMode.LINES, false, borderPasses = 0, noGoPasses = 0, sweepOptions = SweepOptions(listOf(60)),
-        continuous = true, turnStyle = TurnStyle.LAWN, cutWidthM = 0.19)
+        continuous = true, turnStyle = TurnStyle.LAWN, cutWidthM = 0.19, lawnCostTolerance = tolerance)
 
     @Test fun `open zone gets rolling U-turns with a 19 cm cut`() {
         Geometry.useRobot("Yuka-MNTEST")

@@ -182,7 +182,7 @@ object CoveragePlanner {
              /** Spiral mode: chains driven from the edge inwards (as built) or from the centre outwards. */
              spiralDirection: SpiralDirection = SpiralDirection.FROM_EDGE,
              /** Zamboni: oblique U-turns along the slanted borders, blocks ordered ([ZamboniOptions]). */
-             zamboniOptions: ZamboniOptions = ZamboniOptions(), facingObstacleClearanceM: Double = 0.0): Preview {
+             zamboniOptions: ZamboniOptions = ZamboniOptions(), facingObstacleClearanceM: Double = 0.0, lawnCostTolerance: Double = LAWN_COST_TOLERANCE): Preview {
         val tour = mode == CoverageMode.TOUR
         val withBorders = mode.isSurvey || includeBorders
         val outerPasses = if (mode.isSurvey) 1 else borderPasses
@@ -581,7 +581,7 @@ object CoveragePlanner {
                 var j = i
                 while (j + 1 < lines.size && lines[j + 1].cell == lines[i].cell) j++
                 val cellLines = lines.subList(i, j + 1)
-                // Lawn friendly: passes one in several (wide enough for a rolling U-turn), kept up to LAWN_COST_TOLERANCE
+                // Lawn friendly: passes one in several (wide enough for a rolling U-turn), kept up to lawnCostTolerance
                 // times the zigzag of this cell (long links refused along curved boundaries).
                 val zigzag = join(cellLines)
                 val skipped = if (turnStyle != TurnStyle.LAWN || zamboni) null
@@ -592,7 +592,7 @@ object CoveragePlanner {
                 val ordered = if (!front) null else zamboniOrder(cellLines)?.let(::join)
                     ?.takeIf { it.first.size <= zigzag.first.size && it.second <= zigzag.second + 1e-9 }
                 if (ordered != null) reordered++
-                val (runs, _) = ordered ?: skipped?.also { lawnCandidates++ }?.takeIf { it.second <= zigzag.second * LAWN_COST_TOLERANCE }?.also { lawnKept++ } ?: zigzag
+                val (runs, _) = ordered ?: skipped?.also { lawnCandidates++ }?.takeIf { it.second <= zigzag.second * lawnCostTolerance }?.also { lawnKept++ } ?: zigzag
                 runs.forEach { run -> joined.add(run); groups.add(lines[i].cell) }
                 connectors += cellLines.size - runs.size
                 i = j + 1

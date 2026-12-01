@@ -60,6 +60,15 @@ object TurnBackOffSetting : DistanceSetting(1.0, "turn_refusal_back_off_m", 0.2.
  * robot never turns on the spot facing it closer than that. 0: off. 2026-11-30: every refused turn was within 1.06 m of
  * the clothes line pole and within 25° of facing it; rows ended 0.50 m from it.
  */
+/**
+ * Lawn friendly ([TurnStyle.LAWN]): a cell takes its passes one in several, for rolling U-turns, up to this many times
+ * the cost of its zigzag with pivots ([CoveragePlanner.LAWN_COST_TOLERANCE] by default). Higher: rolling U-turns in more
+ * places, at the price of more transits between pieces; 1.0: only where they are no dearer (2026-12-01).
+ */
+object LawnTurnCostSetting : DistanceSetting(CoveragePlanner.LAWN_COST_TOLERANCE, "lawn_turn_cost_tolerance", 1.0..3.0,
+    { tr("Rolling U-turns: maximum cost", "Demi-tours en roulant : coût maximal") },
+    { "× %.1f".format(it) })
+
 object FacingObstacleSetting : DistanceSetting(1.2, "facing_obstacle_clearance_m", 0.0..2.0,
     { tr("Turn clearance in front of obstacles", "Dégagement de rotation devant les obstacles") },
     { if (it <= 0.0) tr("off", "désactivé") else "%.1f m".format(it) })

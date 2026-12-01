@@ -90,7 +90,7 @@ object RoutePlanning {
             recordedBoundary=config.boundary==BoundaryMeaning.RECORDED_TRACE,basePoint=snapshot.start,
             bordersFirst=config.bordersFirst,nearbyNoGo=config.nearbyNoGo,
             progress={ done,total,name -> checkpoint(); progress(done,total,name) },outerOffsetM=config.outerOffsetM,
-            facingObstacleClearanceM=config.facingObstacleClearanceM)
+            facingObstacleClearanceM=config.facingObstacleClearanceM,lawnCostTolerance=config.lawnCostTolerance)
         return CoveragePlan(preview.copy(plannerLabel=if(mode.isSurvey) "Relevé · ${mode.label}"
             else if(mode==CoverageMode.CHECKERBOARD) "Référence · damier" else label(PlannerStrategy.BASELINE)),null)
     }

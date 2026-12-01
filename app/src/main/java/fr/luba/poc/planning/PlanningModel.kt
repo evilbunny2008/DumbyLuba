@@ -37,6 +37,8 @@ data class PlanningConfig(val spacingM: Double = 0.25, val marginM: Double = 0.6
     val turnStyle: TurnStyle = TurnStyle.FAST,
     /** Rows ending facing a local obstacle stop this far from it ([fr.luba.poc.map.CoveragePlanner.facingKeepOut]); 0: off. */
     val facingObstacleClearanceM: Double = 0.0,
+    /** Lawn friendly: rolling U-turn order kept up to this times the zigzag cost ([fr.luba.poc.map.LawnTurnCostSetting]). */
+    val lawnCostTolerance: Double = CoveragePlanner.LAWN_COST_TOLERANCE,
     /** Direction of the passes of the straight-row modes ([fr.luba.poc.map.usesOrientation]). */
     val orientation: OrientationMode = OrientationMode.AUTOMATIC,
     /** Angle of [OrientationMode.MANUAL]: direction of the passes, counter-clockwise from the map's x axis. */

@@ -242,11 +242,11 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
     val currentPlanningSelection by rememberUpdatedState(frame.selected.toList())
     val currentPlanningObstacles by rememberUpdatedState(localObstacles)
     val outerOffset by OuterOffsetSetting.flow.collectAsStateWithLifecycle()
-    val facingClearance by FacingObstacleSetting.flow.collectAsStateWithLifecycle()
+    val facingClearance by FacingObstacleSetting.flow.collectAsStateWithLifecycle(); val lawnCost by LawnTurnCostSetting.flow.collectAsStateWithLifecycle()
     val surveyOffset by SurveyOffsetSetting.flow.collectAsStateWithLifecycle()
     val planningInputs=listOf(planningMap,localObstacles,frame.selected.toList(),form.mode,
         form.spacing,form.margin,form.cutWidth,minimumCoverage,form.mowingSpeed,form.borders,form.borderPasses,form.noGoPasses,
-        form.bordersFirst,form.nearbyNoGo,form.turnStyle,form.signalGridSpacing,mapBase,accesses,outerOffset,facingClearance,surveyOffset,
+        form.bordersFirst,form.nearbyNoGo,form.turnStyle,form.signalGridSpacing,mapBase,accesses,outerOffset,facingClearance,lawnCost,surveyOffset,
         // Height passes: route prepared with all the passes, recomputed when they change.
         passHeights.takeIf { !form.mode.isSurvey },form.orientation,form.manualAngle,
         // Spiral direction: only the Spiral mode recomputes when it changes.
@@ -458,7 +458,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
             borderPasses=planBorderPasses,noGoPasses=planNoGoPasses,bordersFirst=planBordersFirst,nearbyNoGo=planNearbyNoGo,
             boundary=if(mapView.demo) BoundaryMeaning.PHYSICAL else BoundaryMeaning.RECORDED_TRACE,
             outerOffsetM=if(planMode.isSurvey) SurveyOffsetSetting.meters else OuterOffsetSetting.meters,
-            facingObstacleClearanceM=if(planMode.isSurvey) 0.0 else FacingObstacleSetting.meters,
+            facingObstacleClearanceM=if(planMode.isSurvey) 0.0 else FacingObstacleSetting.meters,lawnCostTolerance=LawnTurnCostSetting.meters,
             // Zamboni always weighs duration and wear, Spiral has no U-turns between its rings (their toggle is disabled):
             // the configuration says so too (the zigzag of the Spiral pockets and fallback zones takes the fast U-turns).
             turnStyle=if(planMode.isSurvey || planMode==CoverageMode.SPIRAL) TurnStyle.FAST else if(planMode==CoverageMode.ZAMBONI) TurnStyle.LAWN else form.turnStyle,

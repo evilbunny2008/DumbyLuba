@@ -308,6 +308,7 @@ private fun MowingSettingsGroups(form: MowingTaskForm, sheets: MapSheets, planni
             ToggleRow(TurnStyle.LAWN.label, zamboni || !spiral && form.turnStyle == TurnStyle.LAWN, { form.turnStyle = if (it) TurnStyle.LAWN else TurnStyle.FAST },
                 subtitle = if (zamboni) zamboniLawnNote() else if (spiral) spiralLawnNote() else if (form.turnStyle == TurnStyle.LAWN) TurnStyle.LAWN.hint else TurnStyle.FAST.hint,
                 enabled = !form.mode.isSurvey && !zamboni && !spiral)
+            if (!form.mode.isSurvey && !zamboni && !spiral && form.turnStyle == TurnStyle.LAWN) LawnTurnCostSetting.Slider()
             ToggleRow(tr("No-go zones on the way", "Zones interdites au passage"), form.nearbyNoGo, { form.nearbyNoGo = it },
                 subtitle = if (form.nearbyNoGo) tr("Their loop is done when the route passes nearby, then mowing resumes.", "Leur tour est fait quand le trajet passe à proximité, puis la tonte reprend.")
                     else tr("All the no-go zone loops are grouped before the perimeter.", "Tous les tours de zones interdites sont regroupés avant le périmètre."),
