@@ -2231,3 +2231,12 @@ point with blades OFF (sync approach and outline trace included) now ignore 25 w
 bumper and lift are clear, on the pilot (`ManualDrive.offMapLatchIgnored`) and on the gateway (`LegSpec.latchFree`,
 optional trailing field). A real contact still stops them through the bumper bits and the contact code; mowing keeps
 its rule. Tests: `LegRunnerTest`, `OffMapLatchTest`.
+
+Version 1.32.7 (263): **Rolling turns are checked along their steering.** 2026-12-02 10:41:17, outline trace of "DL zone 1"
+(sync with the Mammotion app): at the sharp south corner the robot was turning while moving, heading 187.8° with its
+target at 147° (the follower allows up to 40° off on a curve). The look-ahead projected its envelope 0.3 m straight on
+along 187.8°, across the zone edge, and stopped it ("Robot envelope outside the safe corridor": outline left, recording
+abandoned), although towards its target it stayed 0.42 m inside. A forward move that is also turning, within 45° of
+its target, is now projected towards the target, and its current footprint must still be safe
+(`MapNavGuard.motionFailure`, `ROLLING_STEER_MAX_DEGREES`). Going straight on is checked as before. Tests:
+`RollingTurnGuardTest`.
