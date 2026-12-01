@@ -50,6 +50,12 @@ object ModelSupport {
      */
     fun fixedCutHeight(name: String?): Boolean = name?.trim()?.startsWith("Yuka-MN", ignoreCase = true) == true
 
+    /**
+     * Driven rear wheels with front casters (Yuka mini) instead of four-wheel drive: the casters swing and the robot
+     * drifts more off a straight line, so the tracking limits are wider ([fr.luba.poc.simulation.TrackingTolerance]).
+     */
+    fun casterFront(name: String?): Boolean = name?.trim()?.startsWith("Yuka-MN", ignoreCase = true) == true
+
     /** True when [name] is a validated model: motion and blade commands may be sent. */
     fun motionValidated(name: String?): Boolean =
         name?.trim()?.let { n -> VALIDATED_PREFIXES.any { n.startsWith(it, ignoreCase = true) } } == true

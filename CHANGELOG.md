@@ -1969,3 +1969,10 @@ Version 1.25.21 (226): **Simulation dialog: real buttons to finish it or mow the
 scenario" was bold text that did not look like an action, so a finished simulation seemed impossible to leave. It is now a
 button, and once a simulation has run, "Mow this route" hands the same route to the robot (when connected), as the Run
 this route panel already did.
+
+Version 1.25.22 (227): **Wider tracking limits for the Yuka mini**. Its driven rear wheels and front casters do not hold
+a line as tightly as the LUBA 2 AWD: on 2026-12-01 at 02:34 it left the dock 9° off the axis and was stopped at 11 cm from
+the 10 cm exit corridor. For the Yuka mini (`ModelSupport.casterFront`) the dock exit corridor is now 15 cm and the route
+deviation 45 cm (`TrackingTolerance`, set on connection on the pilot and on the gateway, which runs the tracking). The
+chassis envelope, obstacle reserves and base safety zone are unchanged; the LUBA 2 keeps 10 cm and 30 cm. Tests:
+`TrackingToleranceTest`.

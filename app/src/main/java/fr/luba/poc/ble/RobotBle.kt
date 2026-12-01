@@ -774,6 +774,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         val survey = signalSurveys.switchRobot(device.address)
         update { it.copy(signalSurvey = survey, surveySaveError = false, lastKnown = positionStore.read(device.address), positionSaveError = false, selected = device, mapReadFailure = null, productType = storedProductType(device.address), missionCheckpoint = it.missionCheckpoint?.takeIf { cp -> cp.robotId == device.address } ?: checkpointStore.read(device.address), pointResume = it.pointResume?.takeIf { p -> p.robotId == device.address } ?: pointResumeStore.read(device.address), motorWatchdog = watchdogResult(device.address), rssi = device.rssi, connection = ConnectionState.Connecting, telemetry = Telemetry(), bumperRest = 0, ageMs = null, ready = false, mtu = 23).withMammotionMap(mapCache.read(device.address) ?: RobotMap()) }
         stationReader = StationReader(state.value.robotMap.station)
+        TrackingTolerance.use(device.name)
         event("connect", tr("Connecting ${device.name} ${device.address}", "Connexion ${device.name} ${device.address}"))
         try {
             val gateway = GatewayConfig.read(getApplication())

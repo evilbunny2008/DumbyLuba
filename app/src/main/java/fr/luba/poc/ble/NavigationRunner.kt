@@ -671,9 +671,9 @@ internal class NavigationRunner(private val host: RobotBle) {
                     if (arrived) { finished = true; break }
                     val edge = path[follower.index]
                     val deviation = follower.deviation(position)
-                    if (deviation > MapNavFollower.MAX_DEVIATION_M) {
+                    if (deviation > TrackingTolerance.routeDeviationM) {
                         event("nav_deviation", tr("Stopped: deviation from the segment", "Arrêt : écart au segment"), mapOf("segment" to index,
-                            "deviationM" to deviation, "limitM" to MapNavFollower.MAX_DEVIATION_M,
+                            "deviationM" to deviation, "limitM" to TrackingTolerance.routeDeviationM,
                             "x" to position.x, "y" to position.y, "fromX" to edge.a.x, "fromY" to edge.a.y,
                             "targetX" to edge.b.x, "targetY" to edge.b.y, "heading" to heading, "reportedHeading" to reportedHeading,
                             "headingOffset" to reckoning.headingOffset, "headingConfirmed" to headingTrusted,
