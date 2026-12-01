@@ -40,8 +40,9 @@ class OrientationCompatibilityTest {
         val saved = MowingTaskSettings(orientation = OrientationMode.MANUAL, manualAngleDeg = 35)
         val saver = MowingTaskForm.saver(saved)
         val current = with(saver) { androidx.compose.runtime.saveable.SaverScope { true }.save(MowingTaskForm(saved)) }!!
-        // 21 entries with the direction of the passes, 22 with the spiral direction, 23 with the Zamboni blocks.
-        assertEquals(23, current.size)
+        // 21 entries with the direction of the passes, 22 with the spiral direction, 23 with the Zamboni blocks, 25 with
+        // the part of the route (start and stop).
+        assertEquals(25, current.size)
         // Older state (19 entries): the stored settings stay.
         val older = saver.restore(current.take(19))!!
         assertEquals(OrientationMode.MANUAL, older.orientation)

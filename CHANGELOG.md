@@ -2090,3 +2090,11 @@ position; an older gateway keeps the frozen value. Docking: the final pivot to t
 off the approach point and the hand-off to the Mammotion return (20 cm limit) was refused with "Point in front of the
 base not reached"; the official return then docked from that very spot. The limit is now 40 cm, pilot and gateway
 (`OrphanDock.APPROACH_M`). Tests: `ReturnReserveTest`, `LegRunnerTest`, `OrphanDockTest`.
+
+Version 1.27.0 (243): **New mowing limited to part of the route: start at x %, stop at y %.** Mowing settings → "Part
+of the route": a range in % of the cutting distance of the prepared route (`MowRange`). The robot links blades OFF to
+the x % point, mows up to the y % point, then returns to the base. The part is a single portion of the plan (the smart
+resume `MissionSpan`), so an interrupted partial mowing resumes within it and still stops at y %; the parts left out
+are counted as skipped. Not saved in the task settings (back to the whole route when the app restarts), and a partial
+mowing is left out of the estimates by default ("Use for estimates" in its history). For example: plan a new mowing on
+the moved base and leave out the 23 % the interrupted one had mowed. Tests: `MowRangeTest`.
