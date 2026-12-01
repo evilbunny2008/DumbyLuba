@@ -170,7 +170,7 @@ internal fun MowingTaskPages(
                     else "${when (form.mode) { CoverageMode.CHECKERBOARD -> tr("Checkerboard", "Damier"); CoverageMode.OPTIMIZED -> tr("Optimized", "Optimisé"); CoverageMode.ZAMBONI -> tr("Zamboni (experimental)", "Zamboni (expérimental)"); CoverageMode.SPIRAL -> spiralSummary(form.spiralDirection); else -> "Zigzag" }}${if (ModelSupport.fixedCutHeight(state.selected?.name)) "" else " · " + (preview?.cutHeights?.takeIf { it.size > 1 }?.let { "${it.size} passes " + CutPasses.label(it) } ?: "$cuttingHeight mm")} · ${(form.spacing * 100).roundToInt()} cm · ${Format.num(form.mowingSpeed.toDouble(), 2)} m/s")
                 preview?.let { p -> directionLine(planningMap, p, form.spacing.toDouble())?.let { KeyValueRow(tr("Direction", "Direction"), it) } }
                 preview?.let { p -> zoneModeWarnings(planningMap, p).forEach { StatusNote(it, tone = NoteTone.WARNING) } }
-                if (form.turnStyle == TurnStyle.LAWN && form.mode == CoverageMode.LINES) preview?.let { p -> LawnTurnRow(p) }
+                if (form.turnStyle == TurnStyle.LAWN && (form.mode == CoverageMode.LINES || form.mode == CoverageMode.OPTIMIZED)) preview?.let { p -> LawnTurnRow(p) }
                 if (prep.estimateError.isNotBlank()) InfoNote(prep.estimateError)
             }
             if (!form.mode.isSurvey) MowingRainWarning(prep.estimate?.totalSeconds)

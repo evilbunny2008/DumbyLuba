@@ -2037,3 +2037,11 @@ from the app) gives its one notification and no mowing report nor lift alerts. M
 (`RobotUi.manualError`, `ManualErrorDialog`, on the manual page and the record-by-driving page); the note under the
 joysticks was out of sight unless the page was scrolled. A release or a finger held after a stop is not a fault and
 pops nothing. Tests: `LawnTurnToleranceTest`, `LiftResumeTest`, `RobotBleLiftResumeTest`, `RobotBleManuelTest`.
+
+Version 1.25.31 (236): **Lawn friendly U-turns in narrow zones with ragged borders**. Back yard still pivoted: its pass
+ends are staggered 0.8 to 4.5 m along a slanted border, and every rolling U was refused because it could not sweep the
+pass part it shortened. Lawn friendly now allows the oblique U-turns of the Zamboni mode (`TurnOptimizer.OBLIQUE_UNSWEPT_M`,
+at most 30 cm left in the acute corner), and keeps the rolling order up to twice the zigzag cost (was 1.5): Back yard gets
+rolling U-turns in its 3 eligible sections, at the price of 29 pieces instead of 15 (transits without cutting) and about
+10 m more on 695 m. The "Rolling U-turns" line of the route preview also shows in the Optimised mode, which uses the same
+order. Tests: `LawnTurnToleranceTest`.

@@ -7,7 +7,8 @@ import org.junit.Test
 /**
  * Lawn friendly U-turns with the Yuka mini (19 cm cut, 12 cm spacing), on the outlines of two real zones (2026-12-01,
  * rounded to the centimetre). The open zone pivoted everywhere because the rolling order cost 1.27 times the zigzag
- * ([CoveragePlanner.LAWN_COST_TOLERANCE]); the narrow, ragged one still pivots, and the preview says so.
+ * ([CoveragePlanner.LAWN_COST_TOLERANCE]); the narrow, ragged one refused every U at its staggered pass ends until
+ * oblique U-turns were allowed with Lawn friendly.
  */
 class LawnTurnToleranceTest {
     @After fun reset() = Geometry.useRobot(null)
@@ -22,11 +23,11 @@ class LawnTurnToleranceTest {
         assertTrue("${p.lawnCells} of ${p.lawnCandidateCells}", p.lawnCandidateCells > 0 && p.lawnCells == p.lawnCandidateCells)
     }
 
-    @Test fun `narrow ragged zone pivots, counted for the preview`() {
+    /** Pass ends staggered along a ragged border: oblique U-turns, and the transits between pieces accepted. */
+    @Test fun `narrow ragged zone gets rolling U-turns too`() {
         Geometry.useRobot("Yuka-MNTEST")
         val p = plan(BACK_YARD)
-        // The long cell (31 passes, 2.2 times the zigzag in rolling order) keeps its pivots.
-        assertTrue("${p.lawnCells} of ${p.lawnCandidateCells}", p.lawnCandidateCells > 0 && p.lawnCells < p.lawnCandidateCells)
+        assertTrue("${p.lawnCells} of ${p.lawnCandidateCells}", p.lawnCandidateCells > 0 && p.lawnCells == p.lawnCandidateCells)
     }
 
     private companion object {

@@ -47,10 +47,11 @@ object CoveragePlanner {
     /**
      * Lawn friendly: the one-in-several order of a cell is kept up to this times the cost of its zigzag. It used to have
      * to be cheaper; on 2026-12-01 with the Yuka mini (19 cm cut, 12 cm spacing) the grass a rolling U-turn leaves at
-     * the pass ends made it 1.27 times the zigzag in an open zone, and the style chosen did nothing. Narrow zones with
-     * ragged edges, where the rolling order splits the route into many pieces (2.2 times), still pivot.
+     * the pass ends made it 1.27 times the zigzag in an open zone, and the style chosen did nothing. 2 since the same
+     * day: a narrow zone with a ragged border (Back yard, oblique U-turns) came to 1.6 to 1.8 times, its extra cost being
+     * transits between pieces, driven without cutting, which the user prefers to pivots on the grass.
      */
-    const val LAWN_COST_TOLERANCE = 1.5
+    const val LAWN_COST_TOLERANCE = 2.0
 
     /**
      * Planning hole of a reserve disc: the disc already describes the perimeter of the robot reference point (physical
@@ -398,8 +399,10 @@ object CoveragePlanner {
         val turnContext = TurnOptimizer.TurnContext(spacing, speedMps.coerceIn(0.05, 1.0),
             drivable = { path -> valid(path) && envelope.pathCollision(path) == null },
             roomy = { path -> roomyEnvelope.pathCollision(path) == null }, robot = robot, cutWidthM = max(spacing, cutWidthM),
-            // Zamboni: oblique U-turns along the slanted borders ([TurnOptimizer.OBLIQUE_UNSWEPT_M]), following them in the band.
-            obliqueUnsweptM = if (mode == CoverageMode.ZAMBONI && zamboniOptions.obliqueTurns) TurnOptimizer.OBLIQUE_UNSWEPT_M else 0.0,
+            // Zamboni and Lawn friendly: oblique U-turns along the slanted borders ([TurnOptimizer.OBLIQUE_UNSWEPT_M]), following
+            // them in the band (Lawn friendly since 2026-12-01: pass ends staggered along a ragged border refused every U).
+            obliqueUnsweptM = if (mode == CoverageMode.ZAMBONI && zamboniOptions.obliqueTurns || mode != CoverageMode.ZAMBONI && turnStyle == TurnStyle.LAWN)
+                TurnOptimizer.OBLIQUE_UNSWEPT_M else 0.0,
             alongBorder = if (recordedBoundary) alongBorder(physicalFree, area, holes, outerOffsetM, robot) else null)
         // Zamboni: the Lawn friendly objective (duration plus wear) whatever the toggle says, without the one-in-two order.
         val zamboni = mode == CoverageMode.ZAMBONI
