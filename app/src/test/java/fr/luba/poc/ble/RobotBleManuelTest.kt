@@ -74,7 +74,9 @@ class RobotBleManuelTest {
         assertTrue("The robot moves forward", bench.sim.speed > 0.2)
         bench.ble.stopManual()
         bench.until(6000, "blades OFF confirmed") { !bench.sim.bladesOn && !bench.ble.bladeOffPending }
+        bench.advance(2000)
         assertEquals(0.0, bench.sim.speed, 0.005)
+        assertTrue(bench.sim.labelsSince(since).contains("stop"))
         assertEquals("Blade OFF confirmed: no STOP for an unconfirmed OFF", null, bench.state.manualError)
         // Unticked: driving again leaves the blades off.
         bench.ble.setManualMowing(false)
