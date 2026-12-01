@@ -102,7 +102,20 @@ class DockExitLegTest {
         assertEquals(LegOutcome.FAILED, run(env).outcome)
         val exit = DockExit(base, approach)
         exit.step(base, 90.0)
-        assertThrows(IllegalStateException::class.java) { exit.step(Point(2.15, 1.3), 90.0) }
+        // Rolling off the dock (first metre): 15 cm tolerated, a gross deviation still stops.
+        exit.step(Point(2.15, 1.3), 90.0)
+        assertThrows(IllegalStateException::class.java) { exit.step(Point(2.55, 1.6), 90.0) }
+        // Clear of the dock: the normal corridor.
+        val clear = DockExit(base, approach); clear.step(base, 90.0)
+        assertThrows(IllegalStateException::class.java) { clear.step(Point(2.15, 2.1), 90.0) }
+    }
+
+    /** 2026-12-01 12:23, loose dock: 20 cm sideways over the first 28 cm, robot still facing the axis. */
+    @Test fun looseDockSwingWhileRollingOffIsTolerated() {
+        val exit = DockExit(base, approach)
+        exit.step(base, 90.0)
+        exit.step(Point(1.95, 1.09), 92.0)
+        assertEquals(RouteRecharge.EXIT_LINEAR, exit.step(Point(1.80, 1.17), 95.0).linear)
     }
 
     @Test fun trackDirectionIsCheckedOnceTheRobotHasRolled() {
@@ -113,9 +126,11 @@ class DockExitLegTest {
         assertEquals(90.0, rolling.heading, 1e-6)
         assertNotNull(exit.headingJump)
         assertEquals(90.0, exit.step(Point(2.01, 1.4), 170.0).heading, 3.0)
-        // Robot leaving at an angle (≥ 15° on the track): stop, even inside the corridor.
-        val skewed = DockExit(base, approach); skewed.step(base, 90.0)
-        assertThrows(IllegalStateException::class.java) { skewed.step(Point(2.09, 1.26), 90.0) }
+        // Robot leaving at an angle (≥ 15° on the track) once clear of the dock: stop, even inside the corridor.
+        val skewed = DockExit(base, Point(2.0, 3.0)); skewed.step(base, 90.0)
+        skewed.step(Point(2.09, 1.26), 90.0)   // rolling off: direction not checked yet
+        skewed.step(Point(2.0, 2.05), 90.0)
+        assertThrows(IllegalStateException::class.java) { skewed.step(Point(2.09, 2.3), 90.0) }
         assertTrue(DockExit(base, approach).step(Point(2.0, 2.18), 90.0).done)
         assertNull(DockExit(base, approach).headingJump)
     }

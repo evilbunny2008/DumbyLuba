@@ -127,6 +127,16 @@ internal class MowingTaskForm(saved: MowingTaskSettings) {
     var borders by mutableStateOf(true)
     var cutWidth by mutableFloatStateOf(Geometry.CUT_WIDTH_M.toFloat())
 
+    /** Settings of the area just selected ([MowingTaskStore.readArea]); the recharge thresholds and return reserve stay. */
+    fun applyArea(s: MowingTaskSettings) {
+        spacing = s.spacingM; mowingHeight = s.heightMm; heightPasses = s.heightPasses; firstPassHeight = s.firstPassHeightMm
+        mowingSpeed = s.speedMps; borderPasses = s.borderPasses; noGoPasses = s.noGoPasses; bordersFirst = s.bordersFirst
+        nearbyNoGo = s.nearbyNoGo; turnStyle = s.turnStyle; orientation = s.orientation; manualAngle = s.manualAngleDeg
+        spiralDirection = s.spiralDirection; zamboniBlocks = s.zamboniBlocks
+        if (!mode.isSurvey) mode = s.mode
+        mowingMode = s.mode
+    }
+
     /** Settings written for the next task ([MowingTaskStore]). */
     fun settings(): MowingTaskSettings = MowingTaskSettings(heightMm = mowingHeight, speedMps = mowingSpeed, mode = mowingMode,
         spacingM = spacing, borderPasses = borderPasses, noGoPasses = noGoPasses, bordersFirst = bordersFirst, nearbyNoGo = nearbyNoGo,

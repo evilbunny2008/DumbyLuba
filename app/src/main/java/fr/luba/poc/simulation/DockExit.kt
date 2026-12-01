@@ -9,7 +9,8 @@ import kotlin.math.atan2
  * Station exit in a slow straight line, without pivot: from the base to the link point in front of it.
  *
  * Shared by the pilot (direct Bluetooth) and the gateway on the robot (autonomous tracking), so that the exit no
- * longer depends on Wi-Fi. The 10 cm lateral corridor is checked at every position. The published heading is only
+ * longer depends on Wi-Fi. The lateral corridor (10 cm, [TrackingTolerance]) is checked once the robot is clear of the
+ * dock ([GRACE_M]); while it rolls off the ramp only a gross deviation stops it. The published heading is only
  * checked while at rest on the base (it defines the axis): the LUBA 2 realigns its heading by itself after a few tens
  * of centimetres (jumps of 77–90° measured, ROBOT_ROUTE_BLE.md), which stopped the exit at about 20 cm. While moving,
  * the direction actually travelled is checked (beyond [TRACK_M]).
@@ -21,6 +22,8 @@ class DockExit(private val base: Point, private val approach: Point) {
     /** Base → link point direction (map heading convention: 0° = +x). */
     val axis = Math.toDegrees(atan2(uy, ux))
     private var start: Point? = null
+    /** Position where the robot left [GRACE_M] behind: the travelled direction is measured from here. */
+    private var clear: Point? = null
     /** First gap between the published heading and the axis observed while moving (robot realignment), null otherwise. */
     var headingJump: Double? = null; private set
 
@@ -33,10 +36,14 @@ class DockExit(private val base: Point, private val approach: Point) {
         val origin = start ?: position.also { start = it }
         val along = (position.x - base.x) * ux + (position.y - base.y) * uy
         val lateral = abs((position.x - base.x) * uy - (position.y - base.y) * ux)
-        val limit = TrackingTolerance.dockExitLateralM
+        val rolling = along < GRACE_M
+        // Rolling off the ramp: a loose dock swings the robot or its position settles, only a gross deviation stops it.
+        val limit = if (rolling) GRACE_LATERAL_M else TrackingTolerance.dockExitLateralM
         check(lateral <= limit) { tr("Deviation from the exit corridor >%.0f cm (%.0f cm)", "Écart au couloir de sortie >%.0f cm (%.0f cm)").format(limit * 100, lateral * 100) }
         if (along >= length - 0.05) return Step(0, axis, true)
         val moved = position.distance(origin)
+        if (!rolling && clear == null) clear = position
+        val trackFrom = clear
         val heading = when {
             moved < START_M -> {
                 check(abs(RouteRecharge.headingError(axis, reportedHeading)) <= START_HEADING_DEG) {
@@ -44,8 +51,8 @@ class DockExit(private val base: Point, private val approach: Point) {
                         "Robot non aligné sur l'axe de sortie (cap %.0f°, axe %.0f°) : sortie en ligne droite refusée").format(reportedHeading, axis) }
                 reportedHeading
             }
-            moved >= TRACK_M -> {
-                val track = Math.toDegrees(atan2(position.y - origin.y, position.x - origin.x))
+            trackFrom != null && position.distance(trackFrom) >= TRACK_M -> {
+                val track = Math.toDegrees(atan2(position.y - trackFrom.y, position.x - trackFrom.x))
                 check(abs(RouteRecharge.headingError(axis, track)) <= TRACK_HEADING_DEG) {
                     tr("Station exit deviated: direction traveled %.0f°, axis %.0f°",
                         "Sortie de station déviée : direction parcourue %.0f°, axe %.0f°").format(track, axis) }
@@ -77,5 +84,13 @@ class DockExit(private val base: Point, private val approach: Point) {
         /** Distance travelled from which the measured direction (RTK noise ≈ 1–2 cm) is reliable. */
         const val TRACK_M = 0.25
         const val TRACK_HEADING_DEG = 15.0
+        /**
+         * Distance along the exit axis over which the robot is rolling off the dock: the corridor is then only
+         * [GRACE_LATERAL_M] and the travelled direction is not checked (measured from here on). 2026-12-01 12:23: dock
+         * not yet fixed to the pavers, the robot (Yuka mini) moved 20 cm sideways over its first 28 cm while still
+         * facing the axis, and was stopped. The chassis envelope (obstacles, no-go zones, map edge) stays checked.
+         */
+        const val GRACE_M = 1.0
+        const val GRACE_LATERAL_M = 0.5
     }
 }

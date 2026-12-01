@@ -1976,3 +1976,16 @@ the 10 cm exit corridor. For the Yuka mini (`ModelSupport.casterFront`) the dock
 deviation 45 cm (`TrackingTolerance`, set on connection on the pilot and on the gateway, which runs the tracking). The
 chassis envelope, obstacle reserves and base safety zone are unchanged; the LUBA 2 keeps 10 cm and 30 cm. Tests:
 `TrackingToleranceTest`.
+
+Version 1.25.23 (228): **Task settings remembered per area**. Selecting zones brings back the settings last used on
+them (mode, spacing, direction, borders, U-turns, speed, height, passes), instead of those of the last task on any area;
+a set of zones never mowed starts from the last task. One entry per set of zones mowed together, order ignored
+("mowing_task_areas" preferences). The recharge thresholds and return reserve concern the battery and stay shared.
+Tests: `MowingTaskAreaTest`.
+
+Version 1.25.24 (229): **Leaving the dock: the first metre is not held to the corridor**. On 2026-12-01 at 12:23 the
+dock, not yet fixed to the pavers, swung the Yuka mini 20 cm sideways over its first 28 cm while it still faced the
+exit axis, and the exit stopped ("Deviation from the exit corridor >15 cm (20 cm)"). Over the first metre along the axis
+(`DockExit.GRACE_M`) only a deviation beyond 50 cm stops the exit and the travelled direction is not checked; past it, the
+usual corridor (10 cm, 15 cm for the Yuka mini) and the direction, measured from there. The chassis envelope (obstacles,
+no-go zones, map edge) is checked all the way. Tests: `DockExitLegTest`.

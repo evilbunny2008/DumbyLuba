@@ -208,7 +208,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
     SaveMapLayers(context, layers.choice())
     LaunchedEffect(form.mode) { if (!form.mode.isSurvey) form.mowingMode = form.mode }
     // Saved in its own composable: a 12-key effect here counted against the MapScreen Dalvik register limit.
-    SaveMowingTask(mowingTaskStore, form.settings())
+    SaveMowingTask(mowingTaskStore, form, frame.selected, state.robotRoute.running)
     // Robot following: view centered on it, zoom and rotation kept; a one-finger drag stops it.
     val follow = rememberRobotFollow()
     // Without Bluetooth, account signed in: "Charging station" offers the native return through the account.
@@ -683,10 +683,22 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
         onStopMammotionTask = args.onStopMammotionTask, onDiscardMissionCheckpoint = args.onDiscardMissionCheckpoint)
 }
 
-/** Mowing task settings written whenever one of them changes (kept from one task to the next, [MowingTaskStore]). */
+/**
+ * Mowing task settings written whenever one of them changes (kept from one task to the next, [MowingTaskStore]), and
+ * per area: selecting the zones [selected] brings back the settings last used on them (not while a route [running]);
+ * a new area starts from the last task. Written for the area only once its own settings are loaded.
+ */
 @Composable
-private fun SaveMowingTask(store: MowingTaskStore, settings: MowingTaskSettings) {
-    LaunchedEffect(settings) { store.write(settings) }
+private fun SaveMowingTask(store: MowingTaskStore, form: MowingTaskForm, selected: Set<Long>, running: Boolean) {
+    val area = MowingTaskStore.areaKey(selected)
+    var loaded by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(area) {
+        if (area != null && !running) store.readArea(area)?.let(form::applyArea)
+        loaded = area
+    }
+    val settings = form.settings()
+    val target = loaded.takeIf { it == area }
+    LaunchedEffect(settings, target) { store.write(settings); target?.let { store.writeArea(it, settings) } }
 }
 
 /** Layer choice written whenever it changes (kept until the next change, [MapLayerSettings]). */
