@@ -288,6 +288,23 @@ object MapSyncPlanner {
     }
 
     /** Zones, no-go zones and passages of [before] that [after] no longer holds, except [ignored]. */
+    /** Name shown for a robot element: its name, or its kind and hash. */
+    fun title(shape: MapShape): String = shape.name.trim().ifBlank { "${SyncKind.of(shape)?.label ?: tr("Element", "Élément")} ${shape.id}" }
+
+    /** Robot elements that can be deleted from the app (zones, no-go zones, passages), zones first, then by name. */
+    fun deletable(map: RobotMap): List<MapShape> =
+        map.shapes.filter { SyncKind.of(it) != null && it.id > 0 && it.points.size >= 2 }.sortedWith(compareBy({ SyncKind.of(it)!!.ordinal }, { title(it) }))
+
+    /** Other elements lying inside [zone] (no-go zones, passages): the robot may remove them with it (seen with a replaced zone). */
+    fun inside(map: RobotMap, zone: MapShape): List<MapShape> {
+        if (SyncKind.of(zone) != SyncKind.ZONE || zone.points.size < 3) return emptyList()
+        val factory = org.locationtech.jts.geom.GeometryFactory()
+        val area = runCatching { factory.createPolygon((zone.points + zone.points.first()).map { org.locationtech.jts.geom.Coordinate(it.x, it.y) }.toTypedArray()) }
+            .getOrNull()?.takeIf { it.isValid } ?: return emptyList()
+        return map.shapes.filter { s -> s.id != zone.id && SyncKind.of(s).let { it == SyncKind.NO_GO || it == SyncKind.PASSAGE } &&
+            s.points.isNotEmpty() && s.points.all { area.covers(factory.createPoint(org.locationtech.jts.geom.Coordinate(it.x, it.y))) } }
+    }
+
     fun lost(before: RobotMap, after: RobotMap, ignored: Set<Long>): List<MapShape> {
         val kept = after.shapes.map { it.id }.toSet()
         return before.shapes.filter { it.type in setOf(0, 1, 2) && it.id !in kept && it.id !in ignored }

@@ -2177,3 +2177,10 @@ again, up to 3 attempts 3 s apart, while the robot is within 1 m of the approach
 timeout is not retried. A -1203 no longer stops the route while it is docking (the docking watch decides), nor when it is
 dated before the route started: the robot reported the 21:17:02 error only at 21:22:37 and it stopped the resumed
 mowing (`NativeDocking.ignoredRouteError`, event `recharge_error_handled`). Tests: `NativeDockingTest`.
+
+Version 1.31.0 (255): **Delete a zone, no-go zone or passage from the robot.** Map sheet → Sync with the Mammotion app →
+"Delete from the robot" lists the elements stored in the robot (tap one to outline it in red on the map). Delete asks
+for confirmation, naming the no-go zones and passages inside a zone (the robot may remove them with it), then deletes it
+by its hash without moving the robot, reads the robot map again to check it is gone, removes the phone corrections made
+on it, and reports anything else the robot removed (`MapSyncRunner.delete`). The sync row is no longer greyed out when
+there is no correction. Tests: `MapSyncRunnerTest` (4 new).

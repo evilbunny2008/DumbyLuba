@@ -236,10 +236,10 @@ fun MapSettingsContent(
                     "Nouvelle zone DumbyLuba, passage ou no-go, parcourus au joystick comme dans l'app Mammotion ; gardés sur ce téléphone uniquement"),
                 enabled = recordEnabled, onClick = onRecord)
             NavRow(tr("Sync with the Mammotion app", "Synchroniser avec l'app Mammotion"), icon = Icons.Rounded.Sync,
-                subtitle = tr("Writes the corrections into the map stored in the robot: the robot drives each outline on its own while it records it",
-                    "Écrit les corrections dans la carte enregistrée dans le robot : le robot parcourt seul chaque contour en l'enregistrant"),
+                subtitle = tr("Writes the corrections into the map stored in the robot (the robot drives each outline on its own while it records it), or deletes a zone, no-go zone or passage from it",
+                    "Écrit les corrections dans la carte enregistrée dans le robot (le robot parcourt seul chaque contour en l'enregistrant), ou en supprime une zone, zone interdite ou passage"),
                 value = if (corrections > 0) tr("$corrections to review", "$corrections à examiner") else null,
-                enabled = correctionsEnabled && corrections > 0, onClick = onSync)
+                enabled = correctionsEnabled, onClick = onSync)
         }
 
         SettingsGroup(title = tr("Map source", "Source de la carte")) {
