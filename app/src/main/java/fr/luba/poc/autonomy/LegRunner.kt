@@ -13,6 +13,7 @@ import fr.luba.poc.protocol.Commands
 import fr.luba.poc.protocol.OffMapLatch
 import fr.luba.poc.protocol.SelfCheck
 import fr.luba.poc.simulation.AdaptiveSpeed
+import fr.luba.poc.simulation.BladeSpinUp
 import fr.luba.poc.simulation.DeadReckoning
 import fr.luba.poc.simulation.DockExit
 import fr.luba.poc.simulation.DriftRecovery
@@ -283,6 +284,7 @@ class LegRunner(
         var fixAt = 0L
         var progressAt = begin; var best = Double.POSITIVE_INFINITY; var bestIndex = from
         var bladeObserved = !blades; var keepalive = 0L; var queryAt = 0L; var lastProgressAt = 0L
+        var bladeObservedAt: Long? = null
         // Robot link kept alive here as the pilot does (sync every 5 s, report subscription every 8 s): during an autonomous
         // route tracking, the pilot writes nothing. Renewed from the start: the pilot's subscription expires 10 s after its last
         // renewal (up to 8 s before the launch), otherwise positions stop at the start of the tracking.
@@ -362,6 +364,19 @@ class LegRunner(
                         progressAt = now
                         env.delay(200); continue
                     }
+                }
+                // Blades up to speed before moving ([BladeSpinUp]).
+                if (blades && bladeObserved && bladeObservedAt == null) bladeObservedAt = now
+                if (BladeSpinUp.holding(blades, bladeObservedAt, now)) {
+                    check(bladeObserved || now - begin < 5000) { tr("Blade rotation not confirmed", "Rotation lames non confirmée") }
+                    if (bladeObserved) check(bladeBits == 1) { tr("Blade rotation interrupted", "Rotation des lames interrompue") }
+                    if (spec.shown) env.progress(LegProgress(spec.legId, from + 1, path.size, tr("Blades spinning up", "Lancement des lames"), blades))
+                    // Blade command renewed as while moving: without it the robot pips, then drops the start (1.28.3).
+                    if (now >= keepalive) { env.send(commands.manualBlades(true, heightMm), "ROUTE_BLADES_KEEPALIVE"); keepalive = now + 600 }
+                    if (now >= queryAt) { env.send(commands.errorQuery(), "ROUTE_ERRORS"); queryAt = now + 500 }
+                    env.send(commands.movement(0, 0), "ROUTE_WAIT_BLADES"); reckoning.sent(now, 0, 0)
+                    motionProgress.reset(); progressAt = now
+                    env.delay(200); continue
                 }
                 if (spec.watchBattery && returnRequired(requireNotNull(live.battery), published.x, published.y)) {
                     env.purge(); env.send(commands.stop(), "ROUTE_LOW_BATTERY_STOP")

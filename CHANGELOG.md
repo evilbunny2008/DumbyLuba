@@ -2122,3 +2122,22 @@ Lawn friendly. It is now a "Sweep" tile in Route mode, next to Zamboni and Spira
 perimeter loops set when it is chosen (still adjustable), direction chosen by pivot count, "Pivots in place" in the
 route summary. Perimeter loops now go up to 10 (were 4). A task saved with the 1.28.0 toggle plans as Lawn friendly.
 Tests: `MowingTaskSettingsTest`, `SweepPatternTest`.
+
+Version 1.28.2 (247): **RTK layer of the signal map no longer red in FIX.** The layer read FIX as `pos_level = 0`, which
+the Yuka mini never sends (`pos_level` 1 with `rtk.status` 4 FIX in 3988 reports on 2026-12-01, 2 with 5 Float in 134),
+so every cell was red while the status bar showed Fix: the same mistake the alerts had before 0.55.1. Samples now
+record `rtk.status` (saved, and sent by the gateway at the end of its sample frames: an older pilot ignores it) and the
+layer shows FIX green, Float amber, anything else red; samples recorded before fall back on the level seen with each
+status (0 or 1 FIX, 2 Float), so the existing map is corrected without a new survey. Tests: `SignalSurveyTest`.
+
+Version 1.28.3 (248): **Blades up to speed before moving; transits drawn apart.** The robot drove off as soon as the
+blades were commanded (rotation only checked within 5 s), so the Yuka mini started each cutting stretch with its blades
+still spinning up. Each cutting range now holds the robot still until the rotation is confirmed, then 2 s more
+(`BladeSpinUp`), on the gateway and on the pilot; "Blades spinning up" is shown meanwhile. On the map, the trail actually
+driven is now blue where the robot reported its blades stopped (transits, dock exit and return) and stays green where
+it mowed; the planned route is still the white line. Tests: `LegRunnerTest`.
+
+Version 1.28.4 (249): **Blade wait fixed.** The 1.28.3 wait for the blades to spin up stopped renewing the blade
+command (every 0.6 s while moving): the Yuka mini pipped, dropped the start and the route stopped with "Blade rotation
+not confirmed" (2026-12-01 19:52 and 19:53). The command and the error query are now renewed during the wait, on the
+gateway and on the pilot. Tests: `LegRunnerTest`.

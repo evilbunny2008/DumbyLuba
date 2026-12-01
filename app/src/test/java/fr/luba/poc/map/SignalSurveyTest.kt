@@ -29,11 +29,32 @@ class SignalSurveyTest {
     }
     @Test fun measuredCellsAverageSignalsWithoutFillingTheInterior() {
         val one = requireNotNull(SignalCoverage.sample(telemetry(),1000,contour))
-        val two = one.copy(point=Point(1.8,0.0),wifi=-55,rtkLevel=1)
+        val two = one.copy(point=Point(1.8,0.0),wifi=-55,rtkLevel=3,rtkStatus=null)
         val cells = SignalCoverage.cells(listOf(one,two),SurveySignal.WIFI)
         assertEquals(1,cells.size); assertEquals(-65.0,cells.single().value,0.0)
         assertEquals(2,cells.single().count)
         assertEquals(50.0,SignalCoverage.cells(listOf(one,two),SurveySignal.RTK).single().value,0.0)
+    }
+    /**
+     * 2026-12-01, Yuka mini: `rtk.status` 4 (FIX) with `pos_level` 1 in 3988 reports, 5 (Float) with 2 in 134. The RTK
+     * layer read FIX as `pos_level = 0` and drew the whole map red while the robot was in FIX.
+     */
+    @Test fun rtkLayerFollowsTheRtkStatusAndOlderSamplesTheLevelSeenWithIt() {
+        val fix = requireNotNull(SignalCoverage.sample(telemetry().copy(rtkStatus=4,positioningLevel=1),1000,contour))
+        assertEquals(4, fix.rtkStatus)
+        assertEquals(100.0, fix.value(SurveySignal.RTK)!!, 0.0)
+        assertEquals(50.0, fix.copy(rtkStatus=5).value(SurveySignal.RTK)!!, 0.0)
+        assertEquals(0.0, fix.copy(rtkStatus=1).value(SurveySignal.RTK)!!, 0.0)
+        assertEquals("stale RTK report: no status", null, SignalCoverage.sample(telemetry().copy(rtkStatus=4,lastRtkAt=-5000),1000,contour)?.rtkStatus)
+        // Recorded before 1.28.2 (level only).
+        val older = fix.copy(rtkStatus=null)
+        assertEquals(100.0, older.value(SurveySignal.RTK)!!, 0.0)
+        assertEquals(50.0, older.copy(rtkLevel=2).value(SurveySignal.RTK)!!, 0.0)
+        assertEquals(0.0, older.copy(rtkLevel=3).value(SurveySignal.RTK)!!, 0.0)
+        // Sent by the gateway: the status travels at the end of the frame; an older gateway's frame has none.
+        val frame = fr.luba.poc.autonomy.LegFrames.sample(1, 2, fix)
+        assertEquals(4, fr.luba.poc.autonomy.LegFrames.parseSample(frame).sample.rtkStatus)
+        assertNull(fr.luba.poc.autonomy.LegFrames.parseSample(frame.copyOf(frame.size - 4)).sample.rtkStatus)
     }
     @Test fun parsesRobotSignalsAndClearsUnavailableRssi() {
         val reducer = TelemetryReducer()

@@ -32,8 +32,36 @@ data class RobotRouteUi(
     val cutProgress: Double? = null,
     /** Mowing passes of decreasing height ([fr.luba.poc.map.CutPasses]); empty for a single pass. */
     val cutHeights: List<Int> = emptyList(),
+    /**
+     * Parts of [trail] driven with the blades not turning (transits, dock exit and return, waits), read from the robot's
+     * own blade report; pieces separated by [MissionTrail.BREAK]. Drawn in another colour than the mowing. Not kept
+     * across an app restart (the trail is).
+     */
+    val transitTrail: List<Point> = emptyList(),
 ) {
     val showSupervision: Boolean get() = running || started || status.startsWith(tr("Start refused", "Départ refusé"))
+
+    /** Route about to be followed. */
+    fun withPlan(edges: List<SimEdge>): RobotRouteUi = copy(count = edges.size,
+        planned = if (edges.isEmpty()) emptyList() else listOf(edges.first().a) + edges.map { it.b })
+
+    /**
+     * Position [p] driven, with the blades turning ([blades] true), stopped (false) or unknown (null: the trail only).
+     * A blades-off piece starts from the last trail point, so that it joins the mowing line without a gap.
+     */
+    fun driven(p: Point, blades: Boolean?): RobotRouteUi {
+        val last = trail.lastOrNull()?.takeUnless(MissionTrail::isBreak)
+        val moved = MissionTrail.append(trail, p)
+        val transit = when (blades) {
+            false -> {
+                val open = transitTrail.lastOrNull()?.takeUnless(MissionTrail::isBreak) != null
+                MissionTrail.append(if (!open && last != null) MissionTrail.append(transitTrail, last) else transitTrail, p)
+            }
+            true -> if (transitTrail.lastOrNull()?.let(MissionTrail::isBreak) == false) transitTrail + MissionTrail.BREAK else transitTrail
+            null -> transitTrail
+        }
+        return if (moved === trail && transit === transitTrail) this else copy(trail = moved, transitTrail = transit)
+    }
 }
 
 /** Simulated time and battery are never used to command the robot. */
@@ -192,6 +220,17 @@ object RobotRoute {
 }
 
 /** Telemetry older than the GATT write never confirms a transition. */
+/**
+ * Start of a cutting range held still until the blades turn: rotation confirmed by telemetry, then [SPIN_UP_MS] more.
+ * Before 1.28.3 the robot drove off as soon as the blades were commanded (rotation only checked within 5 s), and the
+ * Yuka mini started its first metre with the blades still spinning up (2026-12-01).
+ */
+object BladeSpinUp {
+    const val SPIN_UP_MS = 2000L
+    /** Robot to keep still: [blades] commanded and not confirmed yet ([observedAt] null) or confirmed under [SPIN_UP_MS] ago. */
+    fun holding(blades: Boolean, observedAt: Long?, now: Long): Boolean = blades && (observedAt == null || now - observedAt < SPIN_UP_MS)
+}
+
 class RouteBladeGate(val label: String, private val enabled: Boolean) {
     companion object {
         /** Transits/resumes reuse indices; the label identifies a single write. */

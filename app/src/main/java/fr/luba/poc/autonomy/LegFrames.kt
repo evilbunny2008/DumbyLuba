@@ -140,6 +140,8 @@ object LegFrames {
             // Heading and tilt of the phone placed on the robot (Slope and Terrain layers).
             out.writeBoolean(s.heading != null); out.writeDouble(s.heading ?: 0.0)
             out.writeBoolean(s.gravity != null); out.writeDouble(s.gravity?.x ?: 0.0); out.writeDouble(s.gravity?.y ?: 0.0); out.writeDouble(s.gravity?.z ?: 0.0)
+            // Trailing since 1.28.2 (`rtk.status`): an older pilot stops reading before it.
+            out.writeInt(s.rtkStatus ?: ABSENT)
         }
     }.toByteArray()
     class SampleFrame(val legId: Int, val seq: Int, val sample: SignalSample)
@@ -150,7 +152,9 @@ object LegFrames {
         val wifi = value(); val ble = value(); val mobile = value(); val rtk = value(); val stars = value()
         val hasHeading = input.readBoolean(); val heading = input.readDouble()
         val hasGravity = input.readBoolean(); val gx = input.readDouble(); val gy = input.readDouble(); val gz = input.readDouble()
+        // Older gateway: no `rtk.status`, the layer falls back on the level.
+        val rtkStatus = if (input.available() >= 4) value() else null
         SampleFrame(legId, seq, SignalSample(point, at, wifi, ble, mobile, rtk, stars,
-            heading.takeIf { hasHeading }, if (hasGravity) PhoneGravity(gx, gy, gz) else null))
+            heading.takeIf { hasHeading }, if (hasGravity) PhoneGravity(gx, gy, gz) else null, rtkStatus))
     }
 }

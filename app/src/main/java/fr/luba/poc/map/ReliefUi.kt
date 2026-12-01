@@ -109,7 +109,7 @@ fun signalReliefLegend(view: SignalReliefView, samples: List<SignalSample>): Str
     val color = if (view.signal.terrain) terrainLegend(view.signal, view.relief, samples)
     else if (view.cells.isEmpty()) tr("No readings for this signal.", "Aucune mesure pour ce signal.")
     else when (view.signal) {
-        SurveySignal.RTK -> tr("Red: no Fix · green: Fix (mean per cell)", "Rouge : sans Fix · vert : Fix (moyenne par cellule)")
+        SurveySignal.RTK -> tr("Red: no Fix · amber: Float · green: Fix (mean per cell)", "Rouge : sans Fix · orange : Float · vert : Fix (moyenne par cellule)")
         SurveySignal.GPS -> tr("Red: 0 · green: 30 satellites or more", "Rouge : 0 · vert : 30 satellites ou plus")
         SurveySignal.WIFI -> tr("Red: −80 dBm or less · orange: −70 · yellow: −60 · green: −50 dBm or more", "Rouge : −80 dBm ou moins · orange : −70 · jaune : −60 · vert : −50 dBm ou plus")
         else -> tr("Red: −100 dBm or less · yellow: −67 · green: −50 dBm or more", "Rouge : −100 dBm ou moins · jaune : −67 · vert : −50 dBm ou plus")

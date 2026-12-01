@@ -172,6 +172,11 @@ Canvas(
         // Real trace: soft halo under a sharp line, readable on the bright lawn.
         drawPath(path(state.robotRoute.trail, false), completedColor.copy(alpha = 0.25f), style = screenStroke(7f))
         drawPath(path(state.robotRoute.trail, false), completedColor, style = screenStroke(2f))
+        // Driven with the blades stopped (transits, dock exit and return): blue over the green of the mowing.
+        if (state.robotRoute.transitTrail.size >= 2) {
+            drawPath(path(state.robotRoute.transitTrail, false), colors.Transit.copy(alpha = 0.25f), style = screenStroke(7f))
+            drawPath(path(state.robotRoute.transitTrail, false), colors.Transit, style = screenStroke(2f))
+        }
     }
     (sim.engine?.preview ?: preview)?.let { route ->
         route.cuttingPaths.firstOrNull { it.size >= 2 }?.let { first ->

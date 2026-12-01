@@ -62,11 +62,48 @@ class LegRunnerTest {
         assertTrue("no height wait", "route_height" !in env.events)
         val bladesAt = env.sentAt.first { it.second.startsWith("ROUTE_BLADES_0_ON") }.first
         val firstMove = env.sentAt.first { it.second.startsWith("ROUTE_MOVE") }.first
-        assertTrue("first move ${firstMove - bladesAt} ms after the blades", firstMove - bladesAt < 3000)
+        // No height wait: only the blade spin-up ([BladeSpinUp]) before the first move.
+        assertTrue("first move ${firstMove - bladesAt} ms after the blades", firstMove - bladesAt < fr.luba.poc.simulation.BladeSpinUp.SPIN_UP_MS + 3000)
         assertTrue("flag carried to the gateway", LegSpec.decode(spec().copy(fixedHeight = true).encode()).fixedHeight)
         assertTrue("absent by default", !LegSpec.decode(spec().encode()).fixedHeight)
         assertTrue(fr.luba.poc.protocol.ModelSupport.fixedCutHeight("Yuka-MNLKJ5Z6"))
         assertTrue(!fr.luba.poc.protocol.ModelSupport.fixedCutHeight("Luba-VSABC123"))
+    }
+
+    /** 2026-12-01, Yuka mini: it drove off before its blades were up to speed. Each cutting range now waits for them. */
+    @Test fun cuttingStartsOnlyOnceTheBladesAreUpToSpeed() {
+        val env = robotAtStart()
+        val result = run(env, spec().copy(fixedHeight = true))
+        assertEquals(result.text, LegOutcome.DONE, result.outcome)
+        for (range in listOf(0, 2)) {
+            val bladesAt = env.sentAt.first { it.second.startsWith("ROUTE_BLADES_${range}_ON") }.first
+            val firstMove = env.sentAt.first { it.first > bladesAt && it.second.startsWith("ROUTE_MOVE") }.first
+            assertTrue("range $range: first move ${firstMove - bladesAt} ms after the blades", firstMove - bladesAt >= fr.luba.poc.simulation.BladeSpinUp.SPIN_UP_MS)
+            // 2026-12-01 19:52: without the blade command renewed during the wait, the Yuka pipped and never started.
+            val renewals = env.sentAt.filter { it.first in bladesAt until firstMove && it.second == "ROUTE_BLADES_KEEPALIVE" }.map { it.first }
+            assertTrue("range $range: blade command renewed while waiting ($renewals)", renewals.isNotEmpty() &&
+                (listOf(bladesAt) + renewals + firstMove).zipWithNext().all { (a, b) -> b - a <= 1000 })
+        }
+        assertTrue("held still meanwhile", env.sent.any { it == "ROUTE_WAIT_BLADES" })
+        assertTrue(env.progresses.any { it.status.contains("spinning up") || it.status.contains("Lancement") })
+        // Blades never confirmed: still refused after 5 s, as before.
+        assertTrue(fr.luba.poc.simulation.BladeSpinUp.holding(true, null, 10_000))
+        assertTrue(fr.luba.poc.simulation.BladeSpinUp.holding(true, 1_000, 2_500))
+        assertTrue(!fr.luba.poc.simulation.BladeSpinUp.holding(true, 1_000, 3_000))
+        assertTrue("blades OFF: never held", !fr.luba.poc.simulation.BladeSpinUp.holding(false, null, 0))
+    }
+
+    /** Driven trail on the map: the parts driven with the blades stopped are kept apart, joined to the mowing line. */
+    @Test fun drivenTrailKeepsItsBladesOffParts() {
+        var ui = fr.luba.poc.simulation.RobotRouteUi().withPlan(stripes())
+        assertEquals(3, ui.count); assertEquals(4, ui.planned.size)
+        ui = ui.driven(Point(0.0, 0.0), true).driven(Point(6.0, 0.0), true)
+            .driven(Point(6.0, 0.25), false).driven(Point(6.0, 0.5), false)
+            .driven(Point(3.0, 0.5), true).driven(Point(0.0, 0.5), null)
+        val brk = fr.luba.poc.simulation.MissionTrail::isBreak
+        assertEquals(6, ui.trail.filterNot(brk).size)
+        assertEquals(listOf(Point(6.0, 0.0), Point(6.0, 0.25), Point(6.0, 0.5)), ui.transitTrail.filterNot(brk))
+        assertTrue("closed when the blades turn again", brk(ui.transitTrail.last()))
     }
 
     /** 2026-11-30: a full-speed spin from standstill right after an obstacle stop was refused by the robot (-2804). */

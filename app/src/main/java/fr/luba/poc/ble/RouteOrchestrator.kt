@@ -104,6 +104,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         get() = host.lastTelemetry
         set(value) { host.lastTelemetry = value }
     private val legs get() = host.legs
+    /** Blades turning per the robot's own report (sensor bits 9–11 = 1), null without a report: drawn trail colour. */
+    private fun bladesSpinning(t: Telemetry): Boolean? = t.sensorStatus?.let { ((it shr 9) and 7) == 1 }
     private val log get() = host.log
     private val navigation get() = host.navigation
     private val obstaclePhotos get() = host.obstaclePhotos
@@ -234,7 +236,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 if (shown && x != null && y != null && positionPrevious != 0L && now - positionPrevious in 0..2000) {
                     // Same point as the trail returned by the gateway and as local tracking: the rotation center.
                     val here = DeadReckoning.rotationCenter(Point(x, y), live.heading)
-                    update { it.copy(robotRoute = it.robotRoute.copy(trail = MissionTrail.append(it.robotRoute.trail, here))) }
+                    update { it.copy(robotRoute = it.robotRoute.driven(here, bladesSpinning(live))) }
                 }
                 if (gatewayOutageSince != 0L) {
                     val outage = tr("Gateway Wi-Fi lost for ${(now - gatewayOutageSince) / 1000} s · the robot carries on alone", "Wi-Fi de la passerelle perdu depuis ${(now - gatewayOutageSince) / 1000} s · le robot poursuit seul")
@@ -829,6 +831,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             var fixAt=0L
             var progressAt = begin; var best = Double.POSITIVE_INFINITY; var bestIndex = from
             var bladeObserved = !blades; var keepalive = 0L; var queryAt = 0L
+            var bladeObservedAt: Long? = null
             val heightSince = Clock.now()
             val heightBudgetMs = HeightSequence.timeoutMs(state.value.telemetry.bladeHeightMm, heightMm)
             var heightReady = !blades || ModelSupport.fixedCutHeight(state.value.selected?.name)
@@ -897,6 +900,19 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         delay(200); continue
                     }
                 }
+                // Blades up to speed before moving ([BladeSpinUp]).
+                if (blades && bladeObserved && bladeObservedAt == null) bladeObservedAt = now
+                if (BladeSpinUp.holding(blades, bladeObservedAt, now)) {
+                    check(bladeObserved || now-begin < 5000) { tr("Blade rotation not confirmed", "Rotation lames non confirmée") }
+                    if (bladeObserved) check(bladeBits == 1) { tr("Blade rotation interrupted", "Rotation des lames interrompue") }
+                    if (shown) update { it.copy(robotRoute=it.robotRoute.copy(status=tr("Blades spinning up", "Lancement des lames"))) }
+                    // Blade command renewed as while moving: without it the robot pips, then drops the start (1.28.3).
+                    if (now>=keepalive) { host.send(commands.manualBlades(true,heightMm),"ROUTE_BLADES_KEEPALIVE",periodic=true); keepalive=now+600 }
+                    if (now>=queryAt) { host.send(commands.errorQuery(),"ROUTE_ERRORS",periodic=true); queryAt=now+500 }
+                    host.send(commands.movement(0,0),"ROUTE_WAIT_BLADES"); routeReckoning.sent(now,0,0)
+                    motionProgress.reset(); progressAt = now
+                    delay(200); continue
+                }
                 if (watchBattery && requireNotNull(live.battery) <= batteryWatch()) {
                     host.purgeQueuedCommands(); host.send(commands.stop(), "ROUTE_LOW_BATTERY_STOP")
                     return follower.index
@@ -939,7 +955,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     Clock.now().let { now -> SignalCoverage.sample(live,now,signalSurveys.surveyContours,RobotTilt.current(now)) }
                         ?.let(signalSurveys::recordSurveySample)
                 }
-                update { it.copy(robotRoute=it.robotRoute.copy(trail=MissionTrail.append(it.robotRoute.trail,position))) }
+                update { it.copy(robotRoute=it.robotRoute.driven(position,bladesSpinning(live))) }
                 if (command.done) {
                     // Very short range: wait for blade confirmation while stopped rather than failing.
                     if (blades && !bladeObserved) { host.send(commands.movement(0,0),"ROUTE_WAIT_BLADES"); routeReckoning.sent(now,0,0); delay(200); continue }
@@ -1195,7 +1211,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 val now=SystemClock.elapsedRealtime()
                 val current=state.value.telemetry
                 current.x?.let { x -> current.y?.let { y -> Point(x,y) } }?.let { here ->
-                    update { it.copy(robotRoute=it.robotRoute.copy(trail=MissionTrail.append(it.robotRoute.trail,here))) }
+                    update { it.copy(robotRoute=it.robotRoute.driven(here,bladesSpinning(current))) }
                 }
                 when (val step=watch.observe(now,devicePrevious,current.robotState,current.chargeState)) {
                     NativeDocking.Step.Docked -> break
@@ -1237,7 +1253,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val began=SystemClock.elapsedRealtime()
             val exit=host.dockExit.straightDockExit(engine.base, engine.baseApproach, engine.routes, heightMm, recharge.low,
                 obstacles = { dockFitted(state.value.obstacles) }, live = { freshState(charging=true) },
-                onPosition = { position -> update { it.copy(robotRoute=it.robotRoute.copy(trail=MissionTrail.append(it.robotRoute.trail,position))) } },
+                onPosition = { position -> update { it.copy(robotRoute=it.robotRoute.driven(position,bladesSpinning(state.value.telemetry))) } },
                 onGateway = { routeStatus(RoutePhase.RESUMING,tr("Leaving the base in a straight line, slowly · blades OFF · run by the gateway", "Sortie de base en ligne droite, lentement · lames OFF · exécutée par la passerelle")) },
                 stopLabel = "ROUTE_DOCK_EXIT", map = engine.map)
             if (exit.viaGateway) event("route_dock_exit",tr("Slow straight exit to the link point (gateway)", "Sortie rectiligne lente jusqu'au point de liaison (passerelle)"),mapOf("durationMs" to SystemClock.elapsedRealtime()-began))
@@ -1371,7 +1387,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             repair?.let { missionRoutes=it.routes; routePhysicalRoutes=it.physical }
             routePlan=mission
             routeCheckpoint=next.copy(updatedAt=Clock.now()).also { persistCheckpoint(it,force=true) }
-            update { it.copy(robotRoute=it.robotRoute.copy(count=routeEdges.size,planned=listOf(routeEdges.first().a)+routeEdges.map { e -> e.b })) }
+            update { it.copy(robotRoute=it.robotRoute.withPlan(routeEdges)) }
             return true
         }
         /** Return from [start] to the approach point once nothing is left to mow ([next]): the stripes are finished on the first progress. */
@@ -1382,7 +1398,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             if (path.isNullOrEmpty()) return false
             routeEdges=path; routeOrigins=path.map { plan.mowingTo }
             routeCheckpoint=next.copy(updatedAt=Clock.now()).also { persistCheckpoint(it,force=true) }
-            update { it.copy(robotRoute=it.robotRoute.copy(count=routeEdges.size,planned=listOf(routeEdges.first().a)+routeEdges.map { e -> e.b })) }
+            update { it.copy(robotRoute=it.robotRoute.withPlan(routeEdges)) }
             return true
         }
         var blockages=0
@@ -1506,7 +1522,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             routeStatus(RoutePhase.FOLLOWING,tr("Border contact: waiting for the robot's protection to clear · blades OFF", "Contact en bordure : attente de la levée de la protection du robot · lames OFF"))
             safetyTests.awaitCollisionLatchCleared("ROUTE",heightMm)
             routeEdges=plan.edges; routeOrigins=plan.origins
-            update { it.copy(robotRoute=it.robotRoute.copy(count=plan.edges.size,planned=listOf(plan.edges.first().a)+plan.edges.map { e -> e.b })) }
+            update { it.copy(robotRoute=it.robotRoute.withPlan(plan.edges)) }
             routeStatus(RoutePhase.FOLLOWING,tr("Resuming after the border contact · %.1f m link with blades OFF", "Reprise après le contact en bordure · raccord de %.1f m lames OFF").format(plan.rejoinMeters))
             return 0
         }
@@ -1581,7 +1597,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                                 state.value.robotRoute.trail.takeLast(400),hardship) }
                         missionRoutes=again.routes; routePhysicalRoutes=again.physical
                         routeEdges=again.edges; routeOrigins=again.origins
-                        update { it.copy(robotRoute=it.robotRoute.copy(count=again.edges.size,planned=listOf(again.edges.first().a)+again.edges.map { e -> e.b })) }
+                        update { it.copy(robotRoute=it.robotRoute.withPlan(again.edges)) }
                         event("route_detour_kept",tr("Deferral impossible: the long bypass is kept", "Report impossible : le long contournement est conservé"),mapOf("bypassM" to again.bypassMeters))
                         0
                     }
@@ -1608,7 +1624,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     // Robot yawed while reversing (slip): the repaired route is kept and the robot is brought back
                     // like after a trajectory exit (back-off along its trail into the safe surface, then link).
                     routeEdges=repair.edges; routeOrigins=repair.origins
-                    update { it.copy(robotRoute=it.robotRoute.copy(count=repair.edges.size,planned=listOf(repair.edges.first().a)+repair.edges.map { e -> e.b })) }
+                    update { it.copy(robotRoute=it.robotRoute.withPlan(repair.edges)) }
                     if (contact != null) safetyTests.awaitCollisionLatchCleared("ROUTE",heightMm)
                     throw RouteDrift(0,deviation.message ?: tr("Back-off deviation", "Écart au recul"))
                 }
@@ -1623,7 +1639,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 safetyTests.awaitCollisionLatchCleared("ROUTE",heightMm)
             }
             routeEdges=repair.edges; routeOrigins=repair.origins
-            update { it.copy(robotRoute=it.robotRoute.copy(count=repair.edges.size,planned=listOf(repair.edges.first().a)+repair.edges.map { e -> e.b })) }
+            update { it.copy(robotRoute=it.robotRoute.withPlan(repair.edges)) }
             routeStatus(RoutePhase.FOLLOWING,tr("Obstacle bypassed${ObstacleBypass.sideLabel(repair.detours.firstOrNull())} · %d link(s), %.1f m of cutting left around it", "Obstacle contourné${ObstacleBypass.sideLabel(repair.detours.firstOrNull())} · %d raccord(s), %.1f m de coupe laissés autour").format(repair.bypasses,repair.skippedCuttingMeters))
             return 0
         }
@@ -1672,7 +1688,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 safetyTests.reverseStraight(position,target,heading,physical,heightMm,"ROUTE",recovering=true,degreesPerUnit=routeReckoning.degreesPerUnit)
             }
             routeEdges=plan.edges; routeOrigins=plan.origins
-            update { it.copy(robotRoute=it.robotRoute.copy(count=plan.edges.size,planned=listOf(plan.edges.first().a)+plan.edges.map { e -> e.b })) }
+            update { it.copy(robotRoute=it.robotRoute.withPlan(plan.edges)) }
             routeStatus(RoutePhase.FOLLOWING,tr("Resuming after trajectory exit · %.1f m link with blades OFF", "Reprise après sortie de trajectoire · raccord de %.1f m lames OFF").format(plan.rejoinMeters))
             return 0
         }

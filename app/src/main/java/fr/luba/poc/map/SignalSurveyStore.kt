@@ -22,7 +22,7 @@ class SignalSurveyStore(private val directory: File) {
         .put("samples",JSONArray(s.samples.map { v -> JSONObject().put("x",v.point.x).put("y",v.point.y)
             .put("at",v.at).put("wifi",v.wifi ?: JSONObject.NULL).put("ble",v.ble ?: JSONObject.NULL)
             .put("mobile",v.mobile ?: JSONObject.NULL).put("rtk",v.rtkLevel ?: JSONObject.NULL).put("gps",v.satellites ?: JSONObject.NULL)
-            .apply { v.heading?.let { put("heading",it) }; v.gravity?.let { put("gravity",JSONArray(listOf(it.x,it.y,it.z))) } } }))
+            .apply { v.rtkStatus?.let { put("rtkStatus",it) }; v.heading?.let { put("heading",it) }; v.gravity?.let { put("gravity",JSONArray(listOf(it.x,it.y,it.z))) } } }))
         .apply { s.mapSnapshot?.let { map -> put("shapes",JSONArray(map.shapes.map { shape ->
             JSONObject().put("id",shape.id).put("type",shape.type).put("name",shape.name)
                 .put("points",JSONArray(shape.points.map { JSONArray(listOf(it.x,it.y)) })) })) } }
@@ -32,7 +32,8 @@ class SignalSurveyStore(private val directory: File) {
         val samples=(0 until values.length()).map { i -> val s=values.getJSONObject(i)
             val gravity=s.optJSONArray("gravity")?.takeIf { it.length()==3 }?.let { PhoneGravity(it.getDouble(0),it.getDouble(1),it.getDouble(2)) }
             SignalSample(Point(s.getDouble("x"),s.getDouble("y")),s.getLong("at"),s.number("wifi"),s.number("ble"),s.number("mobile"),s.number("rtk"),s.number("gps"),
-                if (s.has("heading") && !s.isNull("heading")) s.getDouble("heading") else null,gravity) }
+                if (s.has("heading") && !s.isNull("heading")) s.getDouble("heading") else null,gravity,
+                if (s.has("rtkStatus") && !s.isNull("rtkStatus")) s.getInt("rtkStatus") else null) }
         val snapshot=data.optJSONArray("shapes")?.let { shapes -> RobotMap((0 until shapes.length()).map { i ->
             val shape=shapes.getJSONObject(i); val points=shape.getJSONArray("points")
             MapShape(shape.getLong("id"),shape.getInt("type"),(0 until points.length()).map { j ->

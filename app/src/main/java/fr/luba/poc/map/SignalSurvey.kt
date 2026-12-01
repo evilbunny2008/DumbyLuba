@@ -19,16 +19,25 @@ enum class SurveySignal(private val en: String, private val fr: String) {
 data class SignalSample(val point: Point, val at: Long, val wifi: Int?, val ble: Int?, val mobile: Int?,
     val rtkLevel: Int?, val satellites: Int?,
     /** Robot heading (mathematical angle, degrees) and acceleration of the phone mounted on the robot, for the terrain. */
-    val heading: Double? = null, val gravity: PhoneGravity? = null) {
+    val heading: Double? = null, val gravity: PhoneGravity? = null,
+    /**
+     * `rtk.status` (4 FIX, 5 Float, PyMammotion's `RTKStatus`), recorded since 1.28.2. [rtkLevel] is `pos_level`, which
+     * has no documented meaning: the RTK layer read FIX as `pos_level = 0`, which the Yuka mini never sends (1 with
+     * FIX, 2 with Float, 2026-12-01), so the whole map was red in FIX (the same mistake as the alerts before 0.55.1).
+     */
+    val rtkStatus: Int? = null) {
     fun value(signal: SurveySignal): Double? = when (signal) {
         SurveySignal.WIFI -> wifi?.toDouble()
         SurveySignal.BLE -> ble?.toDouble()
         SurveySignal.MOBILE -> mobile?.toDouble()
-        SurveySignal.RTK -> rtkLevel?.let { if (it == 0) 100.0 else 0.0 }
+        SurveySignal.RTK -> rtkStatus?.let { when (it) { 4 -> FIX; 5 -> FLOAT; else -> 0.0 } }
+            // Older samples, level only: 1 with FIX and 2 with Float in every report of the Yuka mini; 0 was read as FIX.
+            ?: rtkLevel?.let { when (it) { 0, 1 -> FIX; 2 -> FLOAT; else -> 0.0 } }
         SurveySignal.GPS -> satellites?.toDouble()
         SurveySignal.SLOPE, SurveySignal.RELIEF -> null
     }
     val hasTilt get() = gravity != null && heading?.isFinite() == true
+    private companion object { const val FIX = 100.0; const val FLOAT = 50.0 }
 }
 
 data class SignalSurvey(val robotId: String = "", val mapKey: String = "", val zoneIds: List<Long> = emptyList(),
@@ -53,10 +62,11 @@ object SignalCoverage {
         if (contours != null && contours.none { path -> path.zipWithNext().any { (a,b) -> Geometry.distance(point,a,b) <= 0.3 } }) return null
         fun rssi(value: Int?) = value?.takeIf { fresh(t.lastConnectAt) && it in -126..-1 }
         val rtk = t.positioningLevel.takeIf { fresh(t.lastRtkAt) }
+        val rtkStatus = t.rtkStatus.takeIf { fresh(t.lastRtkAt) }
         val stars = t.gpsStars?.takeIf { fresh(t.lastRtkAt) && it >= 0 }
         val heading = t.heading?.takeIf { it.isFinite() && tilt != null }
         val sample = SignalSample(point,requireNotNull(t.lastPositionAt),rssi(t.wifiRssi),rssi(t.bleRssi),rssi(t.mobileRssi),rtk,stars,
-            heading,tilt?.takeIf { heading != null })
+            heading,tilt?.takeIf { heading != null },rtkStatus)
         return sample.takeIf { s -> s.hasTilt || SurveySignal.entries.any { s.value(it) != null } }
     }
     /** Measured 1 m cells; no extrapolation towards the inside of the zones. */
@@ -77,7 +87,7 @@ object SignalCoverage {
         val mobile = (-70+cos(point.x*0.11+point.y*0.09)*20).toInt()
         val fix = if (sin(point.x*0.17)+cos(point.y*0.23)>-0.5) 0 else 1
         return SignalSample(point,(elapsedSeconds*1000).toLong(),wifi,ble,mobile,fix,if(fix==0) 28 else 12,
-            heading,heading?.let { ReliefModel.syntheticGravity(point,it) })
+            heading,heading?.let { ReliefModel.syntheticGravity(point,it) },rtkStatus=if(fix==0) 4 else 1)
     }
     fun strength(signal: SurveySignal, cell: SignalCell): Float = cell.level?.takeIf { signal == SurveySignal.RELIEF } ?: strength(signal,cell.value)
     fun strength(signal: SurveySignal, value: Double): Float = when (signal) {
