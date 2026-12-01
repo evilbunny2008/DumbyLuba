@@ -84,6 +84,7 @@ The app UI is available in English and French: it follows the phone language, or
 
 ## Contents
 
+- [Added in this fork](#added-in-this-fork)
 - [What the official app does not do](#what-the-official-app-does-not-do)
 - [Coming next](#coming-next)
 - [Screenshots](#screenshots)
@@ -100,6 +101,54 @@ The app UI is available in English and French: it follows the phone language, or
 - [FAQ](#faq)
 - [Contributing](#contributing)
 - [License and acknowledgements](#license-and-acknowledgements)
+
+## Added in this fork
+
+Features in this fork that the [original repository](https://github.com/cleborgne-pro/DumbyLuba) (1.19.0) does not
+have, as of 1.25.26. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG.md) from 1.19.1 on.
+
+**Robot models**
+- **Yuka mini (`Yuka-MN…`) with full control**: routes, mowing and joystick, not read-only.
+  - No cutting height anywhere in the app, since the deck height is set with a knob on the robot. A single pass is
+    planned, and the blades start without waiting for a height report.
+  - Wider tracking limits for its rear-wheel drive and front casters: 15 cm when leaving the dock (LUBA 2: 10 cm) and
+    45 cm on the route (LUBA 2: 30 cm).
+
+**Planning**
+- **Task settings remembered per area**: selecting a zone, or a set of zones, brings back the mode, spacing, direction,
+  borders, U-turns, speed and height last used there. The recharge thresholds stay shared.
+- **Turn clearance in front of obstacles** (setting, 1.2 m by default): rows end short of a mapped obstacle, so the
+  robot never turns on the spot facing it up close.
+- **"Mow this route"** in the simulation dialog, to send a simulated route straight to the robot.
+- **Outer margin** can be set with no border loop.
+
+**Mowing that carries on by itself**
+- **Pause button** on the mowing bar: the robot and blades stop, and the link and progress are kept.
+- **Resume after a lift** (optional):
+  - Once the robot is level, still and unlocked on its buttons (within 30 minutes), the mowing resumes, and the lifted
+    spot is left until the end of the mowing.
+  - This also covers a robot that locks itself just after a stop.
+  - It never applies after you have pressed STOP or pause.
+  - Lifts dated before the start are ignored.
+- **A turn the robot refuses (-2804) near an obstacle** no longer ends the mowing. The robot backs off a settable
+  distance, then restarts gently.
+- **Recovery after drifting off the route** never backs the robot towards a mapped obstacle. It also keeps steering away
+  until the robot is clear of the obstacle's reserve.
+- **Resumes by itself** after the gateway's Bluetooth queue saturates, or after a Wi-Fi cut while a route is being sent.
+- **Leaving the dock copes with a loose dock**: the first metre only stops on a gross swing, and after that the corridor
+  follows the line actually taken.
+
+**Gateway**
+- **No direct Bluetooth from the pilot unless you ask for it**: an unreachable gateway is retried, and Service →
+  Connection has a "Connect over direct Bluetooth" button.
+- **The gateway stays reachable** after a Wi-Fi access point switch and on Android 17.
+- **The gateway keeps its own Wi-Fi log**, and records what the robot received at the start of each tracking.
+
+**Controls and alerts**
+- **Headlamp button** on the map, which also works while the gateway mows and needs no Mammotion account.
+- **On-screen STOP keeps the link**, so the robot can be resumed at once.
+- **Joystick down to 5 % battery** (was 30 %), to drive the robot home by hand.
+- **Outage notifications** can be turned off, and clear themselves on reconnection.
 
 ## What the official app does not do
 
