@@ -6,8 +6,10 @@ import fr.luba.poc.map.RobotMap
 import fr.luba.poc.mapsync.MapSyncPlanner
 import fr.luba.poc.mapsync.SyncKind
 import fr.luba.poc.simulation.PointPlanner
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -23,6 +25,17 @@ class RollingTurnGuardTest {
         -15.635 to -5.745, -15.613 to -5.622, -15.735 to -4.828, -15.784 to -4.726, -15.998 to -4.489, -16.028 to -4.462,
         -16.916 to -3.811, -17.08 to -3.805, -14.608 to 1.812, -14.43 to 2.125, -14.341 to 2.41, -14.267 to 2.36,
         -14.179 to 2.343, -14.085 to 2.348, -13.918 to 2.398, -13.33 to 2.299, -13.132 to 2.386).map { (x, y) -> Point(x, y) }
+
+    /** 10:54: robot left at the sharp south corner; the loop must not start on it. */
+    @Test fun theRecordedLoopStartsOnAStraightStretchNotOnTheSharpCorner() {
+        val trace = MapSyncPlanner.trace(SyncKind.ZONE, outline)
+        val robot = Point(-13.58, -8.97)
+        val started = MapSyncPlanner.startNear(trace, true, robot)
+        val loop = started.dropLast(1)
+        assertTrue("start ${started.first()}", MapSyncPlanner.straightStart(loop, 0))
+        assertTrue("start ${started.first()} still near the robot", started.first().distance(robot) < 3.0)
+        assertEquals(started.first(), started.last())
+    }
 
     @Test fun aRollingTurnAwayFromTheEdgeIsProjectedAlongItsSteering() {
         val map = RobotMap(listOf(MapShape(1L, 0, outline, "DL zone 1")), true, "BLE")

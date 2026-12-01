@@ -2252,3 +2252,11 @@ was never written and the robot stayed in its recording state (31). On a failure
 cancels the recording after (`MapSyncRunner.fail`, as `halt` already did). A sync started while the robot is still in a
 recording state (left by an earlier attempt) abandons that recording before it drives (`recordingLeftOver`, event
 `map_sync_leftover_recording`). Tests: `MapSyncRunnerTest`.
+
+Version 1.32.10 (266): **A recorded loop starts on a straight stretch.** 2026-12-02 10:54, sync of "DL zone 1": the robot
+stood at the sharp south corner where the previous attempt stopped, and the loop began on its vertex nearest to the
+robot, that corner. The robot turned hard before its heading was settled, swung 0.18 m outwards and stopped 7 s later
+("Robot outside the navigable area", outline interrupted). The start of a loop, and the join onto it, now go to the
+nearest point with less than 20° of turn over 1 m on each side (`MapSyncPlanner.straightStart`), long sides being split
+every 0.25 m so their middle can be chosen; a corner only when the outline has no straight stretch. Tests:
+`RollingTurnGuardTest`, `MapSyncTest`.

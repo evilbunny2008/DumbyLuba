@@ -11,6 +11,8 @@ import fr.luba.poc.map.RobotMap
 import fr.luba.poc.map.ShapeKind
 import fr.luba.poc.map.kind
 import fr.luba.poc.obstacles.RobotEnvelope
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.max
@@ -252,7 +254,8 @@ object MapSyncPlanner {
     fun joins(trace: List<Point>, closed: Boolean, from: Point): List<List<Point>> {
         if (!closed || trace.size < 3) return listOf(trace)
         val loop = densify(if (trace.first() == trace.last()) trace.dropLast(1) else trace, JOIN_STEP_M)
-        return loop.indices.sortedBy { loop[it].distance(from) }.take(MAX_JOINS).map { i ->
+        // Straight stretches first, nearest first; corners last ([straightStart], 2026-12-02 10:54).
+        return loop.indices.sortedWith(compareBy({ !straightStart(loop, it) }, { loop[it].distance(from) })).take(MAX_JOINS).map { i ->
             val turned = loop.drop(i) + loop.take(i)
             turned + turned.first()
         }
@@ -266,16 +269,47 @@ object MapSyncPlanner {
 
     /**
      * Same [trace], started where the robot is: a closed loop begins at its vertex nearest to [from] (and still ends on
-     * it), a passage at its end nearest to [from].
+     * it) among those on a straight stretch ([straightStart]), a passage at its end nearest to [from].
+     *
+     * 2026-12-02 10:54: the robot stood at the sharp south corner of "DL zone 1" where the previous attempt stopped; the
+     * loop began on that corner, the robot turned hard before its heading was settled, swung 0.18 m outwards and the
+     * outline was interrupted after 7 s. Starting on a straight stretch leaves the corner for later, with the robot
+     * already rolling along the outline.
      */
     fun startNear(trace: List<Point>, closed: Boolean, from: Point?): List<Point> {
         if (from == null || trace.size < 2) return trace
         if (!closed) return if (trace.last().distance(from) < trace.first().distance(from)) trace.reversed() else trace
-        val loop = if (trace.first() == trace.last()) trace.dropLast(1) else trace
-        val i = loop.indices.minByOrNull { loop[it].distance(from) } ?: 0
+        val loop = densify(if (trace.first() == trace.last()) trace.dropLast(1) else trace, JOIN_STEP_M)
+        val straight = loop.indices.filter { straightStart(loop, it) }
+        val i = (straight.ifEmpty { loop.indices.toList() }).minByOrNull { loop[it].distance(from) } ?: 0
         val turned = loop.drop(i) + loop.take(i)
         return turned + turned.first()
     }
+
+    /** Loop vertex [i] with less than [START_TURN_DEGREES] of turn over [START_STRAIGHT_M] on each side. */
+    internal fun straightStart(loop: List<Point>, i: Int): Boolean {
+        fun heading(a: Point, b: Point) = Math.toDegrees(atan2(b.y - a.y, b.x - a.x))
+        fun turn(step: Int): Double {
+            var total = 0.0; var length = 0.0; var k = i; var last: Double? = null
+            while (length < START_STRAIGHT_M) {
+                val a = loop[k]; val b = loop[(k + step + loop.size) % loop.size]
+                if (a.distance(b) > 1e-6) {
+                    val h = heading(a, b)
+                    last?.let { total += abs((h - it + 540.0) % 360.0 - 180.0) }
+                    last = h; length += a.distance(b)
+                }
+                k = (k + step + loop.size) % loop.size
+                if (k == i) break
+            }
+            return total
+        }
+        return turn(1) + turn(-1) < START_TURN_DEGREES
+    }
+
+    /** Straight ground wanted on each side of the start of a recorded loop. */
+    const val START_STRAIGHT_M = 1.0
+    /** Total turn allowed over [START_STRAIGHT_M] on both sides of that start. */
+    const val START_TURN_DEGREES = 20.0
 
     /**
      * Element recorded by the robot for [kind] and [outline]: a new identifier of [after] (absent from [before]) of the

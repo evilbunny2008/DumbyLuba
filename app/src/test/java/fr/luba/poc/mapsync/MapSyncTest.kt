@@ -152,8 +152,9 @@ class MapSyncTest {
         val robot = Point(19.0, 11.0)
         val turned = MapSyncPlanner.startNear(trace, true, robot)
         assertEquals(turned.first(), turned.last())
-        assertEquals(trace.size, turned.size)
-        assertTrue(turned.first().distance(robot) <= trace.dropLast(1).minOf { it.distance(robot) } + 1e-9)
+        // Started on a straight stretch near the robot, not on the corner nearest to it (2026-12-02).
+        assertTrue(MapSyncPlanner.straightStart(turned.dropLast(1), 0))
+        assertTrue("${turned.first()}", turned.first().distance(robot) < 2.5)
         val axis = listOf(Point(0.0, 0.0), Point(5.0, 0.0))
         assertEquals(axis.reversed(), MapSyncPlanner.startNear(axis, false, Point(6.0, 0.0)))
     }
