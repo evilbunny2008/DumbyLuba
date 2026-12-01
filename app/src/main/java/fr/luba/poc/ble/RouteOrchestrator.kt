@@ -2025,7 +2025,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         }
         val spot = requireNotNull(at)
         val since = SystemClock.elapsedRealtime()
-        val waiting = tr("Automatic resume as soon as the robot is level and still", "Reprise automatique dès que le robot est à plat et immobile")
+        val waiting = tr("Automatic resume as soon as the robot is level, still and unlocked on its buttons", "Reprise automatique dès que le robot est à plat, immobile et déverrouillé sur ses boutons")
         event("lift_resume_planned", tr("Lift: mowing resumes by itself once the robot is level and still", "Soulèvement : tonte reprise seule une fois le robot à plat et immobile"),
             mapOf("reason" to reason, "x" to spot.x, "y" to spot.y, "resumes" to liftResumeSpots.size))
         update { it.copy(autoResumeStatus = waiting) }
@@ -2072,6 +2072,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     return@launch
                 }
                 if (startRoute(engine, next.cutting, next.heightMm, RouteIntent.FOLLOW, next)) {
+                    alerts.resolve(AlertKind.LIFTED, AlertKind.RESUME_FAILED)
                     event("lift_resume_resumed", tr("Mowing resumed on its own after a brief lift", "Tonte reprise seule après un bref soulèvement"),
                         mapOf("afterMs" to now - since, "edge" to next.edge, "progress" to next.progress, "resumes" to liftResumeSpots.size))
                     done(if (deferral.abandonedM > 0.0) tr("Mowing resumed: %.1f m given up where it was lifted again", "Tonte reprise : %.1f m abandonnés là où il a été soulevé de nouveau").format(deferral.abandonedM)

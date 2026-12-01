@@ -1994,3 +1994,10 @@ Version 1.25.25 (230): **Leaving the dock: past the first metre, the corridor fo
 2026-12-01 at 12:34 the Yuka mini published 173.5° on the dock and drove off in a straight line at 182° (same at 02:33):
 16 cm off the docked axis after 1 m, stopped. The direction travelled over the first metre must still be within 15° of the
 axis; the 15 cm corridor (10 cm LUBA 2) and the direction check then apply around that line. Tests: `DockExitLegTest`.
+
+Version 1.25.26 (231): **Robot locked: the mowing resumes by itself once it is unlocked on its buttons**, like the
+Mammotion app. On 2026-12-01 the Yuka mini locked itself; it was unlocked a few minutes later and the app did not resume.
+The automatic resume after a lift now waits up to 30 minutes for the robot to be level, still and unlocked (was 2
+minutes), and a mowing stopped for another reason (12:36, "Blade rotation interrupted") that the robot then locks within
+15 s is resumed the same way, unless the user had pressed STOP or pause (app or robot). The lift notification is removed
+once the mowing is going again. Needs "Resume after a brief lift" on (smart features). Tests: `RobotBleLiftResumeTest`.

@@ -1020,7 +1020,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             return
         }
         // STOP button pressed on the robot: no automatic resume after a lift.
-        if (abs(error.code) == 2800) routes.cancelLiftResume(tr("STOP button on the robot", "bouton STOP du robot"))
+        if (abs(error.code) == 2800) { userStopAt = Clock.now(); routes.cancelLiftResume(tr("STOP button on the robot", "bouton STOP du robot")) }
         if (LiftGuard.liftCode(error.code)) {
             val reason = tr("Lift reported by the robot: ${LiftGuard.liftLabel(error.code)} (${error.code})", "Soulèvement signalé par le robot : ${LiftGuard.liftLabel(error.code)} (${error.code})")
             if (liftGuard.moving(SystemClock.elapsedRealtime()) || autonomousRunning() || needsScreen()) liftDetected(reason, "error_code")
@@ -1214,6 +1214,14 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             // logged as protobuf_decoded). Never during tracking handed over to the gateway (no write from the pilot).
             if (previousTelemetry.selfCheck != t.selfCheck && StopUnlock.blocked(t.selfCheck) && !remoteLegActive)
                 send(commands.selfCheckInfo(), "SELF_CHECK_INFO")
+            // Robot locking itself just after a mowing stopped for another reason: resumed once unlocked, like a lift.
+            val checkpoint = state.value.missionCheckpoint
+            if (previousTelemetry.selfCheck != t.selfCheck && t.selfCheck == LiftResume.LIFTED_SELF_CHECK && !state.value.robotRoute.running &&
+                checkpoint?.interruption != null && Clock.now() - checkpoint.updatedAt in 0..LiftResume.LOCKED_AFTER_STOP_MS &&
+                userStopAt < checkpoint.updatedAt - LiftResume.LOCKED_AFTER_STOP_MS) {
+                lastLiftAt = SystemClock.elapsedRealtime()
+                routes.planLiftResume(tr("Robot locked after the stop", "Robot verrouillé après l'arrêt"), if (t.x != null && t.y != null) Point(t.x, t.y) else null)
+            }
             if (previousTelemetry.selfCheck != t.selfCheck && manualDrive.edgeLatchIgnored(t))
                 event("off_map_latch_ignored", tr("Self-check 25 beyond the mapped zones or at a no-go zone: ignored for blade-OFF moves", "Self-check 25 hors des zones cartographiées ou contre une zone interdite : ignoré pour les déplacements lames arrêtées"),
                     mapOf("x" to t.x, "y" to t.y, "sensorStatus" to t.sensorStatus))
@@ -1334,6 +1342,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
      */
     fun pause() {
         if (closing || !state.value.robotRoute.running) return
+        userStopAt = Clock.now()
         routes.cancelLiftResume(tr("Paused", "Mise en pause"))
         taskHistory.paused = true
         requestStop(false, tr("Paused by the user", "Mise en pause par l'utilisateur"), intentional = true)
@@ -1346,12 +1355,14 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
      */
     fun halt() {
         if (closing || gatt == null || !state.value.ready) { stop(); return }
+        userStopAt = Clock.now()
         routes.cancelLiftResume(tr("Manual STOP", "STOP manuel"))
         alerts.intentionalAlertStop()
         campaign.abortCampaign(tr("Manual STOP", "STOP manuel"))
         requestStop(false, tr("Manual STOP", "STOP manuel"), intentional = true)
     }
     fun stop() {
+        userStopAt = Clock.now()
         routes.cancelLiftResume(tr("Manual STOP", "STOP manuel"))
         wantLink = false; reconnectTimer?.cancel(); reconnectTimer = null
         alerts.intentionalAlertStop()
@@ -1497,6 +1508,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         requestStop(true, reason)
     }
 
+    /** Last STOP or pause asked by the user (app or robot STOP button, Unix ms): a robot locked after it is not resumed. */
+    @Volatile private var userStopAt = 0L
     /** Last lift detected (elapsed realtime): an automatic resume waits for the robot to settle after it ([LiftResume]). */
     @Volatile internal var lastLiftAt = 0L
     /** Immediate stop on lift: critical alert, zero-speed STOP and end of any activity in progress. */

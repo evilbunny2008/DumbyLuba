@@ -34,8 +34,17 @@ object LiftResume {
     const val POLL_MS = 250L
     /** Movement still allowed while settled (RTK noise of a robot at rest). */
     const val STILL_M = 0.05
-    /** Automatic resume abandoned if the robot has not settled after this long. */
-    const val WINDOW_MS = 120_000L
+    /**
+     * Automatic resume abandoned if the robot has not settled after this long. 30 min since 2026-12-01 (was 2 min): a
+     * robot that locks itself waits for someone to walk out and unlock it on its buttons, like the Mammotion app, which
+     * then carries on by itself; 2 minutes ran out before that.
+     */
+    const val WINDOW_MS = 30 * 60_000L
+    /**
+     * A mowing stopped for another reason (blades, tracking…) and the robot reporting itself lifted or locked within
+     * this long: handled as a lift (2026-12-01 12:36: "Blade rotation interrupted", then self-check 14 a second later).
+     */
+    const val LOCKED_AFTER_STOP_MS = 15_000L
     const val MAX_PER_MISSION = 5
     /** A new lift closer than this to an automatically resumed one: the same place. */
     const val SAME_SPOT_M = 1.5

@@ -126,6 +126,8 @@ internal class RobotAlertCenter(private val host: RobotBle) {
             tr("${ui.connection.label} · state ${ui.telemetry.robotState ?: known?.robotState ?: "unknown"} · ${ui.robotRoute.phase}", "${ui.connection.label} · état ${ui.telemetry.robotState ?: known?.robotState ?: "inconnu"} · ${ui.robotRoute.phase}"),
             ui.telemetry.battery ?: known?.battery, position), detail, photo = photo))
     }
+    /** Incident over (robot unlocked and mowing again): its notifications are removed ([LocalNotifications.resolve]). */
+    internal fun resolve(vararg kinds: AlertKind) = notifications.resolve(alertRobotId(), kinds.toSet())
     /** Robot identifier of the alerts (notification tag), as in [alert]. */
     private fun alertRobotId(): String {
         val ui = state.value

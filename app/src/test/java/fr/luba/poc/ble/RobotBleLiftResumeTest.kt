@@ -71,6 +71,34 @@ class RobotBleLiftResumeTest {
         assertTrue(bench.alerted(AlertKind.RESUME_FAILED))
     }
 
+    /** 2026-12-01: the robot locked itself and was unlocked on its buttons several minutes later. */
+    @Test fun `robot unlocked ten minutes after the lift, mowing still resumed on its own`() {
+        bench.mowingUnderway()
+        watch()
+        bench.advance(20_000)
+        bench.sim.selfCheck = 14
+        bench.sim.injectError(2801)
+        bench.until(30_000, "lift stop") { !bench.state.robotRoute.running }
+        bench.advance(10 * 60_000)
+        assertFalse(bench.state.robotRoute.running)
+        bench.sim.selfCheck = 0
+        bench.until(60_000, "automatic resume") { bench.state.robotRoute.running }
+    }
+
+    /** Robot picked up after the user's STOP: never resumed by itself. */
+    @Test fun `robot locked right after the user's STOP is not resumed`() {
+        bench.mowingUnderway()
+        watch()
+        bench.advance(20_000)
+        bench.ble.halt()
+        bench.until(30_000, "stop") { !bench.state.robotRoute.running }
+        bench.sim.selfCheck = 14
+        bench.advance(5_000)
+        bench.sim.selfCheck = 0
+        bench.advance(60_000)
+        assertFalse(bench.dump(), bench.state.robotRoute.running)
+    }
+
     @Test fun `STOP while waiting for the robot to settle cancels the automatic resume`() {
         bench.mowingUnderway()
         watch()
