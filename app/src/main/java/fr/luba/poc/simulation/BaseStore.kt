@@ -41,12 +41,28 @@ class BaseStore(context:Context,map:RobotMap) {
             else null
         },value.getOrNull(5)?.toDoubleOrNull() ?: 1.5) } catch(_:Exception) { null }
     }
-    /** Base of a real map: station sent by the robot, otherwise the base observed while charging. */
-    fun resolve(map:RobotMap,saved:MapBase?=read()):MapBase? = map.station?.let { station ->
+    /**
+     * Base of a real map: station sent by the robot, otherwise the base observed while charging. Its axis is the exit
+     * line learned from the robot's real exits ([DockExitMemory]) when one was learned on this dock.
+     */
+    fun resolve(map:RobotMap,saved:MapBase?=read(),exit:DockExitMemory?=readExit()):MapBase? = (map.station?.let { station ->
         MapBase(station.point, station.origin, saved?.influenceRadiusM ?: 1.5,
             station.entryHeadingDegrees, saved?.approachDistanceM ?: 1.5)
     } ?: saved?.takeIf { it.origin == "Transmise par le robot" || it.origin.startsWith("Observée en recharge") ||
-        it.origin == "Position et axe observés en recharge" }
+        it.origin == "Position et axe observés en recharge" })?.let { learnedAxis(it, exit) }
+    fun readExit():DockExitMemory? = DockExitMemory.decode(prefs.getString("$key-exit",null))
+    fun saveExit(memory:DockExitMemory) { prefs.edit { putString("$key-exit",memory.encode()) } }
+    companion object {
+        /**
+         * [base] with the exit axis learned on its dock ([exit]), rounded to the degree so that a few hundredths
+         * between exits do not change the prepared route. Unchanged without a learned axis or for another dock.
+         */
+        fun learnedAxis(base:MapBase,exit:DockExitMemory?):MapBase {
+            val entry=base.entryHeadingDegrees ?: return base
+            val memory=exit?.takeIf { it.appliesTo(base.point,MapHeading.normalize(entry-180.0)) } ?: return base
+            return base.copy(entryHeadingDegrees=MapHeading.normalize(Math.round(memory.axis)+180.0))
+        }
+    }
     fun accesses():List<List<Point>> = try {
         val array=org.json.JSONArray(prefs.getString("$key-accesses", "[]"))
         (0 until array.length()).map { index ->

@@ -1239,7 +1239,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 obstacles = { dockFitted(state.value.obstacles) }, live = { freshState(charging=true) },
                 onPosition = { position -> update { it.copy(robotRoute=it.robotRoute.copy(trail=MissionTrail.append(it.robotRoute.trail,position))) } },
                 onGateway = { routeStatus(RoutePhase.RESUMING,tr("Leaving the base in a straight line, slowly · blades OFF · run by the gateway", "Sortie de base en ligne droite, lentement · lames OFF · exécutée par la passerelle")) },
-                stopLabel = "ROUTE_DOCK_EXIT")
+                stopLabel = "ROUTE_DOCK_EXIT", map = engine.map)
             if (exit.viaGateway) event("route_dock_exit",tr("Slow straight exit to the link point (gateway)", "Sortie rectiligne lente jusqu'au point de liaison (passerelle)"),mapOf("durationMs" to SystemClock.elapsedRealtime()-began))
             else event("route_dock_exit",tr("Slow straight exit to the link point", "Sortie rectiligne lente jusqu'au point de liaison"),mapOf("durationMs" to SystemClock.elapsedRealtime()-began,
                 "headingJumpDeg" to exit.headingJump))

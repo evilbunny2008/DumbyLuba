@@ -139,7 +139,7 @@ class LegRunner(
      */
     private suspend fun exitDock(): LegResult {
         check(path.size == 1) { tr("Station exit: a single edge expected (${path.size})", "Sortie de station : une seule arête attendue (${path.size})") }
-        val exit = DockExit(path[0].a, path[0].b)
+        val exit = DockExit(path[0].a, path[0].b, spec.dockRestHeading?.takeIf { it.isFinite() })
         val begin = env.now()
         val motionProgress = MotionProgressGuard()
         var exitOverlapLogged = false

@@ -47,7 +47,40 @@ internal class DockExitRunner(private val host: RobotBle) {
     internal suspend fun straightDockExit(base: Point, approach: Point, routes: TrajectoryPlanner, heightMm: Int, returnPercent: Int,
                                          obstacles: () -> List<LocalObstacle>, live: () -> Telemetry,
                                          onPosition: (Point) -> Unit, onGateway: () -> Unit, stopLabel: String,
-                                         navProgress: ((LegProgress) -> Unit)? = null): DockExitResult {
+                                         map: RobotMap? = null, navProgress: ((LegProgress) -> Unit)? = null): DockExitResult {
+        // Exit line learned from the real exits of this dock ([DockExitMemory]): the robot at rest is checked against the
+        // heading it publishes there, and this exit (completed or stopped) teaches the next one.
+        val store = map?.let { runCatching { BaseStore(host.getApplication(), it) }.getOrNull() }
+        val memory = store?.let { runCatching { it.readExit() }.getOrNull() }?.takeIf { it.appliesTo(base, null) }
+        val docked = state.value.telemetry.takeIf { it.chargeState != null && it.chargeState != 0 && it.x != null && it.y != null && it.heading?.isFinite() == true }
+            ?.let { Point(it.x!!, it.y!!) to it.heading!! }?.takeIf { (p, _) -> p.distance(base) <= BaseDeparture.CHARGING_BASE_M }
+        try {
+            return exitDock(base, approach, routes, heightMm, returnPercent, obstacles, live, onPosition, onGateway, stopLabel, navProgress, memory?.restHeading)
+        } finally {
+            if (store != null && docked != null) learn(store, memory, docked.first, docked.second)
+        }
+    }
+
+    /** Direction of the exit just made, from the dock to the robot's current position, kept for the next exits. */
+    private fun learn(store: BaseStore, memory: DockExitMemory?, start: Point, published: Double) {
+        runCatching {
+            val now = state.value.telemetry
+            val end = Point(now.x ?: return, now.y ?: return)
+            val track = DockExitMemory.track(start, published, listOf(end)) ?: return
+            val learned = memory?.with(start, published, track) ?: DockExitMemory(start, published, listOf(DockExitMemory.norm(track)))
+            store.saveExit(learned)
+            event("route_dock_exit_learned", tr("Dock exit line: %.0f° travelled, %.0f° on the dock, axis now %.0f° (%d exits)",
+                "Ligne de sortie de la station : %.0f° parcourus, %.0f° sur la station, axe désormais %.0f° (%d sorties)")
+                .format(track, published, learned.axis, learned.tracks.size),
+                mapOf("trackDeg" to track, "restHeadingDeg" to published, "axisDeg" to learned.axis, "exits" to learned.tracks.size,
+                    "x" to end.x, "y" to end.y))
+        }
+    }
+
+    private suspend fun exitDock(base: Point, approach: Point, routes: TrajectoryPlanner, heightMm: Int, returnPercent: Int,
+                                 obstacles: () -> List<LocalObstacle>, live: () -> Telemetry,
+                                 onPosition: (Point) -> Unit, onGateway: () -> Unit, stopLabel: String,
+                                 navProgress: ((LegProgress) -> Unit)?, restHeading: Double?): DockExitResult {
         val began=SystemClock.elapsedRealtime()
         // Gateway on the robot: the exit (commands every 200 ms) is run by it, over Bluetooth a few
         // centimetres away, rather than through Wi-Fi (jerks: -2804, stale positions, GATT delay).
@@ -60,7 +93,7 @@ internal class DockExitRunner(private val host: RobotBle) {
             val spec = LegSpec(legs.nextLegId(), routeId, 0, false, false, false, true, null,
                 state.value.cutHeights.clamp(heightMm), state.value.trajectorySpeedPercent.coerceIn(10, 100), returnPercent.coerceIn(10, 80), approach, guardId, -1,
                 calibration.saved(), obstacles().map { o -> LegObstacle(o.id, o.x, o.y, o.radiusM, o.exclusionRadiusM, true) },
-                sampling = false, dockExit = true)
+                sampling = false, dockExit = true, dockRestHeading = restHeading)
             // Exit lost by the gateway (Wi-Fi outage at the start) or refused (route forgotten): sent again, the exit
             // resumes from the real pose in the base corridor ([DockExit]).
             var attempt=0
@@ -78,7 +111,7 @@ internal class DockExitRunner(private val host: RobotBle) {
             }
             return DockExitResult(true, null)
         }
-        val exit=DockExit(base, approach)
+        val exit=DockExit(base, approach, restHeading)
         val motionProgress=MotionProgressGuard()
         var overlapLogged=false
         while (true) {

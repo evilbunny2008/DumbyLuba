@@ -15,7 +15,13 @@ import kotlin.math.atan2
  * of centimetres (jumps of 77–90° measured, ROBOT_ROUTE_BLE.md), which stopped the exit at about 20 cm. While moving,
  * the direction actually travelled is checked (beyond [TRACK_M]).
  */
-class DockExit(private val base: Point, private val approach: Point) {
+class DockExit(private val base: Point, private val approach: Point,
+               /**
+                * Heading the robot publishes at rest on the dock when the axis was learned from its real exits
+                * ([DockExitMemory]): the start check compares with it, since that published heading is not the line the
+                * robot really leaves on. Null: the axis.
+                */
+               private val restHeading: Double? = null) {
     private val length = base.distance(approach)
     private val ux = (approach.x - base.x) / length
     private val uy = (approach.y - base.y) / length
@@ -58,9 +64,10 @@ class DockExit(private val base: Point, private val approach: Point) {
         if (along >= length - 0.05) return Step(0, axis, true)
         val heading = when {
             moved < START_M -> {
-                check(abs(RouteRecharge.headingError(axis, reportedHeading)) <= START_HEADING_DEG) {
+                val expected = restHeading ?: axis
+                check(abs(RouteRecharge.headingError(expected, reportedHeading)) <= START_HEADING_DEG) {
                     tr("Robot not aligned with the exit axis (heading %.0f°, axis %.0f°): straight-line exit refused",
-                        "Robot non aligné sur l'axe de sortie (cap %.0f°, axe %.0f°) : sortie en ligne droite refusée").format(reportedHeading, axis) }
+                        "Robot non aligné sur l'axe de sortie (cap %.0f°, axe %.0f°) : sortie en ligne droite refusée").format(reportedHeading, expected) }
                 reportedHeading
             }
             trackFrom != null && position.distance(trackFrom) >= TRACK_M -> {
@@ -72,8 +79,8 @@ class DockExit(private val base: Point, private val approach: Point) {
             }
             else -> axis
         }
-        if (moved >= START_M && headingJump == null && abs(RouteRecharge.headingError(axis, reportedHeading)) > START_HEADING_DEG)
-            headingJump = RouteRecharge.headingError(axis, reportedHeading)
+        if (moved >= START_M && headingJump == null && abs(RouteRecharge.headingError(restHeading ?: axis, reportedHeading)) > START_HEADING_DEG)
+            headingJump = RouteRecharge.headingError(restHeading ?: axis, reportedHeading)
         return Step(RouteRecharge.EXIT_LINEAR, heading, false)
     }
 
@@ -95,7 +102,12 @@ class DockExit(private val base: Point, private val approach: Point) {
         const val START_HEADING_DEG = 10.0
         /** Distance travelled from which the measured direction (RTK noise ≈ 1–2 cm) is reliable. */
         const val TRACK_M = 0.25
-        const val TRACK_HEADING_DEG = 15.0
+        /**
+         * Line taken off the dock against the axis. 15° until 2026-12-01: the Yuka mini left a loose dock at 182°, 190°
+         * then 195° while publishing 173.5° on it; the axis is now learned from the real exits ([DockExitMemory]) and a
+         * dock still shifting between dockings is allowed 25° around it.
+         */
+        const val TRACK_HEADING_DEG = 25.0
         /**
          * Distance along the exit axis over which the robot is rolling off the dock: the corridor is then only
          * [GRACE_LATERAL_M] and the travelled direction is not checked (measured from here on). 2026-12-01 12:23: dock

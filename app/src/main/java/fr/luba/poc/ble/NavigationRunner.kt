@@ -373,7 +373,7 @@ internal class NavigationRunner(private val host: RobotBle) {
                 obstacles = { state.value.obstacles }, live = { navExitState() }, onPosition = {},
                 onGateway = { update { it.copy(navTest = it.navTest.copy(status = tr("Leaving the base in a straight line, slowly · blades OFF · run by the gateway",
                     "Sortie de base en ligne droite, lentement · lames OFF · exécutée par la passerelle"))) } },
-                stopLabel = "NAV_DOCK_EXIT", navProgress = {})
+                stopLabel = "NAV_DOCK_EXIT", map = state.value.robotMap, navProgress = {})
         } catch (abort: RobotBle.NavAbort) { throw abort }
         catch (cancel: CancellationException) { throw cancel }
         catch (error: Exception) { throw RobotBle.NavAbort(tr("Base exit interrupted: ${error.message}", "Sortie de base interrompue : ${error.message}")) }
