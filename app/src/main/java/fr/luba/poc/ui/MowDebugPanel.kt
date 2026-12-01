@@ -67,7 +67,7 @@ internal fun MowDebugPage(robot: RobotBle, state: RobotUi, back: () -> Unit, hea
     // between the two prepares again: the robot moving does not.
     val fromBase = t.x == null || t.y == null || t.chargeState in setOf(1, 2)
     val preparing: Preparing<FinishingPlan>? = if (base == null || finishing == null) null else { checkpoint, progress ->
-        val start = if (!fromBase && t.x != null && t.y != null) Point(t.x, t.y) else base.point
+        val start = if (!fromBase) Point(t.x, t.y) else base.point
         FinishingPass.prepare(map, finishing, start, base, accesses, state.obstacles, spacing.toDouble(), 0.3, checkpoint, progress)
     }
     // Prepared on arrival and again on every change of the gaps, the map, the settings, the obstacles or the start.

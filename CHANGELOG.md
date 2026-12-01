@@ -2205,3 +2205,6 @@ button now asks for 255, above the 0..100 range the robot reports: the driving l
 start and stay there, as during a Mammotion return to charge (checked on the Yuka Mini, 2026-12-02). The robot still
 reads back `lamp_ctrl` power_ctrl_on, brightness 100, so the read value does not show the actual output. The filters
 accept 0 to 255 (`Commands.HEADLAMP_BRIGHTNESS`). Tests: `HeadlampTest`.
+
+Version 1.32.3 (259): **Compiler warnings removed.** The border and finishing debug panels checked the robot position
+for null again after `fromBase` had already done it ("Condition is always 'true'"). No behaviour change.

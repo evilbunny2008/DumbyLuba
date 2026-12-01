@@ -104,7 +104,7 @@ internal fun BorderDebugPage(robot: RobotBle, state: RobotUi, back: () -> Unit, 
     // the two prepares again: the robot moving does not.
     val fromBase = t.x == null || t.y == null || t.chargeState in setOf(1, 2)
     val preparing: Preparing<BorderMission>? = if (base == null || selected == null) null else { checkpoint, progress ->
-        val start = if (!fromBase && t.x != null && t.y != null) Point(t.x, t.y) else base.point
+        val start = if (!fromBase) Point(t.x, t.y) else base.point
         BorderFollow.prepare(map, selected.shape.id, offset.toDouble(), start, base, accesses, state.obstacles, 0.3, checkpoint, progress)
     }
     // Prepared on arrival and again on every change of the border, the offset, the map, the obstacles or the start.
