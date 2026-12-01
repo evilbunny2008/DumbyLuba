@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,6 +68,7 @@ import fr.luba.poc.auth.AccountMode
 import fr.luba.poc.difficulty.DifficultyKind
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.mapsync.MapSyncScreen
+import fr.luba.poc.ui.components.FullScreenPage
 import fr.luba.poc.ui.components.InfoNote
 import fr.luba.poc.ui.components.NavRow
 import fr.luba.poc.ui.components.SettingsGroup
@@ -99,7 +99,7 @@ data class MapHeatChoice(
 /**
  * **Map** sheet (Map button of the bottom bar): all the map's own settings in one place — background, displayed items,
  * signal heatmap, map source and an illustrated legend with the same symbols as the map. Each setting applies at once
- * (the map stays visible above the sheet) and is kept between two launches.
+ * (on a full page; back returns to the map) and is kept between two launches.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -128,11 +128,13 @@ fun MapSettingsSheet(
     mapReadFailure: String? = null,
 ) {
     val colors = MammotionColors
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.Background, scrimColor = Color.Black.copy(alpha = 0.25f)) {
+    // Full page rather than a bottom sheet: the pages opened from it (sync, border types, corrections…) stack above it,
+    // so system back returns here instead of skipping to the map.
+    FullScreenPage(tr("Map", "Carte"), onDismiss, subtitle = "${source.label} · $summary") {
         MapSettingsContent(source, summary, heat, mapLoading, fetchEnabled, accountEnabled, demoEnabled, onSignal, onHeatVisible,
             onLayerBar, onFetch, onAccount, onToggleDemo, onHistory, onCalibration, corrections, correctionsEnabled, onCorrections,
-            recordEnabled, onRecord, onBorderTypes = { onDismiss(); BorderTypeRepository.editorOpen = true },
-            onSync = { onDismiss(); MapSyncScreen.open = true }, mapReadFailure = mapReadFailure)
+            recordEnabled, onRecord, onBorderTypes = { BorderTypeRepository.editorOpen = true },
+            onSync = { MapSyncScreen.open = true }, mapReadFailure = mapReadFailure, header = false)
     }
 }
 
@@ -162,13 +164,15 @@ fun MapSettingsContent(
     onBorderTypes: () -> Unit = {},
     onSync: () -> Unit = {},
     mapReadFailure: String? = null,
+    /** Title and summary at the top (false on the full page, which shows them in its top bar). */
+    header: Boolean = true,
 ) {
     val colors = MammotionColors
     val display = MapDisplaySettings.current
     val extras by MapExtraLayers.flow.collectAsState()
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Dimens.Lg).padding(bottom = Dimens.Lg),
         verticalArrangement = Arrangement.spacedBy(Dimens.Lg)) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (header) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(tr("Map", "Carte"), style = MaterialTheme.typography.headlineSmall)
             Text("${source.label} · $summary", style = MaterialTheme.typography.bodyMedium, color = colors.TextSecondary)
         }

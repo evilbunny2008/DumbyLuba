@@ -15,7 +15,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -56,22 +55,22 @@ internal fun MapSignalsSheet(
     if (!sheets.signalPanel) return
     val colors = MammotionColors
     val context = LocalContext.current
-    ModalBottomSheet(onDismissRequest = { sheets.signalPanel = false }, containerColor = colors.Background) {
-        val heat = surveyMatches && samples.isNotEmpty()
+    val heat = surveyMatches && samples.isNotEmpty()
+    FullScreenPage(if (heat) tr("Signals and terrain", "Signaux et relief") else if (state.robotRoute.started) tr("Local mowing", "Tonte locale") else tr("Simulated route", "Trajet simulé"),
+        onClose = { sheets.signalPanel = false }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Dimens.Lg).padding(bottom = Dimens.Lg),
             verticalArrangement = Arrangement.spacedBy(Dimens.Md)) {
-            Text(if (heat) tr("Signals and terrain", "Signaux et relief") else if (state.robotRoute.started) tr("Local mowing", "Tonte locale") else tr("Simulated route", "Trajet simulé"), style = MaterialTheme.typography.headlineSmall)
             if (heat) SettingsGroup(title = "${if (simulatedSurvey) tr("Simulated heatmap", "Heatmap simulée") else tr("Measured heatmap", "Heatmap mesurée")} · ${tr("${samples.size} readings", "${samples.size} relevés")}") {
                 SignalReliefControls(signalView, samples, onSignal = { layers.surveySignal = it; layers.showSignalHeat = true },
                     onShading = { layers.reliefShading = it }, mount = if (simulatedSurvey) null else layers.reliefMount,
                     onMount = { layers.reliefMount = it; ReliefSettings.saveMount(context,it) }, on3d = { sheets.relief3dOpen = true },
                     hidden = !layers.showSignalHeat, onHide = { layers.showSignalHeat = false },
-                    calibration = layers.tiltCalibration, onCalibrate = if (simulatedSurvey) null else ({ sheets.signalPanel = false; sheets.calibrationOpen = true }))
+                    calibration = layers.tiltCalibration, onCalibrate = if (simulatedSurvey) null else ({ sheets.calibrationOpen = true }))
                 InfoNote(if (simulatedSurvey) tr("Fictional signals and terrain generated during the simulation.", "Signaux et terrain fictifs générés pendant la simulation.")
                     else tr("Robot readings on the driven cells. Relative terrain (no absolute altitude), deduced from the slopes of the phone mounted on the robot; positions less accurate without Fix.", "Mesures du robot sur les cellules parcourues. Relief relatif (sans altitude absolue), déduit des pentes du téléphone posé sur le robot ; positions moins précises sans Fix."))
                 if (simulatedSurvey && sim.error.startsWith(tr("Heatmap save", "Sauvegarde heatmap"))) StatusNote(sim.error, tone = NoteTone.DANGER)
                 if (!simulatedSurvey && state.surveySaveError) StatusNote(tr("Could not save the survey", "Sauvegarde du relevé impossible"), tone = NoteTone.DANGER)
-                NavRow(tr("Saved heatmaps", "Heatmaps enregistrées"), icon = Icons.Rounded.WifiTethering, onClick = { simulation.pause(); sheets.signalPanel = false; sheets.signalHistoryOpen = true })
+                NavRow(tr("Saved heatmaps", "Heatmaps enregistrées"), icon = Icons.Rounded.WifiTethering, onClick = { simulation.pause(); sheets.signalHistoryOpen = true })
             }
             if (state.robotRoute.started) SettingsGroup(title = tr("Local mowing", "Tonte locale")) {
                 KeyValueRow(tr("State", "État"), state.robotRoute.status)
@@ -104,12 +103,12 @@ internal fun MapInfoSheets(
 ) {
     EncounterSheet(state.difficulties, state.obstaclePhoto.photos, state.obstacles)
     if (sheets.taskHistory) TaskHistorySheet(state.mowingHistory, state.mowingRecord,
-        onOpen = { sheets.taskHistory = false; onOpenTask(it) }, onOpenAll = { sheets.taskHistory = false; onOpenAllTasks() }, onDismiss = { sheets.taskHistory = false })
+        onOpen = onOpenTask, onOpenAll = { MapReturn.leave(sheets); onOpenAllTasks() }, onDismiss = { sheets.taskHistory = false })
     if (sheets.statusPanel) DeviceStatusSheet(state, telemetry,
         context = if (showingRobotRoute) tr("Local mowing · ${state.robotRoute.index}/${state.robotRoute.count}", "Tonte locale · ${state.robotRoute.index}/${state.robotRoute.count}")
             else source.label,
         marker = marker, known = known,
-        onOpenRobot = { sheets.statusPanel = false; onOpenRobot() }, onDismiss = { sheets.statusPanel = false })
+        onOpenRobot = { MapReturn.leave(sheets); onOpenRobot() }, onDismiss = { sheets.statusPanel = false })
 }
 
 /** Terrain dialogs: tilt reference, saved heatmaps, 3D view. */
@@ -160,16 +159,16 @@ internal fun MapSettingsDialogs(
         onHeatVisible = { layers.showSignalHeat = it },
         onLayerBar = { layers.layersOpen = it },
         onFetch = { sheets.mapActions = false; onFetchMap() },
-        onAccount = { sheets.mapActions = false; onOpenAccount() },
+        onAccount = { MapReturn.leave(sheets); onOpenAccount() },
         onToggleDemo = { onToggleDemo(); sheets.mapActions = false },
-        onHistory = { sheets.mapActions = false; sheets.signalHistoryOpen = true },
-        onCalibration = { sheets.mapActions = false; sheets.calibrationOpen = true },
+        onHistory = { sheets.signalHistoryOpen = true },
+        onCalibration = { sheets.calibrationOpen = true },
         onDismiss = { sheets.mapActions = false },
         corrections = state.mapCorrections.count { it.enabled },
         correctionsEnabled = !demo && !simulating && !state.robotRoute.running && !state.mowing.active && state.mammotionMap.complete,
-        onCorrections = { sheets.mapActions = false; sheets.correcting = true },
+        onCorrections = { sheets.correcting = true },
         recordEnabled = state.ready && !demo && !cloud && !simulating && !state.robotRoute.running && !state.mowing.active && state.mammotionMap.complete,
-        onRecord = { sheets.mapActions = false; onOpenDrivenRecord() })
+        onRecord = { MapReturn.leave(sheets); onOpenDrivenRecord() })
     if (sheets.correcting) Dialog(onDismissRequest = { sheets.correcting = false },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
             dismissOnBackPress = false, dismissOnClickOutside = false)) {
@@ -220,7 +219,7 @@ internal fun MapStationDialogs(
         onStopMammotionTask = onStopMammotionTask, onDismiss = { sheets.baseDialog = false })
 }
 
-/** "Device status" sheet opened from the status pill at the top of the map. */
+/** "Device status" page opened from the status pill at the top of the map. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DeviceStatusSheet(
@@ -228,13 +227,9 @@ private fun DeviceStatusSheet(
     onOpenRobot: () -> Unit, onDismiss: () -> Unit,
 ) {
     val colors = MammotionColors
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.Background) {
+    FullScreenPage(tr("Device status", "État de l'appareil"), onDismiss, subtitle = context) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Dimens.Lg).padding(bottom = Dimens.Lg),
             verticalArrangement = Arrangement.spacedBy(Dimens.Md)) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(tr("Device status", "État de l'appareil"), style = MaterialTheme.typography.headlineSmall)
-                Text(context, style = MaterialTheme.typography.bodyMedium, color = colors.TextSecondary)
-            }
             SettingsGroup(title = tr("Connection", "Connexion")) {
                 KeyValueRow("Bluetooth", state.connection.label)
                 KeyValueRow(tr("Bluetooth signal", "Signal Bluetooth"), state.rssi?.let { "$it dBm" } ?: "—")

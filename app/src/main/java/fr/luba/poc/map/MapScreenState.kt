@@ -81,7 +81,24 @@ internal class MapSheets {
 }
 
 @Composable
-internal fun rememberMapSheets(): MapSheets = rememberSaveable(saver = MapSheets.saver) { MapSheets() }
+internal fun rememberMapSheets(): MapSheets = rememberSaveable(saver = MapSheets.saver) { MapSheets().also(MapReturn::restore) }
+
+/**
+ * Map pages left for another screen (account, driven recording, Service pages): the map is rebuilt when it comes back,
+ * so the pages open at that moment are noted here and opened again, and system back from that screen returns to the
+ * page it was opened from rather than to the bare map.
+ */
+internal object MapReturn {
+    private var pending: List<Boolean>? = null
+
+    fun leave(sheets: MapSheets) { pending = listOf(sheets.mapActions, sheets.signalPanel, sheets.taskHistory, sheets.statusPanel) }
+
+    fun restore(sheets: MapSheets) {
+        val open = pending ?: return
+        pending = null
+        sheets.mapActions = open[0]; sheets.signalPanel = open[1]; sheets.taskHistory = open[2]; sheets.statusPanel = open[3]
+    }
+}
 
 /**
  * Settings of the mowing or survey task being prepared, and of its simulation. Starts from the last saved task

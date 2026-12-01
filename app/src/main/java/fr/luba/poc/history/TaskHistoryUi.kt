@@ -34,7 +34,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,6 +61,7 @@ import fr.luba.poc.map.Point
 import fr.luba.poc.map.RobotMap
 import fr.luba.poc.planning.FinishingOffer
 import fr.luba.poc.planning.FinishingPass
+import fr.luba.poc.ui.components.FullScreenPage
 import fr.luba.poc.ui.components.InfoNote
 import fr.luba.poc.ui.components.KeyValueRow
 import fr.luba.poc.ui.components.NavRow
@@ -121,10 +121,9 @@ fun TaskRow(record: MowingRecord, onOpen: (String) -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskHistorySheet(history: List<MowingRecord>, current: MowingRecord?, onOpen: (String) -> Unit, onOpenAll: () -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MammotionColors.Background) {
+    FullScreenPage(tr("Latest tasks", "Dernières tâches"), onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Dimens.Lg).padding(bottom = Dimens.Lg),
             verticalArrangement = Arrangement.spacedBy(Dimens.Md)) {
-            Text(tr("Latest tasks", "Dernières tâches"), style = MaterialTheme.typography.headlineSmall)
             current?.let { r -> SettingsGroup(title = tr("In progress", "En cours")) { TaskRow(r, onOpen) } }
             val finished = history.filter { it.finished }.take(RECENT)
             SettingsGroup(title = if (finished.isEmpty()) tr("Completed", "Réalisées") else tr("Completed · ${finished.size} most recent", "Réalisées · ${finished.size} plus récentes")) {

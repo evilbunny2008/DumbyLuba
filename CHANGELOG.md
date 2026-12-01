@@ -2184,3 +2184,11 @@ for confirmation, naming the no-go zones and passages inside a zone (the robot m
 by its hash without moving the robot, reads the robot map again to check it is gone, removes the phone corrections made
 on it, and reports anything else the robot removed (`MapSyncRunner.delete`). The sync row is no longer greyed out when
 there is no correction. Tests: `MapSyncRunnerTest` (4 new).
+
+Version 1.32.0 (256): **Map panels are full pages, and back returns to them.** The Map, Signals and terrain (or Local
+mowing / Simulated route), Device status and Latest tasks panels slid up from the bottom; a page opened from them closed
+the panel, so system back from that page skipped straight to the map. They are now full pages with a back arrow and the
+title at the top (`FullScreenPage`), and they stay open under what they open (sync, border types, corrections, saved
+heatmaps, tilt reference, task detail), so back returns to them one step at a time. When they lead to another screen
+(Mammotion account, record by driving, full history, robot connection), the open page is noted and opened again when
+the map comes back (`MapReturn`).
