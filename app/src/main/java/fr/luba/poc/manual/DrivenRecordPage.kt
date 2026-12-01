@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -128,6 +129,9 @@ fun DrivenRecordPage(robot: RobotBle, state: RobotUi, back: () -> Unit, modifier
     val drive = rememberManualDrive(robot, state)
     val choices = remember { DrivenRecordChoices() }
     val view = remember { DrivenMapView() }
+    // Notes tapped away to see the map under them: hidden while they stay up; a note that goes and comes back (RTK
+    // lost again, a new refusal) shows again.
+    val hidden = remember { mutableStateListOf<String>() }
     val trace = state.driven
     var topPx by remember { mutableIntStateOf(0) }
     var bottomPx by remember { mutableIntStateOf(0) }
@@ -146,7 +150,11 @@ fun DrivenRecordPage(robot: RobotBle, state: RobotUi, back: () -> Unit, modifier
         val bottomDp = with(density) { bottomPx.toDp() }
         Box(Modifier.fillMaxSize().padding(top = topDp + 8.dp, bottom = bottomDp + 8.dp, start = 8.dp, end = 8.dp)) {
             Column(Modifier.align(Alignment.TopStart).padding(end = 56.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                mapNotes(state, trace, choices, robotPoint != null).forEach { (text, tone) -> MapNote(text, tone) }
+                val notes = mapNotes(state, trace, choices, robotPoint != null)
+                val hint = kindHint(choices.kind).takeIf { trace == null && reviewed == null }
+                val shown = notes.map { it.first } + listOfNotNull(hint)
+                LaunchedEffect(shown) { hidden.retainAll(shown) }
+                notes.filter { it.first !in hidden }.forEach { (text, tone) -> MapNote(text, tone, onHide = { hidden += text }) }
             }
             Column(Modifier.align(Alignment.TopEnd), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MapSideButton(Icons.Rounded.MyLocation, if (view.follow) tr("Following the robot", "Suivi du robot") else tr("Follow the robot", "Suivre le robot"),
@@ -157,7 +165,8 @@ fun DrivenRecordPage(robot: RobotBle, state: RobotUi, back: () -> Unit, modifier
                 ZoomPill(view)
             }
             Column(Modifier.align(Alignment.BottomStart).padding(end = 56.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (trace == null && reviewed == null) MapNote(kindHint(choices.kind), NoteTone.INFO, compact = false)
+                val hint = kindHint(choices.kind).takeIf { trace == null && reviewed == null && it !in hidden }
+                hint?.let { MapNote(it, NoteTone.INFO, compact = false, onHide = { hidden += it }) }
                 ScaleBar(view.dpPerMeter.takeIf { reviewed == null })
             }
         }
@@ -247,9 +256,9 @@ private fun mapNotes(state: RobotUi, trace: DrivenTrace?, choices: DrivenRecordC
     if (!state.manualActive && state.manualStatus.startsWith(refused)) add(state.manualStatus to NoteTone.DANGER)
 }
 
-/** Note floating over the map: coloured pill, readable on the lawn. */
+/** Note floating over the map: coloured pill, readable on the lawn; a tap hides it ([onHide]) to see the map below. */
 @Composable
-private fun MapNote(text: String, tone: NoteTone, compact: Boolean = true) {
+private fun MapNote(text: String, tone: NoteTone, compact: Boolean = true, onHide: () -> Unit) {
     val colors = MammotionColors
     val (bg, fg) = when (tone) {
         NoteTone.INFO -> colors.Surface.copy(alpha = 0.94f) to colors.TextPrimary
@@ -257,7 +266,7 @@ private fun MapNote(text: String, tone: NoteTone, compact: Boolean = true) {
         NoteTone.WARNING -> colors.WarningSoft to colors.TextPrimary
         NoteTone.DANGER -> colors.DangerSoft to colors.Danger
     }
-    Surface(shape = RoundedCornerShape(12.dp), color = bg, shadowElevation = 2.dp) {
+    Surface(onClick = onHide, shape = RoundedCornerShape(12.dp), color = bg, shadowElevation = 2.dp) {
         Text(text, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall, color = fg,
             maxLines = if (compact) 3 else 4, overflow = TextOverflow.Ellipsis)
     }

@@ -2208,3 +2208,7 @@ accept 0 to 255 (`Commands.HEADLAMP_BRIGHTNESS`). Tests: `HeadlampTest`.
 
 Version 1.32.3 (259): **Compiler warnings removed.** The border and finishing debug panels checked the robot position
 for null again after `fromBase` had already done it ("Condition is always 'true'"). No behaviour change.
+
+Version 1.32.4 (260): **Record by driving: tap a note to see the map under it.** The notes floating over the map (how
+to record the chosen kind, robot position unknown, no RTK FIX, paused, outline closed, refusals) hid part of the map. A
+tap now hides a note; it shows again if it goes away and comes back later (RTK lost again, a new refusal).
