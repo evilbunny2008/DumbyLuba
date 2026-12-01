@@ -371,6 +371,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     internal val manualDrive = ManualDrive(this)
     fun beginManualGesture() = manualDrive.beginManualGesture()
     fun manualInput(linear: Int, angular: Int): Boolean = manualDrive.manualInput(linear, angular)
+    fun setManualMowing(on: Boolean) = manualDrive.setManualMowing(on)
     fun stopManual(reason: String = tr("Joystick released", "Joystick relâché"), sendStop: Boolean = true) = manualDrive.stopManual(reason, sendStop)
     /** Last non-zero joystick speed (sign: forward / reverse), to place the object touched while driving. */
     internal var manualLastLinear = 0

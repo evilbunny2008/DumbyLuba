@@ -103,6 +103,8 @@ data class RobotUi(
     val manualActive: Boolean = false, val manualStatus: String = tr("Joystick ready — blades OFF", "Joystick prêt — lames OFF"),
     /** Joystick refused or stopped by a fault: shown in a pop-up until acknowledged ([fr.luba.poc.manual.ManualErrorDialog]). */
     val manualError: String? = null,
+    /** "Mow while driving" ticked on the manual control page: blades on while the joysticks drive ([ManualDrive]). */
+    val manualMowing: Boolean = false,
     /** Zone, passage or no-go being recorded by driving the robot ([DrivenRecording]); null outside a recording. */
     val driven: DrivenTrace? = null,
     val lastKnown: LastKnownPosition? = null, val positionSaveError: Boolean = false,

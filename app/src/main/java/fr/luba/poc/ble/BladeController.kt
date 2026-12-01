@@ -257,6 +257,12 @@ internal class BladeController(private val host: RobotBle) {
         } catch (cancel: CancellationException) { throw cancel }
         catch (error: Exception) { stopBladeTest(tr("Test error: ${error.message}", "Erreur essai : ${error.message}")) }
     }
+    /** Blades turned on while driving with the joysticks ([ManualDrive], "Mow while driving"): verified OFF, as a test. */
+    internal fun stopManualBlades(reason: String, heightMm: Int) {
+        bladeHeightRequest = heightMm; bladeAltUsed = false
+        bladeStopVerified = false; bladeOffWrittenAt = 0; bladeOffPending = true; bladeMayBeOn = true
+        queueBladeOff(reason)
+    }
     fun stopOwnedBladeTest(reason: String) {
         if (BladeSafety.shouldStopTestOnExit(state.value.robotRoute.running,state.value.bladeTestActive,bladeTestId)) stopBladeTest(reason)
     }

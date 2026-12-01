@@ -2,6 +2,7 @@ package fr.luba.poc.manual
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import fr.luba.poc.ble.RobotBle
 import fr.luba.poc.ble.RobotUi
@@ -21,9 +22,14 @@ import fr.luba.poc.ui.components.StatusNote
 fun JoystickPanel(robot: RobotBle, state: RobotUi, belowControls: @Composable () -> Unit = {}) {
     val drive = rememberManualDrive(robot, state)
     ManualErrorDialog(robot, state)
-    SafetyNotice(tr("Blades stopped. Supervise the robot, keep the area clear, physical stop within reach.", "Lames arrêtées. Supervisez le robot, zone dégagée, arrêt physique accessible."))
+    // Mow while driving: reset on leaving the page, so it never carries over (recording by driving, a later visit).
+    DisposableEffect(robot) { onDispose { robot.setManualMowing(false) } }
+    SafetyNotice(if (state.manualMowing) tr("Blades on while you drive. Keep people and animals away, physical stop within reach.", "Lames en marche pendant le pilotage. Personne ni animal à proximité, arrêt physique accessible.")
+        else tr("Blades stopped. Supervise the robot, keep the area clear, physical stop within reach.", "Lames arrêtées. Supervisez le robot, zone dégagée, arrêt physique accessible."))
     SettingsGroup(title = tr("Preparation", "Préparation")) {
         LubaCheckRow(title = tr("I am supervising the robot", "Je supervise le robot"), checked = drive.confirmed, onCheckedChange = { drive.confirmed = it }, enabled = !drive.held)
+        LubaCheckRow(title = tr("Mow while driving (blades on)", "Tondre en pilotant (lames en marche)"), checked = state.manualMowing,
+            onCheckedChange = robot::setManualMowing, enabled = !drive.held && !state.manualActive)
         SliderRow(tr("Maximum speed", "Vitesse maximale"), drive.speed, { drive.speed = it }, valueRange = 10f..100f,
             valueLabel = "${drive.speedPercent} % · ≈ ${String.format(I18n.locale, "%.1f", Joystick.estimatedLinearMps(drive.speedPercent))} m/s", enabled = !drive.held)
     }
