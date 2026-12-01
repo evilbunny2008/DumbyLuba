@@ -106,6 +106,9 @@ internal class ManualDrive(private val host: RobotBle) {
      * first, discs only once state 20 is observed, renewed every 500 ms; on release or any stop, the verified blade OFF.
      */
     private var manualBladesOn = false
+    /** Blades on by "Mow while driving": their running state (1) is expected, any other blade state still stops ([NavTest] mowing rule). */
+    private fun expectedBlades(sensors: Int?): Int? =
+        if (sensors != null && manualBladesOn && (sensors shr 9) and 7 == 1) sensors and (7 shl 9).inv() else sensors
     fun setManualMowing(on: Boolean) {
         if (on == state.value.manualMowing || (on && state.value.manualActive)) return
         update { it.copy(manualMowing = on) }
@@ -134,7 +137,7 @@ internal class ManualDrive(private val host: RobotBle) {
             // 20: manual mode kept by the previous gesture for bumper detection (released a moment ago).
             check(t.robotState in listOf(11,20)) { tr("Robot not ready", "Robot non prêt") }
             val failure = TeachSafety.tickFailure(if (devicePrevious == 0L) null else SystemClock.elapsedRealtime()-devicePrevious,
-                t.battery,t.sensorStatus,JOYSTICK_BATTERY_FLOOR)
+                t.battery,expectedBlades(t.sensorStatus),JOYSTICK_BATTERY_FLOOR)
             check(failure == null) { failure ?: tr("State unavailable", "État indisponible") }
             // Beyond the mapped zones or at a no-go zone, 25 does not prevent driving freely ([edgeLatchIgnored]); nor does a
             // positioning condition (41 weak satellite signal, 2026-10-22): the joystick does not need RTK and brings the robot under open sky.
@@ -167,7 +170,7 @@ internal class ManualDrive(private val host: RobotBle) {
                             check(now-manualInputAt <= 500) { tr("Joystick input stale", "Entrée joystick périmée") }
                             check(ModelTrial.testAllowed(state.value.selected?.name, now)) { tr("Model trial ended", "Essai du modèle terminé") }
                             val guard = TeachSafety.tickFailure(if (devicePrevious == 0L) null else now-devicePrevious,
-                                currentTelemetry.battery,currentTelemetry.sensorStatus,JOYSTICK_BATTERY_FLOOR)
+                                currentTelemetry.battery,expectedBlades(currentTelemetry.sensorStatus),JOYSTICK_BATTERY_FLOOR)
                             // Precise reason in the log: on 10-14, "Protection / incompatible robot state" did not say that
                             // the robot had just published self-check 25.
                             check(guard == null) { guard ?: "" }
