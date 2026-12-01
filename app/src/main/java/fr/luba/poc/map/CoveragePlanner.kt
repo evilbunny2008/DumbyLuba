@@ -24,7 +24,13 @@ enum class CoverageMode(private val en: String, private val fr: String) {
     /** Zigzag passes driven in a front-advancing order with rolling U-turns ([ZamboniOrder]). Appended: persisted by name. */
     ZAMBONI("Zamboni", "Zamboni"),
     /** Passes parallel to the contour joined into inward spirals ([SpiralSweep]), zigzag in the pockets. Appended: persisted by name. */
-    SPIRAL("Spiral", "Spirale");
+    SPIRAL("Spiral", "Spirale"),
+    /**
+     * Sweep pattern for robots that tear the lawn when they pivot: planned as [LINES] with [TurnStyle.SWEEP] (racetrack
+     * passes, spiral outer loops, orientation by pivot count). A choice of the interface only: the planner never sees
+     * it. Appended: persisted by name.
+     */
+    SWEEP("Sweep", "Balayage");
     /** Display label in the interface language. */
     val label: String get() = tr(en, fr)
     val isSurvey: Boolean get() = this == TOUR || this == SURVEY_GRID
@@ -44,6 +50,8 @@ object CoveragePlanner {
     private const val BREAK_COST = 60.0
     /** Lawn friendly: equivalent in metres of one degree of wear ([TurnOptimizer.Drive.wear]): 9 m for a U of two pivots. */
     private const val LAWN_WEAR_COST_M = 0.05
+    /** Sweep pattern: a pivot weighs like this many metres of driving when the orientation is chosen. */
+    private const val SWEEP_PIVOT_COST_M = 5.0
     /**
      * Lawn friendly: the one-in-several order of a cell is kept up to this times the cost of its zigzag. It used to have
      * to be cheaper; on 2026-12-01 with the Yuka mini (19 cm cut, 12 cm spacing) the grass a rolling U-turn leaves at
@@ -324,8 +332,12 @@ object CoveragePlanner {
             outerRings.indices.forEach { outerRings[it] = LoopAnchor.anchor(outerRings[it], envelope) }
             noGoRings.indices.forEach { noGoRings[it] = LoopAnchor.anchor(noGoRings[it], envelope) }
         }
-        val borders = outerRings + noGoRings
-        val outer = outerRings.size; val inner = noGoRings.size
+        // Sweep pattern: the outer loops driven as one spiral, without the pivots between rings. The coverage below keeps
+        // using the rings themselves.
+        val drivenOuter = if (turnStyle == TurnStyle.SWEEP && mode != CoverageMode.TOUR && mode != CoverageMode.ZAMBONI && mode != CoverageMode.SPIRAL)
+            SpiralLoops.chain(outerRings, envelope) else outerRings
+        val borders = drivenOuter + noGoRings
+        val outer = drivenOuter.size; val inner = noGoRings.size
         if (recordedBoundary && mode != CoverageMode.TOUR) {
             // Pass ends never closer to a boundary than its loop (2026-10-14: bumper contacts along the border).
             // Behind the outer loop, half a cut; behind a no-go loop, a quarter (30 cm nominal overlap). Without a loop (none
@@ -400,7 +412,7 @@ object CoveragePlanner {
             drivable = { path -> valid(path) && envelope.pathCollision(path) == null },
             roomy = { path -> roomyEnvelope.pathCollision(path) == null }, robot = robot, cutWidthM = max(spacing, cutWidthM),
             // Zamboni and Lawn friendly (2026-12-01): oblique U-turns along slanted borders ([TurnOptimizer.OBLIQUE_UNSWEPT_M]).
-            obliqueUnsweptM = if (if (mode == CoverageMode.ZAMBONI) zamboniOptions.obliqueTurns else turnStyle == TurnStyle.LAWN) TurnOptimizer.OBLIQUE_UNSWEPT_M else 0.0,
+            obliqueUnsweptM = if (if (mode == CoverageMode.ZAMBONI) zamboniOptions.obliqueTurns else turnStyle.rolling) TurnOptimizer.OBLIQUE_UNSWEPT_M else 0.0,
             alongBorder = if (recordedBoundary) alongBorder(physicalFree, area, holes, outerOffsetM, robot) else null)
         // Zamboni: the Lawn friendly objective (duration plus wear) whatever the toggle says, without the one-in-two order.
         val zamboni = mode == CoverageMode.ZAMBONI
@@ -584,8 +596,10 @@ object CoveragePlanner {
                 // Lawn friendly: passes one in several (wide enough for a rolling U-turn), kept up to lawnCostTolerance
                 // times the zigzag of this cell (long links refused along curved boundaries).
                 val zigzag = join(cellLines)
-                val skipped = if (turnStyle != TurnStyle.LAWN || zamboni) null
-                    else TurnOrder.skip(cellLines, spacing, TurnOptimizer.FOLLOW_RADIUS_M, { it.path }) { l, p -> l.copy(path = p) }
+                val skipped = if (!turnStyle.rolling || zamboni) null
+                    else ((if (turnStyle == TurnStyle.SWEEP) Racetrack.order<SweepLine>(cellLines, 2 * TurnOptimizer.FOLLOW_RADIUS_M,
+                            TurnOptimizer.MAX_U_LATERAL_M, { it.path }) { l, p -> l.copy(path = p) } else null)
+                        ?: TurnOrder.skip(cellLines, spacing, TurnOptimizer.FOLLOW_RADIUS_M, { it.path }) { l, p -> l.copy(path = p) })
                         .takeIf { it != cellLines }?.let(::join)
                 // Zamboni order kept unless it costs more runs or more than the zigzag order (also front-advancing) by the same
                 // objective: the order search estimates its U-turns from untrimmed passes, the join drives the real ones.
@@ -688,7 +702,9 @@ object CoveragePlanner {
         // Lawn friendly: the wear of the U-turns weighs on the orientation too (longer passes, rolling U-turns).
         fun cost(p: Preview) = (candidateCost?.invoke(p) ?: (p.meters + p.runs.size*10 +
             if (mode == CoverageMode.OPTIMIZED) p.connectors * MixedSweep.TURN_COST_M else 0.0)) +
-            if (style == TurnStyle.LAWN) p.runs.sumOf { TurnOptimizer.drive(it, speedMps).wear } * LAWN_WEAR_COST_M else 0.0
+            (if (style.rolling) p.runs.sumOf { TurnOptimizer.drive(it, speedMps).wear } * LAWN_WEAR_COST_M else 0.0) +
+            // Sweep pattern: the orientation with the fewest pivots, the links between runs counted as two.
+            (if (style == TurnStyle.SWEEP) (PivotCount.of(p) + 2 * (p.runs.size - 1).coerceAtLeast(0)) * SWEEP_PIVOT_COST_M else 0.0)
         // Each time a better orientation is found, the preview is published: the interface can draw the route as it is
         // refined instead of waiting for the end of the computation.
         var best: Preview? = null

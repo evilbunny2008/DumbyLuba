@@ -2107,3 +2107,18 @@ to the degree, while the robot at rest is still checked against the heading it p
 the exit leg). A dock moved more than 40 cm or turned more than 5° starts afresh. The travelled line may also be up to 25°
 (was 15°) off the axis, for a dock still shifting between dockings. Logged as `route_dock_exit_learned`. Tests:
 `DockExitMemoryTest`, `DockExitLegTest`.
+
+Version 1.28.0 (245): **Sweep pattern: as few pivots as possible.** The Yuka mini tears the lawn when it pivots. A new
+"Sweep pattern" option under "Lawn friendly" keeps every Lawn friendly turn and adds: the passes of each section in
+racetrack order (every U-turn 0.7–2.4 m wide, so it rolls; no narrow step between groups of passes), the outer loops
+driven as one spiral (each lap eases inwards onto the next over 1.5 m instead of pivot, sideways step, pivot), and the
+orientation chosen by pivot count. The route summary shows the pivots of the mowing and its runs. Back yard (12 cm,
+9 outer loops), whole simulated route: 5 pivots instead of 55 with Lawn friendly, none while mowing, 1049 m instead of
+958 m; the orientation went from 60° to 30° by itself. Outer loops are recommended: they are the band the turns use.
+Tests: `SweepPatternTest`.
+
+Version 1.28.1 (246): **Sweep is a route mode.** The sweep pattern of 1.28.0 was a toggle hidden under Advanced settings →
+Lawn friendly. It is now a "Sweep" tile in Route mode, next to Zamboni and Spiral: rolling turns always on, at least 8
+perimeter loops set when it is chosen (still adjustable), direction chosen by pivot count, "Pivots in place" in the
+route summary. Perimeter loops now go up to 10 (were 4). A task saved with the 1.28.0 toggle plans as Lawn friendly.
+Tests: `MowingTaskSettingsTest`, `SweepPatternTest`.

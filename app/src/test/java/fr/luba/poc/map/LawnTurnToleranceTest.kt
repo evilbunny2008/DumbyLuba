@@ -30,7 +30,7 @@ class LawnTurnToleranceTest {
         assertTrue("${p.lawnCells} of ${p.lawnCandidateCells}", p.lawnCandidateCells > 0 && p.lawnCells == p.lawnCandidateCells)
     }
 
-    private companion object {
+    internal companion object {
         val BIG_SHED = doubleArrayOf(
             -13.03, -2.98, -13.00, -2.33, -12.89, -2.17, -12.62, -2.02, -12.59, -2.01, -12.40, -1.94, -12.39,
             -1.94, -11.82, -1.76, -10.66, 0.21, -10.65, 0.22, -10.62, 0.27, -10.32, 0.50, -10.10, 0.52, -9.34,

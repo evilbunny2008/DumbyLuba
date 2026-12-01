@@ -436,7 +436,8 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
         Log.i("PathPreparationTiming", JSONObject(prep.preparationTimingInputs).put("event", "BEGIN").toString())
         val planSpacing = if (form.mode == CoverageMode.SURVEY_GRID) form.signalGridSpacing.toDouble() else form.spacing.toDouble()
         val planMargin = form.margin.toDouble()
-        val planMode = form.mode
+        // Sweep: a zigzag planned with the sweep pattern ([TurnStyle.SWEEP]).
+        val planMode = if (form.mode == CoverageMode.SWEEP) CoverageMode.LINES else form.mode
         val planBorders = form.borders
         val planBorderPasses = form.borderPasses
         val planNoGoPasses = form.noGoPasses
@@ -463,7 +464,8 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
             facingObstacleClearanceM=if(planMode.isSurvey) 0.0 else FacingObstacleSetting.meters,lawnCostTolerance=LawnTurnCostSetting.meters,
             // Zamboni always weighs duration and wear, Spiral has no U-turns between its rings (their toggle is disabled):
             // the configuration says so too (the zigzag of the Spiral pockets and fallback zones takes the fast U-turns).
-            turnStyle=if(planMode.isSurvey || planMode==CoverageMode.SPIRAL) TurnStyle.FAST else if(planMode==CoverageMode.ZAMBONI) TurnStyle.LAWN else form.turnStyle,
+            turnStyle=if(planMode.isSurvey || planMode==CoverageMode.SPIRAL) TurnStyle.FAST else if(planMode==CoverageMode.ZAMBONI) TurnStyle.LAWN
+                else if(form.mode==CoverageMode.SWEEP) TurnStyle.SWEEP else if(form.turnStyle==TurnStyle.SWEEP) TurnStyle.LAWN else form.turnStyle,
             orientation=if(planMode.usesOrientation) form.orientation else OrientationMode.AUTOMATIC,manualAngleDeg=foldAngle(form.manualAngle),
             spiralDirection=if(planMode==CoverageMode.SPIRAL) form.spiralDirection else SpiralDirection.FROM_EDGE,zamboniBlocks=if(planMode==CoverageMode.ZAMBONI) form.zamboniBlocks else ZamboniBlocks.LARGE)
         prep.begin(calculationInputs) { scope.launch {

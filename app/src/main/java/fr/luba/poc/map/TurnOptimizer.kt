@@ -12,8 +12,17 @@ enum class TurnStyle(private val en: String, private val fr: String, private val
     FAST("Fast", "Rapides", "Pivots in place at the pass ends", "Pivots sur place en bout de passe"),
     /** Lawn spared: rolling U-turns wherever they fit, passes taken one in two so that the turn is wide enough. */
     LAWN("Lawn friendly", "Ménager le gazon", "Rolling U-turns where they fit, one pass in two (longer)",
-        "Demi-tours en roulant là où ils passent, une passe sur deux (plus long)");
+        "Demi-tours en roulant là où ils passent, une passe sur deux (plus long)"),
+    /**
+     * Sweep pattern, for robots that tear the lawn when they pivot (Yuka mini, 2026-12-01): everything [LAWN] does, the
+     * passes of a cell in racetrack order ([Racetrack]: every U-turn wide enough to roll, no narrow step between
+     * groups) and the outer loops driven as one spiral ([SpiralLoops]) instead of separate rings joined by pivots.
+     */
+    SWEEP("Sweep pattern", "Balayage en courbes", "Racetrack passes and spiral loops: as few pivots as possible (outer loops recommended)",
+        "Passes en circuit et tours en spirale : le moins de pivots possible (tours de bordure conseillés)");
     val label: String get() = tr(en, fr)
+    /** Rolling U-turns preferred to pivots ([LAWN] and [SWEEP]). */
+    val rolling: Boolean get() = this != FAST
     val hint: String get() = tr(enHint, frHint)
 }
 
@@ -51,7 +60,7 @@ data class TurnPlan(val kind: TurnKind, val points: List<Point>, val trimA: Doub
     val possible: Boolean get() = refusal == null
     fun score(style: TurnStyle): Double = when (style) {
         TurnStyle.FAST -> durationS + 0.02 * wear + if (tight) TIGHT_PENALTY else 0.0
-        TurnStyle.LAWN -> 0.25 * durationS + 0.06 * wear + if (tight) TIGHT_PENALTY else 0.0
+        TurnStyle.LAWN, TurnStyle.SWEEP -> 0.25 * durationS + 0.06 * wear + if (tight) TIGHT_PENALTY else 0.0
     } + UNSWEPT_PENALTY_PER_M * unsweptM
     companion object {
         /** Footprint closer than [TurnOptimizer.RISK_MARGIN_M] to the boundary somewhere along the manoeuvre. */
