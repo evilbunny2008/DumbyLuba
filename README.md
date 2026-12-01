@@ -6,6 +6,10 @@
 
 Validated on the LUBA 2 AWD · other Mammotion mowers connect in read-only mode, [testers wanted](docs/features/supported-models.md)
 
+> **This repository is a fork** of [cleborgne-pro/DumbyLuba](https://github.com/cleborgne-pro/DumbyLuba), the original
+> project. Fixes made here are offered back upstream as pull requests. For official releases, issues and documentation,
+> use the [upstream repository](https://github.com/cleborgne-pro/DumbyLuba).
+
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
