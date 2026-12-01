@@ -72,6 +72,8 @@ class MapSyncRunnerTest {
             return null
         }
         override fun cancelRecording() { calls += "cancel"; recordingType = null }
+        var leftOver = false
+        override fun recordingLeftOver(): Boolean = leftOver.also { leftOver = false }
         /** Element kept by the robot only after the explicit save (firmware that needs it). */
         var saveNeeded = false
         private var unsaved: MapShape? = null
@@ -125,6 +127,16 @@ class MapSyncRunnerTest {
         assertTrue(robot.corrections.isEmpty())
     }
 
+    /** 2026-12-02: robot left in its recording state by an earlier attempt; abandoned before driving to the outline. */
+    @Test fun aLeftoverRecordingIsAbandonedBeforeTheSyncDrives() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(2.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
+        robot.leftOver = true
+        val run = runToEnd(robot)
+        assertEquals(SyncPhase.DONE, run.phase)
+        assertEquals(listOf("cancel", "read", "drive"), robot.calls.take(3))
+    }
+
     @Test fun anInterruptedOutlineAbandonsTheRecordingAndChangesNothingOnThePhone() {
         val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(2.0, 2.0, 8.0, 6.0))
         val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
@@ -134,6 +146,8 @@ class MapSyncRunnerTest {
         assertEquals(ItemStatus.FAILED, run.items.single().status)
         assertTrue(run.message.contains("Bumper contact"))
         assertTrue(robot.calls.containsAll(listOf("cancel", "stop")))
+        // The STOP purges the BLE queue: the cancel goes after it, or it is lost (robot left recording, 2026-12-02).
+        assertTrue(robot.calls.toString(), robot.calls.lastIndexOf("stop") < robot.calls.lastIndexOf("cancel"))
         assertFalse(robot.calls.any { it.startsWith("end") || it.startsWith("save") || it.startsWith("delete") })
         assertEquals(listOf(zone), robot.corrections)
     }

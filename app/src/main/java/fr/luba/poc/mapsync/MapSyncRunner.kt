@@ -9,6 +9,7 @@ import fr.luba.poc.map.RobotMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +46,8 @@ interface MapSyncPort {
     suspend fun saveRecording(): String?
     /** Abandons the recording in progress, nothing saved. Never throws. */
     fun cancelRecording()
+    /** Robot still in a recording state left by an earlier attempt (cancel lost, app restarted). */
+    fun recordingLeftOver(): Boolean = false
     suspend fun deleteElement(kind: SyncKind, hash: Long): String?
     /** Reads the Mammotion map from the robot again; null if the reading failed. */
     suspend fun readMap(): RobotMap?
@@ -185,6 +188,13 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
 
     private suspend fun run(keys: Set<String>) {
         try {
+            // A recording left open by an earlier attempt would record the drive to the outline: abandoned first
+            // (2026-12-02: robot still in state 31 after "Outline interrupted", its cancel lost).
+            if (port.recordingLeftOver()) {
+                port.log("map_sync_leftover_recording", tr("Robot still recording from an earlier attempt: recording abandoned", "Robot encore en enregistrement d'une tentative précédente : enregistrement abandonné"))
+                port.cancelRecording()
+                delay(LEFTOVER_CANCEL_WAIT_MS)
+            }
             var before = port.readMap() ?: run { fail(null, tr("The robot map could not be read", "La carte du robot n'a pas pu être lue")); return }
             val all = port.differences()
             val chosen = all.filter { it.key in keys }
@@ -242,13 +252,12 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         phase(SyncPhase.STARTING, item.key)
         recording = true
         port.startRecording(item.kind)?.let { reason ->
-            recording = false; port.cancelRecording()
+            // [fail] stops then cancels the recording (the STOP purges the queue: a cancel sent before it is lost).
             fail(item.key, tr("The robot did not start recording: $reason", "Le robot n'a pas démarré l'enregistrement : $reason")); return null
         }
         phase(SyncPhase.RECORDING, item.key)
         mutable.update { it.copy(progress = 0.0) }
         port.driveTrace(trace, item.kind) { p -> mutable.update { it.copy(progress = p.coerceIn(0.0, 1.0)) } }?.let { reason ->
-            recording = false; port.cancelRecording()
             fail(item.key, tr("Outline interrupted, recording abandoned: $reason", "Contour interrompu, enregistrement abandonné : $reason")); return null
         }
         phase(SyncPhase.SAVING, item.key)
@@ -316,8 +325,10 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     }
 
     private fun fail(key: String?, reason: String) {
-        if (recording) { recording = false; port.cancelRecording() }
+        // STOP first, then the cancel, as in [halt]: the STOP purges the BLE queue, which dropped a cancel queued before
+        // it (2026-12-02 10:41:18, robot left in its recording state 31 after "Outline interrupted").
         port.stopMotion(reason)
+        if (recording) { recording = false; port.cancelRecording() }
         if (key != null) mark(key, ItemStatus.FAILED, reason)
         finish(SyncPhase.FAILED, reason)
     }
@@ -335,3 +346,6 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         const val ARRIVED_M = 0.3
     }
 }
+
+/** Wait after abandoning a leftover recording, for the robot to leave its recording state. */
+private const val LEFTOVER_CANCEL_WAIT_MS = 2_000L

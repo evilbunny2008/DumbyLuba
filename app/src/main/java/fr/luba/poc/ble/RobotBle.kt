@@ -2025,6 +2025,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             return null
         }
 
+        override fun recordingLeftOver(): Boolean = state.value.telemetry.robotState in NavConfig.DRAW_STATES
+
         override fun cancelRecording() {
             if (!state.value.ready || closing) return
             runCatching { send(commands.cancelMapRecording(), "MAP_SYNC_RECORD_CANCEL") }

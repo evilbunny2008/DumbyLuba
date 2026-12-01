@@ -2245,3 +2245,10 @@ Version 1.32.8 (264): **Sync map framed on the robot while it drives.** On the s
 map, the robot a dot on it. While the robot drives to the start of an outline, starts the recording and drives the
 outline, the map is now centred on the robot with about 8 m of ground across its shorter side; the whole map comes back
 when the robot stops (`SyncMap`, `FOLLOWED_PHASES`).
+
+Version 1.32.9 (265): **A failed outline no longer leaves the robot recording.** 2026-12-02 10:41:18, after "Outline
+interrupted", the recording cancel was queued 1 ms before the sync STOP, and the STOP purged the BLE queue: the cancel
+was never written and the robot stayed in its recording state (31). On a failure the sync now stops the robot first and
+cancels the recording after (`MapSyncRunner.fail`, as `halt` already did). A sync started while the robot is still in a
+recording state (left by an earlier attempt) abandons that recording before it drives (`recordingLeftOver`, event
+`map_sync_leftover_recording`). Tests: `MapSyncRunnerTest`.
