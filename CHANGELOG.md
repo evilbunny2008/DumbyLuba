@@ -1989,3 +1989,8 @@ exit axis, and the exit stopped ("Deviation from the exit corridor >15 cm (20 cm
 (`DockExit.GRACE_M`) only a deviation beyond 50 cm stops the exit and the travelled direction is not checked; past it, the
 usual corridor (10 cm, 15 cm for the Yuka mini) and the direction, measured from there. The chassis envelope (obstacles,
 no-go zones, map edge) is checked all the way. Tests: `DockExitLegTest`.
+
+Version 1.25.25 (230): **Leaving the dock: past the first metre, the corridor follows the line actually taken**. On
+2026-12-01 at 12:34 the Yuka mini published 173.5° on the dock and drove off in a straight line at 182° (same at 02:33):
+16 cm off the docked axis after 1 m, stopped. The direction travelled over the first metre must still be within 15° of the
+axis; the 15 cm corridor (10 cm LUBA 2) and the direction check then apply around that line. Tests: `DockExitLegTest`.

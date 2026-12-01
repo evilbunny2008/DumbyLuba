@@ -22,8 +22,10 @@ class DockExit(private val base: Point, private val approach: Point) {
     /** Base → link point direction (map heading convention: 0° = +x). */
     val axis = Math.toDegrees(atan2(uy, ux))
     private var start: Point? = null
-    /** Position where the robot left [GRACE_M] behind: the travelled direction is measured from here. */
+    /** Position where the robot left [GRACE_M] behind: the corridor and the travelled direction are measured from here. */
     private var clear: Point? = null
+    /** Direction actually travelled over the first metre (start → [clear]): the corridor follows it from there on. */
+    private var lineX = ux; private var lineY = uy
     /** First gap between the published heading and the axis observed while moving (robot realignment), null otherwise. */
     var headingJump: Double? = null; private set
 
@@ -35,15 +37,25 @@ class DockExit(private val base: Point, private val approach: Point) {
     fun step(position: Point, reportedHeading: Double): Step {
         val origin = start ?: position.also { start = it }
         val along = (position.x - base.x) * ux + (position.y - base.y) * uy
-        val lateral = abs((position.x - base.x) * uy - (position.y - base.y) * ux)
         val rolling = along < GRACE_M
+        val moved = position.distance(origin)
+        if (!rolling && clear == null && moved < TRACK_M) clear = position   // no travelled line to measure: the axis
+        if (!rolling && clear == null) {
+            // Line actually taken off the dock: within TRACK_HEADING_DEG of the axis, then followed. The heading published
+            // on the dock can be off by several degrees (Yuka mini, 2026-12-01: 173.5° on the dock, 182° travelled).
+            val track = Math.toDegrees(atan2(position.y - origin.y, position.x - origin.x))
+            check(abs(RouteRecharge.headingError(axis, track)) <= TRACK_HEADING_DEG) {
+                tr("Station exit deviated: direction traveled %.0f°, axis %.0f°", "Sortie de station déviée : direction parcourue %.0f°, axe %.0f°").format(track, axis) }
+            clear = position
+            lineX = Math.cos(Math.toRadians(track)); lineY = Math.sin(Math.toRadians(track))
+        }
+        val trackFrom = clear
+        val lateral = if (trackFrom == null) abs((position.x - base.x) * uy - (position.y - base.y) * ux)
+            else abs((position.x - trackFrom.x) * lineY - (position.y - trackFrom.y) * lineX)
         // Rolling off the ramp: a loose dock swings the robot or its position settles, only a gross deviation stops it.
         val limit = if (rolling) GRACE_LATERAL_M else TrackingTolerance.dockExitLateralM
         check(lateral <= limit) { tr("Deviation from the exit corridor >%.0f cm (%.0f cm)", "Écart au couloir de sortie >%.0f cm (%.0f cm)").format(limit * 100, lateral * 100) }
         if (along >= length - 0.05) return Step(0, axis, true)
-        val moved = position.distance(origin)
-        if (!rolling && clear == null) clear = position
-        val trackFrom = clear
         val heading = when {
             moved < START_M -> {
                 check(abs(RouteRecharge.headingError(axis, reportedHeading)) <= START_HEADING_DEG) {

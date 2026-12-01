@@ -105,9 +105,29 @@ class DockExitLegTest {
         // Rolling off the dock (first metre): 15 cm tolerated, a gross deviation still stops.
         exit.step(Point(2.15, 1.3), 90.0)
         assertThrows(IllegalStateException::class.java) { exit.step(Point(2.55, 1.6), 90.0) }
-        // Clear of the dock: the normal corridor.
-        val clear = DockExit(base, approach); clear.step(base, 90.0)
-        assertThrows(IllegalStateException::class.java) { clear.step(Point(2.15, 2.1), 90.0) }
+        // Clear of the dock: the normal corridor, around the line actually taken.
+        val clear = DockExit(base, Point(2.0, 3.0)); clear.step(base, 90.0)
+        clear.step(Point(2.0, 2.05), 90.0)
+        assertThrows(IllegalStateException::class.java) { clear.step(Point(2.16, 2.2), 90.0) }
+    }
+
+    /** 2026-12-01 12:34: 173.5° published on the dock, 182° travelled in a straight line, stopped 16 cm off after 1 m. */
+    @Test fun straightExitOffTheDockedHeadingFollowsTheLineTaken() {
+        val docked = Point(-1.041, -1.398)
+        val axis = Math.toRadians(173.5)
+        val exit = DockExit(docked, Point(docked.x + 1.5 * Math.cos(axis), docked.y + 1.5 * Math.sin(axis)))
+        exit.step(docked, 173.5)
+        val track = Math.toRadians(182.0)
+        var done = false
+        for (i in 1..16) {
+            val d = i * 0.1
+            val step = exit.step(Point(docked.x + d * Math.cos(track), docked.y + d * Math.sin(track)), 182.0)
+            if (step.done) { done = true; break }
+        }
+        assertTrue(done)
+        // A line more than 15° off the axis is still refused.
+        val skewed = DockExit(base, approach); skewed.step(base, 90.0)
+        assertThrows(IllegalStateException::class.java) { skewed.step(Point(2.0 + 0.3, 1.0 + 1.02), 90.0) }
     }
 
     /** 2026-12-01 12:23, loose dock: 20 cm sideways over the first 28 cm, robot still facing the axis. */

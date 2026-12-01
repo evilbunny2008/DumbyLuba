@@ -17,6 +17,7 @@ class TrackingToleranceTest {
     private fun exitAt(lateral: Double): Result<DockExit.Step> {
         val exit = DockExit(Point(0.0, 0.0), Point(2.0, 0.0))
         exit.step(Point(0.0, 0.0), 0.0)
+        exit.step(Point(1.05, 0.0), 0.0)   // clear of the dock, straight along the axis
         return runCatching { exit.step(Point(1.5, lateral), 0.0) }
     }
 
