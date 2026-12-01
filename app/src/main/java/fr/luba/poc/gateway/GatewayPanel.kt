@@ -193,7 +193,8 @@ private fun GatewaySideGroups(config: GatewayConfig, status: GatewayStatus, beco
 private fun AccessPointLogging() {
     val context = LocalContext.current
     fun granted(permission: String) = context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
-    fun state() = Triple(granted(Manifest.permission.ACCESS_FINE_LOCATION), granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
+    // Before Android 10 there is no separate background permission: precise location covers it.
+    fun state() = Triple(granted(Manifest.permission.ACCESS_FINE_LOCATION), Build.VERSION.SDK_INT < 29 || granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
         androidx.core.location.LocationManagerCompat.isLocationEnabled(context.getSystemService(android.location.LocationManager::class.java)))
     var current by remember { mutableStateOf(state()) }
     // Back from the Android settings (background permission, location switch): read again.
@@ -206,7 +207,7 @@ private fun AccessPointLogging() {
     val background = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { current = state() }
     val foreground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         current = state()
-        if (ok) background.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        if (ok && Build.VERSION.SDK_INT >= 29) background.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
     }
     val (fine, always, location) = current
     SettingsGroup(title = tr("Access point logging", "Journal du point d'accès")) {
@@ -218,7 +219,7 @@ private fun AccessPointLogging() {
         InfoNote(tr("With several access points on one Wi-Fi name, the gateway log notes which one (BSSID) it is on and each roam, with the signal before and after. Android only shows it with precise location allowed all the time; the gateway never reads its position.",
             "Avec plusieurs points d'accès sous un même nom de Wi-Fi, le journal de la passerelle note celui (BSSID) sur lequel elle est et chaque changement, avec le signal avant et après. Android ne le montre qu'avec la position précise autorisée en permanence ; la passerelle ne lit jamais sa position."))
         if (!fine) SecondaryPillButton(tr("Allow precise location", "Autoriser la position précise"), { foreground.launch(Manifest.permission.ACCESS_FINE_LOCATION) }, Modifier.fillMaxWidth())
-        else if (!always) SecondaryPillButton(tr("Allow location all the time", "Autoriser la position en permanence"), { background.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }, Modifier.fillMaxWidth())
+        else if (!always && Build.VERSION.SDK_INT >= 29) SecondaryPillButton(tr("Allow location all the time", "Autoriser la position en permanence"), { background.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }, Modifier.fillMaxWidth())
         if (!location) {
             StatusNote(tr("Location is off on this phone: Android hides the access point.", "La localisation est désactivée sur ce téléphone : Android masque le point d'accès."), tone = NoteTone.WARNING)
             SecondaryPillButton(tr("Location settings", "Réglages de localisation"), { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }, Modifier.fillMaxWidth())
