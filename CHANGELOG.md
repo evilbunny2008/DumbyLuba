@@ -2141,3 +2141,8 @@ Version 1.28.4 (249): **Blade wait fixed.** The 1.28.3 wait for the blades to sp
 command (every 0.6 s while moving): the Yuka mini pipped, dropped the start and the route stopped with "Blade rotation
 not confirmed" (2026-12-01 19:52 and 19:53). The command and the error query are now renewed during the wait, on the
 gateway and on the pilot. Tests: `LegRunnerTest`.
+
+
+Version 1.29.0 (250): **Follow the mower while mowing.** New map setting (Map sheet, "On the map"): when a mowing
+starts, or the map is opened during one, the view zooms to about 12 m around the mower and "Follow the robot" turns on,
+instead of the whole map. A one-finger drag stops the following as before. Off by default. Tests: `MapDisplayTest`.

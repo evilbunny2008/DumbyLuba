@@ -122,6 +122,28 @@ class DriftRecoveryTest {
         assertTrue("${entry(first)} then ${entry(again)}", entry(again).x >= entry(first).x)
     }
 
+    /**
+     * 2026-12-01 at 20:17: pass ending at the border, the robot pivoted the wrong way at its end and stopped with the
+     * chassis out, its trail no longer behind it. Straight back-off checked on the map, then the route rejoined, instead
+     * of "No safe link" and a manual back-off with the joystick.
+     */
+    @Test fun pivotedOutAtThePassEndBacksOffStraightOffItsTrail() {
+        // Came southwards (heading 270) towards the south border, then pivoted to 330 with the nose out.
+        val heading = 330.0
+        val position = outside(heading).let { Point(it.x, it.y - 0.15) }
+        val trail = listOf(1.5, 1.0, 0.5, 0.0).map { d -> Point(position.x, position.y + d) }
+        val rad = Math.toRadians(heading)
+        // Along the trail only: at most 20 cm, chassis still out there.
+        assertTrue(generateSequence(0.1) { it + 0.1 }.takeWhile { it <= 0.21 }
+            .none { DriftRecovery.bodyInside(routes, Point(position.x - it * kotlin.math.cos(rad), position.y - it * kotlin.math.sin(rad)), heading) })
+        val plan = DriftRecovery.plan(routes, routes, edges, null, 0, position, heading, trail)
+        val back = requireNotNull(plan.backOff) { "back-off expected" }
+        assertTrue("chassis back inside", DriftRecovery.bodyInside(routes, back, heading))
+        assertTrue("straight behind", (back.x - position.x) * kotlin.math.cos(rad) + (back.y - position.y) * kotlin.math.sin(rad) < 0)
+        assertTrue(back.distance(position) <= DriftRecovery.MAX_BACK_OFF_M + 1e-9)
+        assertTrue(plan.edges.isNotEmpty())
+    }
+
     @Test fun noTrailAndBodyOutsideIsRefused() {
         val position = outside(300.0)
         val error = assertThrows(IllegalArgumentException::class.java) {

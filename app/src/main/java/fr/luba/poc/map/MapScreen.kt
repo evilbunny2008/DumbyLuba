@@ -571,6 +571,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
                 route = fxRoute.takeIf { MapDisplaySettings.current.routeAnimation }.orEmpty(), routeStart = fxRoute.firstOrNull { it.size >= 2 }?.first(), map = map, selected = frame.selected,
                 followOffset = { follow.offset?.takeIf { follow.enabled } })
             RobotFollowDriver(follow, frame.camera, fxRobot, mapView.mapSize, viewportTop, viewportBottom) { mapScreenProjection(bounds, it, viewportTop, viewportBottom) }
+            if (!mapView.demo) FollowMowingOnStart(follow, state.robotRoute.running, bounds, { frame.camera }) { frame.camera = it }
             // Robot camera: button always present at the top right, including with the robot stopped (stream on demand);
             // the live view (moving or requested) shows on its left, can be hidden.
             // Outside the right bar: added to that centered column, it pushed the last button under the panels.

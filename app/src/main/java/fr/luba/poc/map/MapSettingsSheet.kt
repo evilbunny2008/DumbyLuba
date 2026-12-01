@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Grass
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Map
@@ -190,6 +191,9 @@ fun MapSettingsContent(
                 subtitle = tr("Reference distance at the top left, follows the zoom", "Distance de référence en haut à gauche, suit le zoom"), icon = Icons.Rounded.Straighten)
             ToggleRow(tr("Planned route animation", "Animation du trajet prévu"), display.routeAnimation, { on -> MapDisplaySettings.update { it.copy(routeAnimation = on) } },
                 subtitle = tr("Comet running along the route in mowing order", "Comète qui parcourt le trajet dans l'ordre de tonte"), icon = Icons.Rounded.Animation)
+            ToggleRow(tr("Follow the mower while mowing", "Suivre la tondeuse pendant la tonte"), display.followMowing, { on -> MapDisplaySettings.update { it.copy(followMowing = on) } },
+                subtitle = tr("Zoomed in on the mower and following it, instead of the whole map; a drag stops it",
+                    "Zoom sur la tondeuse qui est suivie, au lieu de la carte entière ; un glissement l'arrête"), icon = Icons.Rounded.MyLocation)
             ToggleRow(tr("Patterns", "Motifs"), display.patterns, { on -> MapDisplaySettings.update { it.copy(patterns = on) } },
                 subtitle = tr("Drawings of the Mammotion app, in purple; dotted outline only when switched off. Display only: the mowing computed here ignores them",
                     "Dessins de l'appli Mammotion, en violet ; contour pointillé seul s'ils sont désactivés. Affichage seulement : la tonte calculée ici les ignore"),

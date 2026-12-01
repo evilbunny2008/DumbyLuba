@@ -72,9 +72,11 @@ data class MapDisplay(
     val scaleBar: Boolean = true,
     val routeAnimation: Boolean = true,
     val patterns: Boolean = true,
+    /** While mowing: map zoomed in on the robot and following it ([MowingFollow]) instead of the whole map. */
+    val followMowing: Boolean = false,
 ) {
     /** Fields added at the end: an older value decodes with the default of the new ones. */
-    fun encode(): String = listOf(backdrop.name, zoneNames, scaleBar, routeAnimation, patterns).joinToString(";")
+    fun encode(): String = listOf(backdrop.name, zoneNames, scaleBar, routeAnimation, patterns, followMowing).joinToString(";")
 
     companion object {
         /** Missing or unreadable value: default setting field by field. */
@@ -88,6 +90,7 @@ data class MapDisplay(
                 scaleBar = flag(2, default.scaleBar),
                 routeAnimation = flag(3, default.routeAnimation),
                 patterns = flag(4, default.patterns),
+                followMowing = flag(5, default.followMowing),
             )
         }
     }

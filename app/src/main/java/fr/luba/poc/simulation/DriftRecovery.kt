@@ -121,11 +121,13 @@ object DriftRecovery {
     /**
      * Possible starts of the resume, in order: the current pose (null) if the chassis is entirely inside the surface
      * ([bodyInside]), then the straight back-off points behind the robot (heading unchanged), on its recent trail,
-     * chassis back inside, from the nearest to the farthest.
+     * chassis back inside, from the nearest to the farthest. None of them with the chassis still sticking out: the
+     * straight back-off checked on the map instead ([mapStarts]).
      */
     fun starts(physical: TrajectoryPlanner, position: Point, headingDegrees: Double, trail: List<Point>): List<Point?> {
         val out = mutableListOf<Point?>()
-        if (bodyInside(physical, position, headingDegrees)) out += null
+        val inside = bodyInside(physical, position, headingDegrees)
+        if (inside) out += null
         if (trail.isEmpty()) return out
         val rad = Math.toRadians(headingDegrees)
         var d = MIN_BACK_OFF_M
@@ -135,7 +137,30 @@ object DriftRecovery {
             if (bodyInside(physical, q, headingDegrees)) out += q
             d += BACK_OFF_STEP_M
         }
+        if (!inside && out.isEmpty()) out += mapStarts(physical, position, headingDegrees)
         return out
+    }
+
+    /** Straight back-off off the trail: the chassis must be back inside within this distance. */
+    const val MAP_BACK_OFF_CLEAR_M = 0.5
+
+    /**
+     * Chassis sticking out after a pivot at the end of a pass (2026-12-01 at 20:17, Yuka mini: 24 cm off the line at the
+     * border, pivot the wrong way towards the step to the next pass, stopped at 12° while it had come at 60°): its trail
+     * is then no longer behind it, the back-off along the trail left it after 20 cm with the chassis still out, and the
+     * mowing stopped ("No safe link") until it was backed off 1 m with the joystick. Straight back-off, heading
+     * unchanged, as soon as the chassis is back inside within [MAP_BACK_OFF_CLEAR_M]; beyond that point, checked on the
+     * map (borders, no-go zones, known obstacles) up to [MAX_BACK_OFF_M].
+     */
+    fun mapStarts(physical: TrajectoryPlanner, position: Point, headingDegrees: Double): List<Point> {
+        val rad = Math.toRadians(headingDegrees)
+        fun at(d: Double) = Point(position.x - d * cos(rad), position.y - d * sin(rad))
+        val steps = generateSequence(MIN_BACK_OFF_M) { it + BACK_OFF_STEP_M }.takeWhile { it <= MAX_BACK_OFF_M + 1e-9 }.toList()
+        val clear = steps.firstOrNull { it <= MAP_BACK_OFF_CLEAR_M + 1e-9 && bodyInside(physical, at(it), headingDegrees) } ?: return emptyList()
+        val from = RobotPose(at(clear), headingDegrees)
+        return steps.filter { it >= clear - 1e-9 }.takeWhile { d ->
+            d <= clear + 1e-9 || physical.motionCollision(from, RobotPose(at(d), headingDegrees)) == null
+        }.map(::at)
     }
 
     /**

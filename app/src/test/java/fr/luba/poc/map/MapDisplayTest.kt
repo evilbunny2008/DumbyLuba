@@ -37,4 +37,14 @@ class MapDisplayTest {
         assertEquals(0.5, scaleBarMeters(10_000.0, 260.0), 0.0)
         assertEquals(200.0, scaleBarMeters(0.5, 260.0), 0.0)
     }
+
+    /** 2026-12-01: option to zoom in on the mower and follow it while mowing; off for an older saved value. */
+    @Test fun followMowingIsSavedAndZoomsToAboutTwelveMetres() {
+        org.junit.Assert.assertFalse(MapDisplay.decode("GRID;true;true;true;true").followMowing)
+        org.junit.Assert.assertTrue(MapDisplay.decode(MapDisplay(followMowing = true).encode()).followMowing)
+        val yard = MapBounds(0.0, 0.0, 36.0, 20.0)
+        org.junit.Assert.assertEquals(3.0, MowingFollow.zoom(yard, 1.0), 1e-9)
+        org.junit.Assert.assertEquals("closer view kept", 5.0, MowingFollow.zoom(yard, 5.0), 1e-9)
+        org.junit.Assert.assertEquals("small map: never below the whole map", 1.0, MowingFollow.zoom(MapBounds(0.0, 0.0, 8.0, 6.0), 1.0), 1e-9)
+    }
 }

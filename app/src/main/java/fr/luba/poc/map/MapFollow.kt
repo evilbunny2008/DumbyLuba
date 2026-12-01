@@ -1,6 +1,7 @@
 package fr.luba.poc.map
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -36,6 +37,27 @@ class RobotFollow(enabled: Boolean = false) {
 
 @Composable
 fun rememberRobotFollow(): RobotFollow = rememberSaveable(saver = RobotFollow.saver) { RobotFollow() }
+
+/** "Follow the mower while mowing" ([MapDisplay.followMowing]): view zoomed to about [VIEW_M] around the robot. */
+object MowingFollow {
+    const val VIEW_M = 12.0
+    /** Zoom (1 = whole map) showing about [VIEW_M] of a map spanning [bounds]; never zooms out of a closer view. */
+    fun zoom(bounds: MapBounds, current: Double): Double =
+        maxOf(current, (maxOf(bounds.width, bounds.height) / VIEW_M).coerceIn(1.0, 20.0))
+}
+
+/**
+ * Mowing started (or the map opened during one) with [MapDisplay.followMowing]: zoomed in on the robot and following it.
+ * Once per mowing: a drag that stops the following is kept.
+ */
+@Composable
+fun FollowMowingOnStart(follow: RobotFollow, running: Boolean, bounds: MapBounds, camera: () -> MapCamera, onCamera: (MapCamera) -> Unit) {
+    LaunchedEffect(running) {
+        if (!running || !MapDisplaySettings.current.followMowing) return@LaunchedEffect
+        onCamera(camera().let { it.copy(zoom = MowingFollow.zoom(bounds, it.zoom)) })
+        follow.start()
+    }
+}
 
 /**
  * Follow driver: recomputes the offset on each frame of the robot glide, at the current zoom and rotation.
