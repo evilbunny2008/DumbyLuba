@@ -399,10 +399,8 @@ object CoveragePlanner {
         val turnContext = TurnOptimizer.TurnContext(spacing, speedMps.coerceIn(0.05, 1.0),
             drivable = { path -> valid(path) && envelope.pathCollision(path) == null },
             roomy = { path -> roomyEnvelope.pathCollision(path) == null }, robot = robot, cutWidthM = max(spacing, cutWidthM),
-            // Zamboni and Lawn friendly: oblique U-turns along the slanted borders ([TurnOptimizer.OBLIQUE_UNSWEPT_M]), following
-            // them in the band (Lawn friendly since 2026-12-01: pass ends staggered along a ragged border refused every U).
-            obliqueUnsweptM = if (mode == CoverageMode.ZAMBONI && zamboniOptions.obliqueTurns || mode != CoverageMode.ZAMBONI && turnStyle == TurnStyle.LAWN)
-                TurnOptimizer.OBLIQUE_UNSWEPT_M else 0.0,
+            // Zamboni and Lawn friendly (2026-12-01): oblique U-turns along slanted borders ([TurnOptimizer.OBLIQUE_UNSWEPT_M]).
+            obliqueUnsweptM = if (if (mode == CoverageMode.ZAMBONI) zamboniOptions.obliqueTurns else turnStyle == TurnStyle.LAWN) TurnOptimizer.OBLIQUE_UNSWEPT_M else 0.0,
             alongBorder = if (recordedBoundary) alongBorder(physicalFree, area, holes, outerOffsetM, robot) else null)
         // Zamboni: the Lawn friendly objective (duration plus wear) whatever the toggle says, without the one-in-two order.
         val zamboni = mode == CoverageMode.ZAMBONI
