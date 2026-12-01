@@ -59,6 +59,43 @@ class RobotBleManuelTest {
         bench.ble.stopManual()
     }
 
+    /** 2026-12-01: "Mow while driving" on the manual control page. */
+    @Test fun `mow while driving, blades on only in manual mowing mode, verified OFF on release`() {
+        bench.connect()
+        bench.ble.setManualMowing(true)
+        assertTrue(bench.state.manualMowing)
+        val since = bench.now
+        bench.ble.beginManualGesture()
+        assertTrue(hold(300, 0, 3000))
+        assertTrue("Blades on while driving: ${bench.labelsSince(since)}", bench.sim.bladesOn)
+        // Manual mowing mode before the discs, never the other way round.
+        val labels = bench.labelsSince(since)
+        assertTrue(labels.toString(), labels.indexOf("manual") in 0 until labels.indexOf("blades-on"))
+        assertTrue("The robot moves forward", bench.sim.speed > 0.2)
+        bench.ble.stopManual()
+        bench.until(6000, "blades OFF confirmed") { !bench.sim.bladesOn && !bench.ble.bladeOffPending }
+        assertEquals(0.0, bench.sim.speed, 0.005)
+        assertEquals("Blade OFF confirmed: no STOP for an unconfirmed OFF", null, bench.state.manualError)
+        // Unticked: driving again leaves the blades off.
+        bench.ble.setManualMowing(false)
+        val again = bench.now
+        bench.ble.beginManualGesture()
+        assertTrue(hold(300, 0, 2000))
+        assertTrue(bench.labelsSince(again).none { it == "blades-on" })
+        bench.ble.stopManual()
+    }
+
+    @Test fun `mow while driving refused with a low battery`() {
+        bench.connect()
+        bench.sim.battery = 25.0
+        bench.advance(1500)
+        bench.ble.setManualMowing(true)
+        bench.ble.beginManualGesture()
+        assertFalse(bench.ble.manualInput(300, 0))
+        assertTrue("${bench.state.manualError}", bench.state.manualError?.contains("30") == true)
+        assertTrue(bench.sim.trace.none { it.second == "blades-on" })
+    }
+
     /** 2026-12-01: refusals showed only under the joysticks, out of sight; they now pop up until acknowledged. */
     @Test fun `joystick refused pops up an error, a release or a held finger does not`() {
         bench.connect()

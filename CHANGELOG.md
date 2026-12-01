@@ -2061,3 +2061,12 @@ by the robot within 15 s, the local route takes over as before (event `native_re
 the robot…" tick is gone from both Recharge buttons (station dialog, and the account return when Bluetooth is not
 connected); "Leave the station" keeps it. The out-of-hours return goes the same way. Tests: `RobotBleTonteTest`,
 `RobotBleSecuriteTest`.
+
+Version 1.25.34 (239): **Mow while driving on the manual control page**. A "Mow while driving (blades on)" tick under "I
+am supervising the robot": while the joysticks drive, the manual mowing command (`mow_ctrl_by_hand`, already renewed
+every 500 ms for the bumper) also turns the discs on, with the blade test's sequence: manual mowing mode first, discs
+only once state 20 is observed (`ManualDrive`). On release or any stop the blades go through the verified OFF
+(`BladeController.stopManualBlades`: OFF, zero speed, fresh OFF state awaited, STOP if not confirmed within 5 s); a STOP
+from elsewhere writes the blade OFF as for any blade activity. Refused above 30 % battery only (blade test floor) and for
+validated models; the tick resets when leaving the page, so recording by driving never mows. The safety notice changes
+while it is ticked. Tests: `RobotBleManuelTest`.
