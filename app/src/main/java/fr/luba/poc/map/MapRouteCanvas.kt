@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -40,6 +41,8 @@ internal fun MapRouteCanvas(
     coverageLayer: Pair<CoverageMap, ImageBitmap>?,
     /** Zone being painted during the zone choice ([ZonePaintState]), null otherwise. */
     paint: ZonePaintState? = null,
+    /** "Part of the route" of the next mowing ([RangePreview]), null for the whole route. */
+    range: fr.luba.poc.simulation.MowRange? = null,
 ) {
     val colors = MammotionColors
 Canvas(
@@ -179,7 +182,19 @@ Canvas(
         }
     }
     (sim.engine?.preview ?: preview)?.let { route ->
-        route.cuttingPaths.firstOrNull { it.size >= 2 }?.let { first ->
+        // Part of the route only ([RangePreview]): the cutting left out greyed, start and stop marked there.
+        val part = range?.takeIf { sim.state == null && !showingRobotRoute }?.let { RangePreview.of(route.cuttingPaths, it) }
+        if (part != null) {
+            val greyed = colors.Background.copy(alpha = 0.78f)
+            (part.before + part.after).forEach { piece ->
+                drawPath(path(piece, false), greyed, style = bandStroke)
+                drawPath(path(piece, false), colors.TextTertiary, style = Stroke(1.25f * screenUnit, cap = StrokeCap.Round, join = StrokeJoin.Round,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f * screenUnit, 4f * screenUnit))))
+            }
+            drawRouteStart(screen(part.start), camera.zoom.toFloat(), camera.rotation.toFloat(), label = tr("Start ${part.startPercent} %", "Départ ${part.startPercent} %"))
+            if (part.stopPercent < 100) drawRouteStart(screen(part.stop), camera.zoom.toFloat(), camera.rotation.toFloat(),
+                label = tr("Stop ${part.stopPercent} %", "Arrêt ${part.stopPercent} %"), purple = colors.Danger)
+        } else route.cuttingPaths.firstOrNull { it.size >= 2 }?.let { first ->
             drawRouteStart(screen(first.first()), camera.zoom.toFloat(), camera.rotation.toFloat(),
                 toward = routeStartAhead(first)?.let(::screen))
         }

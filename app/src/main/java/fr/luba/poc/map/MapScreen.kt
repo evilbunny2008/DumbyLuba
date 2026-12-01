@@ -560,7 +560,8 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
             MapRouteCanvas(map, frame.selected, { frame.camera }, follow, bounds, viewportTop, viewportBottom, state, sim, preview, mapBase,
                 form.cutWidth, extraLayers, layers.showSignalHeat && signals.surveyMatches, signals.signalView, accesses, actions.draftAccess,
                 showingRobotRoute, simWheels, resumeSkip, pointMove, pointTarget, mapView.demo, recoveryPoints, zoneNameLabels, routeGeometry,
-                coverageLayer, paint.takeIf { sheets.selectingZones && it.active })
+                coverageLayer, paint.takeIf { sheets.selectingZones && it.active },
+                runCatching { fr.luba.poc.simulation.MowRange(form.rangeStart.toDouble(), form.rangeStop.toDouble()) }.getOrNull()?.takeUnless { it.whole })
             // Animated effects (separate layer, the only one redrawn on each frame): robot glided between two readings,
             // halo, comet on the planned route, wave at the start, flash of the chosen zone.
             val fxRoute = (sim.engine?.preview ?: preview)?.takeIf { sim.state == null && !showingRobotRoute }?.cuttingPaths.orEmpty()

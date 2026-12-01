@@ -2146,3 +2146,17 @@ gateway and on the pilot. Tests: `LegRunnerTest`.
 Version 1.29.0 (250): **Follow the mower while mowing.** New map setting (Map sheet, "On the map"): when a mowing
 starts, or the map is opened during one, the view zooms to about 12 m around the mower and "Follow the robot" turns on,
 instead of the whole map. A one-finger drag stops the following as before. Off by default. Tests: `MapDisplayTest`.
+
+Version 1.29.1 (251): **Out of the zone after a pivot: straight back-off on the map.** 2026-12-01 at 20:17 (Yuka
+mini): 24 cm off the line at the end of a pass by the border, the robot pivoted the wrong way towards the step to the
+next pass and stopped with its chassis out ("Robot envelope outside the safe corridor"). Its trail was then no longer
+behind it: the back-off along the trail stopped after 20 cm with the chassis still out and the mowing stopped ("No safe
+link to rejoin the route") until it was backed off with the joystick. When no back-off along the trail brings the
+chassis back inside, a straight back-off (heading unchanged) is now tried, kept if the chassis is back inside within
+50 cm and checked on the map (borders, no-go zones, known obstacles) up to 1 m (`DriftRecovery.mapStarts`). Tests:
+`DriftRecoveryTest`.
+
+Version 1.29.2 (252): **Preview of a part of the route.** With "Part of the route" set (start at x %, stop at y %), the
+preview still showed the whole route. The cutting left out before the start and after the stop is now greyed (dashed
+centre line), with "Start x %" and "Stop y %" markers where the mowing starts and stops (`RangePreview`, measured along
+the preview's paths in their order, the same as the mowing). Tests: `RangePreviewTest`.
