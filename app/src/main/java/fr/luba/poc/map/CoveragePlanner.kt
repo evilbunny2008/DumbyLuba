@@ -408,12 +408,21 @@ object CoveragePlanner {
         // U-turns: the candidates are checked like the joined passes (safe surface, chassis envelope); "roomy" the same
         // with the footprint [TurnOptimizer.RISK_MARGIN_M] further from the physical boundary.
         val roomyEnvelope by lazy { TrajectoryEnvelope(physicalFree.buffer(-TurnOptimizer.RISK_MARGIN_M, 16), robot) }
+        // Sweep: the swath the outer loops mow; a U-turn may give up pass ends lying in it ("turn before" rather than pivot).
+        val sweepLoopSwath: ((Point) -> Boolean)? = if (turnStyle == TurnStyle.SWEEP && drivenOuter.isNotEmpty() && mode != CoverageMode.ZAMBONI) {
+            val swath = org.locationtech.jts.geom.prep.PreparedGeometryFactory.prepare(org.locationtech.jts.operation.union.UnaryUnionOp.union(
+                drivenOuter.map { ring -> factory.createLineString(ring.map { Coordinate(it.x, it.y) }.toTypedArray()) })
+                .buffer(max(0.0, max(spacing, cutWidthM) / 2 - TurnOptimizer.SWEPT_TOLERANCE_M), 8))
+            ({ p: Point -> swath.covers(factory.createPoint(Coordinate(p.x, p.y))) })
+        } else null
         val turnContext = TurnOptimizer.TurnContext(spacing, speedMps.coerceIn(0.05, 1.0),
             drivable = { path -> valid(path) && envelope.pathCollision(path) == null },
             roomy = { path -> roomyEnvelope.pathCollision(path) == null }, robot = robot, cutWidthM = max(spacing, cutWidthM),
             // Zamboni and Lawn friendly (2026-12-01): oblique U-turns along slanted borders ([TurnOptimizer.OBLIQUE_UNSWEPT_M]).
             obliqueUnsweptM = if (if (mode == CoverageMode.ZAMBONI) zamboniOptions.obliqueTurns else turnStyle.rolling) TurnOptimizer.OBLIQUE_UNSWEPT_M else 0.0,
-            alongBorder = if (recordedBoundary) alongBorder(physicalFree, area, holes, outerOffsetM, robot) else null)
+            alongBorder = if (recordedBoundary) alongBorder(physicalFree, area, holes, outerOffsetM, robot) else null,
+            maxTrimM = if (turnStyle == TurnStyle.SWEEP && mode != CoverageMode.ZAMBONI) TurnOptimizer.SWEEP_MAX_TRIM_M else TurnOptimizer.MAX_TRIM_M,
+            covered = sweepLoopSwath)
         // Zamboni: the Lawn friendly objective (duration plus wear) whatever the toggle says, without the one-in-two order.
         val zamboni = mode == CoverageMode.ZAMBONI
         val centreSpiral = mode == CoverageMode.SPIRAL && spiralDirection == SpiralDirection.FROM_CENTRE

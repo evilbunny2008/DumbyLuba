@@ -56,11 +56,25 @@ object Racetrack {
             }
             chains.add(chain.toList())
         }
-        // Each chain starts the way the cell was swept, then alternates (a U-turn between every two passes).
-        return chains.flatMap { chain -> chain.mapIndexed { visit, k ->
-            val p = paths[k]
-            val forward = ((p[1].x - p[0].x) * d0.x + (p[1].y - p[0].y) * d0.y > 0) == (visit % 2 == 0)
-            with(group[k], if (forward) p else p.reversed())
-        } }
+        // The first chain starts the way the cell was swept; each next one from the end of its first pass nearest to where
+        // the previous chain stopped (2026-12-01: every chain started forward, so one-pass chains of neighbouring passes
+        // all ran the same way, joined by a diagonal back with two 178° pivots). Directions alternate within a chain.
+        val out = mutableListOf<T>()
+        var stop: Point? = null
+        for (chain in chains) {
+            val first = paths[chain[0]]
+            val firstForward = stop?.let { s -> first[0].distance(s) <= first[1].distance(s) }
+                ?: ((first[1].x - first[0].x) * d0.x + (first[1].y - first[0].y) * d0.y > 0)
+            chain.forEachIndexed { visit, k ->
+                val p = paths[k]
+                // Same direction as the first pass on even visits, opposite on odd ones.
+                val alongFirst = (p[1].x - p[0].x) * (first[1].x - first[0].x) + (p[1].y - p[0].y) * (first[1].y - first[0].y) > 0
+                val asFirst = alongFirst == firstForward
+                val driven = if (asFirst == (visit % 2 == 0)) p else p.reversed()
+                out += with(group[k], driven)
+                stop = driven.last()
+            }
+        }
+        return out
     }
 }

@@ -33,6 +33,20 @@ class SweepPatternTest {
             listOf(Point(0.0, 2.0), Point(1.0, 2.0))), 0.7, 2.4, { it }) { _, p -> p })
     }
 
+    /**
+     * 2026-12-01: passes too close for any rolling U each became their own chain, all started forward, so neighbours ran
+     * the same way and were joined by a diagonal back with two 178° pivots. Each chain now starts where the last stopped.
+     */
+    @Test fun brokenChainsStillAlternateSoNeighboursJoinWithAU() {
+        val passes = (0 until 4).map { k -> listOf(Point(0.0, k * 0.12), Point(5.0, k * 0.12)) }
+        val order = requireNotNull(Racetrack.order(passes, 0.7, 2.4, { it }) { _, p -> p })
+        order.zipWithNext().forEach { (a, b) ->
+            val dot = (a[1].x - a[0].x) * (b[1].x - b[0].x) + (a[1].y - a[0].y) * (b[1].y - b[0].y)
+            assertTrue("opposite directions: $a then $b", dot < 0)
+            assertTrue("next pass starts at the end just reached", a.last().distance(b.first()) < 0.5)
+        }
+    }
+
     @Test fun outerLoopsBecomeOneSpiralWithoutNewCorners() {
         val f = GeometryFactory()
         val square = f.createPolygon(arrayOf(Coordinate(0.0, 0.0), Coordinate(10.0, 0.0), Coordinate(10.0, 6.0), Coordinate(0.0, 6.0), Coordinate(0.0, 0.0)))

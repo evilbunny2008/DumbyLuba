@@ -2160,3 +2160,20 @@ Version 1.29.2 (252): **Preview of a part of the route.** With "Part of the rout
 preview still showed the whole route. The cutting left out before the start and after the stop is now greyed (dashed
 centre line), with "Start x %" and "Stop y %" markers where the mowing starts and stops (`RangePreview`, measured along
 the preview's paths in their order, the same as the mowing). Tests: `RangePreviewTest`.
+
+Version 1.30.0 (253): **Sweep: pivots in place only as the last resort.** In Sweep mode the Yuka mini now turns before or
+after a corner rather than on the spot, even when the route gets a little longer. The links between runs are rolling
+curves (`RollingLink`: Dubins paths from the end of one run, on its heading, to the start of the next, on its heading, at
+a radius of 0.8 to 0.35 m, checked against the chassis envelope). The usual link with pivots is kept only when no curve
+fits. Racetrack chains now start from where the previous one stopped, so passes too close for a rolling U still alternate
+direction: before, neighbouring passes all ran the same way and were joined by a diagonal back with two 178° pivots.
+U-turns may also give up up to 1.5 m of pass end where the outer loops have already mowed it. Back yard, 8 loops: 52
+pivots down to 14. Needs a re-plan. Tests: `RollingLinkTest`, `SweepPatternTest.brokenChainsStillAlternateSoNeighboursJoinWithAU`.
+
+Version 1.30.1 (254): **Docking retried after "Recharge has failed".** On 2026-12-01 at 21:16 the robot's own docking,
+asked from the approach point in front of the base, wiggled on the spot for 9 s and gave up with -1203 "Recharge has
+failed", and the mowing was interrupted. The same request from the same spot docked at once (21:25). The app now asks
+again, up to 3 attempts 3 s apart, while the robot is within 1 m of the approach point (`NativeDocking.retry`); a 5 min
+timeout is not retried. A -1203 no longer stops the route while it is docking (the docking watch decides), nor when it is
+dated before the route started: the robot reported the 21:17:02 error only at 21:22:37 and it stopped the resumed
+mowing (`NativeDocking.ignoredRouteError`, event `recharge_error_handled`). Tests: `NativeDockingTest`.

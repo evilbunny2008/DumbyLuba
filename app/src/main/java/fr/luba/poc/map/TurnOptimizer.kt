@@ -60,13 +60,18 @@ data class TurnPlan(val kind: TurnKind, val points: List<Point>, val trimA: Doub
     val possible: Boolean get() = refusal == null
     fun score(style: TurnStyle): Double = when (style) {
         TurnStyle.FAST -> durationS + 0.02 * wear + if (tight) TIGHT_PENALTY else 0.0
-        TurnStyle.LAWN, TurnStyle.SWEEP -> 0.25 * durationS + 0.06 * wear + if (tight) TIGHT_PENALTY else 0.0
+        TurnStyle.LAWN -> 0.25 * durationS + 0.06 * wear + if (tight) TIGHT_PENALTY else 0.0
+        // Sweep: a pivot in place is the last resort (Yuka mini, 2026-12-01: it tears the lawn), any rolling turn that fits first.
+        TurnStyle.SWEEP -> 0.25 * durationS + 0.06 * wear + (if (tight) TIGHT_PENALTY else 0.0) +
+            if (pivotDegrees > 0.0) SWEEP_PIVOT_PENALTY else 0.0
     } + UNSWEPT_PENALTY_PER_M * unsweptM
     companion object {
         /** Footprint closer than [TurnOptimizer.RISK_MARGIN_M] to the boundary somewhere along the manoeuvre. */
         const val TIGHT_PENALTY = 8.0
         /** Pass end left unswept by an oblique U, per metre. */
         const val UNSWEPT_PENALTY_PER_M = 20.0
+        /** Sweep: any pivot in place in the manoeuvre, far above anything a rolling turn scores. */
+        const val SWEEP_PIVOT_PENALTY = 1000.0
     }
 }
 
@@ -92,6 +97,11 @@ object TurnOptimizer {
     const val ARC_STEP_DEGREES = 4.0
     /** Pass shortened by at most this much at each end, by steps of [TRIM_STEP_M]. */
     const val MAX_TRIM_M = 0.6
+    /**
+     * Sweep: the rolling turn may start this far before the pass end ("turn before" rather than pivot at the end,
+     * 2026-12-01), the shortened part still swept by the manoeuvre.
+     */
+    const val SWEEP_MAX_TRIM_M = 1.5
     /** Zamboni: pass end an oblique U may leave unswept, per pass (about 0.06 m² at 30° from the passes, 0.3 m at 35°). */
     const val OBLIQUE_UNSWEPT_M = 0.3
     /** Oblique U: the longer pass shortened by at most this much. */
@@ -124,7 +134,12 @@ object TurnOptimizer {
                       /** With the oblique U-turns ([obliqueUnsweptM] > 0, Zamboni): a rolling U refused by [drivable] may
                        * still follow the border, into the band of the border loops, when this accepts the whole stretch
                        * (chassis at the margin of the loops); null: never. */
-                      val alongBorder: ((List<Point>) -> Boolean)? = null)
+                      val alongBorder: ((List<Point>) -> Boolean)? = null,
+                      /** Longest piece of pass end given up so that a rolling turn fits ([SWEEP_MAX_TRIM_M] with Sweep). */
+                      val maxTrimM: Double = MAX_TRIM_M,
+                      /** Ground already mowed by something else (Sweep: the swath of the outer loops): a shortened pass part
+                       * there needs no sweeping by the manoeuvre; null: none. */
+                      val covered: ((Point) -> Boolean)? = null)
 
     private data class Frame(val end: Point, val dir: Point, val left: Point, val side: Double, val lateral: Double, val along: Double)
 
@@ -226,12 +241,12 @@ object TurnOptimizer {
                            context: TurnContext, shape: (Pose, Pose) -> List<Point>?): TurnPlan {
         var reason = tr("No room for it at the pass ends", "Pas la place en bout de passe")
         var trim = 0.0
-        while (trim <= MAX_TRIM_M + 1e-9) {
+        while (trim <= context.maxTrimM + 1e-9) {
             if (lengthA - trim < MIN_PASS_M || lengthB - trim < MIN_PASS_M) { reason = tr("Passes too short", "Passes trop courtes"); break }
             val points = shape(Pose(at(f.end, f.dir, -trim), f.dir), Pose(at(bStart, dirB, trim), dirB))
                 ?.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 1e-6) acc.add(p); acc }
             if (points == null) { reason = tr("Passes too close for a U", "Passes trop proches pour un U"); break }
-            if (swept(points, f.end, f.dir, trim, context.cutWidthM) && swept(points, bStart, Point(-dirB.x, -dirB.y), trim, context.cutWidthM)) {
+            if (swept(points, f.end, f.dir, trim, context.cutWidthM, context.covered) && swept(points, bStart, Point(-dirB.x, -dirB.y), trim, context.cutWidthM, context.covered)) {
                 val plan = evaluate(kind, points, trim, trim, f.end, f.dir, bStart, dirB, leads, context)
                 if (plan.possible) return plan
                 reason = plan.refusal ?: reason
@@ -259,8 +274,8 @@ object TurnOptimizer {
             if (lengthA - trimA < OBLIQUE_MIN_PASS_M || lengthB - trimB < OBLIQUE_MIN_PASS_M) return null
             val points = shape(Pose(at(f.end, f.dir, -trimA), f.dir), Pose(at(bStart, dirB, trimB), dirB))
                 ?.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 1e-6) acc.add(p); acc } ?: return null
-            val unsweptA = unswept(points, f.end, f.dir, trimA, context.cutWidthM)
-            val unsweptB = unswept(points, bStart, Point(-dirB.x, -dirB.y), trimB, context.cutWidthM)
+            val unsweptA = unswept(points, f.end, f.dir, trimA, context.cutWidthM, context.covered)
+            val unsweptB = unswept(points, bStart, Point(-dirB.x, -dirB.y), trimB, context.cutWidthM, context.covered)
             if (unsweptA <= context.obliqueUnsweptM + 1e-9 && unsweptB <= context.obliqueUnsweptM + 1e-9) {
                 val plan = evaluate(TurnKind.U_ARC, points, trimA, trimB, f.end, f.dir, bStart, dirB, leads, context)
                 if (plan.possible) return plan.copy(unsweptM = unsweptA + unsweptB)
@@ -291,7 +306,7 @@ object TurnOptimizer {
                        context: TurnContext, shape: (Pose) -> List<Point>): TurnPlan {
         var reason = tr("No room for it at the pass ends", "Pas la place en bout de passe")
         var trim = 0.0
-        while (trim <= MAX_TRIM_M + 1e-9) {
+        while (trim <= context.maxTrimM + 1e-9) {
             val s0 = min(0.0, f.along) - trim
             val trimA = -s0; val trimB = f.along - s0
             if (lengthA - trimA < MIN_PASS_M || lengthB - trimB < MIN_PASS_M) { reason = tr("Passes too short", "Passes trop courtes"); break }
@@ -301,7 +316,7 @@ object TurnOptimizer {
             val landed = abs(dot(f.left, Point(end.x - f.end.x, end.y - f.end.y)) - f.side * f.lateral) < 0.01 &&
                 abs(dot(f.dir, Point(end.x - f.end.x, end.y - f.end.y)) - s0) < 0.01
             check(landed) { "U-turn shape does not land on the next pass" }
-            if (swept(points, f.end, f.dir, trimA, context.cutWidthM) && swept(points, bStart, Point(-dirB.x, -dirB.y), trimB, context.cutWidthM)) {
+            if (swept(points, f.end, f.dir, trimA, context.cutWidthM, context.covered) && swept(points, bStart, Point(-dirB.x, -dirB.y), trimB, context.cutWidthM, context.covered)) {
                 val plan = evaluate(kind, points, trimA, trimB, f.end, f.dir, bStart, dirB, leads, context)
                 if (plan.possible) return plan
                 reason = plan.refusal ?: reason
@@ -312,25 +327,25 @@ object TurnOptimizer {
     }
 
     /** Length of the [trim] metres of pass before [end] (direction [dir] towards [end]) farther than half a [cut] from [path]. */
-    private fun unswept(path: List<Point>, end: Point, dir: Point, trim: Double, cut: Double): Double {
+    private fun unswept(path: List<Point>, end: Point, dir: Point, trim: Double, cut: Double, covered: ((Point) -> Boolean)? = null): Double {
         if (trim < 1e-9) return 0.0
         val reach = cut / 2 - SWEPT_TOLERANCE_M
         val samples = max(1, ceil(trim / 0.02).toInt())
         val far = (0..samples).count { k ->
             val p = at(end, dir, -trim * k / samples)
-            path.zipWithNext().none { (a, b) -> Geometry.distance(p, a, b) <= reach }
+            covered?.invoke(p) != true && path.zipWithNext().none { (a, b) -> Geometry.distance(p, a, b) <= reach }
         }
         return trim * far / (samples + 1)
     }
 
     /** The [trim] metres of pass before [end] (direction [dir] towards [end]) lie within half a [cut] of [path]. */
-    private fun swept(path: List<Point>, end: Point, dir: Point, trim: Double, cut: Double): Boolean {
+    private fun swept(path: List<Point>, end: Point, dir: Point, trim: Double, cut: Double, covered: ((Point) -> Boolean)? = null): Boolean {
         if (trim < 1e-9) return true
         val reach = cut / 2 - SWEPT_TOLERANCE_M
         val samples = max(1, ceil(trim / 0.02).toInt())
         return (0..samples).all { k ->
             val p = at(end, dir, -trim * k / samples)
-            path.zipWithNext().any { (a, b) -> Geometry.distance(p, a, b) <= reach }
+            covered?.invoke(p) == true || path.zipWithNext().any { (a, b) -> Geometry.distance(p, a, b) <= reach }
         }
     }
 

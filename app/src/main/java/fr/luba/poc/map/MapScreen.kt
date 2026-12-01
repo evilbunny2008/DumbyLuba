@@ -495,7 +495,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
                         prep.planningReport=planned.report
                     }
                     // Height passes: same route repeated, every other pass in reverse.
-                    CutPasses.expand(planned.preview, planHeights)
+                    CutPasses.expand(planned.preview, planHeights).let { p -> if (requestConfig.turnStyle==TurnStyle.SWEEP) p.copy(rollingLinks=true) else p }
                 }
                 if (currentPlanningInputs!=calculationInputs || currentPlanningMap!=calculationMap || currentPlanningObstacles!=calculationObstacles || currentPlanningSelection!=zones.map { it.id }) throw CancellationException("planning inputs changed")
                 preview = result

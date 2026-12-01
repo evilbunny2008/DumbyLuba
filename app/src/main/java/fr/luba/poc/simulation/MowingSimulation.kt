@@ -82,6 +82,9 @@ class MowingSimulation private constructor(val routes: TrajectoryPlanner, val ba
             // and heading checks; otherwise full search.
             val planned=preview.links.orEmpty().filter { it.size>=2 }.groupBy { it.first() to it.last() }
             fun link(a:Point,b:Point,incoming:Double?,outgoing:Double?):List<Point> =
+                // Sweep: a rolling link first, pivots in place only when none fits ([RollingLink]).
+                (if (preview.rollingLinks && incoming!=null && outgoing!=null)
+                    RollingLink.between(a,incoming,b,outgoing) { path -> routes.pathSafe(path,incoming,outgoing) } else null) ?:
                 planned[a to b]?.firstOrNull { path ->
                     routes.pathSafe(path,incoming,outgoing)
                 } ?: routes.between(a,b,incoming,outgoing)
