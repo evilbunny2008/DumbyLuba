@@ -2240,3 +2240,8 @@ abandoned), although towards its target it stayed 0.42 m inside. A forward move 
 its target, is now projected towards the target, and its current footprint must still be safe
 (`MapNavGuard.motionFailure`, `ROLLING_STEER_MAX_DEGREES`). Going straight on is checked as before. Tests:
 `RollingTurnGuardTest`.
+
+Version 1.32.8 (264): **Sync map framed on the robot while it drives.** On the sync page the map showed the whole robot
+map, the robot a dot on it. While the robot drives to the start of an outline, starts the recording and drives the
+outline, the map is now centred on the robot with about 8 m of ground across its shorter side; the whole map comes back
+when the robot stops (`SyncMap`, `FOLLOWED_PHASES`).

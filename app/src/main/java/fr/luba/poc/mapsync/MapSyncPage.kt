@@ -395,8 +395,12 @@ private fun SyncMap(map: RobotMap, items: List<SyncItem>, run: MapSyncRun, focus
             if (all.isEmpty()) return@Canvas
             val minX = all.minOf { it.x }; val maxX = all.maxOf { it.x }
             val minY = all.minOf { it.y }; val maxY = all.maxOf { it.y }
-            val unit = min(size.width / max(maxX - minX, 1.0), size.height / max(maxY - minY, 1.0)).toFloat() * 0.9f
-            val cx = ((minX + maxX) / 2); val cy = ((minY + maxY) / 2)
+            // While the robot drives (to the outline, or along it while recording): framed on the robot, so its moves
+            // and the trace are readable instead of a dot on the whole map (2026-12-02).
+            val follow = robot?.takeIf { run.phase in FOLLOWED_PHASES }
+            val unit = if (follow != null) (min(size.width, size.height) / FOLLOW_SPAN_M).toFloat()
+                else min(size.width / max(maxX - minX, 1.0), size.height / max(maxY - minY, 1.0)).toFloat() * 0.9f
+            val cx = follow?.x ?: ((minX + maxX) / 2); val cy = follow?.y ?: ((minY + maxY) / 2)
             fun at(p: Point) = Offset(size.width / 2 + ((p.x - cx) * unit).toFloat(), size.height / 2 - ((p.y - cy) * unit).toFloat())
             fun path(points: List<Point>, closed: Boolean) = Path().apply {
                 points.forEachIndexed { i, p -> val o = at(p); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }
@@ -437,3 +441,7 @@ private fun DrawScope.drawShape(shape: MapShape, path: (List<Point>, Boolean) ->
 
 /** Travel per speed unit of the moves: 500 ≈ 0.48 m/s measured on 2026-10-10. */
 private const val MM_PER_UNIT = 0.96
+/** Phases where the robot drives and the map is framed on it ([SyncMap]). */
+private val FOLLOWED_PHASES = setOf(SyncPhase.TRANSIT, SyncPhase.STARTING, SyncPhase.RECORDING)
+/** Width of ground shown around the robot while it drives (along the shorter side of the map). */
+private const val FOLLOW_SPAN_M = 8.0
