@@ -2080,3 +2080,13 @@ is written as "roamed A → B (-74 → -55 dBm, 2437 → 2462 MHz)" so it can be
 shows the BSSID with precise location allowed all the time and location on: a new "Access point logging" group on the
 gateway screen shows the state and asks for it (the gateway never reads its position). Without it nothing changes; a
 channel change is still logged as before. Tests: `GatewayWifiWatchTest`.
+
+Version 1.26.1 (242): **Low-battery return threshold follows the robot; docking hand-off tolerates a pivot slide.**
+The return reserve threshold handed to the gateway was computed once at the start of each leg: on 2026-12-01 the robot
+left the Back yard at 19 % with a 15 % low threshold, because the last leg started 30 m from the base (19 %) and the
+battery reached it 21 m out, where the same model gives 17 %. The pilot now sends the return cost model with the leg
+(`ReturnCost`, optional trailing field of `LegSpec`) and the gateway re-evaluates the threshold from the robot's
+position; an older gateway keeps the frozen value. Docking: the final pivot to the docking heading slid the robot 20.0 cm
+off the approach point and the hand-off to the Mammotion return (20 cm limit) was refused with "Point in front of the
+base not reached"; the official return then docked from that very spot. The limit is now 40 cm, pilot and gateway
+(`OrphanDock.APPROACH_M`). Tests: `ReturnReserveTest`, `LegRunnerTest`, `OrphanDockTest`.

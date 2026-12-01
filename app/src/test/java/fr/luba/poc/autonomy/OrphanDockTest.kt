@@ -35,7 +35,9 @@ class OrphanDockTest {
 
     @Test fun `robot stopped in front of the base, fresh position and nominal protection`() {
         assertNull(OrphanDock.refusal(view(), 10_000, approach))
-        assertNotNull("too far", OrphanDock.refusal(view(x = 1.2), 10_000, approach))
+        assertNotNull("too far", OrphanDock.refusal(view(x = 1.3), 10_000, approach))
+        // 2026-12-01: 20 cm off after the final pivot slide, docked fine by the official return.
+        assertNull("pivot slide in front of the base", OrphanDock.refusal(view(x = 1.1), 10_000, approach))
         assertNotNull("stale position", OrphanDock.refusal(view(positionAt = 5_000), 10_000, approach))
         assertNotNull("never a position", OrphanDock.refusal(view(positionAt = 0), 10_000, approach))
         assertNotNull("missing position", OrphanDock.refusal(view(x = null), 10_000, approach))

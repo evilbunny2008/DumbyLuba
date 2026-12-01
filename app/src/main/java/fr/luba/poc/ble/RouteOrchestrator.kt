@@ -522,6 +522,9 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 SmartResume.afterRecharge(engine.edges, savedResume, engine.baseApproach, dockHeading, engine.baseApproach, dockHeading, SmartResume.linkMeters(engine.routes))
             }.getOrNull() else null
             val resume = smartResume?.checkpoint ?: savedResume
+            // New mowing limited to a part of the route ([MowRange]): linked blades OFF to its start, return after its stop.
+            val range = if (intent == RouteIntent.FOLLOW && saved == null) MowRange.of(engine.config).takeUnless { it.whole } else null
+            val rangeStart = range?.resume(engine.edges)
             smartResume?.let { choice -> event("route_smart_resume", tr("Resume from the base reordered: shortest transit", "Reprise depuis la base réordonnée : transit le plus court"),
                 mapOf("defaultTransitM" to choice.defaultTransitM, "transitM" to choice.transitM, "entryX" to choice.entry.x, "entryY" to choice.entry.y,
                     "portions" to 1 + choice.checkpoint.deferred.size)) }
@@ -534,7 +537,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     "radiusM" to o.radiusM, "marginM" to o.marginM, "savedMarginM" to state.value.obstacles.firstOrNull { it.id == o.id }?.marginM))
             }
             val missionPlan = if (intent == RouteIntent.FOLLOW) RobotRoute.missionEdges(engine,routeStart,requireNotNull(t.heading),physicalRoutes,
-                resume?.let { MissionResume.of(it,overlap = skipTo == null) },returnLanes) else null
+                resume?.let { MissionResume.of(it,overlap = skipTo == null) } ?: rangeStart,returnLanes) else null
             val edges = missionPlan?.edges ?: RobotRoute.actionEdges(engine,routeStart,requireNotNull(t.heading),intent,physicalRoutes,returnLanes)
             // Resume during a second pass, for example: the first remaining mowing edge gives the starting height.
             if (cutting) edges.firstNotNullOfOrNull { it.heightMm }?.let { heightMm = it }
@@ -583,7 +586,11 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     ?: MissionCheckpoint(robotId, MissionProgress.mapKey(engine.map), engineFingerprint, engine.edges.size, engine.preview,
                         cutting, heightMm, recharge.low, recharge.high, totalMeters = MissionProgress.totalCuttingMeters(engine.edges), startedAt = now,
                         avoidance = planningAvoidance ?: MissionAvoidance.of(state.value.difficulties), bladeZones = engine.bladeZones,
-                        base = missionBase(engine))
+                        base = missionBase(engine)).let { fresh -> range?.checkpoint(engine.edges, fresh) ?: fresh }
+                range?.let { r -> event("mission_range", tr("Part of the route: ${Math.round(r.startPercent)} % to ${Math.round(r.stopPercent)} %",
+                    "Partie du trajet : ${Math.round(r.startPercent)} % à ${Math.round(r.stopPercent)} %"),
+                    mapOf("startPercent" to r.startPercent, "stopPercent" to r.stopPercent, "edge" to checkpoint.edge,
+                        "endEdge" to checkpoint.activeEnd?.edge, "skippedMeters" to checkpoint.skippedMeters, "totalMeters" to checkpoint.totalMeters)) }
                 routeCheckpoint = checkpoint; routePlan = missionPlan; routeEngineEdges = engine.edges
                 checkpointEngine = engine
                 routeTrailMission = checkpoint.startedAt
@@ -729,16 +736,21 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         val speedCaps = PathSpeedCaps { missionRoutes.speedZones }
         /** Follows path[from until to) with a single blade state, without STOP at aligned vertices.
          * Returns the index reached: `to` if the range is finished, otherwise the edge interrupted by the battery. */
-        /** Battery points needed to return from the robot's position ([FinishPolicy]); null without a mowing measurement. */
-        fun returnNeed(): Double? {
-            if (intent!=RouteIntent.FOLLOW) return null
+        /**
+         * Return cost as a function of the position ([ReturnCost], [FinishPolicy]): runtime from the mowing, duration factor
+         * of a drive back ([ReturnReserve.RETURN_TIME_FACTOR]); null without a mowing measurement or outside a mowing.
+         */
+        fun returnCost(): ReturnCost? {
+            if (intent!=RouteIntent.FOLLOW || lowWatch!=recharge.low) return null
             val record=state.value.mowingRecord ?: return null
-            val t=state.value.telemetry
-            val here=Point(t.x ?: return null, t.y ?: return null)
-            val meters=ReturnReserve.returnMeters(here.distance(engine.baseApproach), returnDetour, engine.base.distance(engine.baseApproach))
-            // Runtime from the mowing; duration factor of a drive back, not of the mowing ([ReturnReserve.RETURN_TIME_FACTOR]).
             val (autonomy,_)=MowingCalibration.finishModel(record)
-            return runCatching { FinishPolicy.neededPercent(FinishPolicy.restSeconds(meters,record.speedMps,ReturnReserve.RETURN_TIME_FACTOR),autonomy) }.getOrNull()
+            return ReturnCost.of(recharge.low,recharge.high,returnReserve,autonomy,record.speedMps,returnDetour,engine.base.distance(engine.baseApproach))
+        }
+        /** Battery points needed to return from the robot's position; null without a mowing measurement. */
+        fun returnNeed(): Double? {
+            val cost=returnCost() ?: return null
+            val t=state.value.telemetry
+            return cost.needPercent(Point(t.x ?: return null, t.y ?: return null).distance(engine.baseApproach))
         }
         /** Threshold watched now: the low threshold raised by the return reserve (refreshed every 5 s), or the finish floor. */
         fun batteryWatch(): Int {
@@ -1036,7 +1048,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         heightMm, state.value.trajectorySpeedPercent.coerceIn(10, 100), if (watchBattery) { calibrateReturn(); batteryWatch() } else lowWatch, engine.baseApproach, guardId, physicalId,
                         calibration.saved(), knownObstacles(), sampling = shown && signalSurveys.surveyContours.isNotEmpty(), baseZone = routeBaseZone,
                         slideField = difficulties.slideFor(path), speedCaps = speedCaps.of(path).take(LegSpec.MAX_SPEED_CAPS),
-                        fixedHeight = ModelSupport.fixedCutHeight(state.value.selected?.name), gentleStart = gentleStartNext).fitted {
+                        fixedHeight = ModelSupport.fixedCutHeight(state.value.selected?.name), gentleStart = gentleStartNext,
+                        returnCost = if (watchBattery) returnCost() else null).fitted {
                         event("gateway_speed_caps_dropped", tr("Speed limits too large for the gateway: set speed everywhere", "Limites de vitesse trop volumineuses pour la passerelle : vitesse réglée partout")) }
                     // Obstacle list too long for one frame: tracked from here rather than a send that would cut the link.
                     if (spec.encode().size > LegFrames.MAX_PAYLOAD) {

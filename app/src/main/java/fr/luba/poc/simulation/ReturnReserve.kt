@@ -1,6 +1,7 @@
 package fr.luba.poc.simulation
 
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.map.Point
 import kotlin.math.ceil
 
 /**
@@ -67,4 +68,38 @@ object ReturnReserve {
     /** Detour of a real return path of [pathM] for a straight line of [straightM] (1 when they are equal). */
     fun detour(pathM: Double, straightM: Double): Double =
         if (straightM <= 1e-6 || !pathM.isFinite()) DEFAULT_DETOUR else (pathM / straightM).coerceIn(1.0, MAX_DETOUR)
+}
+
+/**
+ * Return threshold as a function of where the robot is: the [ReturnReserve] rule with its inputs frozen (autonomy,
+ * speed, detour, docking corridor), so it can be evaluated at every position. The return cost is linear in the straight
+ * distance to the approach point: [fixedPercent] (docking corridor and docking) plus [percentPerMeter] per meter.
+ *
+ * 2026-12-01: the gateway was handed a threshold computed once at the start of a 260 s leg, 30 m from the base (19 %);
+ * it triggered 21 m from the base, where the same model gives 17 %. With this model the gateway re-evaluates it as it goes.
+ */
+data class ReturnCost(val low: Int, val high: Int, val reserve: Int, val fixedPercent: Double, val percentPerMeter: Double) {
+    init {
+        require(fixedPercent.isFinite() && fixedPercent >= 0 && percentPerMeter.isFinite() && percentPerMeter >= 0)
+        require(low in 10..ReturnReserve.MAX_THRESHOLD && high in low..100 && reserve in 0..ReturnReserve.MAX_PERCENT)
+    }
+
+    /** Battery points needed to return from [straightM] meters (straight line) from the approach point. */
+    fun needPercent(straightM: Double): Double = fixedPercent + percentPerMeter * straightM
+
+    /** Battery level at which the robot returns from [here] ([ReturnReserve.threshold]). */
+    fun threshold(here: Point, approach: Point): Int = ReturnReserve.threshold(low, high, needPercent(here.distance(approach)), reserve)
+
+    companion object {
+        /**
+         * Model of [FinishPolicy.neededPercent] of [FinishPolicy.restSeconds] over [ReturnReserve.returnMeters], with
+         * [ReturnReserve.RETURN_TIME_FACTOR]; null when the inputs are not usable.
+         */
+        fun of(low: Int, high: Int, reserve: Int, autonomyMinutes: Double, speedMps: Double, detour: Double, approachM: Double): ReturnCost? {
+            if (!(autonomyMinutes.isFinite() && autonomyMinutes > 0 && speedMps.isFinite() && speedMps > 0 && approachM.isFinite() && approachM >= 0)) return null
+            val zero = FinishPolicy.neededPercent(FinishPolicy.restSeconds(ReturnReserve.returnMeters(0.0, detour, approachM), speedMps, ReturnReserve.RETURN_TIME_FACTOR), autonomyMinutes)
+            val one = FinishPolicy.neededPercent(FinishPolicy.restSeconds(ReturnReserve.returnMeters(1.0, detour, approachM), speedMps, ReturnReserve.RETURN_TIME_FACTOR), autonomyMinutes)
+            return runCatching { ReturnCost(low, high, reserve, zero, one - zero) }.getOrNull()
+        }
+    }
 }

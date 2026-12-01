@@ -94,6 +94,12 @@ internal class MowingTaskForm(saved: MowingTaskSettings) {
     var initialBattery by mutableFloatStateOf(100f)
     var autonomy by mutableFloatStateOf(60f)
     var chargeTime by mutableFloatStateOf(30f)
+    /**
+     * Part of the route of the next new mowing ([fr.luba.poc.simulation.MowRange]), in % of the cutting distance. Kept
+     * while the app is open, never written to the saved settings: a forgotten part must not shorten later mowings.
+     */
+    var rangeStart by mutableFloatStateOf(0f)
+    var rangeStop by mutableFloatStateOf(100f)
     // Task settings.
     var chargeLow by mutableFloatStateOf(saved.chargeLow)
     var chargeHigh by mutableFloatStateOf(saved.chargeHigh)
@@ -160,7 +166,7 @@ internal class MowingTaskForm(saved: MowingTaskSettings) {
                 listOf(it.initialProgress, it.initialBattery, it.autonomy, it.chargeTime, it.chargeLow, it.chargeHigh, it.spacing,
                     it.mowingHeight, it.heightPasses, it.firstPassHeight, it.mowingSpeed, it.mowingStep, it.signalGridSpacing,
                     it.borderPasses, it.noGoPasses, it.bordersFirst, it.nearbyNoGo, it.returnReserve, it.turnStyle.name,
-                    it.orientation.name, it.manualAngle, it.spiralDirection.name, it.zamboniBlocks.name)
+                    it.orientation.name, it.manualAngle, it.spiralDirection.name, it.zamboniBlocks.name, it.rangeStart, it.rangeStop)
             },
             restore = { s ->
                 MowingTaskForm(saved).apply {
@@ -174,6 +180,8 @@ internal class MowingTaskForm(saved: MowingTaskSettings) {
                     (s.getOrNull(20) as? Int)?.let { manualAngle = foldAngle(it) }
                     (s.getOrNull(21) as? String)?.let { name -> runCatching { SpiralDirection.valueOf(name) }.getOrNull() }?.let { spiralDirection = it }
                     (s.getOrNull(22) as? String)?.let { name -> runCatching { ZamboniBlocks.valueOf(name) }.getOrNull() }?.let { zamboniBlocks = it }
+                    (s.getOrNull(23) as? Float)?.let { rangeStart = it }
+                    (s.getOrNull(24) as? Float)?.let { rangeStop = it }
                 }
             },
         )

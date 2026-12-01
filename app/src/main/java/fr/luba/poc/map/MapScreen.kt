@@ -259,7 +259,9 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
     fun simulationConfig(base: MapBase) = SimConfig(form.initialProgress.toDouble(), form.initialBattery.toDouble(), form.autonomy.toDouble(),
         speedMps=form.mowingSpeed.toDouble(),chargeMinutes=form.chargeTime.toDouble(),instantCharging=true,
         returnPercent=form.chargeLow.toDouble(),resumePercent=form.chargeHigh.toDouble(),returnReservePercent=form.returnReserve.toDouble(),
-        baseEntryHeadingDegrees=base.entryHeadingDegrees,baseApproachMeters=base.approachDistanceM)
+        baseEntryHeadingDegrees=base.entryHeadingDegrees,baseApproachMeters=base.approachDistanceM,
+        // Part of the route: mowing only (a survey covers its whole grid).
+        rangeStartPercent=if (form.mode.isSurvey) 0.0 else form.rangeStart.toDouble(),rangeStopPercent=if (form.mode.isSurvey) 100.0 else form.rangeStop.toDouble())
 
     // A preparation belongs exactly to this preview and its accesses/obstacles.
     var preparedSimulation by remember(preview,planningMap,mapBase,accesses,localObstacles,transitAvoid,mapView.demo) { mutableStateOf<MowingSimulation?>(null) }

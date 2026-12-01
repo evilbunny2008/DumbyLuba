@@ -17,6 +17,27 @@ class ReturnReserveTest {
         assertEquals(20, ReturnReserve.threshold(20, 90, Double.NaN, 10))
     }
 
+    @Test fun costModelMatchesTheRuleAtEveryDistance() {
+        val cost = requireNotNull(ReturnCost.of(15, 90, 10, autonomyMinutes = 56.0, speedMps = 0.3, detour = 1.07, approachM = 0.6))
+        listOf(0.0, 5.0, 21.5, 30.0, 120.0).forEach { d ->
+            val rule = FinishPolicy.neededPercent(FinishPolicy.restSeconds(ReturnReserve.returnMeters(d, 1.07, 0.6), 0.3, ReturnReserve.RETURN_TIME_FACTOR), 56.0)
+            assertEquals("at $d m", rule, cost.needPercent(d), 1e-9)
+        }
+        assertNull(ReturnCost.of(15, 90, 10, autonomyMinutes = 0.0, speedMps = 0.3, detour = 1.07, approachM = 0.6))
+    }
+
+    /**
+     * 2026-12-01, Back yard: the last leg handed to the gateway started 30.1 m from the approach point with a 43 min
+     * runtime measured so far, giving 19 %, kept until the battery reached it 21.5 m out, where the same model gives 17 %.
+     */
+    @Test fun thresholdOfTheBackYardReturnDependsOnWhereTheRobotIs() {
+        val approach = Point(-2.531, -1.229)
+        val cost = requireNotNull(ReturnCost.of(15, 90, 10, autonomyMinutes = 43.4, speedMps = 0.3, detour = 1.066, approachM = 0.5))
+        assertEquals(19, cost.threshold(Point(-25.9, -20.3), approach))
+        assertEquals(17, cost.threshold(Point(-21.6, -11.0), approach))
+        assertEquals(15, cost.threshold(approach, approach))
+    }
+
     @Test fun reserveBoundsFollowTheThresholds() {
         assertEquals(5..20, ReturnReserve.range(20))
         assertEquals(5..30, ReturnReserve.range(60))
