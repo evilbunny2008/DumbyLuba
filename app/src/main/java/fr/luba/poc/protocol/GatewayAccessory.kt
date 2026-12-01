@@ -16,8 +16,7 @@ object GatewayAccessory {
         if (message.lubaSubMsgCase != LubaMsg.LubaSubMsgCase.MUL) return false
         return when (message.mul.subMulCase) {
             SocMul.SubMulCase.GET_LAMP -> message.mul.getLamp.getIds == Commands.HEADLAMP_READ_IDS
-            SocMul.SubMulCase.SET_LAMP -> message.mul.setLamp.let { it.lampPowerCtrl == 2 && !it.ctrlLampBright &&
-                it.setIds in setOf(Commands.HEADLAMP_ON_IDS, Commands.HEADLAMP_OFF_IDS) }
+            SocMul.SubMulCase.SET_LAMP -> Commands.manualHeadlamp(message.mul.setLamp)
             else -> false
         }
     }

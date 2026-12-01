@@ -2192,3 +2192,16 @@ title at the top (`FullScreenPage`), and they stay open under what they open (sy
 heatmaps, tilt reference, task detail), so back returns to them one step at a time. When they lead to another screen
 (Mammotion account, record by driving, full history, robot connection), the open page is noted and opened again when
 the map comes back (`MapReturn`).
+
+Version 1.32.1 (257): **Headlamp forced on at full brightness (test).** With the manual switch alone, the robot reported
+its headlamp on (`lamp_ctrl` power_ctrl_on, brightness 100), yet the driving lights stayed dim while the app drove it
+(ready state 11) and only lit fully during a Mammotion function such as the return to the base. The headlamp button now
+also sends `lamp_ctrl` power_on with `ctrl_lamp_bright` and brightness 100. The read-only policy and the gateway accept
+this manual switch with a brightness of 0 to 100 (`Commands.manualHeadlamp`); automatic night mode stays refused.
+Tests: `HeadlampTest`.
+
+Version 1.32.2 (258): **Headlamp at full output.** At brightness 100 the lights were only slightly brighter. The headlamp
+button now asks for 255, above the 0..100 range the robot reports: the driving lights come on at full output from the
+start and stay there, as during a Mammotion return to charge (checked on the Yuka Mini, 2026-12-02). The robot still
+reads back `lamp_ctrl` power_ctrl_on, brightness 100, so the read value does not show the actual output. The filters
+accept 0 to 255 (`Commands.HEADLAMP_BRIGHTNESS`). Tests: `HeadlampTest`.

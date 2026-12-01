@@ -227,9 +227,8 @@ object ReadOnlyPolicy {
             }
             LubaMsg.LubaSubMsgCase.MUL -> when (message.mul.subMulCase) {
                 SocMul.SubMulCase.SET_VIDEO, SocMul.SubMulCase.REQ_ENCODE, SocMul.SubMulCase.GET_LAMP -> true
-                // Headlamp: manual on/off only (no automatic night mode, no brightness).
-                SocMul.SubMulCase.SET_LAMP -> message.mul.setLamp.let { it.lampPowerCtrl == 2 && !it.ctrlLampBright &&
-                    it.setIds in setOf(Commands.HEADLAMP_ON_IDS, Commands.HEADLAMP_OFF_IDS) }
+                // Headlamp: manual on/off (with its brightness) only, no automatic night mode.
+                SocMul.SubMulCase.SET_LAMP -> Commands.manualHeadlamp(message.mul.setLamp)
                 else -> false
             }
             else -> false
