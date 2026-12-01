@@ -208,7 +208,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
     SaveMapLayers(context, layers.choice())
     LaunchedEffect(form.mode) { if (!form.mode.isSurvey) form.mowingMode = form.mode }
     // Saved in its own composable: a 12-key effect here counted against the MapScreen Dalvik register limit.
-    SaveMowingTask(mowingTaskStore, form, frame.selected, state.robotRoute.running)
+    SaveMowingTask(mowingTaskStore, form, frame.selected, state.robotRoute.running, state.selected?.name)
     // Robot following: view centered on it, zoom and rotation kept; a one-finger drag stops it.
     val follow = rememberRobotFollow()
     // Without Bluetooth, account signed in: "Charging station" offers the native return through the account.
@@ -689,11 +689,12 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
  * a new area starts from the last task. Written for the area only once its own settings are loaded.
  */
 @Composable
-private fun SaveMowingTask(store: MowingTaskStore, form: MowingTaskForm, selected: Set<Long>, running: Boolean) {
+private fun SaveMowingTask(store: MowingTaskStore, form: MowingTaskForm, selected: Set<Long>, running: Boolean, robot: String?) {
     val area = MowingTaskStore.areaKey(selected)
     var loaded by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(area) {
+    LaunchedEffect(area, robot) {
         if (area != null && !running) store.readArea(area)?.let(form::applyArea)
+        if (!running) form.fitRobot(robot)
         loaded = area
     }
     val settings = form.settings()

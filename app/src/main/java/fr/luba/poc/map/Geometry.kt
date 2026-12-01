@@ -1,5 +1,6 @@
 package fr.luba.poc.map
 
+import fr.luba.poc.protocol.ModelSupport
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.obstacles.ObstacleDisc
 import fr.luba.poc.obstacles.RobotEnvelope
@@ -180,8 +181,14 @@ data class Preview(val runs: List<List<Point>>, val meters: Double, val angle: I
     }
 }
 object Geometry {
-    /** Approximate cutting width of the LUBA 2 AWD 1000, in meters: used only for display (stripes). Adjustable in the interface. */
-    const val CUT_WIDTH_M = 0.40
+    /**
+     * Cutting width of the connected robot, in meters ([ModelSupport.cutWidthM], set by [useRobot] on connection): the
+     * LUBA 2 AWD's 0.40 m until a robot connects, 0.19 m for a Yuka mini. Coverage, simulation stripes and border loop
+     * insets follow it; until 2026-12-01 it was the LUBA's 0.40 m for every robot, so the coverage of a Yuka mini route
+     * was overstated (25 cm passes shown as full coverage on a 19 cm deck).
+     */
+    @Volatile var CUT_WIDTH_M = ModelSupport.LUBA_CUT_WIDTH_M; private set
+    fun useRobot(name: String?) { CUT_WIDTH_M = ModelSupport.cutWidthM(name) }
     fun inside(p: Point, poly: List<Point>): Boolean {
         var yes=false
         for(i in poly.indices) { val a=poly[i]; val b=poly[(i+1)%poly.size]

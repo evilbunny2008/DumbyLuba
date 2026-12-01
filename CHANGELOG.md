@@ -2014,3 +2014,11 @@ the Lift / Unexpected stop notifications are held back while the automatic resum
 still reporting itself lifted 5 s later (locked, waiting for its buttons: `LiftResume.LOCKED_MS`), when the automatic
 resume is refused or fails, or when the wait is cancelled; a mowing that resumes drops them (the interruption stays in
 the history). Tests: `RobotBleLiftResumeTest`.
+
+Version 1.25.29 (234): **Yuka mini: its own 19 cm cutting width and a 12 cm pass spacing**. The planner assumed the
+LUBA 2's 40 cm deck for every robot, so the route preview's coverage and unmowed area for a Yuka mini (19 cm, single disc)
+were overstated: 25 cm passes would have shown full coverage while leaving a 6 cm strip between passes. The cutting width
+now follows the connected robot (`Geometry.CUT_WIDTH_M`, set on connection from `ModelSupport.cutWidthM`): coverage,
+simulation stripes and border loop insets use 19 cm for a Yuka mini. Its spacing defaults to 12 cm, the LUBA's
+proportion (25 cm on 40 cm); a spacing above 13 cm on a Yuka mini (a LUBA default) is brought back to 12 cm when the
+robot connects or an area is selected, a narrower one is kept. The LUBA 2 is unchanged. Tests: `RobotCutWidthTest`.
