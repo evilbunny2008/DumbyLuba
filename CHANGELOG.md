@@ -2073,3 +2073,10 @@ while it is ticked. Tests: `RobotBleManuelTest`.
 
 Version 1.25.35 (240): the "Rolling U-turns: maximum cost" slider goes up to × 10 (was × 3), in steps of 0.1, the choice
 left to the user (`LawnTurnCostSetting`); default still × 2.0.
+
+Version 1.26.0 (241): **Gateway logs its Wi-Fi access point and each roam.** With several access points on one SSID
+(e.g. OpenWrt APs steered by usteer-ng), the gateway's Wi-Fi log now carries the BSSID it is associated with, and a roam
+is written as "roamed A → B (-74 → -55 dBm, 2437 → 2462 MHz)" so it can be matched against the AP logs. Android only
+shows the BSSID with precise location allowed all the time and location on: a new "Access point logging" group on the
+gateway screen shows the state and asks for it (the gateway never reads its position). Without it nothing changes; a
+channel change is still logged as before. Tests: `GatewayWifiWatchTest`.

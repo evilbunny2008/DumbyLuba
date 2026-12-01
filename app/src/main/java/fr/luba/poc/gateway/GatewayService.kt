@@ -325,7 +325,7 @@ class GatewayService : Service() {
         val power = getSystemService(PowerManager::class.java)
         val sample = GatewayWifiSample(address != null, address, info?.rssi?.takeIf { it > -127 }, info?.linkSpeed?.takeIf { it > 0 },
             info?.frequency?.takeIf { it > 0 }, power.isInteractive, power.isDeviceIdleMode, server?.isClosed == false,
-            admission.current != null, reachable)
+            admission.current != null, reachable, info?.bssid?.lowercase()?.takeUnless { it == HIDDEN_BSSID })
         wifiWatch.observe(Clock.now(), sample).forEach { entry ->
             log.write(entry.event, entry.detail, entry.fields)
             if (entry.event.startsWith("gateway_router")) report(entry.detail, persist = false)
@@ -382,6 +382,8 @@ class GatewayService : Service() {
         private const val ACTION_STOP = "STOP_GATEWAY"
         private const val WAKE_MS = 10 * 60 * 1000L
         private const val ROUTER_TIMEOUT_MS = 1500
+        /** BSSID Android reports when the app may not see it (precise location missing or location off). */
+        private const val HIDDEN_BSSID = "02:00:00:00:00:00"
         private val mutable = MutableStateFlow(GatewayStatus())
         val status = mutable.asStateFlow()
         private fun update(change: (GatewayStatus) -> GatewayStatus) { synchronized(mutable) { mutable.value = change(mutable.value) } }

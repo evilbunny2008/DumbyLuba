@@ -33,6 +33,20 @@ class GatewayWifiWatchTest {
         assertTrue(roam.single().detail, has(roam.single().detail, "2437 → 5180" to "2437 → 5180", "screen on" to "écran allumé", "Doze on" to "Doze activé"))
     }
 
+    @Test fun roamBetweenAccessPointsShowsBothSignals() {
+        val watch = GatewayWifiWatch()
+        val first = watch.observe(0, up.copy(bssid = "aa:aa:aa:aa:aa:01", rssiDbm = -74))
+        assertTrue(first.single().detail, first.single().detail.contains("AP aa:aa:aa:aa:aa:01"))
+        assertEquals("aa:aa:aa:aa:aa:01", first.single().fields["bssid"])
+        val roam = watch.observe(10_000, up.copy(bssid = "aa:aa:aa:aa:aa:02", rssiDbm = -55, frequencyMhz = 2462))
+        assertEquals(listOf("gateway_wifi_change"), events(roam))
+        assertTrue(roam.single().detail, has(roam.single().detail, "roamed aa:aa:aa:aa:aa:01 → aa:aa:aa:aa:aa:02" to "itinérance aa:aa:aa:aa:aa:01 → aa:aa:aa:aa:aa:02",
+            "-74 → -55 dBm" to "-74 → -55 dBm", "2437 → 2462 MHz" to "2437 → 2462 MHz"))
+        // BSSID hidden (permission withdrawn): no roam invented, the channel change is still reported.
+        val hidden = watch.observe(20_000, up.copy(frequencyMhz = 2412))
+        assertTrue(hidden.single().detail, has(hidden.single().detail, "2462 → 2412" to "2462 → 2412") && !hidden.single().detail.contains("roamed"))
+    }
+
     @Test fun routerOutageLoggedOnceWithItsLength() {
         val watch = GatewayWifiWatch()
         watch.observe(0, up)

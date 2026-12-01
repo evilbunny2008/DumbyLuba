@@ -2,12 +2,17 @@ package fr.luba.poc.gateway
 
 import fr.luba.poc.i18n.tr
 
-/** State of the gateway phone read every [GatewayWifiWatch.SAMPLE_MS]; [routerReachable] null: no router known. */
+/**
+ * State of the gateway phone read every [GatewayWifiWatch.SAMPLE_MS]; [routerReachable] null: no router known. [bssid]:
+ * the access point the phone is associated with, null when Android hides it (no precise location allowed in the
+ * background, or location turned off): with several access points on one SSID it shows which one carries the gateway.
+ */
 data class GatewayWifiSample(
     val wifi: Boolean, val ipv4: String?, val rssiDbm: Int?, val linkMbps: Int?, val frequencyMhz: Int?,
     val screenOn: Boolean, val deviceIdle: Boolean, val listening: Boolean, val pilot: Boolean, val routerReachable: Boolean?,
+    val bssid: String? = null,
 ) {
-    fun fields(): Map<String, Any?> = mapOf("wifi" to wifi, "ipv4" to ipv4, "rssiDbm" to rssiDbm, "linkMbps" to linkMbps,
+    fun fields(): Map<String, Any?> = mapOf("wifi" to wifi, "ipv4" to ipv4, "bssid" to bssid, "rssiDbm" to rssiDbm, "linkMbps" to linkMbps,
         "frequencyMhz" to frequencyMhz, "screenOn" to screenOn, "deviceIdle" to deviceIdle, "listening" to listening,
         "pilot" to pilot, "routerReachable" to routerReachable)
 }
@@ -20,7 +25,7 @@ data class GatewayWifiEntry(val event: String, val detail: String, val fields: M
  * no pilot connected, did not answer on its address nor announce itself for 7 minutes, until its screen was turned on;
  * nothing on the phone said why. Every sample also probes the router, which doubles as the heartbeat keeping the Wi-Fi
  * out of deep power saving. Logged: the first sample, every change of connection, address, band, screen, Doze, listener
- * or pilot, the router no longer answering ([ROUTER_MISSES] probes in a row) and answering again with the outage length,
+ * or pilot, a roam to another access point (BSSID) with the signal before and after, the router no longer answering ([ROUTER_MISSES] probes in a row) and answering again with the outage length,
  * and a summary every [PERIODIC_MS].
  */
 class GatewayWifiWatch {
@@ -66,7 +71,10 @@ class GatewayWifiWatch {
     private fun changes(a: GatewayWifiSample, b: GatewayWifiSample): List<String> = buildList {
         if (a.wifi != b.wifi) add(if (b.wifi) tr("Wi-Fi connected", "Wi-Fi connecté") else tr("Wi-Fi lost", "Wi-Fi perdu"))
         if (a.ipv4 != b.ipv4) add(tr("address ${a.ipv4 ?: "none"} → ${b.ipv4 ?: "none"}", "adresse ${a.ipv4 ?: "aucune"} → ${b.ipv4 ?: "aucune"}"))
-        if (a.frequencyMhz != b.frequencyMhz && a.frequencyMhz != null && b.frequencyMhz != null)
+        if (a.bssid != b.bssid && a.bssid != null && b.bssid != null)
+            add(tr("roamed ${a.bssid} → ${b.bssid} (${a.rssiDbm ?: "?"} → ${b.rssiDbm ?: "?"} dBm, ${a.frequencyMhz ?: "?"} → ${b.frequencyMhz ?: "?"} MHz)",
+                "itinérance ${a.bssid} → ${b.bssid} (${a.rssiDbm ?: "?"} → ${b.rssiDbm ?: "?"} dBm, ${a.frequencyMhz ?: "?"} → ${b.frequencyMhz ?: "?"} MHz)"))
+        else if (a.frequencyMhz != b.frequencyMhz && a.frequencyMhz != null && b.frequencyMhz != null)
             add(tr("channel ${a.frequencyMhz} → ${b.frequencyMhz} MHz (access point changed?)", "canal ${a.frequencyMhz} → ${b.frequencyMhz} MHz (point d'accès changé ?)"))
         if (a.screenOn != b.screenOn) add(if (b.screenOn) tr("screen on", "écran allumé") else tr("screen off", "écran éteint"))
         if (a.deviceIdle != b.deviceIdle) add(if (b.deviceIdle) tr("Doze on", "Doze activé") else tr("Doze off", "Doze désactivé"))
@@ -81,6 +89,7 @@ class GatewayWifiWatch {
 
         fun describe(s: GatewayWifiSample): String = buildList {
             add(if (s.wifi) "Wi-Fi ${s.ipv4 ?: "?"}" else tr("no Wi-Fi", "pas de Wi-Fi"))
+            s.bssid?.let { add("AP $it") }
             s.rssiDbm?.let { add("$it dBm") }
             s.frequencyMhz?.let { add("$it MHz") }
             add(if (s.screenOn) tr("screen on", "écran allumé") else tr("screen off", "écran éteint"))
