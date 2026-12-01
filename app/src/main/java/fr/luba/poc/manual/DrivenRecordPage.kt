@@ -194,6 +194,7 @@ fun DrivenRecordPage(robot: RobotBle, state: RobotUi, back: () -> Unit, modifier
                     RecordBar(robot, state, trace, choices)
                     Box {
                         JoystickDeck(drive, state.manualActive, padHeight = 150.dp)
+                        ManualErrorDialog(robot, state)
                         if (!drive.confirmed) SupervisionGate(Modifier.matchParentSize()) { drive.confirmed = true }
                     }
                 }

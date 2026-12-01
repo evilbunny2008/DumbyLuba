@@ -145,6 +145,10 @@ data class Preview(val runs: List<List<Point>>, val meters: Double, val angle: I
      * of each zone driven outwards, −1 when the zone is driven from the edge because no order from the centre had safe
      * links (warning in the preview). Empty for the other modes or when unknown. */
     val zoneReorderedCells: List<Int> = emptyList(),
+    /** Lawn friendly ([TurnStyle.LAWN]): cells whose passes could be taken one in several for rolling U-turns, and how
+     * many of them kept that order ([CoveragePlanner.LAWN_COST_TOLERANCE]). The other cells pivot. */
+    val lawnCandidateCells: Int = 0,
+    val lawnCells: Int = 0,
     /** Spiral from the centre ([SpiralDirection.FROM_CENTRE]), one zone before its local order: the indices of [runs] that
      * are spiral chains driven outwards, entered only at their first point (the centre end), each with the runs to mow
      * before it (its core and the chains inside it) ([fr.luba.poc.planning.LocalMowingOrder]). Empty otherwise; not carried

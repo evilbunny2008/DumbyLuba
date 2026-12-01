@@ -1988,7 +1988,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     @Volatile internal var routeStartedAt = 0L
     private var liftResumeJob: Job? = null
     /** Spots of the lifts resumed automatically, for the mowing [liftResumeMission] ([LiftResume.decide]). */
-    private val liftResumeSpots = mutableListOf<Point>()
+    private val liftResumeSpots = mutableListOf<LiftResume.Spot>()
     private var liftResumeMission = 0L
 
     /** Automatic resume after a lift canceled: STOP by the user (app or robot button), disconnection. */
@@ -2014,13 +2014,17 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         if (mission != liftResumeMission) { liftResumeMission = mission; liftResumeSpots.clear() }
         // Lifted while retrying a segment deferred at that place: that segment will be given up.
         val retry = at != null && state.value.missionCheckpoint?.activeBlocked?.let { it.distance(at) < SmartResume.SAME_SPOT_M } == true
-        when (val decision = LiftResume.decide(liftResumeSpots, at, retry)) {
+        val near = LiftResume.near(liftResumeSpots, state.value.missionCheckpoint?.doneMeters)
+        when (val decision = LiftResume.decide(liftResumeSpots.map { it.at }, at, retry, near)) {
             is LiftResume.Decision.Refuse -> {
                 event("lift_resume_refused", tr("No automatic resume after the lift: ${decision.reason}", "Pas de reprise automatique après le soulèvement : ${decision.reason}"),
                     mapOf("x" to at?.x, "y" to at?.y, "resumes" to liftResumeSpots.size))
                 alerts.alert(AlertKind.RESUME_FAILED, Severity.WARNING, tr("Lift: no automatic resume (${decision.reason}). Check the robot and the ground, then resume manually.",
                     "Soulèvement : pas de reprise automatique (${decision.reason}). Vérifiez le robot et le sol, puis reprenez à la main."))
-                return false
+                // That one notification is enough: the robot is not locked and can be resumed from the app, so no mowing
+                // report nor lift alerts (2026-12-01: three refused lifts each showed a report). Handled: true.
+                host.taskHistory.dropHeldReport()
+                return true
             }
             LiftResume.Decision.Resume -> Unit
         }
@@ -2068,11 +2072,12 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     preparationJob?.isActive == true || queue.size > 4) { lastRefusal = tr("robot stop still in progress", "arrêt du robot encore en cours"); continue }
                 if (stillAt == null || stillAt.distance(position) > LiftResume.STILL_M) { stillAt = position; stillSince = now; continue }
                 if (now - stillSince < LiftResume.SETTLE_MS) continue
-                liftResumeSpots += spot
                 // Lifted place skipped like a blockage: deferred to the end of the mowing, or given up on its retry.
                 val deferral = runCatching { SmartResume.deferBlocked(engine.edges, checkpoint, spot) }.getOrNull()
                 if (deferral == null) { lastRefusal = tr("nothing left to mow away from the lift", "plus rien à tondre loin du soulèvement"); break }
                 val next = deferral.checkpoint.copy(updatedAt = Clock.now())
+                // Meters counted from the restart point, past the deferred segment ([LiftResume.AWAY_M]).
+                liftResumeSpots += LiftResume.Spot(spot, next.doneMeters)
                 persistCheckpoint(next, force = true)
                 event("lift_segment_skipped", if (deferral.abandonedM > 0.0) tr("Lifted again at the same place: %.1f m given up", "Soulevé de nouveau au même endroit : %.1f m abandonnés").format(deferral.abandonedM)
                     else tr("Lift: %.1f m deferred to the end of the mowing", "Soulèvement : %.1f m reportés en fin de tonte").format(deferral.deferredM),

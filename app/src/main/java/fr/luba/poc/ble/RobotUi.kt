@@ -101,6 +101,8 @@ data class RobotUi(
     val signalSurvey: SignalSurvey = SignalSurvey(), val surveySaveError: Boolean = false,
     val robotRoute: RobotRouteUi = RobotRouteUi(),
     val manualActive: Boolean = false, val manualStatus: String = tr("Joystick ready — blades OFF", "Joystick prêt — lames OFF"),
+    /** Joystick refused or stopped by a fault: shown in a pop-up until acknowledged ([fr.luba.poc.manual.ManualErrorDialog]). */
+    val manualError: String? = null,
     /** Zone, passage or no-go being recorded by driving the robot ([DrivenRecording]); null outside a recording. */
     val driven: DrivenTrace? = null,
     val lastKnown: LastKnownPosition? = null, val positionSaveError: Boolean = false,

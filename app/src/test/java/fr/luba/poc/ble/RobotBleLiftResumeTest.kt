@@ -73,6 +73,10 @@ class RobotBleLiftResumeTest {
         bench.advance(60_000)
         assertFalse(bench.dump(), bench.state.robotRoute.running)
         assertTrue(bench.alerted(AlertKind.RESUME_FAILED))
+        // Not locked, resumable from the app: that one notification, no mowing report nor lift alerts (2026-12-01).
+        assertEquals(null, bench.state.mowingReport)
+        assertFalse(bench.alerted(AlertKind.LIFTED))
+        assertFalse(bench.alerted(AlertKind.UNEXPECTED_STOP))
     }
 
     /** 2026-12-01: the robot locked itself and was unlocked on its buttons several minutes later. */

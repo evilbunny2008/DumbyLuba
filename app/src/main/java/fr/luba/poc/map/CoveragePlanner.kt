@@ -44,6 +44,13 @@ object CoveragePlanner {
     private const val BREAK_COST = 60.0
     /** Lawn friendly: equivalent in metres of one degree of wear ([TurnOptimizer.Drive.wear]): 9 m for a U of two pivots. */
     private const val LAWN_WEAR_COST_M = 0.05
+    /**
+     * Lawn friendly: the one-in-several order of a cell is kept up to this times the cost of its zigzag. It used to have
+     * to be cheaper; on 2026-12-01 with the Yuka mini (19 cm cut, 12 cm spacing) the grass a rolling U-turn leaves at
+     * the pass ends made it 1.27 times the zigzag in an open zone, and the style chosen did nothing. Narrow zones with
+     * ragged edges, where the rolling order splits the route into many pieces (2.2 times), still pivot.
+     */
+    const val LAWN_COST_TOLERANCE = 1.5
 
     /**
      * Planning hole of a reserve disc: the disc already describes the perimeter of the robot reference point (physical
@@ -567,14 +574,14 @@ object CoveragePlanner {
             val joined = mutableListOf<MutableList<Point>>()
             val groups=mutableListOf<Int>()
             var connectors = 0
-            var reordered = 0
+            var reordered = 0; var lawnCandidates = 0; var lawnKept = 0
             var i = 0
             while (i < lines.size) {
                 var j = i
                 while (j + 1 < lines.size && lines[j + 1].cell == lines[i].cell) j++
                 val cellLines = lines.subList(i, j + 1)
-                // Lawn friendly: passes one in two (wide enough for a rolling U-turn), kept only if it does not cost more
-                // runs and U-turns than the zigzag in this cell (long links refused along curved boundaries).
+                // Lawn friendly: passes one in several (wide enough for a rolling U-turn), kept up to LAWN_COST_TOLERANCE
+                // times the zigzag of this cell (long links refused along curved boundaries).
                 val zigzag = join(cellLines)
                 val skipped = if (turnStyle != TurnStyle.LAWN || zamboni) null
                     else TurnOrder.skip(cellLines, spacing, TurnOptimizer.FOLLOW_RADIUS_M, { it.path }) { l, p -> l.copy(path = p) }
@@ -584,7 +591,7 @@ object CoveragePlanner {
                 val ordered = if (!front) null else zamboniOrder(cellLines)?.let(::join)
                     ?.takeIf { it.first.size <= zigzag.first.size && it.second <= zigzag.second + 1e-9 }
                 if (ordered != null) reordered++
-                val (runs, _) = ordered ?: if (skipped != null && skipped.second < zigzag.second) skipped else zigzag
+                val (runs, _) = ordered ?: skipped?.also { lawnCandidates++ }?.takeIf { it.second <= zigzag.second * LAWN_COST_TOLERANCE }?.also { lawnKept++ } ?: zigzag
                 runs.forEach { run -> joined.add(run); groups.add(lines[i].cell) }
                 connectors += cellLines.size - runs.size
                 i = j + 1
@@ -597,7 +604,7 @@ object CoveragePlanner {
                 zonePhases=listOf(phase),zoneModes=listOf(applied),
                 // Zamboni: cells actually driven in their front-advancing order (none: the zone keeps the zigzag order).
                 // Spiral from the centre: chains driven outwards, set by [outward] (0 for the zigzag of a fallback zone).
-                zoneReorderedCells=if (zamboni) listOf(reordered) else if (centreSpiral) listOf(0) else emptyList())
+                zoneReorderedCells=if (zamboni) listOf(reordered) else if (centreSpiral) listOf(0) else emptyList(), lawnCandidateCells=lawnCandidates, lawnCells=lawnKept)
         }
         /**
          * Spiral from the centre: the chains of [built] driven backwards, from their innermost ring out to their outer ring,

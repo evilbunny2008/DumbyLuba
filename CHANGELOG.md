@@ -2022,3 +2022,18 @@ now follows the connected robot (`Geometry.CUT_WIDTH_M`, set on connection from 
 simulation stripes and border loop insets use 19 cm for a Yuka mini. Its spacing defaults to 12 cm, the LUBA's
 proportion (25 cm on 40 cm); a spacing above 13 cm on a Yuka mini (a LUBA default) is brought back to 12 cm when the
 robot connects or an area is selected, a narrower one is kept. The LUBA 2 is unchanged. Tests: `RobotCutWidthTest`.
+
+Version 1.25.30 (235): **Lawn friendly U-turns used again with the Yuka mini; refused lift resumes no longer show a
+mowing report**. With the 19 cm cut of 1.25.29, the grass a rolling U-turn leaves at the pass ends made the one-in-six
+pass order cost 1.27 times the zigzag in an open zone (Big shed), and the planner, which kept it only when cheaper,
+pivoted everywhere although "Lawn friendly" was chosen. The rolling order of a cell is now kept up to 1.5 times the
+zigzag (`CoveragePlanner.LAWN_COST_TOLERANCE`); narrow zones with ragged edges (Back yard: 2.2 times, the route split
+into 16 pieces instead of 2) still pivot. The route preview shows "Rolling U-turns: n of m sections", or why none
+fit. Lifts: a lift within 1.5 m of a spot resumed earlier was refused as "lifted again at the same place" for the rest
+of the mowing, so the next pass beside it (13:32, six minutes later) was left to the user three times; a spot now stops
+counting once 3 m have been mowed since its resume (`LiftResume.AWAY_M`). A refused resume (robot not locked, resumable
+from the app) gives its one notification and no mowing report nor lift alerts. Manual control: a refused or interrupted joystick
+(robot not ready, robot error, guard tripped) now pops up a "Manual control stopped" dialog until acknowledged
+(`RobotUi.manualError`, `ManualErrorDialog`, on the manual page and the record-by-driving page); the note under the
+joysticks was out of sight unless the page was scrolled. A release or a finger held after a stop is not a fault and
+pops nothing. Tests: `LawnTurnToleranceTest`, `LiftResumeTest`, `RobotBleLiftResumeTest`, `RobotBleManuelTest`.

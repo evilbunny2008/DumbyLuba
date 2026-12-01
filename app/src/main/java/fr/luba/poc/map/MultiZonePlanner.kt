@@ -28,6 +28,7 @@ object MultiZonePlanner {
             zonePhases=if(results.all { it.zonePhases.size==1 }) results.flatMap { it.zonePhases } else emptyList(),
             zoneModes=if(results.all { it.zoneModes.size==1 }) results.flatMap { it.zoneModes } else emptyList(),
             zoneReorderedCells=if(results.all { it.zoneReorderedCells.size==1 }) results.flatMap { it.zoneReorderedCells } else emptyList(),
+            lawnCandidateCells=results.sumOf { it.lawnCandidateCells },lawnCells=results.sumOf { it.lawnCells },
             // Zone of each cutting path, by construction: overlapping zones never take each other's paths.
             pathZoneIds=if(kept.size==results.size) results.flatMapIndexed { i,p -> List(p.cuttingPaths.size) { kept[i].id } } else emptyList(),
             // Spiral from the centre: order constraints of each zone, shifted to the merged paths.

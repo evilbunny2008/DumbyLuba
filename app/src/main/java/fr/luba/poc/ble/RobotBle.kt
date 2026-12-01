@@ -309,6 +309,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     fun startObstacleCourse(obstacleId: String) = navigation.startObstacleCourse(obstacleId)
     fun startBladeMoveTest(radiusM: Double, heightMm: Int, maxDurationS: Int) = navigation.startBladeMoveTest(radiusM, heightMm, maxDurationS)
     fun acknowledgeNavInterruption() = navigation.acknowledgeNavInterruption()
+    fun acknowledgeManualError() = manualDrive.acknowledgeManualError()
     fun startPointNavigation(target: Point) = navigation.startPointNavigation(target)
     fun discardPointResume() = navigation.discardPointResume()
     fun stopNavTest(reason: String = tr("Release / manual stop", "Relâchement / arrêt manuel"), userInitiated: Boolean = false) = navigation.stopNavTest(reason, userInitiated)
@@ -1060,7 +1061,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         if (state.value.manualActive) {
             // Contact while driving: STOP, and the obstacle sheet (recorded above) replaces the critical alert.
             if (BumperEvents.confirmsContact(error)) stopManual(tr("Bumper contact (${error.code}): robot stopped, obstacle to check", "Contact pare-chocs (${error.code}) : robot arrêté, obstacle à vérifier"))
-            else { alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, tr("Control stopped: robot error ${error.code}", "Pilotage arrêté : erreur robot ${error.code}")); stopManual(tr("Robot error ${error.code}", "Erreur robot ${error.code}")) }
+            else { alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, tr("Control stopped: robot error ${error.code}", "Pilotage arrêté : erreur robot ${error.code}")); stopManual(tr("Robot error ${error.code}", "Erreur robot ${error.code}")); RobotErrorCatalog.describe(error.code).let { manualDrive.manualFault(tr("Robot error ${it.summary}. ${it.advice}", "Erreur robot ${it.summary}. ${it.advice}")) } }
         }
         event("robot_error", tr("Robot error ${error.code}", "Erreur robot ${error.code}"), mapOf("code" to error.code, "source" to error.source, "robotErrorTime" to error.timestamp))
         if (borderBumperWatch) {
@@ -1577,6 +1578,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         routes.cancelRobotRoute(reason)
         recovery.backOffJob?.cancel()
         preparationJob?.cancel(); preparationJob = null
+        if (state.value.manualActive && !intentional) manualDrive.manualFault(reason)
         stopManual(reason, sendStop = false)
         abortSilenceTest(reason)
         val wasReady = state.value.ready

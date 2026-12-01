@@ -99,6 +99,8 @@ internal class ManualDrive(private val host: RobotBle) {
 
     fun manualInput(linear: Int, angular: Int): Boolean {
         if (state.value.robotRoute.running) return false
+        // Finger kept on the joystick after a stop: not a fault, no pop-up.
+        val blocked = manualBlocked
         try {
             check(!manualBlocked) { tr("New joystick press required", "Nouvel appui joystick requis") }
             check(linear in -Commands.JOYSTICK_MAX_LINEAR..Commands.JOYSTICK_MAX_LINEAR &&
@@ -175,7 +177,8 @@ internal class ManualDrive(private val host: RobotBle) {
                 return false
             }
             stopManual(tr("Control refused: ${error.message}", "Pilotage refusé : ${error.message}"))
-            update { it.copy(manualStatus = tr("Control refused: ${error.message}", "Pilotage refusé : ${error.message}")) }
+            val text = tr("Control refused: ${error.message}", "Pilotage refusé : ${error.message}")
+            update { it.copy(manualStatus = text, manualError = if (blocked) it.manualError else it.manualError ?: text) }
             return false
         }
     }
@@ -190,11 +193,16 @@ internal class ManualDrive(private val host: RobotBle) {
         val contact = ManualContact.suspected(live.selfCheck, sensors)
         if (!contact || TeachSafety.bumperHealthAlert(sensors)) host.alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, reason)
         stopManual(reason)
-        if (!contact) return
+        // A contact opens the obstacle sheet instead.
+        if (!contact) { manualFault(reason); return }
         manualContactUntil = SystemClock.elapsedRealtime() + ManualContact.GRACE_MS
         if (state.value.ready && !closing) host.send(commands.errorQuery(), "MANUAL_CONTACT_ERRORS")
         difficulties.recordManualContact(null)
     }
+
+    /** Joystick stopped by a fault: pop-up over the joysticks, the status note below them being out of sight (2026-12-01). */
+    fun manualFault(reason: String) = update { it.copy(manualError = it.manualError ?: reason) }
+    fun acknowledgeManualError() = update { it.copy(manualError = null) }
 
     /** Joystick drove in manual mode with blades OFF (bumper detection): left on release. */
     private var manualBumperMode = false

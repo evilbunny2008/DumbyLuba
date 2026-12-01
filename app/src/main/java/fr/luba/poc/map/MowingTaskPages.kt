@@ -170,6 +170,7 @@ internal fun MowingTaskPages(
                     else "${when (form.mode) { CoverageMode.CHECKERBOARD -> tr("Checkerboard", "Damier"); CoverageMode.OPTIMIZED -> tr("Optimized", "Optimisé"); CoverageMode.ZAMBONI -> tr("Zamboni (experimental)", "Zamboni (expérimental)"); CoverageMode.SPIRAL -> spiralSummary(form.spiralDirection); else -> "Zigzag" }}${if (ModelSupport.fixedCutHeight(state.selected?.name)) "" else " · " + (preview?.cutHeights?.takeIf { it.size > 1 }?.let { "${it.size} passes " + CutPasses.label(it) } ?: "$cuttingHeight mm")} · ${(form.spacing * 100).roundToInt()} cm · ${Format.num(form.mowingSpeed.toDouble(), 2)} m/s")
                 preview?.let { p -> directionLine(planningMap, p, form.spacing.toDouble())?.let { KeyValueRow(tr("Direction", "Direction"), it) } }
                 preview?.let { p -> zoneModeWarnings(planningMap, p).forEach { StatusNote(it, tone = NoteTone.WARNING) } }
+                if (form.turnStyle == TurnStyle.LAWN && form.mode == CoverageMode.LINES) preview?.let { p -> LawnTurnRow(p) }
                 if (prep.estimateError.isNotBlank()) InfoNote(prep.estimateError)
             }
             if (!form.mode.isSurvey) MowingRainWarning(prep.estimate?.totalSeconds)
@@ -495,5 +496,21 @@ private fun PreviewFooterNotes(warnings: List<String>, status: String?, busy: Bo
     if (status != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
         if (busy) CircularProgressIndicator(Modifier.size(14.dp), color = MammotionColors.Green, strokeWidth = 2.dp)
         Text(status, style = MaterialTheme.typography.labelMedium, color = MammotionColors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * Lawn friendly: how many cells of the route got rolling U-turns ([Preview.lawnCells]), and why none did (2026-12-01:
+ * the style was saved but the route pivoted everywhere without saying so).
+ */
+@Composable
+private fun LawnTurnRow(p: Preview) {
+    val label = tr("Rolling U-turns", "Demi-tours en roulant")
+    when {
+        p.lawnCandidateCells == 0 -> StatusNote(tr("$label: no part of the zone has enough passes side by side, pivots used",
+            "$label : aucune partie de la zone n'a assez de passes côte à côte, pivots utilisés"), tone = NoteTone.WARNING)
+        p.lawnCells == 0 -> StatusNote(tr("$label: the zone is too narrow or ragged for 70 cm U-turns, pivots used",
+            "$label : zone trop étroite ou découpée pour des demi-tours de 70 cm, pivots utilisés"), tone = NoteTone.WARNING)
+        else -> KeyValueRow(label, tr("${p.lawnCells} of ${p.lawnCandidateCells} sections", "${p.lawnCells} sur ${p.lawnCandidateCells} parties"))
     }
 }

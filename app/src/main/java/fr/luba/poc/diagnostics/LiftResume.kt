@@ -53,6 +53,18 @@ object LiftResume {
     const val MAX_PER_MISSION = 5
     /** A new lift closer than this to an automatically resumed one: the same place. */
     const val SAME_SPOT_M = 1.5
+    /**
+     * Mowed this far along the route since a resume: the robot has got away from that place, and a later lift near it
+     * (the next pass, 2026-12-01 13:32: 1.3 m from a spot resumed six minutes earlier) is a new one, resumed again.
+     */
+    const val AWAY_M = 3.0
+
+    /** Spot of an automatic resume, with the route meters mowed at that resume ([MissionCheckpoint.doneMeters]). */
+    data class Spot(val at: Point, val doneMeters: Double)
+
+    /** Spots the robot has not yet got away from: less than [AWAY_M] mowed since their resume. */
+    fun near(spots: List<Spot>, doneMeters: Double?): List<Point> =
+        spots.filter { doneMeters == null || doneMeters - it.doneMeters < AWAY_M }.map { it.at }
 
     /** Robot-dated lift ([timestamp], Unix s) earlier than the start of the tracking [sinceMs] (Unix ms). */
     fun predates(timestamp: Long?, sinceMs: Long): Boolean {
@@ -71,12 +83,13 @@ object LiftResume {
 
     /**
      * May a lift at [at] be resumed automatically, given the spots already resumed in this mowing ([resumed])? [retry]:
-     * the robot was retrying a segment deferred after a lift or blockage at that place (it will be given up).
+     * the robot was retrying a segment deferred after a lift or blockage at that place (it will be given up). [near]:
+     * the resumed spots the robot has not got away from yet ([near]).
      */
-    fun decide(resumed: List<Point>, at: Point?, retry: Boolean = false): Decision = when {
+    fun decide(resumed: List<Point>, at: Point?, retry: Boolean = false, near: List<Point> = resumed): Decision = when {
         resumed.size >= MAX_PER_MISSION -> Decision.Refuse(tr("$MAX_PER_MISSION automatic resumes already in this mowing", "déjà $MAX_PER_MISSION reprises automatiques dans cette tonte"))
         at == null -> Decision.Refuse(tr("robot position unknown", "position du robot inconnue"))
-        !retry && resumed.any { it.distance(at) < SAME_SPOT_M } -> Decision.Refuse(tr("lifted again at the same place before getting away from it", "soulevé de nouveau au même endroit avant de s'en éloigner"))
+        !retry && near.any { it.distance(at) < SAME_SPOT_M } -> Decision.Refuse(tr("lifted again at the same place before getting away from it", "soulevé de nouveau au même endroit avant de s'en éloigner"))
         else -> Decision.Resume
     }
 

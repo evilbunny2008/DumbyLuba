@@ -64,4 +64,16 @@ class LiftResumeTest {
         observer.accept(history(2, 23, 3, -2801, 1_795_942_359L, -1004, 1_795_942_347L, 1014, 1_795_942_000L))
         assertTrue(urgent.orEmpty(), urgent.orEmpty().contains("2801"))
     }
+
+    /** 2026-12-01 13:32: lifted 1.3 m from a spot resumed six minutes (well over 3 m of mowing) earlier: a new lift. */
+    @Test fun `a resumed spot no longer counts once the robot has mowed away from it`() {
+        val spot = LiftResume.Spot(Point(-26.0, -20.52), doneMeters = 100.0)
+        val lift = Point(-24.68, -20.28)
+        val soon = LiftResume.near(listOf(spot), 101.0)
+        assertTrue(LiftResume.decide(listOf(spot.at), lift, near = soon) is LiftResume.Decision.Refuse)
+        val later = LiftResume.near(listOf(spot), 100.0 + LiftResume.AWAY_M)
+        assertEquals(LiftResume.Decision.Resume, LiftResume.decide(listOf(spot.at), lift, near = later))
+        // Still counted towards the limit per mowing.
+        assertTrue(LiftResume.decide(List(LiftResume.MAX_PER_MISSION) { spot.at }, lift, near = later) is LiftResume.Decision.Refuse)
+    }
 }

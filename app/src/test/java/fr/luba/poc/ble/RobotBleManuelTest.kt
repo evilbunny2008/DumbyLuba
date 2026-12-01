@@ -59,6 +59,26 @@ class RobotBleManuelTest {
         bench.ble.stopManual()
     }
 
+    /** 2026-12-01: refusals showed only under the joysticks, out of sight; they now pop up until acknowledged. */
+    @Test fun `joystick refused pops up an error, a release or a held finger does not`() {
+        bench.connect()
+        assertFalse(bench.ble.manualInput(300, 0))
+        assertEquals("New press required: not a fault", null, bench.state.manualError)
+        bench.ble.beginManualGesture()
+        assertTrue(hold(300, 0, 1000))
+        bench.ble.stopManual()
+        assertEquals("Release: not a fault", null, bench.state.manualError)
+        bench.advance(1000)
+        bench.sim.idleState = 13
+        bench.advance(1000)
+        bench.ble.beginManualGesture()
+        assertFalse(bench.ble.manualInput(300, 0))
+        val error = bench.state.manualError
+        assertTrue("$error", error != null && error.contains("Pilotage refusé"))
+        bench.ble.acknowledgeManualError()
+        assertEquals(null, bench.state.manualError)
+    }
+
     /**
      * DumbyLuba#2 (LUBA 3): the deck moved while driving with the joystick. The manual mode held for the bumper sent the
      * session's 60 mm; it now sends the height the robot reports, so the deck stays where it is.

@@ -20,6 +20,7 @@ import fr.luba.poc.ui.components.StatusNote
 @Composable
 fun JoystickPanel(robot: RobotBle, state: RobotUi, belowControls: @Composable () -> Unit = {}) {
     val drive = rememberManualDrive(robot, state)
+    ManualErrorDialog(robot, state)
     SafetyNotice(tr("Blades stopped. Supervise the robot, keep the area clear, physical stop within reach.", "Lames arrêtées. Supervisez le robot, zone dégagée, arrêt physique accessible."))
     SettingsGroup(title = tr("Preparation", "Préparation")) {
         LubaCheckRow(title = tr("I am supervising the robot", "Je supervise le robot"), checked = drive.confirmed, onCheckedChange = { drive.confirmed = it }, enabled = !drive.held)
