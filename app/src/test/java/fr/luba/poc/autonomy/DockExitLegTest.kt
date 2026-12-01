@@ -125,9 +125,9 @@ class DockExitLegTest {
             if (step.done) { done = true; break }
         }
         assertTrue(done)
-        // A line more than 15° off the axis is still refused.
+        // A line more than 25° off the axis is still refused (28° here).
         val skewed = DockExit(base, approach); skewed.step(base, 90.0)
-        assertThrows(IllegalStateException::class.java) { skewed.step(Point(2.0 + 0.3, 1.0 + 1.02), 90.0) }
+        assertThrows(IllegalStateException::class.java) { skewed.step(Point(2.0 + 0.55, 1.0 + 1.02), 90.0) }
     }
 
     /** 2026-12-01 12:23, loose dock: 20 cm sideways over the first 28 cm, robot still facing the axis. */
@@ -138,6 +138,19 @@ class DockExitLegTest {
         assertEquals(RouteRecharge.EXIT_LINEAR, exit.step(Point(1.80, 1.17), 95.0).linear)
     }
 
+    /** Axis learned from the real exits (110°) while the robot publishes 90° on its dock: accepted at rest, sent to the gateway. */
+    @Test fun learnedAxisChecksTheRestingRobotAgainstItsPublishedHeading() {
+        val axis = Math.toRadians(110.0)
+        val learned = Point(base.x + 1.2 * Math.cos(axis), base.y + 1.2 * Math.sin(axis))
+        assertThrows(IllegalStateException::class.java) { DockExit(base, learned).step(base, 90.0) }
+        val exit = DockExit(base, learned, restHeading = 90.0)
+        assertEquals(RouteRecharge.EXIT_LINEAR, exit.step(base, 90.0).linear)
+        assertThrows(IllegalStateException::class.java) { DockExit(base, learned, restHeading = 90.0).step(base, 75.0) }
+        val sent = spec().copy(dockRestHeading = 173.5)
+        assertEquals(173.5, requireNotNull(LegSpec.decode(sent.encode()).dockRestHeading), 1e-9)
+        assertNull(LegSpec.decode(spec().encode()).dockRestHeading)
+    }
+
     @Test fun trackDirectionIsCheckedOnceTheRobotHasRolled() {
         val exit = DockExit(base, approach)
         assertEquals(RouteRecharge.EXIT_LINEAR, exit.step(base, 92.0).linear)
@@ -146,11 +159,11 @@ class DockExitLegTest {
         assertEquals(90.0, rolling.heading, 1e-6)
         assertNotNull(exit.headingJump)
         assertEquals(90.0, exit.step(Point(2.01, 1.4), 170.0).heading, 3.0)
-        // Robot leaving at an angle (≥ 15° on the track) once clear of the dock: stop, even inside the corridor.
+        // Robot turning off the line once clear of the dock (30°): stop.
         val skewed = DockExit(base, Point(2.0, 3.0)); skewed.step(base, 90.0)
         skewed.step(Point(2.09, 1.26), 90.0)   // rolling off: direction not checked yet
         skewed.step(Point(2.0, 2.05), 90.0)
-        assertThrows(IllegalStateException::class.java) { skewed.step(Point(2.09, 2.3), 90.0) }
+        assertThrows(IllegalStateException::class.java) { skewed.step(Point(2.15, 2.31), 90.0) }
         assertTrue(DockExit(base, approach).step(Point(2.0, 2.18), 90.0).done)
         assertNull(DockExit(base, approach).headingJump)
     }

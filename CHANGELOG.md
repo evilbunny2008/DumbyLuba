@@ -2098,3 +2098,12 @@ resume `MissionSpan`), so an interrupted partial mowing resumes within it and st
 are counted as skipped. Not saved in the task settings (back to the whole route when the app restarts), and a partial
 mowing is left out of the estimates by default ("Use for estimates" in its history). For example: plan a new mowing on
 the moved base and leave out the 23 % the interrupted one had mowed. Tests: `MowRangeTest`.
+
+Version 1.27.1 (244): **Dock exit learns the line the robot really takes.** On 2026-12-01 the Yuka mini, on a loose dock,
+published 173.5° while charging but backed out at 182°, 190° then 195°, and the exit was stopped twice with "Station exit
+deviated". Each exit from the dock (completed or stopped after at least 60 cm) now records the direction actually
+travelled; the base axis (link point, safety zone, exit check) becomes the mean of the last 3 exits on that dock, rounded
+to the degree, while the robot at rest is still checked against the heading it publishes there (sent to the gateway with
+the exit leg). A dock moved more than 40 cm or turned more than 5° starts afresh. The travelled line may also be up to 25°
+(was 15°) off the axis, for a dock still shifting between dockings. Logged as `route_dock_exit_learned`. Tests:
+`DockExitMemoryTest`, `DockExitLegTest`.
