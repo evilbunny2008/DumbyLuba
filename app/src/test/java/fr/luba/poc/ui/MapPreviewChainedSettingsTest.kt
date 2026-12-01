@@ -161,9 +161,9 @@ class MapPreviewChainedSettingsTest {
 
         // Perimeter loops: 1 (default) -> 0 -> 2.
         assertEquals("default perimeter loops", 1, wide.outerLoops)
-        setSlider(0f, 4f, 0f, index = 0)
+        setSlider(0f, MowingTaskSettings.MAX_PASSES.toFloat(), 0f, index = 0)
         assertEquals("no perimeter loop", 0, computed("perimeter 0").outerLoops)
-        setSlider(0f, 4f, 2f, index = 0)
+        setSlider(0f, MowingTaskSettings.MAX_PASSES.toFloat(), 2f, index = 0)
         assertEquals("two perimeter loops", 2, computed("perimeter 2").outerLoops)
 
         // Height passes 1 -> 2, then the cutting height changed: the last pass follows it.
