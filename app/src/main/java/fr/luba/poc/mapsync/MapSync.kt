@@ -381,7 +381,45 @@ object MapSyncPlanner {
 
     private fun distanceTo(path: List<Point>, p: Point): Double = line(path).distance(factory.createPoint(Coordinate(p.x, p.y)))
 
-    private fun length(points: List<Point>) = points.zipWithNext().sumOf { (a, b) -> a.distance(b) }
+    fun length(points: List<Point>) = points.zipWithNext().sumOf { (a, b) -> a.distance(b) }
+
+    /**
+     * What is left of [trace] for a robot at [here] that has driven about [doneM] of it: its projection on the nearest
+     * segment not far behind [doneM] (a closed loop ends where it starts), then the following points. Null when the
+     * robot is more than [RESUME_OFF_LINE_M] from that segment.
+     */
+    fun remaining(trace: List<Point>, here: Point, doneM: Double): List<Point>? {
+        if (trace.size < 2) return null
+        var start = 0.0
+        var best: Triple<Int, Point, Double>? = null
+        for (i in 0 until trace.size - 1) {
+            val a = trace[i]; val b = trace[i + 1]; val end = start + a.distance(b)
+            if (end >= doneM - RESUME_BEHIND_M) {
+                val p = project(a, b, here); val d = p.distance(here)
+                if (best == null || d < best.third) best = Triple(i, p, d)
+            }
+            start = end
+        }
+        val (i, p, d) = best ?: return null
+        if (d > RESUME_OFF_LINE_M) return null
+        return listOf(p) + trace.drop(i + 1)
+    }
+
+    /** Distance from [here] to [trace]. */
+    fun offLine(trace: List<Point>, here: Point): Double =
+        trace.zipWithNext().minOfOrNull { (a, b) -> project(a, b, here).distance(here) } ?: Double.POSITIVE_INFINITY
+
+    private fun project(a: Point, b: Point, p: Point): Point {
+        val dx = b.x - a.x; val dy = b.y - a.y; val l2 = dx * dx + dy * dy
+        if (l2 < 1e-12) return a
+        val t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).coerceIn(0.0, 1.0)
+        return Point(a.x + t * dx, a.y + t * dy)
+    }
+
+    /** How far behind the driven distance the robot may be found when an outline is resumed. */
+    const val RESUME_BEHIND_M = 2.0
+    /** Farthest the robot may stand from the outline to resume it. */
+    const val RESUME_OFF_LINE_M = 0.5
 
     private fun valid(g: JtsGeometry): JtsGeometry = if (g.isValid) g else g.buffer(0.0)
 

@@ -247,6 +247,12 @@ private fun PilotSideGroups(linkIdle: Boolean, panel: GatewayPanelState) {
         announced = withContext(Dispatchers.IO) { runCatching { GatewayClient.discoverAll(context, 3000) }.getOrDefault(emptyList()) }
     }
     fun runTest(target: GatewayConfig) {
+        // Already piloting through this gateway: a test would open a second session from this same phone, which the
+        // gateway holds 8 s then refuses ("a pilot is already connected", 2026-12-02 11:10–11:13), reported as a failure.
+        if (GatewaySearch.inUse(linkIdle, config, target)) {
+            message = tr("Gateway ${target.host} reached: this phone is piloting through it now", "Passerelle ${target.host} jointe : ce téléphone pilote à travers elle")
+            return
+        }
         busy = true; message = tr("Searching for the gateway…", "Recherche de la passerelle…")
         scope.launch {
             val outcome = withContext(Dispatchers.IO) { runCatching { GatewayClient.find(context, target) } }
@@ -295,8 +301,10 @@ private fun PilotSideGroups(linkIdle: Boolean, panel: GatewayPanelState) {
         val found = announced
         when {
             found == null -> { LubaProgress(Modifier.fillMaxWidth()); InfoNote(tr("Searching the Wi-Fi…", "Recherche sur le Wi-Fi…")) }
-            found.isEmpty() -> InfoNote(tr("No gateway announced on this Wi-Fi. Check that the gateway phone is on the same Wi-Fi with the Gateway role started.",
-                "Aucune passerelle annoncée sur ce Wi-Fi. Vérifiez que le téléphone passerelle est sur le même Wi-Fi, rôle Passerelle démarré."))
+            found.isEmpty() -> InfoNote(tr("No gateway announced on this Wi-Fi. Check that the gateway phone is on the same Wi-Fi with the Gateway role started. " +
+                "Its announcement does not always cross between networks (2.4 GHz and 5 GHz names of one router): the saved address is still tried first.",
+                "Aucune passerelle annoncée sur ce Wi-Fi. Vérifiez que le téléphone passerelle est sur le même Wi-Fi, rôle Passerelle démarré. " +
+                "Son annonce ne passe pas toujours d'un réseau à l'autre (noms 2,4 GHz et 5 GHz d'un même routeur) : l'adresse enregistrée est tout de même essayée en premier."))
             else -> found.forEach { endpoint ->
                 NavRow(GatewayProtocol.displayName(endpoint.name, endpoint.host), icon = Icons.Rounded.Router, subtitle = "${endpoint.host}:${endpoint.port}",
                     value = if (endpoint.host == host.trim()) tr("chosen", "choisie") else tr("Choose", "Choisir"), enabled = linkIdle && !busy,

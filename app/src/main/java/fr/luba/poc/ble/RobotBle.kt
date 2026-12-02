@@ -252,6 +252,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     private val perceptionMaps = PerceptionMapObserver()
     // Automatic reconnection after an unexpected link loss: link only, commands are never resumed.
     private var unexpectedLoss = false
+    /** Link failures since the start ([fail]): the map sync resumes an outline interrupted by one. */
+    @Volatile internal var linkFailureCount = 0L
     private var wantLink = false
     internal var readyAt = 0L
     private var reconnectMark = 0L
@@ -1500,6 +1502,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     }
     internal fun fail(reason: String) {
         if (closing) return
+        linkFailureCount++
         unexpectedLoss = true
         alertLinkFault = alertMonitor.armed
         alertCommunicationExpected = alertMonitor.armed
@@ -2026,6 +2029,21 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         }
 
         override fun recordingLeftOver(): Boolean = state.value.telemetry.robotState in NavConfig.DRAW_STATES
+
+        override fun linkFailures(): Long = linkFailureCount
+
+        override suspend fun awaitRecordingLink(timeoutMs: Long): Boolean {
+            val deadline = SystemClock.elapsedRealtime() + timeoutMs
+            // Telemetry from before the failure does not count: the reconnection brings a new first telemetry.
+            val after = SystemClock.elapsedRealtime()
+            while (SystemClock.elapsedRealtime() < deadline) {
+                val ui = state.value
+                if (ui.ready && !closing && navJob == null && !ui.navTest.running && lastTelemetry > after &&
+                    ui.telemetry.robotState in NavConfig.DRAW_STATES && robotPosition() != null) return true
+                delay(250)
+            }
+            return false
+        }
 
         override fun cancelRecording() {
             if (!state.value.ready || closing) return

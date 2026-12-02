@@ -44,16 +44,27 @@ class MapSyncRunnerTest {
         override suspend fun driveTo(targets: List<Point>): String? { calls += "drive"; position = targets.first(); return null }
         override fun firstDrivable(paths: List<List<Point>>): Int? = if (paths.isEmpty()) null else 0
         override suspend fun driveExact(path: List<Point>): String? { calls += "join"; position = path.last(); return null }
-        override suspend fun startRecording(kind: SyncKind): String? { calls += "start:${kind.type}"; recordingType = kind.type; return null }
+        override suspend fun startRecording(kind: SyncKind): String? { calls += "start:${kind.type}"; recordingType = kind.type; lastTrace = emptyList(); return null }
         private var lastTrace: List<Point> = emptyList()
         override suspend fun driveTrace(trace: List<Point>, kind: SyncKind, progress: (Double) -> Unit): String? {
             calls += "trace"
             progress(0.5)
             failTrace?.let { return it }
-            lastTrace = trace
+            if (stalls > 0) {
+                // Link failure half-way: the robot stops on the outline, still recording.
+                stalls--; links++; val half = trace.take(trace.size / 2 + 1)
+                lastTrace = lastTrace + half; position = half.last(); return "GATT timeout"
+            }
+            lastTrace = lastTrace + trace
             position = trace.last()
             return null
         }
+        /** Trace drives stopped half-way by a link failure. */
+        var stalls = 0
+        var links = 0L
+        var linkBack = true
+        override fun linkFailures(): Long = links
+        override suspend fun awaitRecordingLink(timeoutMs: Long): Boolean { calls += "wait-link"; return linkBack }
         /** What the firmware stores for a driven centre trace: outer side of the chassis (zone), inner side (no-go). */
         private fun stored(trace: List<Point>, kind: SyncKind): List<Point> {
             if (kind == SyncKind.PASSAGE) return trace
@@ -135,6 +146,28 @@ class MapSyncRunnerTest {
         val run = runToEnd(robot)
         assertEquals(SyncPhase.DONE, run.phase)
         assertEquals(listOf("cancel", "read", "drive"), robot.calls.take(3))
+    }
+
+    /** 2026-12-02 11:01/11:15/11:18: a 1.5 s Bluetooth stall no longer loses the outline. */
+    @Test fun anOutlineInterruptedByTheLinkIsResumedFromWhereTheRobotStopped() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(2.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
+        robot.stalls = 1
+        val run = runToEnd(robot)
+        assertEquals(run.message, SyncPhase.DONE, run.phase)
+        assertEquals(listOf("trace", "wait-link", "trace", "end:0"), robot.calls.filter { it in setOf("trace", "wait-link", "cancel") || it.startsWith("end") })
+    }
+
+    @Test fun anOutlineIsAbandonedWhenTheLinkDoesNotComeBackOrKeepsFailing() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(2.0, 2.0, 8.0, 6.0))
+        val lost = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
+        lost.stalls = 1; lost.linkBack = false
+        assertEquals(SyncPhase.FAILED, runToEnd(lost).phase)
+        assertTrue(lost.calls.contains("cancel"))
+        val flaky = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
+        flaky.stalls = 11
+        assertEquals(SyncPhase.FAILED, runToEnd(flaky).phase)
+        assertEquals(11, flaky.calls.count { it == "trace" })
     }
 
     @Test fun anInterruptedOutlineAbandonsTheRecordingAndChangesNothingOnThePhone() {

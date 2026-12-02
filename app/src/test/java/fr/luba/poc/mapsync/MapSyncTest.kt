@@ -159,6 +159,18 @@ class MapSyncTest {
         assertEquals(axis.reversed(), MapSyncPlanner.startNear(axis, false, Point(6.0, 0.0)))
     }
 
+    /** Resuming an outline after a link failure: from the robot's projection, never back to the loop's start. */
+    @Test fun theRestOfALoopStartsWhereTheRobotStoppedOnIt() {
+        val loop = listOf(Point(0.0, 0.0), Point(4.0, 0.0), Point(4.0, 4.0), Point(0.0, 4.0), Point(0.0, 0.0))
+        val rest = MapSyncPlanner.remaining(loop, Point(4.1, 2.0), 6.0)!!
+        assertEquals(Point(4.0, 2.0), rest.first())
+        assertEquals(loop.drop(2), rest.drop(1))
+        // Near the end of the loop, which is also its start: the end is kept.
+        val end = MapSyncPlanner.remaining(loop, Point(0.05, 0.5), 15.4)!!
+        assertEquals(listOf(Point(0.0, 0.5), Point(0.0, 0.0)), end)
+        assertNull("robot off the outline", MapSyncPlanner.remaining(loop, Point(2.0, 2.0), 6.0))
+    }
+
     @Test fun theRecordedElementIsRecognisedByItsNewIdentifierAndItsShape() {
         val wanted = rect(0.0, 14.0, 8.0, 6.0)
         val recorded = MapShape(555L, 0, rect(0.1, 14.1, 7.8, 5.8))

@@ -24,6 +24,14 @@ data class GatewayEndpoint(val name: String, val host: String, val port: Int)
 
 /** Order in which gateways are tried: the saved address first, then those announced on the Wi-Fi, without duplicates. */
 object GatewaySearch {
+    /**
+     * True when this phone is already piloting through [target] (link open, gateway role, same address and code): a
+     * test must not open a second session, which the gateway refuses while the first one is alive.
+     */
+    fun inUse(linkIdle: Boolean, saved: GatewayConfig, target: GatewayConfig): Boolean =
+        !linkIdle && saved.role == GatewayRole.CLIENT && saved.host.isNotBlank() && target.host.trim() == saved.host.trim() &&
+            target.port == saved.port && target.pilotCode == saved.pilotCode
+
     fun candidates(host: String, port: Int, announced: List<GatewayEndpoint>): List<GatewayEndpoint> =
         (listOfNotNull(GatewayEndpoint("", host.trim(), port).takeIf { it.host.isNotBlank() }) + announced)
             .distinctBy { it.host to it.port }

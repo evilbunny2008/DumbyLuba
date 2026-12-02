@@ -48,6 +48,10 @@ interface MapSyncPort {
     fun cancelRecording()
     /** Robot still in a recording state left by an earlier attempt (cancel lost, app restarted). */
     fun recordingLeftOver(): Boolean = false
+    /** Link failures so far (GATT timeout, link lost): an outline interrupted by one may be resumed. */
+    fun linkFailures(): Long = 0
+    /** Waits up to [timeoutMs] for the link back with the robot still recording and its position known. */
+    suspend fun awaitRecordingLink(timeoutMs: Long): Boolean = false
     suspend fun deleteElement(kind: SyncKind, hash: Long): String?
     /** Reads the Mammotion map from the robot again; null if the reading failed. */
     suspend fun readMap(): RobotMap?
@@ -257,7 +261,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         }
         phase(SyncPhase.RECORDING, item.key)
         mutable.update { it.copy(progress = 0.0) }
-        port.driveTrace(trace, item.kind) { p -> mutable.update { it.copy(progress = p.coerceIn(0.0, 1.0)) } }?.let { reason ->
+        traceRecorded(item, trace)?.let { reason ->
             fail(item.key, tr("Outline interrupted, recording abandoned: $reason", "Contour interrompu, enregistrement abandonné : $reason")); return null
         }
         phase(SyncPhase.SAVING, item.key)
@@ -318,6 +322,37 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         return Synced(map, lost)
     }
 
+    /**
+     * Drives [trace] while the robot records; null once driven. A link failure (GATT write not confirmed, link lost) is
+     * resumed: the robot keeps its recording state, the link comes back within seconds, and the rest of the outline is
+     * driven from where the robot stopped (2026-12-02 11:01, 11:15, 11:18: three outlines lost to a 1.5 s Bluetooth
+     * stall, on 2.4 GHz and on 5 GHz alike). Any other stop (corridor, bumper, user) is not resumed.
+     */
+    private suspend fun traceRecorded(item: SyncItem, trace: List<Point>): String? {
+        val total = MapSyncPlanner.length(trace)
+        var rest = trace; var doneM = 0.0; var resumes = 0
+        while (true) {
+            val restM = MapSyncPlanner.length(rest)
+            var reached = 0.0
+            val failures = port.linkFailures()
+            val reason = port.driveTrace(rest, item.kind) { p ->
+                reached = p.coerceIn(0.0, 1.0)
+                mutable.update { it.copy(progress = if (total > 0) ((doneM + reached * restM) / total).coerceIn(0.0, 1.0) else reached) }
+            } ?: return null
+            if (port.linkFailures() == failures || resumes >= MAX_RESUMES) return reason
+            port.log("map_sync_link_wait", tr("Outline paused by a link failure: waiting for the link", "Contour suspendu par une panne de liaison : attente de la liaison"),
+                mapOf("reason" to reason, "resume" to resumes + 1))
+            if (!port.awaitRecordingLink(RESUME_WAIT_MS)) return reason
+            val here = port.robotPosition() ?: return reason
+            val left = MapSyncPlanner.remaining(rest, here, reached * restM) ?: return tr("$reason (robot ${"%.1f".format(MapSyncPlanner.offLine(rest, here))} m off the outline, not resumed)",
+                "$reason (robot à ${"%.1f".format(MapSyncPlanner.offLine(rest, here))} m du contour, non repris)")
+            doneM = total - MapSyncPlanner.length(left)
+            rest = left; resumes++
+            port.log("map_sync_resume", tr("Link back, robot still recording: outline resumed", "Liaison revenue, robot toujours en enregistrement : contour repris"),
+                mapOf("resume" to resumes, "x" to here.x, "y" to here.y, "leftM" to MapSyncPlanner.length(left)))
+        }
+    }
+
     private fun phase(phase: SyncPhase, key: String?) = mutable.update { it.copy(phase = phase, currentKey = key, message = phase.label) }
 
     private fun mark(key: String, status: ItemStatus, note: String? = null) = mutable.update { run ->
@@ -349,3 +384,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
 
 /** Wait after abandoning a leftover recording, for the robot to leave its recording state. */
 private const val LEFTOVER_CANCEL_WAIT_MS = 2_000L
+/** Link failures resumed in one outline before it is abandoned. */
+private const val MAX_RESUMES = 10
+/** Wait for the link (automatic reconnection about 8 s in the field) with the robot still recording. */
+private const val RESUME_WAIT_MS = 20_000L
