@@ -2507,3 +2507,7 @@ Version 1.32.40 (296): **The headlamp also comes on when the camera image is too
   which the lamp itself makes). `ObstacleWatchTest`, `DriveLampTest`.
 - The app no longer switches the headlamp off a minute after the last drive: the robot's docking switches it off once
   docked (user's choice).
+
+Version 1.32.41 (297): **Headlamp button on the Manual page.**
+- Service → Manual now has a Headlamp group: one button switches the robot's headlamp on or off, with its state (read
+  when the page opens or the robot connects), like the map's side button.

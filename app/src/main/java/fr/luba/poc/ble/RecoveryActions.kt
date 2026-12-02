@@ -34,6 +34,9 @@ import kotlinx.coroutines.withContext
  * state; the forwarders below list what it still reads from the host.
  */
 @SuppressLint("MissingPermission")
+/** Longest wait for the robot's return state, then for its cancellation ([RecoveryActions.headlampFull]). */
+private const val LAMP_BOOST_WAIT_MS = 6_000L
+
 internal class RecoveryActions(private val host: RobotBle) {
     // Host members used here (forwarders keep the moved code unchanged).
     private fun update(block: (RobotUi) -> RobotUi) = host.update(block)
@@ -338,6 +341,39 @@ internal class RecoveryActions(private val host: RobotBle) {
             }
         } catch(e: Exception) { update { it.copy(taskStopStatus=tr("Task stop refused: ${e.message}", "Arrêt tâche refusé : ${e.message}")) } }
     }
+
+    /**
+     * Headlamp at full brightness. The manual switch alone leaves the robot's lights dim, idle or driven by the app;
+     * once a Mammotion task has run they light fully, even after it is cancelled (2026-12-02 22:48, user watching:
+     * return started, lights full, STOP, lamp switched on again: full). Idle and off the base, the robot is sent its
+     * official return, cancelled as soon as it reports the return state (about a second, a few centimetres), then the
+     * lamp is switched on. Otherwise (driving, on the base, already done this connection): the plain switch.
+     */
+    internal fun headlampFull(): Boolean {
+        val s = state.value; val t = s.telemetry
+        val idle = s.ready && gatt != null && !closing && log.healthy && t.robotState == 11 && t.chargeState !in setOf(1, 2) &&
+            !s.robotRoute.running && !s.navTest.running && !s.manualActive && !s.teach.running && !s.bladeTestActive &&
+            !s.campaign.running && !s.nativeReturnActive && !s.taskStopPending
+        if (lampBoostedOn == connectionId || !idle) return host.headlamp(true)
+        lampBoostedOn = connectionId
+        host.purgeQueuedCommands()
+        host.send(commands.manualBlades(false, t.bladeHeightMm ?: 60), "LAMP_BOOST_BLADES_OFF")
+        host.send(commands.returnToDock(), "LAMP_BOOST_RETURN", nativeReturn = true)
+        event("lamp_boost", tr("Headlamp at full brightness: Mammotion return started, cancelled at once", "Phare pleine puissance : retour Mammotion lancé, annulé aussitôt"))
+        val session = connectionId
+        host.viewModelScope.launch {
+            val started = SystemClock.elapsedRealtime()
+            while (connectionId == session && state.value.telemetry.robotState != 14 && SystemClock.elapsedRealtime() - started < LAMP_BOOST_WAIT_MS) delay(100)
+            if (state.value.telemetry.robotState == 14) stopMammotionTask()
+            else event("lamp_boost_no_return", tr("Robot did not enter its return state: plain headlamp", "Le robot n'est pas entré en retour : phare simple"))
+            val stopAt = SystemClock.elapsedRealtime()
+            while (connectionId == session && state.value.telemetry.robotState == 14 && SystemClock.elapsedRealtime() - stopAt < LAMP_BOOST_WAIT_MS) delay(100)
+            if (connectionId == session) host.headlamp(true)
+        }
+        return true
+    }
+    /** Connection on which the lights were brought to full brightness ([headlampFull]). */
+    private var lampBoostedOn = -1L
 
     /**
      * Official Mammotion return, on the user's choice ("Recharge", [RouteOrchestrator.baseAction]), from wherever the

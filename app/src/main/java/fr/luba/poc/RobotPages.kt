@@ -231,7 +231,7 @@ private fun DevicePages(
             },
             onStop = robot::halt,
             startDemo = nav.demoMap,
-            onHeadlamp = { robot.headlamp(it) },
+            onHeadlamp = { robot.headlampSwitch(it) },
             onPause = robot::pause,
         )
             // Headlamp state read when the map opens or the link comes up, for the side bar button.

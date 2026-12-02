@@ -317,7 +317,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         driveLamp.armed(driving)
     }
     /** Headlamp on for the automatic drives in the dark ([DriveLamp]). */
-    private val driveLamp by lazy { DriveLamp({ cameraObserver.value.headlampOn }, { on -> headlamp(on) }, {
+    private val driveLamp by lazy { DriveLamp({ cameraObserver.value.headlampOn }, { on -> headlampSwitch(on) }, {
         val t = state.value.telemetry
         val garden = WeatherService.flow.value.location
         DriveLamp.dark(t.geoLat ?: garden?.lat, t.geoLon ?: garden?.lon, Clock.now())
@@ -581,6 +581,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         if (!it) status(tr("Headlamp: robot not connected", "Phare : robot non connecté"))
     }
     fun headlampRead(): Boolean = sensorProbes.headlampRead()
+    /** Headlamp on at full brightness ([RecoveryActions.headlampFull]); off is the plain switch. */
+    fun headlampSwitch(on: Boolean): Boolean = if (on) recovery.headlampFull() else headlamp(false)
     fun cameraEvent(text: String, fields: Map<String, Any?> = emptyMap()) = sensorProbes.cameraEvent(text, fields)
     fun resetSensorProbe() = sensorProbes.resetSensorProbe()
     /** Current telemetry subscription: vision streams added while the sensor probe is running. */

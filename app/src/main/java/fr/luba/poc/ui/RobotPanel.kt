@@ -1,5 +1,7 @@
 package fr.luba.poc.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import fr.luba.poc.map.headlampEnabled
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -266,6 +268,14 @@ fun ManualPage(robot: RobotBle, state: RobotUi, back: () -> Unit, modifier: Modi
                         "Page dédiée : carte qui suit le robot, caméra et joysticks ; gardé sur ce téléphone uniquement"),
                     value = trace?.let { "${it.kind.label} · ${MapCorrections.meters(it.lengthM)} m" }, onClick = onOpenRecord)
             }
+        }
+        // Headlamp: read when the page opens or the link comes up; a tap switches it (state unknown: a tap lights it).
+        LaunchedEffect(state.ready) { if (state.ready) robot.headlampRead() }
+        val lamp = state.camera.headlampOn
+        SettingsGroup(title = tr("Headlamp", "Phare")) {
+            SecondaryPillButton(if (lamp == true) tr("Turn the headlamp off", "Éteindre le phare") else tr("Turn the headlamp on", "Allumer le phare"),
+                { robot.headlampSwitch(lamp != true) }, Modifier.fillMaxWidth(), enabled = state.ready && headlampEnabled(state, demo = false))
+            KeyValueRow(tr("State", "État"), when (lamp) { true -> tr("on", "allumé"); false -> tr("off", "éteint"); null -> tr("unknown", "inconnu") })
         }
         SettingsGroup(title = tr("Mammotion task", "Tâche Mammotion")) {
             SecondaryPillButton(tr("Stop the Mammotion task", "Arrêter la tâche Mammotion"), robot::stopMammotionTask, Modifier.fillMaxWidth(),
