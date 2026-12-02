@@ -2386,3 +2386,9 @@ Version 1.32.24 (280): **Yuka mini size, narrow parts synced, docked heading, er
   near the base it is drawn along the learned exit line (`DockedHeading`). `DockedHeadingTest`.
 - **Error -1101** ("no channel between the charging area and a task area"): a warning, no longer a stop. 13:06 it came
   3 s after the app's own drive back to the base had replaced the refused Mammotion return, and stopped that drive.
+
+Version 1.32.25 (281): **Zone outlines bent round the charging station.**
+- A zone outline that would pass closer to the station than the sync keeps (its safety zone plus 15 cm, 1.17 m for the
+  Yuka mini) now bends round it, its corners rounded to 0.3 m, instead of the zone being refused ("record it with the
+  Mammotion app"). 2026-12-02 "Back patio plus Driveway" reaches 0.7 m in front of the dock: its outline passed 1.0 m
+  from it. `MapSyncNarrowTest.thePatioOutlineBendsRoundTheDock`.

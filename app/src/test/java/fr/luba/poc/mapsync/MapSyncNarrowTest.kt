@@ -43,6 +43,17 @@ class MapSyncNarrowTest {
         PointPlanner.tracePlan(map, trace, emptyList(), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M)
     }
 
+    /** The patio reaches 0.7 m in front of the dock: its outline bends round it instead of being refused. */
+    @Test fun thePatioOutlineBendsRoundTheDock() {
+        Geometry.useRobot("Yuka-MNLKJ5Z6")
+        val map = map()
+        val patio = map.shapes.first { it.id == 6291860916197913968L }
+        val dock = Point(-1.0852, -1.8876)
+        val trace = MapSyncPlanner.trace(SyncKind.ZONE, patio.points, station = dock, stationClearanceM = 1.17)
+        assertTrue(trace.zipWithNext().all { (a, b) -> Geometry.distance(dock, a, b) >= 1.17 })
+        PointPlanner.tracePlan(map, trace, emptyList(), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M)
+    }
+
     /** Two lawns joined by a strip: 0.52 m lets the Yuka mini through, 0.45 m is narrower than it plus its 2 × 2 cm. */
     @Test fun aStripSlightlyWiderThanTheRobotIsJoinedANarrowerOneIsRefused() {
         Geometry.useRobot("Yuka-MNLKJ5Z6")
