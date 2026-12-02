@@ -112,7 +112,8 @@ class MapSyncBenchTest {
     }
 
     @Test fun `a corrected zone is recorded again, the former one deleted afterwards, and its lost no-go zone recorded again`() {
-        val wider = ShapeOffset(1, 0L, "Back +0.3 m", 2L, MapCorrections.fingerprint(back), 0.3)
+        // +1 m: the outline passes outside the old zone, where the recording starts (never inside it, -1122).
+        val wider = ShapeOffset(1, 0L, "Back +1 m", 2L, MapCorrections.fingerprint(back), 1.0)
         bench.sim.deletedWith = mapOf(2L to listOf(3L))
         ready(wider)
         val wanted = MapCorrections.apply(map, listOf(wider)).map.shapes.single { it.id == 2L }.points

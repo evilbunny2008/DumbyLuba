@@ -123,7 +123,8 @@ class MapSyncRunnerTest {
     }
 
     @Test fun aCorrectedZoneIsRecordedFirstThenTheFormerOneIsDeleted() {
-        val grown = ShapeOffset(4, 0L, "Lawn +0.5 m", 101L, MapCorrections.fingerprint(lawn), 0.5)
+        // Grown by 1 m: its outline passes outside the old zone, where the recording starts (never inside it, -1122).
+        val grown = ShapeOffset(4, 0L, "Lawn +1 m", 101L, MapCorrections.fingerprint(lawn), 1.0)
         val robot = FakeRobot(RobotMap(listOf(lawn, bed), true, "BLE"), listOf(grown))
         // The firmware also removes the no-go zone of the deleted zone: it is recorded again from its former outline.
         robot.dropWith = mapOf(101L to listOf(201L))
@@ -137,6 +138,39 @@ class MapSyncRunnerTest {
         assertFalse(robot.map.shapes.any { it.id == 101L })
         assertTrue(robot.map.shapes.any { it.type == 1 })
         assertTrue(robot.corrections.isEmpty())
+    }
+
+    /**
+     * 2026-12-02 16:44: a zone made smaller has its whole new outline inside the old one, where the robot refuses to start
+     * recording (-1122). The old zone is deleted first, its corrected outline kept on the phone until it is recorded.
+     */
+    @Test fun aZoneMadeSmallerIsDeletedFirstAndKeptOnThePhoneUntilRecorded() {
+        val shrunk = ShapeOffset(4, 0L, "Lawn -0.5 m", 101L, MapCorrections.fingerprint(lawn), -0.5)
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(shrunk))
+        val run = runToEnd(robot)
+        assertEquals(run.message, SyncPhase.DONE, run.phase)
+        val calls = robot.calls
+        assertEquals(listOf("read", "save:1", "delete:101", "read"), calls.take(4))
+        assertTrue(calls.indexOf("delete:101") < calls.indexOf("start:0"))
+        assertEquals(1, calls.count { it == "delete:101" })
+        assertFalse(robot.map.shapes.any { it.id == 101L })
+        assertTrue(robot.map.shapes.any { it.id == 900L })
+        assertTrue(robot.corrections.isEmpty())
+    }
+
+    /** The recording fails after the old zone was deleted: its corrected outline stays on the phone, a zone to create. */
+    @Test fun aFailureAfterTheDeletionKeepsTheCorrectedOutlineOnThePhone() {
+        val shrunk = ShapeOffset(4, 0L, "Lawn -0.5 m", 101L, MapCorrections.fingerprint(lawn), -0.5)
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(shrunk))
+        robot.failTrace = "Robot error -363"
+        val run = runToEnd(robot)
+        assertEquals(SyncPhase.FAILED, run.phase)
+        val kept = robot.corrections.single() as AddedZone
+        assertFalse(kept.driven)
+        assertEquals("Lawn", kept.name)
+        assertEquals(MapCorrections.isAdded(kept.shapeId), true)
+        // Offered again as a zone to create, retraced 15 cm inside like a zone drawn on the phone.
+        assertEquals(SyncAction.CREATE, runBlocking { robot.differences() }.single().action)
     }
 
     /** 2026-12-02: robot left in its recording state by an earlier attempt; abandoned before driving to the outline. */
@@ -196,7 +230,8 @@ class MapSyncRunnerTest {
     }
 
     @Test fun anElementMissingAfterTheRecordingDeletesNothing() {
-        val grown = ShapeOffset(4, 0L, "Lawn +0.5 m", 101L, MapCorrections.fingerprint(lawn), 0.5)
+        // Grown by 1 m: its outline passes outside the old zone, where the recording starts (never inside it, -1122).
+        val grown = ShapeOffset(4, 0L, "Lawn +1 m", 101L, MapCorrections.fingerprint(lawn), 1.0)
         val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(grown))
         robot.recordedOutline = rect(60.0, 60.0, 3.0, 3.0)
         val run = runToEnd(robot)

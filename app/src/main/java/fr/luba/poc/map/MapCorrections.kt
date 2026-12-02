@@ -171,6 +171,11 @@ data class AddedZone(
     val name: String,
     val points: List<Point>,
     override val enabled: Boolean = true,
+    /**
+     * Recorded by driving (its outline is the outer side of the chassis). False for a zone kept on the phone while the
+     * sync replaces it in the robot ([fr.luba.poc.mapsync.MapSyncRunner]): an outline drawn on the phone.
+     */
+    val driven: Boolean = true,
 ) : MapCorrection {
     val shapeId: Long get() = MapCorrections.shapeId(id)
     override fun withEnabled(on: Boolean) = copy(enabled = on)

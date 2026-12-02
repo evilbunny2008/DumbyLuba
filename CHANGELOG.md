@@ -2414,3 +2414,11 @@ Version 1.32.29 (285): **"Charging station moved" named on the map.**
 - Self-check 29 (published by the Yuka mini on docking, 2026-12-02 16:35, dock pinned down in a new place) showed as
   the generic "Robot protection active": the panel now says the charging station moved and to set its position again
   in the Mammotion app (`SelfCheck.STATION_MOVED`).
+
+Version 1.32.30 (286): **A zone made smaller is replaced by deleting the old one first.**
+- The firmware refuses a recording started inside the zone being replaced, not only inside the other zones (2026-12-02
+  16:44, -1122: "Back patio plus Driveway" made smaller, its whole new outline inside the old one). The recording now
+  starts outside the old zone when the outline leaves it; otherwise the old zone is deleted first, its corrected
+  outline kept on the phone as a zone drawn there (`AddedZone.driven = false`, retraced 15 cm inside like an edited
+  zone) until the new one is recorded, so a failed recording leaves it to create on the next sync.
+  `MapSyncRunnerTest`: zone made smaller, failure after the deletion; the replace tests grow their zone by 1 m.

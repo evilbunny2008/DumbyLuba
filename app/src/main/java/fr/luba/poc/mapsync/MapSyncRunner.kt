@@ -1,6 +1,7 @@
 package fr.luba.poc.mapsync
 
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.map.AddedZone
 import fr.luba.poc.map.MapCorrection
 import fr.luba.poc.map.MapCorrections
 import fr.luba.poc.map.MapShape
@@ -231,9 +232,46 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
 
     private class Synced(val map: RobotMap, val lost: List<MapShape>)
 
+    /** Zone replaced by deleting the old one first: map after the deletion, elements it took, phone zone kept meanwhile. */
+    private class DeletedFirst(val map: RobotMap, val lost: List<MapShape>, val keptZone: Long)
+
+    /**
+     * Deletes the zone [previous] before its corrected outline is recorded, the outline first saved on the phone as a
+     * zone drawn there ([AddedZone], not driven): a recording that fails afterwards leaves it to be created by the next
+     * sync, instead of corrections to a zone the robot no longer has. Null after a failure (reported).
+     */
+    private suspend fun deleteFirst(item: SyncItem, previous: MapShape, before: RobotMap): DeletedFirst? {
+        val corrections = port.corrections()
+        val id = MapCorrections.nextId(corrections)
+        val name = MapCorrections.shapeName(previous)
+        val zone = AddedZone(id, System.currentTimeMillis(), tr("DumbyLuba zone $name (being replaced in the robot)", "Zone DumbyLuba $name (en cours de remplacement dans le robot)"),
+            name, item.outline, driven = false)
+        if (!port.saveCorrections(MapSyncPlanner.remaining(corrections, item) + zone)) {
+            fail(item.key, tr("The corrected outline could not be kept on the phone: the former zone was not deleted", "Le contour corrigé n'a pas pu être gardé sur le téléphone : l'ancienne zone n'a pas été supprimée"))
+            return null
+        }
+        port.log("map_sync_delete_first", tr("Former zone deleted before recording: the robot refuses a start inside it", "Ancienne zone supprimée avant l'enregistrement : le robot refuse un départ à l'intérieur"),
+            mapOf("key" to item.key, "previous" to previous.id, "keptZone" to id))
+        phase(SyncPhase.DELETING, item.key)
+        port.deleteElement(item.kind, previous.id)?.let { reason ->
+            fail(item.key, tr("The former zone was not deleted ($reason): its corrected outline is kept on the phone as a zone to create", "L'ancienne zone n'a pas été supprimée ($reason) : son contour corrigé est gardé sur le téléphone comme zone à créer"))
+            return null
+        }
+        val cleaned = port.readMap()
+        if (cleaned == null || cleaned.shapes.any { it.id == previous.id }) {
+            fail(item.key, tr("The deletion of the former zone could not be checked: check it in the Mammotion app", "La suppression de l'ancienne zone n'a pas pu être vérifiée : vérifiez-la dans l'app Mammotion"))
+            return null
+        }
+        val lost = MapSyncPlanner.lost(before, cleaned, setOf(previous.id))
+        if (lost.isNotEmpty()) port.log("map_sync_lost", tr("Elements removed by the robot with the former one", "Éléments supprimés par le robot avec l'ancien"),
+            mapOf("key" to item.key, "lost" to lost.map { it.id }))
+        return DeletedFirst(cleaned, lost, id)
+    }
+
     /** One element; null after a failure (already reported). */
-    private suspend fun sync(item: SyncItem, before: RobotMap): Synced? {
+    private suspend fun sync(item: SyncItem, initial: RobotMap): Synced? {
         mark(item.key, ItemStatus.ACTIVE)
+        var before = initial
         val inside = MapSyncPlanner.insideTaskArea(before, item.kind, item.previous?.id)
         var trace = MapSyncPlanner.startNear(item.trace, item.kind.closed, port.robotPosition(), inside)
         if (inside(trace.first())) {
@@ -241,6 +279,20 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 "Le contour n'a aucun point hors des zones existantes du robot pour démarrer : le robot refuse une nouvelle zone commencée à l'intérieur. Prolongez-le au-delà, ou enregistrez-la avec l'app Mammotion"))
             return null
         }
+        // The firmware also refuses a start inside the zone being replaced (-1122, 2026-12-02 16:44: "Back patio plus
+        // Driveway" made smaller, its whole new outline inside the old one). Started outside it when the outline leaves
+        // it, otherwise the old zone is deleted first, its corrected outline kept on the phone as a zone until recorded.
+        var deletedFirst: DeletedFirst? = null
+        val previous = item.previous
+        if (previous != null && item.kind == SyncKind.ZONE) {
+            val insideAll = MapSyncPlanner.insideTaskArea(before, item.kind)
+            if (insideAll(trace.first())) {
+                val outside = MapSyncPlanner.startNear(item.trace, item.kind.closed, port.robotPosition(), insideAll)
+                if (!insideAll(outside.first())) trace = outside
+                else deletedFirst = deleteFirst(item, previous, before) ?: return null
+            }
+        }
+        deletedFirst?.let { before = it.map }
         port.log("map_sync_item", item.title, mapOf("key" to item.key, "action" to item.action.name, "kind" to item.kind.name,
             "traceM" to item.traceM, "previous" to item.previous?.id, "corrections" to item.correctionIds))
         val here = port.robotPosition()
@@ -295,9 +347,8 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         }
         port.log("map_sync_recorded", tr("Element recorded by the robot", "Élément enregistré par le robot"), mapOf("key" to item.key, "hash" to created.id, "points" to created.points.size))
         var map = read
-        var lost = emptyList<MapShape>()
-        val previous = item.previous
-        if (previous != null) {
+        var lost = deletedFirst?.lost ?: emptyList()
+        if (previous != null && deletedFirst == null) {
             phase(SyncPhase.DELETING, item.key)
             port.deleteElement(item.kind, previous.id)?.let { reason ->
                 fail(item.key, tr("New element recorded but the former one was not deleted ($reason): delete it in the Mammotion app",
@@ -319,7 +370,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 mapOf("key" to item.key, "lost" to lost.map { it.id }))
             map = cleaned
         }
-        val kept = MapSyncPlanner.remaining(port.corrections(), item)
+        val kept = MapSyncPlanner.remaining(port.corrections(), item).filter { it.id != deletedFirst?.keptZone }
         val savedNote = if (item.correctionIds.isEmpty() || port.saveCorrections(kept)) null
             else tr("the corrections it replaces could not be removed from the phone: disable them", "les corrections qu'il remplace n'ont pas pu être retirées du téléphone : désactivez-les")
         mark(item.key, ItemStatus.DONE, listOfNotNull(tr("Mammotion element ${created.id}", "Élément Mammotion ${created.id}"), savedNote,
