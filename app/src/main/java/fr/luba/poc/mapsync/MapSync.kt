@@ -414,7 +414,7 @@ object MapSyncPlanner {
     }
 
     /** Joins closer than this are only taken without a turn: the bearing of a near point swings as the robot slides. */
-    const val JOIN_SHORT_M = 0.5
+    const val JOIN_SHORT_M = 0.4
     /** Pivot to face a join point beyond which a join nearer than [JOIN_SHORT_M] is put after the others, degrees. */
     const val JOIN_SHORT_TURN = 20.0
 

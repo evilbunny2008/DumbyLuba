@@ -2498,4 +2498,5 @@ Version 1.32.39 (295): **Headlamp on for automatic drives in the dark.**
   after the last drive, only if the app switched it on. `DriveLampTest`.
 - The outline join of 1.32.37 ranked every outline point by its turns, which on the map sync bench chose a join that
   took the robot out of the safe corridor (and misread an unwrapped heading, -928°). The join is nearest first again;
-  only a point nearer than 50 cm that needs a pivot of more than 20° to face is put after the others.
+  only a point nearer than 40 cm (the bench joins at about 50 cm) that needs a pivot of more than 20° to face is
+  put after the others.
