@@ -72,7 +72,9 @@ class DockExit(private val base: Point, private val approach: Point,
         if (along >= length - 0.05) return Step(0, axis, true)
         val heading = when {
             moved < START_M -> {
-                val expected = restHeading ?: axis
+                // Heading published on the dock when its exit line was learned, or the learned line itself: 2026-12-02
+                // 19:26, the dock pinned down, the robot published 154° on it (axis 156°) against 174° kept from before.
+                val expected = listOfNotNull(restHeading, axis).minBy { abs(RouteRecharge.headingError(it, reportedHeading)) }
                 val error = RouteRecharge.headingError(expected, reportedHeading)
                 if (!restChecked) {
                     check(abs(error) <= START_HEADING_DEG) {

@@ -15,6 +15,7 @@ coroutines = "1.8.1"
 camera = "1.4.2"
 jts = "1.20.0"
 zxing = "3.5.3"
+litert = "1.4.2"
 junit = "4.13.2"
 json = "20240303"
 robolectric = "4.16"
@@ -37,6 +38,7 @@ kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
 protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
 jts-core = { module = "org.locationtech.jts:jts-core", version.ref = "jts" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+litert = { module = "com.google.ai.edge.litert:litert", version.ref = "litert" }
 
 junit = { module = "junit:junit", version.ref = "junit" }
 json = { module = "org.json:json", version.ref = "json" }

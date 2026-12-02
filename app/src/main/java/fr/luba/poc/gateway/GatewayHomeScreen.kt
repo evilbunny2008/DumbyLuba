@@ -66,7 +66,7 @@ object GatewayPhoneChecks {
  * (map, mowing) belong to the pilot phone and stay reachable from the Service tab.
  */
 @Composable
-fun GatewayHomeScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
+fun GatewayHomeScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier, visionCard: @Composable () -> Unit = {}) {
     val context = LocalContext.current
     val colors = MammotionColors
     val status by GatewayService.status.collectAsStateWithLifecycle()
@@ -102,6 +102,7 @@ fun GatewayHomeScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier)
             KeyValueRow("Robot", status.robot.label)
             KeyValueRow(tr("Pilot", "Pilote"), status.pilot ?: tr("none", "aucun"))
         }
+        visionCard()
         SettingsGroup(title = tr("This phone", "Ce téléphone")) {
             checks.forEach { check ->
                 KeyValueRow(check.label, check.detail)

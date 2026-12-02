@@ -99,6 +99,15 @@ class GatewayLink private constructor(private val host: String, private val port
     /** Gateway updated over Wi-Fi (ESP32): it receives the [GatewayOta.duringMowing] setting. */
     val supportsOta: Boolean get() = channel?.capabilities?.contains(GatewayProtocol.CAP_OTA) == true
 
+    /** Gateway watching the robot's camera during automatic drives ([GatewayProtocol.VISION]). */
+    val supportsVision: Boolean get() = channel?.capabilities?.contains(GatewayProtocol.CAP_VISION) == true
+    /** Automatic drive in progress: the gateway's camera watch is armed. Sent on change and again after a reconnection. */
+    @Volatile var visionArmed = false
+        set(value) { if (field != value) { field = value; pushVision() } }
+    private fun pushVision() {
+        if (!closed && supportsVision) outbox.offer(Frame(GatewayProtocol.VISION, byteArrayOf(if (visionArmed) 1 else 0)))
+    }
+
     /** Sends the pilot settings; no effect if the gateway does not know them (no unknown frame sent). */
     fun pushConfig() {
         if (!closed && supportsOta) outbox.offer(Frame(GatewayProtocol.CONFIG, GatewayProtocol.config(GatewayOta.duringMowing)))
@@ -130,6 +139,7 @@ class GatewayLink private constructor(private val host: String, private val port
             if (opened.capabilities.contains(GatewayProtocol.CAP_AUTONOMY)) outbox.offer(Frame(LegFrames.LEG_HELLO))
             pushConfig()
             outbox.offer(Frame(GatewayProtocol.OPEN, GatewayProtocol.open(address, name)))
+            if (visionArmed) pushVision()
             listener.onEvent(this, "gateway_open", tr("Gateway authenticated; robot Bluetooth connection requested",
                 "Passerelle authentifiée ; connexion Bluetooth du robot demandée"))
             var resumed = false
@@ -150,6 +160,7 @@ class GatewayLink private constructor(private val host: String, private val port
                     outbox.offerFirst(Frame(GatewayProtocol.OPEN, GatewayProtocol.open(address, name)))
                     if (opened.capabilities.contains(GatewayProtocol.CAP_AUTONOMY)) outbox.offerFirst(Frame(LegFrames.LEG_HELLO))
                     pushConfig()
+                    if (visionArmed) pushVision()
                     writer = startWriter(opened)
                     resumed = true
                     listener.onEvent(this, "gateway_resumed", tr("Gateway reached again", "Passerelle de nouveau jointe"))

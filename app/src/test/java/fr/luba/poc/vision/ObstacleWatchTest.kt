@@ -1,0 +1,84 @@
+package fr.luba.poc.vision
+
+import fr.luba.poc.gateway.GatewayProtocol
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ObstacleWatchTest {
+    private val carAhead = Detection("car", 0.7f, 0.1f, 0.3f, 0.9f, 0.95f)
+
+    @Test fun aCarCloseAheadStopsOnceSeenInTwoOfThreeFrames() {
+        val watch = ObstacleWatch().apply { arm() }
+        assertEquals(ObstacleWatch.Decision.None, watch.frame(listOf(carAhead), 1000, 1000))
+        assertEquals(ObstacleWatch.Decision.None, watch.frame(emptyList(), 1200, 1200))
+        val stop = watch.frame(listOf(carAhead), 1400, 1400)
+        assertTrue(stop is ObstacleWatch.Decision.Stop)
+        assertEquals("car", (stop as ObstacleWatch.Decision.Stop).detection?.label)
+        assertFalse(stop.stale)
+    }
+
+    @Test fun aSingleFalseDetectionNeverStops() {
+        val watch = ObstacleWatch().apply { arm() }
+        var t = 0L
+        repeat(10) { k ->
+            t += 200
+            val decision = watch.frame(if (k % 3 == 0) listOf(carAhead) else emptyList(), t, t)
+            assertEquals(ObstacleWatch.Decision.None, decision)
+        }
+    }
+
+    @Test fun afterAStopTheWatchHoldsWhileThePilotStops() {
+        val watch = ObstacleWatch().apply { arm() }
+        watch.frame(listOf(carAhead), 0, 0)
+        assertTrue(watch.frame(listOf(carAhead), 200, 200) is ObstacleWatch.Decision.Stop)
+        assertEquals(ObstacleWatch.Decision.None, watch.frame(listOf(carAhead), 400, 400))
+        assertEquals(ObstacleWatch.Decision.None, watch.frame(listOf(carAhead), 600, 600))
+        assertTrue(watch.frame(listOf(carAhead), 5300, 5300) is ObstacleWatch.Decision.Stop)
+    }
+
+    @Test fun farSideOrHarmlessObjectsDoNotBlock() {
+        assertFalse(ObstacleRules.blocking(Detection("car", 0.9f, 0.4f, 0.1f, 0.5f, 0.3f)))      // far: small, high in the frame
+        assertFalse(ObstacleRules.blocking(Detection("person", 0.9f, 0.0f, 0.4f, 0.15f, 0.95f))) // beside the way
+        assertFalse(ObstacleRules.blocking(Detection("car", 0.3f, 0.2f, 0.3f, 0.8f, 0.95f)))     // unsure
+        assertFalse(ObstacleRules.blocking(Detection("kite", 0.9f, 0.2f, 0.3f, 0.8f, 0.95f)))    // not an obstacle kind
+        assertTrue(ObstacleRules.blocking(Detection("dog", 0.6f, 0.45f, 0.5f, 0.6f, 0.7f)))
+        assertTrue(ObstacleRules.blocking(Detection("car", 0.6f, 0.0f, 0.0f, 1.0f, 0.5f)))       // fills the frame
+    }
+
+    @Test fun aLostStreamStopsOnlyWhileDrivingAndOnceItWasLive() {
+        val watch = ObstacleWatch().apply { arm() }
+        assertEquals(ObstacleWatch.Decision.None, watch.tick(moving = true, now = 60_000))   // first frame still awaited
+        watch.frame(emptyList(), 60_000, 60_000)
+        assertEquals(ObstacleWatch.Decision.None, watch.tick(moving = true, now = 61_400))
+        assertEquals(ObstacleWatch.Decision.None, watch.tick(moving = false, now = 62_000))
+        val stop = watch.tick(moving = true, now = 61_600)
+        assertTrue(stop is ObstacleWatch.Decision.Stop && stop.stale)
+    }
+
+    @Test fun modelOutputsAreToldApartWhateverTheirOrder() {
+        val labels = listOf("person", "bicycle", "car")
+        val boxes = floatArrayOf(0.3f, 0.1f, 0.95f, 0.9f, 0f, 0f, 0f, 0f)
+        val classes = floatArrayOf(2f, 0f)
+        val scores = floatArrayOf(0.81f, 0.1f)
+        val count = floatArrayOf(1f)
+        for (order in listOf(listOf(boxes, classes, scores, count), listOf(scores, count, boxes, classes))) {
+            val found = ObstacleDetector.decode(order, labels)
+            assertEquals(1, found.size)
+            assertEquals(Detection("car", 0.81f, 0.1f, 0.3f, 0.9f, 0.95f), found[0])
+        }
+    }
+
+    @Test fun pilotTextIsRebuiltFromTheWire() {
+        assertTrue(VisionStopWire.display(VisionStopWire.obstacle(carAhead)).contains("(70 %)"))
+        assertTrue(VisionStopWire.display(VisionStopWire.stale(1.6)).contains("1.6"))
+        assertNull(ObstacleRules.nearest(emptyList()))
+    }
+
+    @Test fun theGatewayAnnouncesItsCameraWatch() {
+        val caps = GatewayProtocol.capabilities(GatewayProtocol.Frame(GatewayProtocol.WELCOME, GatewayProtocol.welcome()))
+        assertTrue(GatewayProtocol.CAP_VISION in caps)
+    }
+}

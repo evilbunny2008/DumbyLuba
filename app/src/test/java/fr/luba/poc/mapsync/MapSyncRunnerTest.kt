@@ -158,6 +158,30 @@ class MapSyncRunnerTest {
         assertTrue(robot.corrections.isEmpty())
     }
 
+    /** Deleting first is listed before the start; a run without it (map changed since) deletes nothing. */
+    @Test fun deletingFirstIsShownBeforeTheStartAndNeverDoneOtherwise() {
+        val shrunk = ShapeOffset(4, 0L, "Lawn -0.5 m", 101L, MapCorrections.fingerprint(lawn), -0.5)
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(shrunk))
+        assertTrue(runBlocking { robot.differences() }.single().deletesFirst)
+        val grown = ShapeOffset(4, 0L, "Lawn +1 m", 101L, MapCorrections.fingerprint(lawn), 1.0)
+        assertFalse(MapSyncPlanner.differences(robot.map, MapCorrections.apply(robot.map, listOf(grown)), listOf(grown)).single().deletesFirst)
+    }
+
+    /** What the robot deletes with a zone deleted first is on the phone at once, and leaves it once recorded again. */
+    @Test fun elementsRemovedWithAZoneDeletedFirstAreKeptOnThePhoneThenRecordedAgain() {
+        val shrunk = ShapeOffset(4, 0L, "Lawn -0.5 m", 101L, MapCorrections.fingerprint(lawn), -0.5)
+        val path = MapShape(301L, 2, listOf(Point(19.0, 6.0), Point(23.0, 6.0)), "")
+        val dot = MapShape(302L, 2, listOf(Point(5.0, 5.0)), "")
+        val robot = FakeRobot(RobotMap(listOf(lawn, bed, path, dot), true, "BLE"), listOf(shrunk))
+        robot.dropWith = mapOf(101L to listOf(201L, 301L, 302L))
+        robot.failTrace = "Robot error -2804"
+        val run = runToEnd(robot)
+        assertEquals(SyncPhase.FAILED, run.phase)
+        // The zone, the no-go zone and the passage are on the phone; the single-point element cannot be.
+        val kinds = robot.corrections.map { it.javaClass.simpleName }.sorted()
+        assertEquals(listOf("AddedNoGo", "AddedPassage", "AddedZone"), kinds)
+    }
+
     /** The recording fails after the old zone was deleted: its corrected outline stays on the phone, a zone to create. */
     @Test fun aFailureAfterTheDeletionKeepsTheCorrectedOutlineOnThePhone() {
         val shrunk = ShapeOffset(4, 0L, "Lawn -0.5 m", 101L, MapCorrections.fingerprint(lawn), -0.5)

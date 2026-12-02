@@ -358,6 +358,25 @@ class GatewayRobot(
             observer.view.telemetry.let { t -> Point(t.x ?: approach.x, t.y ?: approach.y).distance(approach) * 100 })
     }
 
+    /**
+     * Stop decided by the camera watch ([fr.luba.poc.vision.GatewayVision]), whoever drives the robot: the pilot is told
+     * first (it ends its drive), then the gateway's own tracking is interrupted or, for a drive of the pilot, the safety
+     * stop is written ahead of its pending writes (the gateway numbers every frame). Written again 0.4 s and 1 s later,
+     * in case a setpoint of the pilot got through before it stopped. Blocking until the first stop is confirmed: called
+     * off the main thread.
+     */
+    fun visionStop(wire: String, reason: String) {
+        synchronized(lock) { pilot }?.event(GatewayProtocol.VISION_STOP_EVENT, wire)
+        if (autonomy.running) { autonomy.abort(0, reason); report(reason); return }
+        val gen = synchronized(lock) { if (!ready) return; generation }
+        val outcome = emergencyWrite(gen)
+        for (after in longArrayOf(400, 1000)) timer.schedule({
+            if (synchronized(lock) { generation == gen && ready }) urgentStop(reason, null)
+        }, after, TimeUnit.MILLISECONDS)
+        report("$reason — ${GatewayWireText.display(outcome)}")
+        trace("vision_stop", reason, mapOf("wire" to wire, "outcome" to outcome))
+    }
+
     fun write(from: GatewayPilot, frame: ByteArray) {
         // A pilot writing during autonomous tracking takes control back: tracking stops (robot stopped) first.
         if (autonomy.running) autonomy.abort(0, "Écriture du pilote pendant le suivi autonome")

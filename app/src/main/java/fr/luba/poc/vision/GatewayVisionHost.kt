@@ -1,0 +1,117 @@
+package fr.luba.poc.vision
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.os.Build
+import android.os.PowerManager
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import fr.luba.poc.Clock
+import fr.luba.poc.auth.CloudUi
+import fr.luba.poc.auth.CloudViewModel
+import fr.luba.poc.ble.RobotBle
+import fr.luba.poc.camera.CameraController
+import fr.luba.poc.camera.stopCamera
+import fr.luba.poc.i18n.tr
+import fr.luba.poc.ui.components.InfoNote
+import fr.luba.poc.ui.components.KeyValueRow
+import fr.luba.poc.ui.components.LubaCheckRow
+import fr.luba.poc.ui.components.NoteTone
+import fr.luba.poc.ui.components.SettingsGroup
+import fr.luba.poc.ui.components.StatusNote
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/** Minimum gap between two stream requests of the gateway (a refused token is not retried in a loop). */
+private const val REQUEST_GAP_MS = 30_000L
+/** The robot's front camera (Agora uid 1). */
+private const val FRONT_CAMERA = 1
+
+private fun thermal(context: Context): Int =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) context.getSystemService(PowerManager::class.java)?.currentThermalStatus ?: 0 else 0
+
+/**
+ * Gateway side of [GatewayVision], always composed on the gateway phone: requests the robot's camera stream while the
+ * watch wants it (shown by [fr.luba.poc.camera.CameraHost]'s thumbnail, which must stay on screen to decode), analyses
+ * snapshots at [GatewayVision.intervalMs] and stops the stream once the watch no longer wants it.
+ */
+@Composable
+fun GatewayVisionHost(robot: RobotBle, cloud: CloudViewModel, cloudState: CloudUi) {
+    val context = LocalContext.current
+    val vision by GatewayVision.status.collectAsStateWithLifecycle()
+    val camera = cloudState.camera
+    val playing = camera.credentials != null
+    var lastRequest by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        GatewayVision.load(context)
+        while (true) { GatewayVision.tick(); delay(250) }
+    }
+    LaunchedEffect(vision.wanted, cloudState.connected, playing, camera.busy) {
+        if (vision.wanted && cloudState.connected && !playing && !camera.busy) {
+            val wait = lastRequest + REQUEST_GAP_MS - Clock.now()
+            if (wait > 0) delay(wait)
+            lastRequest = Clock.now()
+            CameraController.select(FRONT_CAMERA)
+            cloud.requestCamera()
+        } else if (!vision.wanted && (playing || camera.busy) && !CameraController.pageVisible) {
+            stopCamera(robot, cloud, cloud.state.value)
+        }
+    }
+    LaunchedEffect(vision.wanted, playing) {
+        if (!vision.wanted || !playing) { GatewayVision.streamLost(); return@LaunchedEffect }
+        val detector = withContext(Dispatchers.Default) { runCatching { ObstacleDetector.create(context) } }.getOrElse {
+            GatewayVision.failed(tr("Detector not loaded: ${it.message ?: it.javaClass.simpleName}", "Détecteur non chargé : ${it.message ?: it.javaClass.simpleName}"))
+            return@LaunchedEffect
+        }
+        // Any failure of the analysis ends the watch with its reason: it must never take the gateway app (and with it
+        // the robot's Bluetooth link) down, as on 2026-12-02 19:26 and 19:30.
+        try {
+            while (true) {
+                delay(GatewayVision.intervalMs(thermal(context)))
+                if (CameraController.firstFrameAt == null) continue
+                val shot = CameraController.snapshot() ?: continue
+                if (shot.jpeg.isEmpty()) continue
+                withContext(Dispatchers.Default) {
+                    val bitmap = BitmapFactory.decodeByteArray(shot.jpeg, 0, shot.jpeg.size) ?: return@withContext
+                    val found = try { detector.detect(bitmap) } finally { bitmap.recycle() }
+                    GatewayVision.frame(context, found, shot.frameAt?.takeIf { it > 0 } ?: Clock.now(), shot.jpeg, detector.lastMs)
+                }
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Throwable) {
+            GatewayVision.failed(tr("Analysis stopped: ${error.message ?: error.javaClass.simpleName}", "Analyse arrêtée : ${error.message ?: error.javaClass.simpleName}"))
+        } finally { runCatching { detector.close() } }
+    }
+}
+
+/** Gateway home card: switch, account requirement and the watch's state. */
+@Composable
+fun GatewayVisionCard(cloudConnected: Boolean) {
+    val context = LocalContext.current
+    val vision by GatewayVision.status.collectAsStateWithLifecycle()
+    SettingsGroup(title = tr("Camera obstacle watch", "Surveillance d'obstacles par caméra")) {
+        LubaCheckRow(title = tr("Stop the robot when the camera sees an obstacle", "Arrêter le robot quand la caméra voit un obstacle"),
+            checked = vision.enabled, onCheckedChange = { GatewayVision.setEnabled(context, it) })
+        if (vision.enabled && !cloudConnected) StatusNote(tr("Sign in to the Mammotion account on this phone (Me tab): the camera stream comes through it.",
+            "Connectez le compte Mammotion sur ce téléphone (onglet Moi) : le flux caméra passe par lui."), tone = NoteTone.WARNING)
+        if (vision.enabled) {
+            KeyValueRow(tr("State", "État"), vision.text)
+            if (vision.live) KeyValueRow(tr("Analysis", "Analyse"), "${vision.inferenceMs} ms")
+            vision.lastStop?.let { KeyValueRow(tr("Last stop", "Dernier arrêt"), it) }
+        }
+        InfoNote(tr("During the pilot's automatic drives (routes, drives to a point, map sync) this phone watches the robot's front camera: a person, animal, vehicle or furniture close ahead, or the image lost while driving, stops the robot. The robot's own sensors still apply.",
+            "Pendant les trajets automatiques du pilote (parcours, trajets vers un point, synchronisation de carte), ce téléphone surveille la caméra avant du robot : une personne, un animal, un véhicule ou un meuble proche devant, ou l'image perdue en roulant, arrête le robot. Les capteurs du robot restent actifs."),
+            Modifier.fillMaxWidth())
+    }
+}

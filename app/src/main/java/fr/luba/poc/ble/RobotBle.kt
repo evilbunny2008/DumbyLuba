@@ -45,6 +45,7 @@ import fr.luba.poc.gateway.GatewayScanFailed
 import fr.luba.poc.gateway.GatewayService
 import fr.luba.poc.gateway.KeepaliveLoss
 import fr.luba.poc.gateway.PhoneWifi
+import fr.luba.poc.vision.VisionStopWire
 import fr.luba.poc.history.BlackBoxCommand
 import fr.luba.poc.history.BlackBoxNote
 import fr.luba.poc.history.BlackBoxRecorder
@@ -306,7 +307,12 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             val setpoint: MotionSetpoints.Setpoint? = null) : Operation
         data object Rssi : Operation
     }
-    internal fun update(block: (RobotUi) -> RobotUi) { mutable.value = block(mutable.value) }
+    internal fun update(block: (RobotUi) -> RobotUi) {
+        mutable.value = block(mutable.value)
+        // Gateway camera watch armed for the app's automatic drives (routes, drives to a point, map sync), never for the
+        // joysticks, the obstacle learning (it drives into obstacles on purpose) or the firmware's own mowing.
+        (gatt as? GatewayLink)?.visionArmed = mutable.value.let { it.robotRoute.running || it.navTest.running }
+    }
     internal var connectionId = 0L
     private var operationStarted = 0L
     private var stopRequestedAt = 0L
@@ -864,6 +870,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             event(kind, text, fields + mapOf("sinceConnectMs" to SystemClock.elapsedRealtime() - connectRequestedAt, "closing" to closing))
             alerts.gatewayEvent(kind, text)
             if (kind == "gateway_" + GatewayProtocol.OTA_BEGIN_EVENT) routes.gatewayUpdateAnnounced(text)
+            if (kind == "gateway_" + GatewayProtocol.VISION_STOP_EVENT) visionStopped(text)
             // Wi-Fi cut during autonomous tracking: the link is resumed, the robot carries on alone.
             if (kind == "gateway_outage") { gatewayOutageSince = SystemClock.elapsedRealtime(); update { it.copy(gatewayOutage = true) } }
             if (kind == "gateway_resumed") {
@@ -2136,6 +2143,18 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         }
 
         override fun log(kind: String, text: String, fields: Map<String, Any?>) = event(kind, text, fields)
+    }
+
+    /**
+     * The gateway's camera saw an obstacle ahead, or lost the image, during an automatic drive and has already stopped
+     * the robot: the drive ends here, like an on-screen STOP (mowing progress kept for the resume).
+     */
+    private fun visionStopped(wire: String) {
+        val reason = VisionStopWire.display(wire)
+        if (!state.value.let { it.robotRoute.running || it.navTest.running }) return
+        routes.cancelLiftResume(reason)
+        requestStop(false, reason, intentional = true)
+        status(reason)
     }
 
     /** Saves the recorded shape as a local correction and ends the recording. */

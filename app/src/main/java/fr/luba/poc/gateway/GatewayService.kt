@@ -27,6 +27,7 @@ import fr.luba.poc.MainActivity
 import fr.luba.poc.ble.GattLink
 import fr.luba.poc.i18n.I18n
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.vision.GatewayVision
 import fr.luba.poc.protocol.ModelSupport
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -151,6 +152,8 @@ class GatewayService : Service() {
             }, onRemember = { address, name -> GatewayConfig.saveRobot(this, address, name) }, hostCheck = { health()?.autonomyFailure() }, cuttingCheck = { health()?.cuttingFailure() }, tilt = { tilt?.current()?.first },
                 trace = { event, detail, fields -> log.write(event, detail, fields) })
             robot = shared
+            GatewayVision.autonomyRunning = { shared.autonomy.running }
+            GatewayVision.stopper = shared::visionStop
             tilt = PhoneTiltSensor(this).also { it.start() }
             instance = this
             GatewayConfig.robot(this)?.let { (address, name) -> shared.connect(address, name) }
@@ -360,6 +363,7 @@ class GatewayService : Service() {
         // Pilot plugged in: safety stop written by the gateway, pilot told, then Bluetooth closed. Off the main thread
         // (up to a few seconds if GATT lags); CPU and Wi-Fi locks kept until the end.
         val shared = robot; robot = null
+        GatewayVision.stopper = null; GatewayVision.autonomyRunning = { false }
         val current = admission.current
         val cpu = wake; wake = null
         val radio = wifi; wifi = null

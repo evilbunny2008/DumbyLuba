@@ -31,8 +31,8 @@ android {
         applicationId = "fr.luba.poc"
         minSdk = 26
         targetSdk = 37
-        versionCode = 286
-        versionName = "1.32.30"
+        versionCode = 288
+        versionName = "1.32.32"
         testInstrumentationRunner = "fr.luba.poc.planning.PlannerDeviceBenchmark"
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -107,6 +107,8 @@ dependencies {
     implementation(libs.jts.core)
     // Gateway pairing: QR code drawn on the gateway, read by the pilot's camera.
     implementation(libs.zxing.core)
+    // Obstacle vision on the gateway (EfficientDet-Lite0, assets/vision): TensorFlow Lite interpreter, no other dependency.
+    implementation(libs.litert)
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)

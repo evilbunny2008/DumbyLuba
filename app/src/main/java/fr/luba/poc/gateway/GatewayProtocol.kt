@@ -43,6 +43,14 @@ object GatewayProtocol {
      * with the [OTA_BEGIN_EVENT] event. A gateway that does not announce it never receives [CONFIG].
      */
     const val CAP_OTA = "ota"
+    /**
+     * The gateway watches the robot's camera during automatic drives ([fr.luba.poc.vision.GatewayVision]): it accepts
+     * the [VISION] frame and reports its stops with [VISION_STOP_EVENT]. A gateway that does not announce it never
+     * receives [VISION] (an unknown frame closes the session).
+     */
+    const val CAP_VISION = "vision"
+    /** Event (EVENT frame): the gateway stopped the robot on what its camera saw ([fr.luba.poc.vision.VisionStopWire]). */
+    const val VISION_STOP_EVENT = "vision_stop"
     /** Event (EVENT frame): the gateway is about to restart for an update; robot stopped, back in ~1 min. */
     const val OTA_BEGIN_EVENT = "ota_begin"
     /** [CONFIG] setting: update accepted while the pilot holds the robot (mowing in progress). */
@@ -56,7 +64,7 @@ object GatewayProtocol {
      * line, so it changes nothing for them; the ESP32 does not send it.
      */
     private const val APP_LINE = "app="
-    fun welcome(capabilities: List<String> = listOf(CAP_AUTONOMY, CAP_DOCK_EXIT, CAP_ACCESSORY), appVersion: String? = BuildConfig.VERSION_NAME): ByteArray =
+    fun welcome(capabilities: List<String> = listOf(CAP_AUTONOMY, CAP_DOCK_EXIT, CAP_ACCESSORY, CAP_VISION), appVersion: String? = BuildConfig.VERSION_NAME): ByteArray =
         (GATEWAY_NAME + (if (capabilities.isEmpty()) "" else "\ncaps=" + capabilities.joinToString(",")) +
             (appVersion?.let { "\n$APP_LINE$it" } ?: "")).toByteArray(Charsets.UTF_8)
     fun capabilities(welcome: Frame): Set<String> = welcome.text().lineSequence().drop(1).firstOrNull { it.startsWith("caps=") }
@@ -128,6 +136,8 @@ object GatewayProtocol {
     const val CLOSE = 0x60
     /** Pilot settings ([config]); only towards a gateway that announces [CAP_OTA]. */
     const val CONFIG = 0x61
+    /** Automatic drive in progress on the pilot (1) or not (0): the gateway's camera watch is armed; only with [CAP_VISION]. */
+    const val VISION = 0x62
 
     // Both directions
     const val PING = 0x50

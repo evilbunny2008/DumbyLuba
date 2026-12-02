@@ -83,6 +83,11 @@ data class SyncItem(
     val warnings: List<String> = emptyList(),
     /** Element the robot removed together with a replaced zone, recorded again from its former outline. */
     val recreated: Boolean = false,
+    /**
+     * Replaced zone whose whole new outline lies inside the current one, where the robot refuses to start recording
+     * (-1122): the current zone is deleted first. Shown before the sync starts; never done without it.
+     */
+    val deletesFirst: Boolean = false,
 ) {
     val possible: Boolean get() = refusal == null && trace.size >= 2
     val traceM: Double get() = trace.zipWithNext().sumOf { (a, b) -> a.distance(b) }
@@ -164,7 +169,16 @@ object MapSyncPlanner {
                 else item("replace:$id", SyncAction.REPLACE, kind, shape, before, ids, robot, station, check, stationClearanceM)
             }
         }
-        return ordered(items)
+        return ordered(items.map { item -> if (needsDeleteFirst(raw, item)) item.copy(deletesFirst = true, warnings = item.warnings + tr(
+            "Its whole new outline lies inside the current zone, where the robot refuses to start recording: the current zone is deleted from the robot first, with the passages and no-go zones inside it, then recorded again. If the recording fails, the corrected outline stays on the phone as a zone to create.",
+            "Tout son nouveau contour est à l'intérieur de la zone actuelle, où le robot refuse de démarrer un enregistrement : la zone actuelle est d'abord supprimée du robot, avec les passages et zones interdites qu'elle contient, puis enregistrée de nouveau. Si l'enregistrement échoue, le contour corrigé reste sur le téléphone comme zone à créer.")) else item })
+    }
+
+    /** Replaced zone with no point of its outline outside the robot's zones, its own included ([SyncItem.deletesFirst]). */
+    fun needsDeleteFirst(raw: RobotMap, item: SyncItem): Boolean {
+        if (item.action != SyncAction.REPLACE || item.kind != SyncKind.ZONE || item.previous == null || item.trace.size < 2) return false
+        val inside = insideTaskArea(raw, item.kind)
+        return densify(item.trace, JOIN_STEP_M).all(inside)
     }
 
     /** Zones, then passages, then no-go zones; stable inside each kind. */

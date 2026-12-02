@@ -1,5 +1,7 @@
 package fr.luba.poc
 
+import fr.luba.poc.vision.GatewayVisionCard
+import fr.luba.poc.vision.GatewayVisionHost
 import android.app.Activity
 import android.content.Intent
 import android.widget.Toast
@@ -118,6 +120,8 @@ internal fun BoxScope.RobotPages(
         Tab.Moi -> MeTab(nav, cloud, cloudState, localOnly, alerts, onShowAlerts, me)
     }
     RobotOverlays(robot, state, cloud, cloudState, finishingFor)
+    // Phone on the robot: camera obstacle watch during the pilot's automatic drives.
+    if (isGateway) GatewayVisionHost(robot, cloud, cloudState)
 }
 
 /** How the account map relates to the robot of the Device pages. */
@@ -150,7 +154,7 @@ private fun DevicePages(
     when (nav.page) {
         // Phone mounted on the robot: its home screen is the gateway's (pairing QR code, state, checks).
         DevicePage.HOME -> if (isGateway)
-            GatewayHomeScreen(onOpenSettings = { nav.openService(ServicePage.RELAY.key) })
+            GatewayHomeScreen(onOpenSettings = { nav.openService(ServicePage.RELAY.key) }, visionCard = { GatewayVisionCard(cloudState.connected) })
         else HomeScreen(
             state = panels,
             cloudState = cloudState,

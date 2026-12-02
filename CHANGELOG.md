@@ -2422,3 +2422,27 @@ Version 1.32.30 (286): **A zone made smaller is replaced by deleting the old one
   outline kept on the phone as a zone drawn there (`AddedZone.driven = false`, retraced 15 cm inside like an edited
   zone) until the new one is recorded, so a failed recording leaves it to create on the next sync.
   `MapSyncRunnerTest`: zone made smaller, failure after the deletion; the replace tests grow their zone by 1 m.
+
+Version 1.32.31 (287): **Deleting a zone first only once shown, what goes with it kept on the phone.**
+- 2026-12-02 16:54-16:57: 1.32.30 deleted "Back patio plus Driveway", "Front driveway" and "Driveway" before
+  recordings that then failed (link lost, -2804, -2801, stopped by the user), and seven passages went with them.
+- A zone is only deleted before its recording when the sync listed it (`SyncItem.deletesFirst`, shown as a warning on
+  the item and in red in the start dialog, with what lies inside it); a run where the robot map changed since fails
+  instead, deleting nothing.
+- Elements the robot removes with a deleted zone are kept on the phone at once (zone, no-go zone, passage), each removed
+  once recorded again; single-point elements cannot be driven again and are only logged (`map_sync_lost_kept`).
+  `MapSyncRunnerTest`.
+
+Version 1.32.32 (288): **The gateway watches the robot's camera during automatic drives.**
+- 2026-12-02 16:56: during a map sync the mower drove into the car; its ultrasonic slots stayed at 0 and only the lift
+  (-2801) and tilt (-1004) stopped it.
+- The gateway phone, with the Mammotion account signed in on it, takes the robot's front camera stream while the pilot
+  runs a route, a drive to a point or a map sync (frame `VISION` 0x62, capability `vision`; never for the joysticks,
+  the obstacle learning or the firmware's own mowing), and runs EfficientDet-Lite0 (COCO, int8, `assets/vision`, LiteRT
+  interpreter 1.4.2) on it 5 times a second (2.5 then 1 at thermal levels 2 and 3).
+- A person, animal, vehicle or piece of furniture close ahead (lower part of the frame or a large share of it, middle
+  60 %), seen in 2 of the last 3 frames, stops the robot from the gateway over Bluetooth, the gateway's own tracking
+  included, and the pilot ends its drive with a critical alert (`vision_stop`); the frame is kept in `files/vision`
+  (last 30). Once the stream has shown an image, 1.5 s without a new one while driving stops it too.
+- The stream is kept 2 min after a drive so the next one starts with the view up; the gateway home screen has the
+  switch and the watch's state. `ObstacleWatchTest`.

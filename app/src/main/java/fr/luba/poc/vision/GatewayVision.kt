@@ -1,0 +1,152 @@
+package fr.luba.poc.vision
+
+import android.content.Context
+import androidx.core.content.edit
+import fr.luba.poc.Clock
+import fr.luba.poc.i18n.tr
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+import java.util.Locale
+import java.util.concurrent.Executors
+
+/**
+ * Wire text of the gateway's camera stop ([fr.luba.poc.gateway.GatewayProtocol.VISION_STOP_EVENT]): `label|score`
+ * for an obstacle, `stale|seconds` for a stream that stopped arriving. The pilot rebuilds the text in its language.
+ */
+object VisionStopWire {
+    const val STALE = "stale"
+    fun obstacle(detection: Detection) = "${detection.label}|${"%.2f".format(Locale.ROOT, detection.score)}"
+    fun stale(seconds: Double) = "$STALE|${"%.1f".format(Locale.ROOT, seconds)}"
+
+    /** Text shown on the pilot. */
+    fun display(wire: String): String {
+        val (kind, value) = wire.split('|', limit = 2).let { it[0] to it.getOrNull(1)?.toDoubleOrNull() }
+        return if (kind == STALE) tr("Gateway camera: no image for ${value ?: "?"} s while driving, robot stopped",
+            "Caméra de la passerelle : aucune image depuis ${value ?: "?"} s en roulant, robot arrêté")
+        else tr("Gateway camera: ${ObstacleRules.label(kind)} ahead${value?.let { " (${(it * 100).toInt()} %)" } ?: ""}, robot stopped",
+            "Caméra de la passerelle : ${ObstacleRules.label(kind)} devant${value?.let { " (${(it * 100).toInt()} %)" } ?: ""}, robot arrêté")
+    }
+}
+
+/** What the gateway screen shows of its camera watch. */
+data class VisionStatus(
+    val enabled: Boolean = true,
+    val armed: Boolean = false,
+    /** The stream is wanted (armed, or lingering after a drive so the next one starts with the view up). */
+    val wanted: Boolean = false,
+    val live: Boolean = false,
+    val text: String = tr("Camera watch idle", "Surveillance caméra au repos"),
+    val inferenceMs: Long = 0,
+    val lastStop: String? = null,
+)
+
+/**
+ * Obstacle watch on the gateway phone (2026-12-02: the mower drove into the car during a map sync). While the robot is
+ * driven automatically (the pilot's route, drive or map sync, or the gateway's own route tracking), the gateway takes
+ * the robot's front camera stream ([fr.luba.poc.camera.CameraController], Mammotion account signed in on this phone),
+ * runs [ObstacleDetector] on it a few times a second and stops the robot over Bluetooth when [ObstacleWatch] says so:
+ * an obstacle ahead, or no image any more while driving. The pilot is told why ([VisionStopWire]); the frame is kept
+ * in `files/vision`.
+ */
+object GatewayVision {
+    private const val PREFS = "gateway_vision"
+    private const val KEY_ENABLED = "enabled"
+    /** Stream kept after a drive: the next drive (map sync item, mowing leg) starts with the view already up. */
+    const val LINGER_MS = 120_000L
+    /** Frames analysed per second, by thermal level (Android PowerManager THERMAL_STATUS_*). */
+    fun intervalMs(thermal: Int): Long = when { thermal >= 3 -> 1000L; thermal >= 2 -> 400L; else -> 200L }
+    private const val KEPT_PHOTOS = 30
+
+    @Volatile private var pilotArmed = false
+    @Volatile var autonomyRunning: () -> Boolean = { false }
+    /** Stop written by the gateway's robot link (wire text for the pilot). */
+    @Volatile var stopper: ((wire: String, reason: String) -> Unit)? = null
+    private var disarmedAt = 0L
+    private val watch = ObstacleWatch()
+    private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "gateway-vision-stop").apply { isDaemon = true } }
+    private val mutable = MutableStateFlow(VisionStatus())
+    val status: StateFlow<VisionStatus> = mutable.asStateFlow()
+
+    fun load(context: Context) {
+        val enabled = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, true)
+        mutable.value = mutable.value.copy(enabled = enabled)
+    }
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(KEY_ENABLED, enabled) }
+        mutable.value = mutable.value.copy(enabled = enabled)
+        refresh()
+    }
+
+    /** The pilot says an automatic drive is (no longer) in progress. */
+    fun pilotArmed(armed: Boolean) { pilotArmed = armed; refresh() }
+
+    private val armedNow: Boolean get() = pilotArmed || autonomyRunning()
+
+    /** Re-evaluates arming (call periodically: the gateway's own tracking has no event). */
+    @Synchronized fun refresh(now: Long = Clock.now()) {
+        val s = mutable.value
+        val armed = s.enabled && armedNow
+        if (armed && !s.armed) watch.arm()
+        if (!armed && s.armed) disarmedAt = now
+        val wanted = s.enabled && (armed || (disarmedAt != 0L && now - disarmedAt < LINGER_MS))
+        if (armed != s.armed || wanted != s.wanted) mutable.value = s.copy(armed = armed, wanted = wanted,
+            text = when {
+                armed -> tr("Watching the camera during the drive", "Surveillance de la caméra pendant le trajet")
+                wanted -> tr("Drive finished: camera kept for a while", "Trajet terminé : caméra gardée un moment")
+                else -> tr("Camera watch idle", "Surveillance caméra au repos")
+            })
+    }
+
+    /** Detections of a frame displayed at [frameAt]; [jpeg] kept if it stops the robot. */
+    @Synchronized fun frame(context: Context, detections: List<Detection>, frameAt: Long, jpeg: ByteArray, inferenceMs: Long, now: Long = Clock.now()) {
+        val s = mutable.value
+        mutable.value = s.copy(live = true, inferenceMs = inferenceMs)
+        if (!s.armed) return
+        when (val decision = watch.frame(detections, frameAt, now)) {
+            ObstacleWatch.Decision.None -> Unit
+            is ObstacleWatch.Decision.Stop -> {
+                val detection = decision.detection ?: return
+                keep(context, jpeg, detection.label, now)
+                stop(VisionStopWire.obstacle(detection), decision.reason)
+            }
+        }
+    }
+
+    /** Periodic check: stream gone while the robot is driven. */
+    @Synchronized fun tick(now: Long = Clock.now()) {
+        refresh(now)
+        val s = mutable.value
+        if (!s.armed) return
+        when (val decision = watch.tick(moving = true, now = now)) {
+            ObstacleWatch.Decision.None -> Unit
+            is ObstacleWatch.Decision.Stop -> stop(VisionStopWire.stale((now - watch.lastFrameAt) / 1000.0), decision.reason)
+        }
+    }
+
+    fun streamLost() { mutable.value = mutable.value.copy(live = false) }
+
+    /** The detector could not run: the watch is off until the app restarts, the reason shown on the gateway. */
+    fun failed(reason: String) {
+        mutable.value = mutable.value.copy(enabled = false, armed = false, wanted = false, live = false, text = reason)
+    }
+
+    private fun stop(wire: String, reason: String) {
+        mutable.value = mutable.value.copy(lastStop = reason, text = reason)
+        val target = stopper ?: return
+        worker.execute { runCatching { target(wire, reason) } }
+    }
+
+    private fun keep(context: Context, jpeg: ByteArray, label: String, now: Long) {
+        if (jpeg.isEmpty()) return
+        worker.execute {
+            runCatching {
+                val dir = File(context.filesDir, "vision").apply { mkdirs() }
+                File(dir, "$now-${label.replace(' ', '_')}.jpg").writeBytes(jpeg)
+                dir.listFiles()?.sortedByDescending { it.name }?.drop(KEPT_PHOTOS)?.forEach { it.delete() }
+            }
+        }
+    }
+}

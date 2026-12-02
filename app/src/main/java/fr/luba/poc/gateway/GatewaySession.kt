@@ -6,6 +6,7 @@ import fr.luba.poc.ble.RobotLink
 import fr.luba.poc.gateway.GatewayProtocol.Frame
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.PhoneGravity
+import fr.luba.poc.vision.GatewayVision
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
@@ -51,6 +52,8 @@ class GatewaySession(
     @Volatile private var finished = false
     @Volatile private var attached = false
     @Volatile private var legPilot = false
+    /** This pilot armed the camera watch ([GatewayProtocol.VISION]): disarmed when it leaves. */
+    @Volatile private var visionArmed = false
     @Volatile var authenticated = false
         private set
     val peer: String = socket.inetAddress?.hostAddress ?: "?"
@@ -120,6 +123,7 @@ class GatewaySession(
                     GatewayProtocol.CLOSE -> { intentional = true; break }
                     LegFrames.LEG_HELLO -> legPilot = true
                     LegFrames.LEG_ACCESSORY -> if (attached) robot.accessory(pilot, frame.payload)
+                    GatewayProtocol.VISION -> { visionArmed = frame.payload.firstOrNull() == 1.toByte(); GatewayVision.pilotArmed(visionArmed) }
                     else -> {
                         // Autonomous tracking: only once the robot link was opened by this pilot, which announced it.
                         if (attached && legPilot && robot.autonomy.onFrame(frame.type, frame.payload)) Unit
@@ -132,6 +136,7 @@ class GatewaySession(
                 "Pilote déconnecté : ${error.message ?: error.javaClass.simpleName}"))
         } finally {
             finished = true
+            if (visionArmed) { visionArmed = false; GatewayVision.pilotArmed(false) }
             if (attached) {
                 val detached = robot.detachWithResult(pilot, emergency = !intentional)
                 val outcome = detached.outcome

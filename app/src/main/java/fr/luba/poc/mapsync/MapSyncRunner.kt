@@ -1,7 +1,11 @@
 package fr.luba.poc.mapsync
 
+import fr.luba.poc.Clock
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.map.AddedNoGo
+import fr.luba.poc.map.AddedPassage
 import fr.luba.poc.map.AddedZone
+import fr.luba.poc.map.NoGoOrigin
 import fr.luba.poc.map.MapCorrection
 import fr.luba.poc.map.MapCorrections
 import fr.luba.poc.map.MapShape
@@ -214,7 +218,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 val item = queue.removeFirst()
                 val after = sync(item, before) ?: return
                 before = after.map
-                after.lost.mapNotNull(port::recreate).forEach { extra ->
+                after.lost.mapNotNull { shape -> port.recreate(shape)?.let { extra -> after.kept[shape.id]?.let { extra.copy(correctionIds = listOf(it)) } ?: extra } }.forEach { extra ->
                     queue.addLast(extra)
                     mutable.update { it.copy(items = it.items + SyncRunItem(extra, if (extra.possible) ItemStatus.PENDING else ItemStatus.SKIPPED, extra.refusal)) }
                 }
@@ -230,10 +234,41 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         }
     }
 
-    private class Synced(val map: RobotMap, val lost: List<MapShape>)
+    /** [kept]: phone correction keeping each of the [lost] elements until it is recorded again, by element id. */
+    private class Synced(val map: RobotMap, val lost: List<MapShape>, val kept: Map<Long, Long> = emptyMap())
 
     /** Zone replaced by deleting the old one first: map after the deletion, elements it took, phone zone kept meanwhile. */
-    private class DeletedFirst(val map: RobotMap, val lost: List<MapShape>, val keptZone: Long)
+    private class DeletedFirst(val map: RobotMap, val lost: List<MapShape>, val keptZone: Long, val kept: Map<Long, Long>)
+
+    /**
+     * Elements the robot removed with a deleted zone, kept on the phone at once as corrections (zone drawn there, no-go
+     * zone, passage), each removed when it is recorded again: 2026-12-02 16:54-16:57, seven passages went with three
+     * zones deleted before recordings that then failed, and the phone kept nothing of them. Elements of a single point
+     * cannot be driven again: logged. Returns the correction id by element id.
+     */
+    private fun keepLost(key: String, lost: List<MapShape>): Map<Long, Long> {
+        if (lost.isEmpty()) return emptyMap()
+        val corrections = port.corrections().toMutableList()
+        val kept = LinkedHashMap<Long, Long>()
+        val now = Clock.now()
+        for (shape in lost) {
+            val id = MapCorrections.nextId(corrections)
+            val name = MapCorrections.shapeName(shape)
+            val label = tr("$name removed by the robot with a replaced zone", "$name supprimé par le robot avec une zone remplacée")
+            val correction: MapCorrection = when {
+                shape.type == 0 && shape.points.size >= 3 -> AddedZone(id, now, label, name, shape.points, driven = false)
+                shape.type == 1 && shape.points.size >= 3 -> AddedNoGo(id, now, label, shape.points, NoGoOrigin.SHAPE)
+                shape.type == 2 && shape.points.size >= 2 -> AddedPassage(id, now, label, shape.points)
+                else -> null
+            } ?: continue
+            corrections += correction; kept[shape.id] = id
+        }
+        val unkept = lost.filter { it.id !in kept }
+        if (kept.isNotEmpty() && !port.saveCorrections(corrections)) kept.clear()
+        port.log("map_sync_lost_kept", tr("Elements removed with the zone kept on the phone", "Éléments supprimés avec la zone gardés sur le téléphone"),
+            mapOf("key" to key, "kept" to kept.keys.toList(), "notKept" to unkept.map { it.id }, "notKeptPoints" to unkept.map { it.points.size }))
+        return kept
+    }
 
     /**
      * Deletes the zone [previous] before its corrected outline is recorded, the outline first saved on the phone as a
@@ -244,7 +279,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         val corrections = port.corrections()
         val id = MapCorrections.nextId(corrections)
         val name = MapCorrections.shapeName(previous)
-        val zone = AddedZone(id, System.currentTimeMillis(), tr("DumbyLuba zone $name (being replaced in the robot)", "Zone DumbyLuba $name (en cours de remplacement dans le robot)"),
+        val zone = AddedZone(id, Clock.now(), tr("DumbyLuba zone $name (being replaced in the robot)", "Zone DumbyLuba $name (en cours de remplacement dans le robot)"),
             name, item.outline, driven = false)
         if (!port.saveCorrections(MapSyncPlanner.remaining(corrections, item) + zone)) {
             fail(item.key, tr("The corrected outline could not be kept on the phone: the former zone was not deleted", "Le contour corrigé n'a pas pu être gardé sur le téléphone : l'ancienne zone n'a pas été supprimée"))
@@ -265,7 +300,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         val lost = MapSyncPlanner.lost(before, cleaned, setOf(previous.id))
         if (lost.isNotEmpty()) port.log("map_sync_lost", tr("Elements removed by the robot with the former one", "Éléments supprimés par le robot avec l'ancien"),
             mapOf("key" to item.key, "lost" to lost.map { it.id }))
-        return DeletedFirst(cleaned, lost, id)
+        return DeletedFirst(cleaned, lost, id, keepLost(item.key, lost))
     }
 
     /** One element; null after a failure (already reported). */
@@ -289,7 +324,12 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             if (insideAll(trace.first())) {
                 val outside = MapSyncPlanner.startNear(item.trace, item.kind.closed, port.robotPosition(), insideAll)
                 if (!insideAll(outside.first())) trace = outside
-                else deletedFirst = deleteFirst(item, previous, before) ?: return null
+                else if (!item.deletesFirst) {
+                    // Only after it was shown before the start: the robot map changed since the differences were listed.
+                    fail(item.key, tr("The new outline lies inside the current zone, where the robot refuses to start: open the sync again to review deleting it first",
+                        "Le nouveau contour est à l'intérieur de la zone actuelle, où le robot refuse de démarrer : rouvrez la synchronisation pour revoir sa suppression préalable"))
+                    return null
+                } else deletedFirst = deleteFirst(item, previous, before) ?: return null
             }
         }
         deletedFirst?.let { before = it.map }
@@ -348,6 +388,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         port.log("map_sync_recorded", tr("Element recorded by the robot", "Élément enregistré par le robot"), mapOf("key" to item.key, "hash" to created.id, "points" to created.points.size))
         var map = read
         var lost = deletedFirst?.lost ?: emptyList()
+        var keptLost = deletedFirst?.kept ?: emptyMap()
         if (previous != null && deletedFirst == null) {
             phase(SyncPhase.DELETING, item.key)
             port.deleteElement(item.kind, previous.id)?.let { reason ->
@@ -368,6 +409,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             lost = MapSyncPlanner.lost(read, cleaned, setOf(previous.id))
             if (lost.isNotEmpty()) port.log("map_sync_lost", tr("Elements removed by the robot with the former one", "Éléments supprimés par le robot avec l'ancien"),
                 mapOf("key" to item.key, "lost" to lost.map { it.id }))
+            keptLost = keepLost(item.key, lost)
             map = cleaned
         }
         val kept = MapSyncPlanner.remaining(port.corrections(), item).filter { it.id != deletedFirst?.keptZone }
@@ -376,7 +418,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         mark(item.key, ItemStatus.DONE, listOfNotNull(tr("Mammotion element ${created.id}", "Élément Mammotion ${created.id}"), savedNote,
             if (lost.isNotEmpty()) tr("${lost.size} element(s) removed with it, recorded again next", "${lost.size} élément(s) supprimé(s) avec lui, réenregistré(s) ensuite") else null).joinToString(" · "))
         mutable.update { it.copy(progress = null) }
-        return Synced(map, lost)
+        return Synced(map, lost, keptLost)
     }
 
     /**

@@ -213,6 +213,15 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
         Text(tr("${chosen.size} outline(s), ${MapCorrections.meters(chosen.sumOf { it.traceM })} m driven blades stopped, plus the moves between them. Stay next to the robot with STOP within reach, nobody in the area.",
             "${chosen.size} contour(s), ${MapCorrections.meters(chosen.sumOf { it.traceM })} m parcourus lames arrêtées, plus les trajets entre eux. Restez près du robot, STOP à portée, personne dans la zone."),
             style = MaterialTheme.typography.bodyMedium)
+        chosen.filter { it.deletesFirst }.forEach { item ->
+            val inside = item.previous?.let { MapSyncPlanner.inside(map, it) }.orEmpty()
+            Text(tr("${item.title}: deleted from the robot BEFORE it is recorded again (the robot refuses to start inside it)",
+                "${item.title} : supprimée du robot AVANT d'être enregistrée de nouveau (le robot refuse de démarrer à l'intérieur)") +
+                (if (inside.isEmpty()) "" else tr(", with what lies inside it: ", ", avec ce qu'elle contient : ") + inside.joinToString(", ") { MapSyncPlanner.title(it) }) +
+                tr(". If the sync stops before it is recorded, the robot no longer has it: the corrected outline and what lay inside it stay on the phone, to sync again.",
+                    ". Si la synchronisation s'arrête avant son enregistrement, le robot ne l'a plus : le contour corrigé et ce qu'elle contenait restent sur le téléphone, à synchroniser de nouveau."),
+                style = MaterialTheme.typography.bodyMedium, color = colors.Danger)
+        }
         Text(tr("Back up the map in the Mammotion app first: a replaced zone gets a new identifier (its Mammotion schedules must be set again) and nothing written to the robot can be undone from here.",
             "Sauvegardez d'abord la carte dans l'app Mammotion : une zone remplacée reçoit un nouvel identifiant (ses plannings Mammotion sont à refaire) et rien de ce qui est écrit dans le robot ne s'annule d'ici."),
             style = MaterialTheme.typography.bodySmall, color = colors.TextSecondary)

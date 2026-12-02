@@ -15,9 +15,11 @@ import fr.luba.poc.diagnostics.*
 import fr.luba.poc.difficulty.DifficultyClassifier
 import fr.luba.poc.gateway.EMERGENCY_STOP_EVENT
 import fr.luba.poc.gateway.GatewayHealthStore
+import fr.luba.poc.gateway.GatewayProtocol
 import fr.luba.poc.gateway.GatewayStartReport
 import fr.luba.poc.gateway.GatewayStopReport
 import fr.luba.poc.gateway.GatewayWireText
+import fr.luba.poc.vision.VisionStopWire
 import fr.luba.poc.i18n.I18n
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.maintenance.BladeMaintenanceSettings
@@ -322,6 +324,7 @@ internal class RobotAlertCenter(private val host: RobotBle) {
     internal fun gatewayEvent(kind: String, text: String) = when (kind) {
         "gateway_$EMERGENCY_STOP_EVENT" -> gatewayStopReported(text)
         "gateway_${GatewayStartReport.EVENT}" -> gatewayStarted(text)
+        "gateway_${GatewayProtocol.VISION_STOP_EVENT}" -> alert(AlertKind.VISION_STOP, Severity.CRITICAL, VisionStopWire.display(text))
         else -> Unit
     }
     private val gatewayStarts = GatewayStartReport.Watch()
