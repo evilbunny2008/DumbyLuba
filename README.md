@@ -105,7 +105,7 @@ The app UI is available in English and French: it follows the phone language, or
 ## Added in this fork
 
 Features in this fork that the [original repository](https://github.com/cleborgne-pro/DumbyLuba) (1.19.0) does not
-have, as of 1.25.29. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG.md) from 1.19.1 on.
+have, as of 1.32.43. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG.md) from 1.19.1 on.
 
 **Robot models**
 - **Yuka mini (`Yuka-MN…`) with full control**: routes, mowing and joystick, not read-only.
@@ -122,6 +122,15 @@ have, as of 1.25.29. Bug fixes are not listed here: see the [CHANGELOG](CHANGELO
     kept.
 
 **Planning**
+- **Sweep route mode**, next to Zamboni and Spiral, for mowers that tear the lawn when they pivot:
+  - Passes in racetrack order, so every U-turn rolls; the outer loops driven as one spiral; the orientation chosen by
+    the number of pivots, shown in the route summary.
+  - The links between runs are rolling curves checked against the chassis; a pivot on the spot is the last resort.
+  - Up to 10 perimeter loops (were 4).
+- **Rolling U-turns: maximum cost** (setting): how much longer a rolling U-turn may be than a pivot before the planner
+  falls back to pivots.
+- **Part of the route**: mow only from x % to y % of the prepared route. The robot goes there blades off, mows that
+  part, then returns to base. The preview greys out the parts left out, with start and stop markers.
 - **Task settings remembered per area**: selecting a zone, or a set of zones, brings back the mode, spacing, direction,
   borders, U-turns, speed and height last used there. The recharge thresholds stay shared.
 - **Turn clearance in front of obstacles** (setting, 1.2 m by default): rows end short of a mapped obstacle, so the
@@ -142,17 +151,67 @@ have, as of 1.25.29. Bug fixes are not listed here: see the [CHANGELOG](CHANGELO
 - **Recovery after drifting off the route** never backs the robot towards a mapped obstacle. It also keeps steering away
   until the robot is clear of the obstacle's reserve.
 - **Resumes by itself** after the gateway's Bluetooth queue saturates, or after a Wi-Fi cut while a route is being sent.
+- **Blades up to speed before moving**: each cutting stretch waits until the blades are confirmed spinning. On the map,
+  the trail is drawn differently where the blades were off (transits).
+- **Low-battery return follows the robot**: the gateway re-checks the return reserve as the robot moves, instead of once
+  per leg.
+
+**Charging station**
+- **Recharge uses the official Mammotion return** from wherever the robot is, as the Mammotion app does. The local route
+  to the base takes over only if the robot refuses or does not start it.
+- **Docking retried** after "Recharge has failed" (-1203), up to 3 times while the robot is in front of the base.
 - **Leaving the dock copes with a loose dock**: the first metre only stops on a gross swing, and after that the corridor
   follows the line actually taken.
+- **The exit line is learned** from the robot's own exits, or set by driving it straight off the dock with the
+  joystick, and kept across map changes.
+- **"Charging station moved"** (self-check 29) is named as such, with what to do.
+
+**Map and sync with the Mammotion app**
+- **Delete a zone, no-go zone or passage from the robot**, with a confirmation that names what lies inside it. The robot
+  map is read again to check the deletion.
+- **Phone-only zones can be renamed**; the new name is given to the robot when the zone is synced.
+- **Map sync made reliable on real gardens**:
+  - A new zone starts recording outside the existing zones (the firmware refuses it otherwise, -1122), and a zone made
+    smaller is replaced by deleting the old one first, only when the sync listed that deletion.
+  - Zones keep their overlap with their neighbours; narrow parts are kept in the synced outline; outlines bend round the
+    charging station; a zone recorded by driving is retraced where it was driven.
+  - The recording starts on a straight stretch, the join onto the outline avoids short sharp pivots, and an outline
+    survives a Bluetooth stall.
+  - The sync map follows the robot while it drives and can be pinch-zoomed.
+- **Record by driving**: holding the joystick straight back retraces the path and erases it, as in the Mammotion app; a
+  tap hides a note over the map.
+- **Follow the mower while mowing** (map setting): the map zooms to about 12 m around the mower when a mowing starts.
+- **Map panels are full pages**, and back returns to them from the pages they open.
 
 **Gateway**
+- **Camera obstacle watch**: during the pilot's automatic drives (routes, drives to a point, map sync) the gateway phone
+  takes the robot's front camera stream through the Mammotion account signed in on it, and runs an on-device object
+  detector (EfficientDet-Lite0 on LiteRT) a few times a second:
+  - A person, animal, vehicle or furniture close ahead, seen in 2 of 3 frames, stops the robot; so does the image
+    being lost while driving. The frame that stopped it is kept on the gateway.
+  - A drive waits for the camera stream to settle before moving (its start disturbed the robot's Bluetooth).
+  - Never used for the joysticks or the firmware's own mowing; a switch on the gateway screen turns it off.
+- **Black screen when idle** on the gateway phone: after a minute without a touch the whole screen turns black at
+  minimum brightness, so it does not light up the garden at night; a touch brings it back. The camera watch keeps
+  working underneath.
 - **No direct Bluetooth from the pilot unless you ask for it**: an unreachable gateway is retried, and Service →
   Connection has a "Connect over direct Bluetooth" button.
 - **The gateway stays reachable** after a Wi-Fi access point switch and on Android 17.
-- **The gateway keeps its own Wi-Fi log**, and records what the robot received at the start of each tracking.
+- **The gateway keeps its own Wi-Fi log**, with the access point it is on and each roam between access points, and
+  records what the robot received at the start of each tracking.
+
+**Headlamp**
+- **Headlamp button** on the map and on the Manual control page; it also works while the gateway mows and needs no
+  Mammotion account.
+- **Full brightness**: the manual switch alone leaves the Yuka mini's lights dim, so switching the lamp on with the
+  robot idle starts the official return and cancels it at once (about a second), which brings the lights to full
+  brightness.
+- **On automatically for drives in the dark**: when the sun is less than 2° above the horizon at the robot's position,
+  or when the camera image gets too dark (a cloudy evening). The app never switches it off; docking does.
 
 **Controls and alerts**
-- **Headlamp button** on the map, which also works while the gateway mows and needs no Mammotion account.
+- **Mow while driving** on the Manual control page (blades on with the joysticks, under supervision).
+- **Washing spot**: save where the robot is hosed down, then send it there by itself, blades stopped.
 - **On-screen STOP keeps the link**, so the robot can be resumed at once.
 - **Joystick down to 5 % battery** (was 30 %), to drive the robot home by hand.
 - **Outage notifications** can be turned off, and clear themselves on reconnection.
