@@ -151,6 +151,20 @@ class DockExitLegTest {
         assertNull(LegSpec.decode(spec().encode()).dockRestHeading)
     }
 
+    /**
+     * 2026-12-02 12:08 (Yuka mini): 173.5° published on the dock, then 151° as the exit started, position unchanged (stored
+     * dock pose giving way to the live estimate): the exit was refused. Checked at rest only once; a crooked start refused.
+     */
+    @Test fun aHeadingJumpOnTheDockBeforeMovingDoesNotRefuseTheExit() {
+        val exit = DockExit(base, approach)
+        assertEquals(RouteRecharge.EXIT_LINEAR, exit.step(base, 90.0).linear)
+        val jumped = exit.step(base, 67.0)
+        assertEquals(RouteRecharge.EXIT_LINEAR, jumped.linear)
+        assertEquals("envelope checked along the axis", 90.0, jumped.heading, 1e-6)
+        assertNotNull(exit.headingJump)
+        assertThrows("crooked at rest from the start", IllegalStateException::class.java) { DockExit(base, approach).step(base, 67.0) }
+    }
+
     @Test fun trackDirectionIsCheckedOnceTheRobotHasRolled() {
         val exit = DockExit(base, approach)
         assertEquals(RouteRecharge.EXIT_LINEAR, exit.step(base, 92.0).linear)

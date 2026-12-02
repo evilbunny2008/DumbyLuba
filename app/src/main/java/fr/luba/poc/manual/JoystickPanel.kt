@@ -12,7 +12,6 @@ import fr.luba.poc.i18n.tr
 import fr.luba.poc.ui.components.InfoNote
 import fr.luba.poc.ui.components.LubaCheckRow
 import fr.luba.poc.ui.components.NoteTone
-import fr.luba.poc.ui.components.SafetyNotice
 import fr.luba.poc.ui.components.SettingsGroup
 import fr.luba.poc.ui.components.SliderRow
 import fr.luba.poc.ui.components.StatusNote
@@ -24,8 +23,6 @@ fun JoystickPanel(robot: RobotBle, state: RobotUi, belowControls: @Composable ()
     ManualErrorDialog(robot, state)
     // Mow while driving: reset on leaving the page, so it never carries over (recording by driving, a later visit).
     DisposableEffect(robot) { onDispose { robot.setManualMowing(false) } }
-    SafetyNotice(if (state.manualMowing) tr("Blades on while you drive. Keep people and animals away, physical stop within reach.", "Lames en marche pendant le pilotage. Personne ni animal à proximité, arrêt physique accessible.")
-        else tr("Blades stopped. Supervise the robot, keep the area clear, physical stop within reach.", "Lames arrêtées. Supervisez le robot, zone dégagée, arrêt physique accessible."))
     SettingsGroup(title = tr("Preparation", "Préparation")) {
         LubaCheckRow(title = tr("I am supervising the robot", "Je supervise le robot"), checked = drive.confirmed, onCheckedChange = { drive.confirmed = it }, enabled = !drive.held)
         LubaCheckRow(title = tr("Mow while driving (blades on)", "Tondre en pilotant (lames en marche)"), checked = state.manualMowing,

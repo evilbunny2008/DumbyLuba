@@ -2322,3 +2322,12 @@ both directions (bench timing); both well above the 35 in 300 recorded earlier, 
 Version 1.32.17 (273): **Pinch to zoom on the sync map.** The map of "Sync with the Mammotion app" can now be zoomed with
 two fingers (0.5× to 20×, around the fingers), dragged to pan, and reset with a double tap; the zoom applies over its
 framing (whole map, or the robot while it drives, 1.32.8) (`SyncMap`).
+
+Version 1.32.18 (274): **Leaving the dock no longer fails on the robot's heading switching before it moves.** 2026-12-02
+12:08, sync started on the dock: the robot published 173.5° on it for minutes (its stored dock pose, position type 4),
+then 151° as the exit started with its position unchanged (live estimate, type 5), and the gateway refused the exit
+("Robot not aligned with the exit axis (heading 151°, axis 174°)"). The heading at rest is now checked once, on the
+first step; a later jump before the robot has moved is recorded as its heading jump and the envelope is checked along
+the axis (`DockExit.step`). A robot crooked from the start is still refused; once moving, the exit corridor and the
+direction travelled still stop a crooked exit. **Manual control**: the blades safety notice at the top is removed, the
+"Mow while driving" checkbox says it. Tests: `DockExitLegTest`.

@@ -34,6 +34,8 @@ class DockExit(private val base: Point, private val approach: Point,
     private var lineX = ux; private var lineY = uy
     /** First gap between the published heading and the axis observed while moving (robot realignment), null otherwise. */
     var headingJump: Double? = null; private set
+    /** The published heading was checked against the axis on the first step, at rest on the dock. */
+    private var restChecked = false
 
     init { require(length > 0.2) { tr("Link point too close to the base", "Point de liaison trop proche de la base") } }
 
@@ -65,10 +67,21 @@ class DockExit(private val base: Point, private val approach: Point,
         val heading = when {
             moved < START_M -> {
                 val expected = restHeading ?: axis
-                check(abs(RouteRecharge.headingError(expected, reportedHeading)) <= START_HEADING_DEG) {
-                    tr("Robot not aligned with the exit axis (heading %.0f°, axis %.0f°): straight-line exit refused",
-                        "Robot non aligné sur l'axe de sortie (cap %.0f°, axe %.0f°) : sortie en ligne droite refusée").format(reportedHeading, expected) }
-                reportedHeading
+                val error = RouteRecharge.headingError(expected, reportedHeading)
+                if (!restChecked) {
+                    check(abs(error) <= START_HEADING_DEG) {
+                        tr("Robot not aligned with the exit axis (heading %.0f°, axis %.0f°): straight-line exit refused",
+                            "Robot non aligné sur l'axe de sortie (cap %.0f°, axe %.0f°) : sortie en ligne droite refusée").format(reportedHeading, expected) }
+                    restChecked = true
+                    reportedHeading
+                } else if (abs(error) > START_HEADING_DEG) {
+                    // Checked at rest on the first step. A later jump before the robot has moved is the robot leaving its
+                    // stored dock pose for its live estimate (2026-12-02 12:08: 173.5° on the dock for minutes, 151° as the
+                    // exit started, position unchanged): not a misalignment. The corridor and the travelled line still
+                    // stop a crooked exit.
+                    if (headingJump == null) headingJump = error
+                    expected
+                } else reportedHeading
             }
             trackFrom != null && position.distance(trackFrom) >= TRACK_M -> {
                 val track = Math.toDegrees(atan2(position.y - trackFrom.y, position.x - trackFrom.x))
