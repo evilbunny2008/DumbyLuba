@@ -201,10 +201,18 @@ object MapSyncPlanner {
         val params = BufferParameters(8, BufferParameters.CAP_ROUND, BufferParameters.JOIN_ROUND, 3.0)
         // Corners rounded to the chassis pivot radius, like the mowing border loops ([RecordedBoundary.ringRoundingM]):
         // the robot turns while it drives instead of pivoting in a corner, where its envelope would leave the safe surface.
-        val r = RecordedBoundary.ringRoundingM(robot)
-        val moved = if (kind == SyncKind.ZONE)
+        // For a zone the rounding also cuts every part narrower than twice (offset + radius): 1.67 m with the pivot
+        // radius, which dropped the whole 1.7 m wide northern strip of "DL zone 1" (2026-12-02, 2.4 m of it). The radius
+        // is tightened, down to [MIN_ROUNDING_M], only when a wider one would lose more than [ROUNDING_LOSS_M2] of the zone.
+        fun rounded(r: Double) = if (kind == SyncKind.ZONE)
             BufferOp.bufferOp(BufferOp.bufferOp(area, -(offset + r), params), r, params)
             else BufferOp.bufferOp(BufferOp.bufferOp(BufferOp.bufferOp(area, offset, params), r, params), -r, params)
+        val pivot = RecordedBoundary.ringRoundingM(robot)
+        val moved = if (kind != SyncKind.ZONE || pivot <= MIN_ROUNDING_M) rounded(pivot) else {
+            val tightest = rounded(MIN_ROUNDING_M)
+            ROUNDINGS.filter { it in MIN_ROUNDING_M..pivot }.let { listOf(pivot) + it }.distinct().sortedDescending()
+                .asSequence().map(::rounded).firstOrNull { it.area >= tightest.area - ROUNDING_LOSS_M2 } ?: tightest
+        }
         val parts = (0 until moved.numGeometries).map { moved.getGeometryN(it) }.filterIsInstance<Polygon>().filter { it.area > 0.01 }
         val main = parts.maxByOrNull { it.area }
         require(main != null && main.exteriorRing.length >= 2.0) {
@@ -303,6 +311,13 @@ object MapSyncPlanner {
         val area = OverlayNGRobust.union(factory.buildGeometry(zones)).buffer(START_OUTSIDE_M)
         return { p -> area.covers(factory.createPoint(Coordinate(p.x, p.y))) }
     }
+
+    /** Tightest corner rounding of a zone outline, used only where the pivot radius would cut part of the zone off. */
+    const val MIN_ROUNDING_M = 0.2
+    /** Intermediate roundings tried between the pivot radius and [MIN_ROUNDING_M]. */
+    private val ROUNDINGS = listOf(0.35, 0.3, 0.25)
+    /** Zone area a wider rounding may lose compared with [MIN_ROUNDING_M] (corners only, no narrow part). */
+    const val ROUNDING_LOSS_M2 = 0.5
 
     /** Clearance between the robot centre at the start of a new zone and the existing zones (half a chassis and more). */
     const val START_OUTSIDE_M = 0.35

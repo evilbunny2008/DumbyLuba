@@ -2299,3 +2299,22 @@ go first to points of the outline at least 0.35 m outside every existing zone of
 replaces excepted), then to straight stretches, nearest first (`MapSyncPlanner.insideTaskArea`, `START_OUTSIDE_M`); an
 outline with no such point is refused before the robot moves. Tests: `MapSyncStartOutsideTest` (the field data),
 `MapSyncRunnerTest` (its new zones now cross the lawn's edge instead of lying inside it).
+
+Version 1.32.15 (271): **Joystick held back while recording by driving retraces the path and erases it**, as when
+mapping in the Mammotion app. Reversing used to add the way back to the outline (only undone by "Erase 1 m"). With a
+recording in progress and the joystick held straight back (sideways under a quarter of its travel), the robot reverses
+towards a point 0.5 m back along the recorded trace and the trace is cut back to the robot as it goes; the robot does not
+steer while reversing (sign never measured, as for the back-off): it pivots in place when its heading is more than 8°
+off, then reverses again (`DrivenRetrace`, `ManualDrive.drivenCommand`, event `driven_retrace`). More than 0.6 m from
+the last 3 m of the trace, or steering while reversing: plain reverse, nothing erased. The recording page's hint says
+so. Tests: `DrivenRetraceTest`, `RobotBleManuelTest` (simulated drive, turn, drive, then held back).
+
+Version 1.32.16 (272): **Narrow parts of a zone are kept in its synced outline.** The outline the robot drives for a zone
+is the zone shrunk by half a chassis plus 15 cm, with its corners rounded to the chassis pivot radius (0.43 m); that
+rounding also removes every part narrower than about 1.67 m. "DL zone 1" (2026-12-02) ends in a 1.65–1.8 m wide strip,
+2.4 m long, which was left out entirely (its recorded outline stopped at y 1.69 against 3.81 drawn). The rounding radius
+is now tightened, through 0.35, 0.3 and 0.25 m down to 0.2 m, only when a wider one would lose more than 0.5 m² of the
+zone (`MapSyncPlanner.trace`, `MIN_ROUNDING_M`, `ROUNDING_LOSS_M2`): the strip is now driven up to y 3.44 (36.6 m²
+recorded instead of 34.4 of the 42 m² drawn), and the trace plan accepts it. Zones without a narrow part keep the pivot
+radius. Map sync sweep (`MAPSYNC_SWEEP=1-100`): 37 failures against 34 with the former rounding, the draws changing in
+both directions (bench timing); both well above the 35 in 300 recorded earlier, to be looked at.

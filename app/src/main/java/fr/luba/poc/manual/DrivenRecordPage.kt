@@ -230,7 +230,10 @@ private fun startRefusal(state: RobotUi): String? = when {
     else -> null
 }
 
-private fun kindHint(kind: DrivenKind): String = when (kind) {
+private fun kindHint(kind: DrivenKind): String = kindText(kind) + tr(" Hold the joystick straight back to retrace the path and erase it.",
+    " Tenez le joystick droit en arrière pour revenir sur le tracé en l'effaçant.")
+
+private fun kindText(kind: DrivenKind): String = when (kind) {
     DrivenKind.ZONE -> tr("Drive the chassis edge along the outline of the new zone, then back to the start. It becomes a DumbyLuba zone, mowed like the others.",
         "Longez le contour de la nouvelle zone avec le bord du châssis, puis revenez au départ. Elle devient une zone DumbyLuba, tondue comme les autres.")
     DrivenKind.PASSAGE -> tr("Drive from one zone to the other along the path to use (blades stopped). Start and finish inside the zones it connects.",

@@ -265,6 +265,29 @@ class RobotBleManuelTest {
         assertEquals(1, bench.state.difficulties.events.count { it.kind == fr.luba.poc.difficulty.DifficultyKind.CONTACT })
     }
 
+    /** 2026-12-02: joystick held back while recording by driving: the robot retraces its path and the trace is erased. */
+    @Test fun `joystick held back while recording retraces the path and erases it`() {
+        bench.installMap()
+        bench.sim.place(Point(3.0, 3.0), 0.0)
+        bench.connect()
+        assertTrue(bench.ble.startDrivenRecording(fr.luba.poc.map.DrivenKind.ZONE))
+        bench.ble.beginManualGesture()
+        assertTrue(hold(250, 0, 8000))
+        assertTrue(hold(0, 300, 1500))
+        assertTrue(hold(250, 0, 8000))
+        val drawn = bench.state.driven!!.points
+        val end = drawn.last()
+        assertTrue("recorded ${drawn.size} points: $drawn", drawn.size > 12)
+        hold(-250, 0, 8000)
+        val kept = bench.state.driven!!.points
+        assertTrue("trace erased: ${drawn.size} -> ${kept.size}", kept.size < drawn.size - 5)
+        assertTrue("kept points are the start of the trace", kept == drawn.take(kept.size))
+        val here = bench.sim.position
+        assertTrue("robot moved back from $end to $here", here.distance(end) > 0.4)
+        val off = drawn.zipWithNext().minOf { (a, b) -> fr.luba.poc.mapsync.MapSyncPlanner.offLine(listOf(a, b), here) }
+        assertTrue("robot on its path ($off m off)", off < 0.25)
+    }
+
     /** 2026-10-20: beyond the mapped zones, self-check 25 does not prevent driving freely (blades OFF). */
     @Test fun `self-check 25 beyond the mapped zones, joystick still allowed`() {
         bench.installMap()

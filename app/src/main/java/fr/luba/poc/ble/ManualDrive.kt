@@ -80,6 +80,24 @@ internal class ManualDrive(private val host: RobotBle) {
     private var manualCommand = 0 to 0
     private var manualInputAt = 0L
     private var manualBlocked = true
+    /** Joystick held straight back while recording by driving: the robot retraces the trace, which is erased ([DrivenRetrace]). */
+    @Volatile internal var retracing = false
+    private var retracePivoting = false
+
+    /** Command sent for the joystick [command]: retracing the driven trace when held straight back during a recording. */
+    private fun drivenCommand(command: Pair<Int, Int>, t: Telemetry): Pair<Int, Int> {
+        val trace = state.value.driven
+        val x = t.x; val y = t.y; val heading = t.heading
+        val target = if (trace == null || trace.paused || x == null || y == null || heading == null ||
+            !DrivenRetrace.straightBack(command.first, command.second, Commands.JOYSTICK_MAX_ANGULAR)) null
+            else DrivenRetrace.target(trace.points, Point(x, y))
+        if (target == null || heading == null || x == null || y == null) { retracing = false; retracePivoting = false; return command }
+        if (!retracing) event("driven_retrace", tr("Joystick held back: retracing the recorded path, erasing it", "Joystick tenu en arrière : retour sur le tracé enregistré, qui s'efface"))
+        retracing = true
+        val next = DrivenRetrace.command(command.first, heading, Point(x, y), target, retracePivoting, DeadReckoning.DEFAULT_DEGREES_PER_UNIT)
+        retracePivoting = next.first == 0
+        return next
+    }
 
     /** Input refreshed by the finger; BLE sending at 5 Hz with independent guards. */
     fun beginManualGesture() { manualBlocked = false }
@@ -180,7 +198,10 @@ internal class ManualDrive(private val host: RobotBle) {
                             check(currentTelemetry.robotState in listOf(11,20)) { tr("Incompatible robot state (${currentTelemetry.robotState})", "État robot incompatible (${currentTelemetry.robotState})") }
                             check(state.value.ready && !closing && log.healthy) { tr("Link unavailable", "Liaison indisponible") }
                             check(queue.size <= 4) { tr("BLE queue saturated", "File BLE saturée") }
-                            if (current == null && queue.isEmpty()) host.send(commands.movement(manualCommand.first,manualCommand.second), "MANUAL_JOYSTICK")
+                            if (current == null && queue.isEmpty()) {
+                                val sent = drivenCommand(manualCommand, currentTelemetry)
+                                host.send(commands.movement(sent.first, sent.second), "MANUAL_JOYSTICK")
+                            }
                             if (manualBladesOn) check((currentTelemetry.battery ?: 0) > BLADE_BATTERY_FLOOR) { tr("Battery ≤$BLADE_BATTERY_FLOOR %: blades stopped", "Batterie ≤$BLADE_BATTERY_FLOOR % : lames arrêtées") }
                             if (now >= bumperModeAt && currentTelemetry.robotState in listOf(11, 20) && (!bladeMayBeOn || manualBladesOn)) {
                                 // Mow while driving: discs once the manual mowing mode (20) is observed, never before.
@@ -240,7 +261,7 @@ internal class ManualDrive(private val host: RobotBle) {
     fun stopManual(reason: String = tr("Joystick released", "Joystick relâché"), sendStop: Boolean = true) {
         manualBlocked = true
         val active = state.value.manualActive
-        manualJob?.cancel(); manualJob = null; manualCommand = 0 to 0
+        manualJob?.cancel(); manualJob = null; manualCommand = 0 to 0; retracing = false; retracePivoting = false
         if (!active) return
         update { it.copy(manualActive = false, manualStatus = tr("$reason — stop requested", "$reason — arrêt demandé")) }
         if (manualBladesOn) {

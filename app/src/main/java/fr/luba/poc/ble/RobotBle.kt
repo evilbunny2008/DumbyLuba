@@ -1197,8 +1197,12 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 val at = Clock.now()
                 val join = drivenJoin
                 var added = false
+                // Retracing (joystick held back): the trace is erased back to the robot instead of extended.
+                val retracing = manualDrive.retracing
                 update { current -> current.driven?.let { trace ->
-                    val next = DrivenRecording.add(trace, t.x, t.y, t.rtkFix, at, joinAfterPause = join)
+                    val next = if (retracing && t.rtkFix) trace.copy(points = DrivenRetrace.erase(trace.points, Point(t.x, t.y)), lastFixAtMs = at)
+                        else if (retracing) trace
+                        else DrivenRecording.add(trace, t.x, t.y, t.rtkFix, at, joinAfterPause = join)
                     added = next.points.size > trace.points.size
                     current.copy(driven = next)
                 } ?: current }
