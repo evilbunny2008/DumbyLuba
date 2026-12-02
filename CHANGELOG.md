@@ -2511,3 +2511,11 @@ Version 1.32.40 (296): **The headlamp also comes on when the camera image is too
 Version 1.32.41 (297): **Headlamp button on the Manual page.**
 - Service → Manual now has a Headlamp group: one button switches the robot's headlamp on or off, with its state (read
   when the page opens or the robot connects), like the map's side button.
+
+Version 1.32.42 (298): **Headlamp at full brightness.**
+- The manual headlamp switch leaves the Yuka mini's lights dim, idle or driven by the app (the robot reports 100 %).
+  2026-12-02 22:48, user watching: once a Mammotion task has run (a return to base), the lights light fully, and stay
+  full when switched on again after the task is stopped. Switching the headlamp on (Manual page, map button, automatic
+  drive lamp) with the robot idle and off its base now starts the official return, cancels it as soon as the robot
+  reports the return state, then switches the lamp on; once per connection. While a drive runs, or on the base, the
+  plain switch is sent.
