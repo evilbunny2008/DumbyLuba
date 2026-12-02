@@ -178,6 +178,9 @@ private fun GatewaySideGroups(config: GatewayConfig, status: GatewayStatus, beco
         ToggleRow(tr("Keep the screen on while piloting", "Garder l'écran allumé pendant le pilotage"), keepScreen, { keepScreen = it; GatewayConfig.setKeepScreen(context, it) },
             subtitle = tr("Off: saves the battery (~8 %/h with the screen on). Screen off, the Wi-Fi may lag by a few hundred ms; no effect on autonomous tracking, only noticeable for the sequences still driven from the pilot phone (bypass, docking).",
                 "Désactivé : économise la batterie (~8 %/h écran allumé). Écran éteint, le Wi-Fi peut prendre quelques centaines de ms de retard ; sans effet sur le suivi autonome, sensible seulement pour les séquences encore pilotées depuis le téléphone de pilotage (contournement, accostage)."))
+        ToggleRow(tr("Black screen when idle", "Écran noir au repos"), NightScreen.enabled, { NightScreen.setEnabled(context, it) },
+            subtitle = tr("After a minute without a touch the screen turns black at minimum brightness, so it does not light up the garden at night; a touch brings it back. The camera watch keeps working.",
+                "Après une minute sans toucher, l'écran passe au noir à luminosité minimale pour ne pas éclairer le jardin la nuit ; un toucher le rallume. La surveillance caméra continue."))
         SilenceRow()
     }
     val events = status.lastEvents.takeLast(12).asReversed()

@@ -1,5 +1,6 @@
 package fr.luba.poc
 
+import fr.luba.poc.gateway.GatewayNightScreen
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -150,6 +151,8 @@ internal fun RobotScreen(
     // to give the space back to the map. As soon as a movement or a test is running, the global STOP returns.
     val mapIdle = nav.tab == Tab.Appareil && nav.page == DevicePage.MAP && !robotActive
     val stopAvailable = (stopLive || stopGrace) && !mapIdle
+    // Gateway phone: black layer over everything once idle ([NightScreen]).
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MammotionColors.Background,
         // Camera cutout included: in landscape the pages no longer slide under the notch.
@@ -170,6 +173,8 @@ internal fun RobotScreen(
             RobotPages(robot, nav, simulation, cloud, cloudState, localOnly, isGateway = role == GatewayRole.GATEWAY,
                 alerts = alerts, onShowAlerts = { showAlerts = true }, me = MeTabSettings(themeMode, onThemeModeChange, onLanguageChange, update))
         }
+    }
+    if (role == GatewayRole.GATEWAY) GatewayNightScreen()
     }
 }
 

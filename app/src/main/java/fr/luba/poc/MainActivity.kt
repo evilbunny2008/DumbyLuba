@@ -1,5 +1,7 @@
 package fr.luba.poc
 
+import fr.luba.poc.gateway.NightScreen
+import android.view.MotionEvent
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
@@ -139,6 +141,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** Every touch counts as activity for the gateway's black screen ([fr.luba.poc.gateway.NightScreen]). */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        NightScreen.touched()
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onNewIntent(intent: Intent) {

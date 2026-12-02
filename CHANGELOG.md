@@ -2519,3 +2519,9 @@ Version 1.32.42 (298): **Headlamp at full brightness.**
   drive lamp) with the robot idle and off its base now starts the official return, cancels it as soon as the robot
   reports the return state, then switches the lamp on; once per connection. While a drive runs, or on the base, the
   plain switch is sent.
+
+Version 1.32.43 (299): **Black screen on the gateway phone.**
+- The gateway's lit screen stands out in the garden at night. After a minute without a touch the whole app is covered
+  in black, system bars hidden and backlight at its minimum; a touch brings the screen back (that touch does not reach
+  the button under it). The camera watch keeps working: the video view stays composed under the black layer. On by
+  default; "Black screen when idle" in the gateway settings. `NightScreen`.
