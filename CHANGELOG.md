@@ -2260,3 +2260,15 @@ robot, that corner. The robot turned hard before its heading was settled, swung 
 nearest point with less than 20° of turn over 1 m on each side (`MapSyncPlanner.straightStart`), long sides being split
 every 0.25 m so their middle can be chosen; a corner only when the outline has no straight stretch. Tests:
 `RollingTurnGuardTest`, `MapSyncTest`.
+
+Version 1.32.11 (267): **A Bluetooth stall no longer loses a synced outline.** 2026-12-02 11:01, 11:15 and 11:18 (and
+once more after), the outline of "DL zone 1" was abandoned on a GATT timeout: one robot write left unconfirmed for
+1.5 s, on 2.4 GHz and on 5 GHz alike, the link back within seconds and the robot still in its recording state. An outline
+interrupted by a link failure is now resumed: the sync waits up to 20 s for the link with the robot still recording,
+then drives the rest of the outline from the robot's projection on it, up to 10 times per outline
+(`MapSyncRunner.traceRecorded`, `MapSyncPlanner.remaining`, `RobotBle.linkFailureCount`, events `map_sync_link_wait`,
+`map_sync_resume`). Any other stop (corridor, bumper, user) still abandons it; the robot more than 0.5 m off the outline
+is not resumed. **Find and test** on the pilot no longer opens a second session when this phone is already piloting
+through that gateway (the gateway held it 8 s then refused it, "a pilot is already connected", shown as a failure), and
+the empty "Gateways on this Wi-Fi" list explains that the announcement may not cross between a router's 2.4 GHz and
+5 GHz networks. Tests: `MapSyncRunnerTest`, `MapSyncTest`, `GatewaySearchTest`.
