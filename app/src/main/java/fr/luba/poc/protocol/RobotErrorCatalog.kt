@@ -139,6 +139,10 @@ object RobotErrorCatalog {
         2831, 2832, // battery temperature at the limit, robot still operational
         5002, 5004, 11116, // water or rain: stopping for rain remains the user's decision
         8000036, // crash trace from an earlier run
+        // Firmware task refused, no channel between the charging area and a task area: a refusal of the robot's own return
+        // or mission, not a fault of the motion. 2026-12-02 13:06: it arrived 3 s after the app's own drive back to the
+        // base had replaced the refused Mammotion return, and stopped that drive.
+        1101,
     )
     private val MAP_EDIT_CODES: Set<Int> = buildSet {
         add(1134); addAll(1146..1167); addAll(1170..1187); addAll(1221..1223)

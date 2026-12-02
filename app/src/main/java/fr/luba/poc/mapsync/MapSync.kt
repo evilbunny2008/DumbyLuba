@@ -25,6 +25,8 @@ import org.locationtech.jts.operation.buffer.BufferParameters
 import org.locationtech.jts.operation.overlayng.OverlayNG
 import org.locationtech.jts.operation.overlayng.OverlayNGRobust
 import org.locationtech.jts.simplify.DouglasPeuckerSimplifier
+import org.locationtech.jts.simplify.TopologyPreservingSimplifier
+import org.locationtech.jts.operation.distance.DistanceOp
 
 /*
  * Sync of the local corrections with the Mammotion map stored in the robot.
@@ -114,6 +116,15 @@ object MapSyncPlanner {
      * The chords cut at most this much towards the boundary: the centre stays beyond the safe surface of the moves.
      */
     private const val SIMPLIFY_M = 0.06
+    /** Simplification of an outline joined through a narrow part: below half the gap between its two sides there. */
+    private const val NARROW_SIMPLIFY_M = 0.02
+    /**
+     * Gap kept between each side of the robot and the zone edge in a narrow part: the margin of the moves
+     * ([fr.luba.poc.simulation.PointPlanner.tracePlan]: half width + 5 cm), so the outline stays drivable for them.
+     */
+    const val NARROW_CLEARANCE_M = 0.05
+    /** Distance around the gap between two pieces of an outline over which the narrow part joining them is looked for. */
+    private const val BRIDGE_REACH_M = 0.6
     private val factory = GeometryFactory()
 
     /**
@@ -217,19 +228,54 @@ object MapSyncPlanner {
             ROUNDINGS.filter { it in MIN_ROUNDING_M..pivot }.let { listOf(pivot) + it }.distinct().sortedDescending()
                 .asSequence().map(::rounded).firstOrNull { it.area >= tightest.area - ROUNDING_LOSS_M2 } ?: tightest
         }
-        val parts = (0 until moved.numGeometries).map { moved.getGeometryN(it) }.filterIsInstance<Polygon>().filter { it.area > 0.01 }
+        val pieces = (0 until moved.numGeometries).map { moved.getGeometryN(it) }.filterIsInstance<Polygon>().filter { it.area > 0.01 }
+        // A narrow part splits the outline: joined through it, in along one side and back along the other, as a recording
+        // driven by hand in the Mammotion app does.
+        val joined = if (kind == SyncKind.ZONE && pieces.size > 1) bridged(area, pieces, robot) else null
+        val parts = joined?.let { listOf(it) } ?: pieces
         val main = parts.maxByOrNull { it.area }
         require(main != null && main.exteriorRing.length >= 2.0) {
             tr("Too narrow for the robot to drive inside its outline", "Trop étroite pour que le robot en parcoure le contour")
         }
         require(kind != SyncKind.ZONE || parts.size == 1) {
-            tr("A narrow part splits the outline driven by the robot into ${parts.size} pieces: widen it or record it with the Mammotion app",
-                "Un passage étroit coupe le contour parcouru par le robot en ${parts.size} morceaux : élargissez-le ou enregistrez-la avec l'app Mammotion")
+            tr("A part narrower than the robot plus ${(2 * (NARROW_CLEARANCE_M + NARROW_SIMPLIFY_M) * 100).toInt()} cm splits the outline driven by the robot into ${parts.size} pieces: widen it or record it with the Mammotion app",
+                "Un passage plus étroit que le robot plus ${(2 * (NARROW_CLEARANCE_M + NARROW_SIMPLIFY_M) * 100).toInt()} cm coupe le contour parcouru par le robot en ${parts.size} morceaux : élargissez-le ou enregistrez-la avec l'app Mammotion")
         }
-        val ring = DouglasPeuckerSimplifier.simplify(main.exteriorRing, SIMPLIFY_M).coordinates.map { Point(it.x, it.y) }
+        // Simplified without letting the two sides of a narrow passage (a few centimetres apart) cross.
+        val simplified = if (joined != null) TopologyPreservingSimplifier.simplify(main, NARROW_SIMPLIFY_M) as Polygon else main
+        val ring = (if (joined != null) simplified.exteriorRing else DouglasPeuckerSimplifier.simplify(main.exteriorRing, SIMPLIFY_M))
+            .coordinates.map { Point(it.x, it.y) }
         val open = ring.dropLast(1).fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
         require(open.size >= 3) { tr("Outline incomplete", "Contour incomplet") }
         return open + open.first()
+    }
+
+    /**
+     * [pieces] of an outline split by narrow parts, joined into one through them: each join is the part of the zone where
+     * the robot centre keeps [NARROW_CLEARANCE_M] between its sides and the edge, within [BRIDGE_REACH_M] of the gap
+     * between two pieces. The outline then goes through the narrow part along one side and back along the other, a few
+     * centimetres apart. 2026-12-02: "Back patio plus Driveway", recorded with the Mammotion app, is 0.61 m wide where its
+     * north arm meets its east arm; the Yuka mini is 0.413 m wide. Null when a piece cannot be reached.
+     */
+    private fun bridged(area: JtsGeometry, pieces: List<Polygon>, robot: RobotEnvelope): Polygon? {
+        val params = BufferParameters(8, BufferParameters.CAP_ROUND, BufferParameters.JOIN_ROUND, 3.0)
+        // Simplification moves the outline up to NARROW_SIMPLIFY_M: kept out of the margin of the moves.
+        val tight = BufferOp.bufferOp(area, -(robot.halfWidthM + NARROW_CLEARANCE_M + NARROW_SIMPLIFY_M), params)
+        val rest = pieces.sortedByDescending { it.area }.toMutableList()
+        var joined: JtsGeometry = rest.removeAt(0)
+        while (rest.isNotEmpty()) {
+            val next = rest.minBy { joined.distance(it) }
+            rest.remove(next)
+            val (a, b) = DistanceOp.nearestPoints(joined, next)
+            val gap = factory.createLineString(arrayOf(a, b)).buffer(BRIDGE_REACH_M)
+            val bridge = OverlayNGRobust.overlay(tight, gap, OverlayNG.INTERSECTION)
+            val union = OverlayNGRobust.union(listOf(joined, bridge, next))
+            val inside = joined.interiorPoint
+            val piece = (0 until union.numGeometries).map { union.getGeometryN(it) }.filterIsInstance<Polygon>().firstOrNull { it.covers(inside) } ?: return null
+            if (!piece.covers(next.interiorPoint)) return null
+            joined = piece
+        }
+        return joined as? Polygon
     }
 
     /** Distances tried, from the start of a closed outline, for the point the robot drives to before recording. */
@@ -244,7 +290,7 @@ object MapSyncPlanner {
         if (!kind.closed || outline.size < 3) return listOf(start)
         val ring = factory.createLinearRing((if (outline.first() == outline.last()) outline else outline + outline.first())
             .map { Coordinate(it.x, it.y) }.toTypedArray())
-        val nearest = org.locationtech.jts.operation.distance.DistanceOp.nearestPoints(ring, factory.createPoint(Coordinate(start.x, start.y)))[0]
+        val nearest = DistanceOp.nearestPoints(ring, factory.createPoint(Coordinate(start.x, start.y)))[0]
         val dx = start.x - nearest.x; val dy = start.y - nearest.y
         val d = hypot(dx, dy)
         if (d < 1e-6) return listOf(start)

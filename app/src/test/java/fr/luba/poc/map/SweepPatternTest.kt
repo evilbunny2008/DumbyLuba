@@ -74,7 +74,9 @@ class SweepPatternTest {
             recordedBoundary = true, outerOffsetM = 0.05, turnStyle = style, cutWidthM = 0.19, lawnCostTolerance = 10.0)
         val lawn = plan(TurnStyle.LAWN); val sweep = plan(TurnStyle.SWEEP)
         fun pivots(p: Preview) = PivotCount.of(p) + 2 * (p.runs.size - 1)
-        assertEquals("one spiral", 1, sweep.outerLoops)
+        // Yuka mini body (413 mm, 2026-12-02) instead of the LUBA 2's 513 mm: the rings run closer to the edges and the
+        // innermost ones reach a narrow part of the yard, where they split into a second spiral.
+        assertTrue("spirals ${sweep.outerLoops}", sweep.outerLoops in 1..2)
         assertTrue("no corner added to the rings' own", PivotCount.of(sweep.borders.first()) <= lawn.borders.sumOf { PivotCount.of(it) })
         assertTrue("lawn ${pivots(lawn)} (${lawn.runs.size} runs, ${lawn.angle}°), sweep ${pivots(sweep)} (${sweep.runs.size} runs, ${sweep.angle}°)",
             pivots(sweep) * 2 <= pivots(lawn))
