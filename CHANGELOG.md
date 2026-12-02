@@ -2490,3 +2490,12 @@ Version 1.32.38 (294): **A gateway drive waits for the robot's camera stream to 
   Bluetooth connection") 2 s after its camera stream went live for the gateway's obstacle watch; the only other -2804
   the pilot ever logged (19:30:56) was also within 2 s of a stream start. While the watch wants the stream, a gateway
   route tracking now holds its start until the stream has been live for 3 s (at most 10 s, then it drives anyway).
+
+Version 1.32.39 (295): **Headlamp on for automatic drives in the dark.**
+- 2026-12-02 21:30, after dark with the headlamp off, the map sync drove the robot into the garden cart: the gateway's
+  camera watch had nothing to see. A route, drive to a point or map sync now switches the headlamp on when the sun is
+  less than 2° above the horizon at the robot's position (robot GPS, else the garden position), and off again a minute
+  after the last drive, only if the app switched it on. `DriveLampTest`.
+- The outline join of 1.32.37 ranked every outline point by its turns, which on the map sync bench chose a join that
+  took the robot out of the safe corridor (and misread an unwrapped heading, -928°). The join is nearest first again;
+  only a point nearer than 50 cm that needs a pivot of more than 20° to face is put after the others.

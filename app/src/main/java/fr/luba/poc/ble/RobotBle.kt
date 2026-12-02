@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION")
 package fr.luba.poc.ble
 
+import fr.luba.poc.weather.WeatherService
 import android.annotation.SuppressLint
 import android.app.Application
 import android.bluetooth.*
@@ -311,8 +312,17 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         mutable.value = block(mutable.value)
         // Gateway camera watch armed for the app's automatic drives (routes, drives to a point, map sync), never for the
         // joysticks, the obstacle learning (it drives into obstacles on purpose) or the firmware's own mowing.
-        (gatt as? GatewayLink)?.visionArmed = mutable.value.let { it.robotRoute.running || it.navTest.running }
+        val driving = mutable.value.let { it.robotRoute.running || it.navTest.running }
+        (gatt as? GatewayLink)?.visionArmed = driving
+        val now = Clock.now()
+        driveLamp.armed(now, driving).takeIf { it > 0 }?.let { at -> handler.postDelayed({ driveLamp.tick(Clock.now()) }, at - now + 100) }
     }
+    /** Headlamp on for the automatic drives in the dark ([DriveLamp]). */
+    private val driveLamp by lazy { DriveLamp({ cameraObserver.value.headlampOn }, { on -> headlamp(on) }, {
+        val t = state.value.telemetry
+        val garden = WeatherService.flow.value.location
+        DriveLamp.dark(t.geoLat ?: garden?.lat, t.geoLon ?: garden?.lon, Clock.now())
+    }) }
     internal var connectionId = 0L
     private var operationStarted = 0L
     private var stopRequestedAt = 0L

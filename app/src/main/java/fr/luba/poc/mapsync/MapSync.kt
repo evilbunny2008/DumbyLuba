@@ -415,24 +415,24 @@ object MapSyncPlanner {
 
     /** Joins closer than this are only taken without a turn: the bearing of a near point swings as the robot slides. */
     const val JOIN_SHORT_M = 0.5
-    /** Turning worth one metre of join, degrees. */
-    const val JOIN_DEGREES_PER_M = 40.0
+    /** Pivot to face a join point beyond which a join nearer than [JOIN_SHORT_M] is put after the others, degrees. */
+    const val JOIN_SHORT_TURN = 20.0
 
     /**
-     * Cost of joining [loop] at [i] from [from] facing [heading]: the pivot to face the point, the pivot onto the outline
-     * there, and the distance. 2026-12-02 20:05, "Back patio plus Driveway" on the sloping gravel: the nearest point,
-     * 27 cm away at 90° from the robot's heading, took 7 pivots that each slid it about 10 cm downhill, chasing the
-     * point until the 60 cm pivot-slide limit stopped the sync.
+     * Cost of joining [loop] at [i] from [from] facing [heading]: the distance, nearest first as before, except a point
+     * nearer than [JOIN_SHORT_M] that needs a pivot of more than [JOIN_SHORT_TURN] to face, put after the others.
+     * 2026-12-02 20:05, "Back patio plus Driveway" on the sloping gravel: the nearest point, 27 cm away at 90° from the
+     * robot's heading, took 7 pivots that each slid it about 10 cm downhill, chasing the point until the 60 cm
+     * pivot-slide limit stopped the sync. (1.32.37 ranked every point by its turns, which on the bench chose a join that
+     * left the safe corridor.)
      */
     internal fun joinCost(loop: List<Point>, i: Int, from: Point, heading: Double): Double {
-        fun turn(a: Double, b: Double) = abs((a - b + 540.0) % 360.0 - 180.0)
-        val p = loop[i]; val next = loop[(i + 1) % loop.size]
+        // Wrapped whatever the sign: headings can arrive unwrapped (-928° on the bench).
+        fun turn(a: Double, b: Double) = abs(((a - b) % 360.0 + 540.0) % 360.0 - 180.0)
+        val p = loop[i]
         val d = p.distance(from)
         val bearing = Math.toDegrees(atan2(p.y - from.y, p.x - from.x))
-        val along = Math.toDegrees(atan2(next.y - p.y, next.x - p.x))
-        val first = turn(bearing, heading)
-        val shortPenalty = if (d < JOIN_SHORT_M && first > 20.0) 180.0 else 0.0
-        return first + turn(along, bearing) + d * JOIN_DEGREES_PER_M + shortPenalty
+        return if (d < JOIN_SHORT_M && turn(bearing, heading) > JOIN_SHORT_TURN) d + 1_000.0 else d
     }
 
     /** [loop] (open ring) with intermediate points so that no edge is longer than [stepM]. */

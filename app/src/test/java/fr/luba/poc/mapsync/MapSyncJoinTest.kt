@@ -31,6 +31,12 @@ class MapSyncJoinTest {
         assertEquals(0.2, first.distance(from), 1e-6)
     }
 
+    @Test fun anUnwrappedHeadingGivesTheSameJoin() {
+        val from = Point(2.0, 0.2)
+        val wrapped = MapSyncPlanner.joins(square, closed = true, from = from, heading = 90.0).first().first()
+        assertEquals(wrapped, MapSyncPlanner.joins(square, closed = true, from = from, heading = 90.0 - 3 * 360.0).first().first())
+    }
+
     @Test fun aNearPointStraightAheadIsStillTaken() {
         val from = Point(2.0, 0.3)
         val first = MapSyncPlanner.joins(square, closed = true, from = from, heading = -90.0).first().first()
