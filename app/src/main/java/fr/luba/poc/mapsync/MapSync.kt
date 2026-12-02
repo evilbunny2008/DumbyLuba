@@ -11,7 +11,6 @@ import fr.luba.poc.map.RobotMap
 import fr.luba.poc.map.ShapeKind
 import fr.luba.poc.map.kind
 import fr.luba.poc.obstacles.RobotEnvelope
-import fr.luba.poc.simulation.AdaptiveSpeed
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil
@@ -95,13 +94,11 @@ object MapSyncPlanner {
     const val STATION_CLEARANCE_M = 0.7
     const val STATION_MARGIN_M = 0.15
     /**
-     * Forward speed ceiling while an outline is recorded (≈ 0.1 m/s): closer tracking, evenly spaced points. 180
-     * (≈ 0.3 m/s) until 2026-12-02: the Yuka mini publishes its position once a second whatever the report period asked
-     * (state 11, 20 and 31 alike), so it moved 30 cm between two fixes and overran the sharp south corner of "DL zone 1"
-     * ("Robot envelope outside the safe corridor"). Now the slowest forward speed of the drives ([AdaptiveSpeed.MIN_LINEAR]):
-     * below it the robot creeps and a slope reads as a blockage.
+     * Forward speed ceiling while an outline is recorded (≈ 0.3 m/s): closer tracking, evenly spaced points. Not lower
+     * (2026-12-02): the Yuka mini publishes its position once a second, and the tracking measures the heading from the
+     * way travelled between fixes; at 100 (≈ 0.1 m/s) the map sync sweep failed 41 draws in 100 against 19 at 180.
      */
-    const val TRACE_LINEAR = AdaptiveSpeed.MIN_LINEAR
+    const val TRACE_LINEAR = 180
     /** Change of a Mammotion outline below this area: computation noise, nothing to send. */
     const val MIN_CHANGE_M2 = 0.05
     /** Longest drive of one outline (the supervised drive is bounded to 600 s). */

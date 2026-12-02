@@ -2331,3 +2331,13 @@ first step; a later jump before the robot has moved is recorded as its heading j
 the axis (`DockExit.step`). A robot crooked from the start is still refused; once moving, the exit corridor and the
 direction travelled still stop a crooked exit. **Manual control**: the blades safety notice at the top is removed, the
 "Mow while driving" checkbox says it. Tests: `DockExitLegTest`.
+
+Version 1.32.19 (275): **Rolling turns checked as the robot makes them.** 1.32.7 checked a turn made while moving by a
+straight sweep with the chassis already turned to the target bearing at the current position, a rotation in place the
+robot does not make; near an edge it swung a corner into the reserve (map sync bench: outline round a 1 m tree, robot 3 cm
+from the reserve, false "Robot envelope outside the safe corridor"). The footprint is now checked at 4 points along the
+move, the heading turning from the real one to the bearing (`MapNavGuard.motionFailure`, `ROLLING_SAMPLES`). Map sync
+sweep (`MAPSYNC_SWEEP=1-100`): 19 failures, against 34 to 37 before. The outline speed stays at ≈ 0.3 m/s: the Yuka mini
+publishes its position once a second and the tracking measures its heading from the way travelled between fixes; at
+≈ 0.1 m/s the sweep failed 41 draws in 100 (`TRACE_LINEAR`). `MapSyncBenchTest`: "recording under way" detected from
+0.05 m/s.

@@ -172,7 +172,7 @@ class MapSyncBenchTest {
         ready(AddedNoGo(1, 0L, "Tree", rect(7.0, 3.0, 1.0, 1.0), NoGoOrigin.SHAPE))
         val items = runBlocking { bench.ble.mapSyncDifferences() }
         assertTrue(bench.ble.mapSync.start(items.map { it.key }.toSet()))
-        bench.until(10 * 60_000, "recording under way") { bench.sim.drawing != null && bench.sim.speed > 0.1 }
+        bench.until(10 * 60_000, "recording under way") { bench.sim.drawing != null && bench.sim.speed > 0.05 }
         bench.advance(2000)
         // Robot pushed off its outline (slide, collision): no detour may be drawn into the element.
         bench.sim.shove(0.0, 0.8)

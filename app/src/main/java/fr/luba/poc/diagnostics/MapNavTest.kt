@@ -213,6 +213,9 @@ object MapNavGuard {
     }
 
     /** Imminent motion: 6° pivot or forward move up to the target point at most, LUBA 2 envelope included. */
+    /** Footprints checked along a rolling turn. */
+    private const val ROLLING_SAMPLES = 4
+
     fun motionFailure(plan: MapNavPlan, position: Point, heading: Double, target: Point, linear: Int, angular: Int,
                       headingTrusted: Boolean = true): String? {
         if (linear == 0 && angular == 0) return null
@@ -229,6 +232,19 @@ object MapNavGuard {
         val rolling = linear > 0 && angular != 0 && reach > 0.01 && abs((bearing - heading + 540.0) % 360.0 - 180.0) <= ROLLING_STEER_MAX_DEGREES
         if (rolling && plan.routes?.footprintSafe(RobotPose(position, heading)) == false)
             return tr("Robot envelope outside the safe corridor", "Enveloppe robot hors du couloir sûr")
+        // The chassis turns gradually from its heading to the bearing while it rolls: footprints along the way, the
+        // heading interpolated. Until 2026-12-02 (1.32.17) the sweep started with the chassis already turned to the
+        // bearing at the current position, a rotation in place the robot does not make: a corner swung into the reserve
+        // of a no-go zone it was passing 3 cm from (map sync bench, outline round a 1 m tree), a false stop.
+        if (rolling) {
+            val turn = (bearing - heading + 540.0) % 360.0 - 180.0
+            val safe = (1..ROLLING_SAMPLES).all { k ->
+                val f = k.toDouble() / ROLLING_SAMPLES
+                val rad = Math.toRadians(bearing)
+                plan.routes?.footprintSafe(RobotPose(Point(position.x + f * reach * cos(rad), position.y + f * reach * sin(rad)), heading + f * turn)) != false
+            }
+            if (!safe) return tr("Robot envelope outside the safe corridor", "Enveloppe robot hors du couloir sûr")
+        }
         val course = if (rolling) bearing else heading
         val pose = RobotPose(position, course)
         val rad = Math.toRadians(course)
@@ -236,7 +252,7 @@ object MapNavGuard {
         val projected = if (linear == 0) RobotPose(position, heading + if (angular > 0) 6.0 else -6.0)
             else RobotPose(ahead, course)
         // Compared value: recovery checks (DriftRecovery, RemoteNavOutcome) match this text in both languages.
-        if (plan.routes?.motionCollision(pose, projected) != null) return tr("Robot envelope outside the safe corridor", "Enveloppe robot hors du couloir sûr")
+        if (!rolling && plan.routes?.motionCollision(pose, projected) != null) return tr("Robot envelope outside the safe corridor", "Enveloppe robot hors du couloir sûr")
         if (!plan.physicalGuard && linear != 0 && !Geometry.safe(position, ahead, plan.zone, plan.holes, POSITION_MARGIN_M))
             return tr("Corridor in front of the robot not safe", "Couloir devant le robot non sûr")
         return null
