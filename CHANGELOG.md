@@ -2446,3 +2446,14 @@ Version 1.32.32 (288): **The gateway watches the robot's camera during automatic
   (last 30). Once the stream has shown an image, 1.5 s without a new one while driving stops it too.
 - The stream is kept 2 min after a drive so the next one starts with the view up; the gateway home screen has the
   switch and the watch's state. `ObstacleWatchTest`.
+
+Version 1.32.33 (289): **Gateway crash from the camera watch fixed; dock exit refused against an old dock heading.**
+- 2026-12-02 19:26 and 19:30: the first drive with the watch on crashed the gateway app (the model bundled in 1.32.32
+  gives raw anchors, `[1, 19206, 90]`, not detections), taking the robot's Bluetooth link with it: route tracking lost,
+  then -2804. The bundled model is now EfficientDet-Lite0 with its own detection post-processing (TensorFlow Lite task
+  library), whose outputs are checked and run once on a blank frame when it loads; outputs go into buffers sized from
+  the tensors. Any failure of the detector turns the watch off with its reason on the gateway screen instead of
+  stopping the app.
+- 19:26: "Robot not aligned with the exit axis (heading 154°, axis 174°)": with the dock pinned down, the robot
+  publishes 154° on it, on the 156° line learned from the joystick, but was checked against the 174° it published
+  before. At rest it is now accepted when within 10° of either. `DockExitRestHeadingTest`.
