@@ -2318,3 +2318,7 @@ zone (`MapSyncPlanner.trace`, `MIN_ROUNDING_M`, `ROUNDING_LOSS_M2`): the strip i
 recorded instead of 34.4 of the 42 m² drawn), and the trace plan accepts it. Zones without a narrow part keep the pivot
 radius. Map sync sweep (`MAPSYNC_SWEEP=1-100`): 37 failures against 34 with the former rounding, the draws changing in
 both directions (bench timing); both well above the 35 in 300 recorded earlier, to be looked at.
+
+Version 1.32.17 (273): **Pinch to zoom on the sync map.** The map of "Sync with the Mammotion app" can now be zoomed with
+two fingers (0.5× to 20×, around the fingers), dragged to pan, and reset with a double tap; the zoom applies over its
+framing (whole map, or the robot while it drives, 1.32.8) (`SyncMap`).
