@@ -50,9 +50,15 @@ class BaseStore(context:Context,map:RobotMap) {
             station.entryHeadingDegrees, saved?.approachDistanceM ?: 1.5)
     } ?: saved?.takeIf { it.origin == "Transmise par le robot" || it.origin.startsWith("Observée en recharge") ||
         it.origin == "Position et axe observés en recharge" })?.let { learnedAxis(it, exit) }
-    fun readExit():DockExitMemory? = DockExitMemory.decode(prefs.getString("$key-exit",null))
-    fun saveExit(memory:DockExitMemory) { prefs.edit { putString("$key-exit",memory.encode()) } }
+    /**
+     * Exit line of the dock, kept across map changes ([DOCK_EXIT_KEY]; it only applies within [DockExitMemory.NEAR_M] of
+     * where it was learned): 2026-12-02, every sync changed the map key and dropped the learned line (140°, 184°, 207°
+     * and 156° stored for four versions of the same map). Falls back to the line stored with this map before.
+     */
+    fun readExit():DockExitMemory? = DockExitMemory.decode(prefs.getString(DOCK_EXIT_KEY,null)) ?: DockExitMemory.decode(prefs.getString("$key-exit",null))
+    fun saveExit(memory:DockExitMemory) { prefs.edit { putString(DOCK_EXIT_KEY,memory.encode()) } }
     companion object {
+        const val DOCK_EXIT_KEY = "dock-exit"
         /**
          * [base] with the exit axis learned on its dock ([exit]), rounded to the degree so that a few hundredths
          * between exits do not change the prepared route. Unchanged without a learned axis or for another dock.

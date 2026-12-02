@@ -93,6 +93,26 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     internal val handler = Handler(Looper.getMainLooper())
     private val positionStore = LastKnownPositionStore(app.filesDir)
     private val washSpots = WashSpotStore(app)
+    private val manualDockExit = ManualDockExit()
+    /** Base of the current map, read while the robot charges ([learnManualDockExit]). */
+    private var chargingBase: Point? = null
+
+    /** Joystick drive straight off the dock: teaches the exit line in place of the exits kept before ([ManualDockExit]). */
+    private fun learnManualDockExit(t: Telemetry) {
+        val x = t.x ?: return; val y = t.y ?: return
+        val charging = t.chargeState != null && t.chargeState != 0
+        val map = state.value.robotMap
+        if (charging) chargingBase = runCatching { BaseStore(getApplication(), map).resolve(map)?.point }.getOrNull()
+        val exit = manualDockExit.observe(Point(x, y), t.heading, charging, state.value.manualActive, chargingBase) ?: return
+        runCatching {
+            val learned = DockExitMemory(exit.start, exit.published, listOf(DockExitMemory.norm(exit.track)))
+            BaseStore(getApplication(), map).saveExit(learned)
+            event("route_dock_exit_learned", tr("Dock exit line from the joystick: %.0f° travelled, %.0f° on the dock, axis now %.0f° (earlier exits dropped)",
+                "Ligne de sortie de la station au joystick : %.0f° parcourus, %.0f° sur la station, axe désormais %.0f° (sorties précédentes oubliées)")
+                .format(exit.track, exit.published, learned.axis),
+                mapOf("trackDeg" to exit.track, "restHeadingDeg" to exit.published, "axisDeg" to learned.axis, "exits" to 1, "manual" to true, "x" to x, "y" to y))
+        }
+    }
     private val positionWrites = Channel<LastKnownPosition>(Channel.CONFLATED)
     private val positionPreferences = app.getSharedPreferences("last_position_robot", 0)
     /** Motion gains calibrated per robot (BLE address), reused at the start of the next mission. */
@@ -1042,6 +1062,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             val t = reducer.value
             checkLift(message, t)
             recordTrails(message, previousTelemetry, t)
+            learnManualDockExit(t)
             onStateChange(previousTelemetry, t)
             logTelemetry(message, t)
         } else if (receivedFrames.lastWritten) { event("protobuf", tr("Message ${message.msgtype} seq=${message.seqs} outside telemetry", "Message ${message.msgtype} seq=${message.seqs} hors télémétrie")) }

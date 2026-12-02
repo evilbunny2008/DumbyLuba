@@ -34,6 +34,8 @@ object SelfCheck {
     const val LOCKED = 11L
     const val FORBIDDEN_TIME = 23L
     const val WEAK_SATELLITE = 41L
+    /** Published on docking (2026-12-02 16:35, Yuka mini, dock pinned down in a new place): the firmware's own dock check. */
+    const val STATION_MOVED = 29L
 
     /** RTK station not ready (40), weak satellite signal (41), positioning failure (42), weak RTK signal (99). */
     val POSITIONING: Set<Long> = setOf(40L, WEAK_SATELLITE, 42L, 99L)

@@ -2398,3 +2398,19 @@ Version 1.32.26 (282): **Zones recorded by driving synced where they were driven
   Mammotion map 2.5 cm inside it, its corners rounded to 0.2 m: the robot centre retraces the driven path. It was
   driven 15 cm further in with the pivot radius at the corners, like a zone edited on the phone: 2026-12-02 "Back
   driveway" (42.0 m²) became a 32.4 m² Mammotion zone. `MapSyncNarrowTest.aDrivenZoneIsRetracedWhereItWasDriven`.
+
+Version 1.32.27 (283): **Dock exit line learned from a joystick drive off the dock.**
+- Driving the robot straight off its dock with the joystick (positions within 8 cm of a straight line over the first
+  1 m) now sets the learned exit line, dropping the exits kept before: it is where the person wants the robot to
+  leave (`ManualDockExit`). 2026-12-02: the dock was pinned down and driven off by hand, but the line kept the mean of
+  the exits made on the loose dock, as only the app's own exits taught it. `ManualDockExitTest`.
+
+Version 1.32.28 (284): **Dock exit line kept across map changes.**
+- **Exit line kept across map changes** (`BaseStore`, key `dock-exit`): it was stored with the map geometry, so every
+  sync started a new, empty one (140°, 184°, 207° and 156° stored for four versions of the same map). It still only
+  applies within 0.4 m of where it was learned. `DockExitKeptAcrossMapsTest`.
+
+Version 1.32.29 (285): **"Charging station moved" named on the map.**
+- Self-check 29 (published by the Yuka mini on docking, 2026-12-02 16:35, dock pinned down in a new place) showed as
+  the generic "Robot protection active": the panel now says the charging station moved and to set its position again
+  in the Mammotion app (`SelfCheck.STATION_MOVED`).
