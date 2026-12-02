@@ -36,6 +36,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -46,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -389,8 +392,22 @@ private fun SyncMap(map: RobotMap, items: List<SyncItem>, run: MapSyncRun, focus
                     trail: List<Point>, modifier: Modifier) {
     val colors = MammotionColors
     val excluded = MapSyncScreen.excluded
+    // Pinch to zoom, drag to pan, double tap to reset, over the framing below (whole map, or the robot while it drives).
+    var scale by remember { mutableStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
     Surface(modifier, shape = RoundedCornerShape(18.dp), color = colors.MapBackground) {
-        Canvas(Modifier.fillMaxSize().testTag("sync-map")) {
+        Canvas(Modifier.fillMaxSize().testTag("sync-map")
+            .pointerInput(Unit) {
+                detectTransformGestures { centroid, drag, zoom, _ ->
+                    val next = (scale * zoom).coerceIn(MIN_ZOOM, MAX_ZOOM)
+                    val factor = next / scale
+                    val around = centroid - Offset(size.width / 2f, size.height / 2f)
+                    // The ground under the fingers stays under them.
+                    pan = (pan - around) * factor + around + drag
+                    scale = next
+                }
+            }
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { scale = 1f; pan = Offset.Zero }) }) {
             val all = map.shapes.flatMap { it.points } + items.flatMap { it.outline } + listOfNotNull(robot)
             if (all.isEmpty()) return@Canvas
             val minX = all.minOf { it.x }; val maxX = all.maxOf { it.x }
@@ -401,7 +418,8 @@ private fun SyncMap(map: RobotMap, items: List<SyncItem>, run: MapSyncRun, focus
             val unit = if (follow != null) (min(size.width, size.height) / FOLLOW_SPAN_M).toFloat()
                 else min(size.width / max(maxX - minX, 1.0), size.height / max(maxY - minY, 1.0)).toFloat() * 0.9f
             val cx = follow?.x ?: ((minX + maxX) / 2); val cy = follow?.y ?: ((minY + maxY) / 2)
-            fun at(p: Point) = Offset(size.width / 2 + ((p.x - cx) * unit).toFloat(), size.height / 2 - ((p.y - cy) * unit).toFloat())
+            val zoomed = unit * scale
+            fun at(p: Point) = Offset(size.width / 2 + ((p.x - cx) * zoomed).toFloat() + pan.x, size.height / 2 - ((p.y - cy) * zoomed).toFloat() + pan.y)
             fun path(points: List<Point>, closed: Boolean) = Path().apply {
                 points.forEachIndexed { i, p -> val o = at(p); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }
                 if (closed) close()
@@ -423,7 +441,7 @@ private fun SyncMap(map: RobotMap, items: List<SyncItem>, run: MapSyncRun, focus
                 drawPath(path(s.points, SyncKind.of(s)?.closed ?: true), colors.Danger, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
             if (trail.size >= 2) drawPath(path(trail, false), colors.Danger, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            robot?.let { drawLuba(at(it), unit.toDouble(), heading ?: 90.0) }
+            robot?.let { drawLuba(at(it), zoomed.toDouble(), heading ?: 90.0) }
         }
     }
 }
@@ -445,3 +463,5 @@ private const val MM_PER_UNIT = 0.96
 private val FOLLOWED_PHASES = setOf(SyncPhase.TRANSIT, SyncPhase.STARTING, SyncPhase.RECORDING)
 /** Width of ground shown around the robot while it drives (along the shorter side of the map). */
 private const val FOLLOW_SPAN_M = 8.0
+private const val MIN_ZOOM = 0.5f
+private const val MAX_ZOOM = 20f
