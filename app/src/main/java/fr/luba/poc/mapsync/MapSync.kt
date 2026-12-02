@@ -127,6 +127,8 @@ object MapSyncPlanner {
     const val NARROW_CLEARANCE_M = 0.02
     /** Half-width of the strip, along the gap between two pieces of an outline, where the narrow part joining them is taken. */
     private const val BRIDGE_REACH_M = 0.15
+    /** Radius of the curves joining a narrow part to the rest of an outline. */
+    private const val JUNCTION_ROUNDING_M = 0.3
     /** Grid of the search for the way through a narrow part, and how far around the gap it looks. */
     private const val GAP_CELL_M = 0.02
     private const val GAP_SEARCH_M = 1.5
@@ -275,7 +277,10 @@ object MapSyncPlanner {
             val (a, b) = DistanceOp.nearestPoints(joined, next)
             val path = gapPath(tight, joined, next, a, b) ?: return null
             val bridge = OverlayNGRobust.overlay(tight, factory.createLineString(path.toTypedArray()).buffer(BRIDGE_REACH_M), OverlayNG.INTERSECTION)
-            val union = OverlayNGRobust.union(listOf(joined, bridge, next))
+            // Junctions rounded (closing by JUNCTION_ROUNDING_M, kept inside tight): the robot curves into and out of the
+            // narrow part instead of turning on the spot beside its edge.
+            val union = OverlayNGRobust.overlay(BufferOp.bufferOp(BufferOp.bufferOp(OverlayNGRobust.union(listOf(joined, bridge, next)),
+                JUNCTION_ROUNDING_M, params), -JUNCTION_ROUNDING_M, params), OverlayNGRobust.union(listOf(tight, joined, next)), OverlayNG.INTERSECTION)
             val inside = joined.interiorPoint
             val piece = (0 until union.numGeometries).map { union.getGeometryN(it) }.filterIsInstance<Polygon>().firstOrNull { it.covers(inside) } ?: return null
             if (!piece.covers(next.interiorPoint)) return null
