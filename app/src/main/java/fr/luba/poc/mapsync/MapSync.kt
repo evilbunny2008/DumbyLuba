@@ -127,6 +127,10 @@ object MapSyncPlanner {
     const val NARROW_CLEARANCE_M = 0.02
     /** Half-width of the strip, along the gap between two pieces of an outline, where the narrow part joining them is taken. */
     private const val BRIDGE_REACH_M = 0.15
+    /** Grid of the search for the way through a narrow part, and how far around the gap it looks. */
+    private const val GAP_CELL_M = 0.02
+    private const val GAP_SEARCH_M = 1.5
+    private const val GAP_MAX_CELLS = 2_000_000L
     private val factory = GeometryFactory()
 
     /**
@@ -254,8 +258,8 @@ object MapSyncPlanner {
 
     /**
      * [pieces] of an outline split by narrow parts, joined into one through them: each join is the part of the zone where
-     * the robot centre keeps [NARROW_CLEARANCE_M] between its sides and the edge, within [BRIDGE_REACH_M] of the gap
-     * between two pieces. The outline then goes through the narrow part along one side and back along the other, a few
+     * the robot centre keeps [NARROW_CLEARANCE_M] between its sides and the edge, within [BRIDGE_REACH_M] of the shortest
+     * way through it between two pieces ([gapPath]). The outline then goes through the narrow part along one side and back along the other, a few
      * centimetres apart. 2026-12-02: "Back patio plus Driveway", recorded with the Mammotion app, is 0.61 m wide where its
      * north arm meets its east arm; the Yuka mini is 0.413 m wide. Null when a piece cannot be reached.
      */
@@ -269,8 +273,8 @@ object MapSyncPlanner {
             val next = rest.minBy { joined.distance(it) }
             rest.remove(next)
             val (a, b) = DistanceOp.nearestPoints(joined, next)
-            val gap = factory.createLineString(arrayOf(a, b)).buffer(BRIDGE_REACH_M)
-            val bridge = OverlayNGRobust.overlay(tight, gap, OverlayNG.INTERSECTION)
+            val path = gapPath(tight, joined, next, a, b) ?: return null
+            val bridge = OverlayNGRobust.overlay(tight, factory.createLineString(path.toTypedArray()).buffer(BRIDGE_REACH_M), OverlayNG.INTERSECTION)
             val union = OverlayNGRobust.union(listOf(joined, bridge, next))
             val inside = joined.interiorPoint
             val piece = (0 until union.numGeometries).map { union.getGeometryN(it) }.filterIsInstance<Polygon>().firstOrNull { it.covers(inside) } ?: return null
@@ -278,6 +282,47 @@ object MapSyncPlanner {
             joined = piece
         }
         return joined as? Polygon
+    }
+
+    /**
+     * Shortest way for the robot centre through [tight] from [from] to [to] (grid of [GAP_CELL_M] around their nearest
+     * points [a] and [b]): it follows the narrow part, bends included. Null when there is none.
+     */
+    private fun gapPath(tight: JtsGeometry, from: JtsGeometry, to: JtsGeometry, a: Coordinate, b: Coordinate): List<Coordinate>? {
+        val inside = org.locationtech.jts.algorithm.locate.IndexedPointInAreaLocator(tight)
+        val inFrom = org.locationtech.jts.algorithm.locate.IndexedPointInAreaLocator(from)
+        val inTo = org.locationtech.jts.algorithm.locate.IndexedPointInAreaLocator(to)
+        val reach = a.distance(b) + GAP_SEARCH_M
+        val x0 = minOf(a.x, b.x) - reach; val y0 = minOf(a.y, b.y) - reach
+        val nx = ((abs(a.x - b.x) + 2 * reach) / GAP_CELL_M).toInt() + 1; val ny = ((abs(a.y - b.y) + 2 * reach) / GAP_CELL_M).toInt() + 1
+        if (nx.toLong() * ny > GAP_MAX_CELLS) return null
+        fun at(i: Int, j: Int) = Coordinate(x0 + i * GAP_CELL_M, y0 + j * GAP_CELL_M)
+        fun located(locator: org.locationtech.jts.algorithm.locate.IndexedPointInAreaLocator, c: Coordinate) =
+            locator.locate(c) != org.locationtech.jts.geom.Location.EXTERIOR
+        val free = BooleanArray(nx * ny) { located(inside, at(it % nx, it / nx)) }
+        val cost = DoubleArray(nx * ny) { Double.POSITIVE_INFINITY }
+        val previous = IntArray(nx * ny) { -1 }
+        val queue = java.util.PriorityQueue<Pair<Double, Int>>(compareBy { it.first })
+        for (k in free.indices) if (free[k] && located(inFrom, at(k % nx, k / nx))) { cost[k] = 0.0; queue.add(0.0 to k) }
+        var end = -1
+        while (queue.isNotEmpty()) {
+            val (c, k) = queue.poll()
+            if (c > cost[k]) continue
+            val i = k % nx; val j = k / nx
+            if (located(inTo, at(i, j))) { end = k; break }
+            for (di in -1..1) for (dj in -1..1) {
+                if (di == 0 && dj == 0) continue
+                val ii = i + di; val jj = j + dj
+                if (ii !in 0 until nx || jj !in 0 until ny) continue
+                val n = jj * nx + ii
+                if (!free[n]) continue
+                val step = c + GAP_CELL_M * hypot(di.toDouble(), dj.toDouble())
+                if (step < cost[n]) { cost[n] = step; previous[n] = k; queue.add(step to n) }
+            }
+        }
+        if (end < 0) return null
+        val cells = generateSequence(end) { previous[it].takeIf { p -> p >= 0 } }.map { at(it % nx, it / nx) }.toList().reversed()
+        return if (cells.size >= 2) cells else listOf(a, b)
     }
 
     /** Distances tried, from the start of a closed outline, for the point the robot drives to before recording. */
