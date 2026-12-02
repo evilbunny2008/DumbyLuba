@@ -25,8 +25,9 @@ object SunPosition {
 /**
  * Headlamp for the automatic drives in the dark: the gateway's camera watch ([fr.luba.poc.vision.GatewayVision]) sees
  * nothing without it. 2026-12-02 21:30, after dark, lamp off: the map sync drove the robot into the garden cart.
- * Switched on when a drive starts with the sun below [DARK_ELEVATION] and the lamp not already on; switched off
- * [LINGER_MS] after the last drive, only if it was switched on here (the user's own lamp is left alone).
+ * Switched on when a drive starts with the sun below [DARK_ELEVATION], or during it when the gateway's camera finds
+ * the image too dark ([darkSeen]: earlier on a cloudy evening). Never switched off here: the robot's own docking
+ * switches it off once docked (user's choice, 2026-12-02).
  */
 class DriveLamp(
     private val lampOn: () -> Boolean?,
@@ -34,34 +35,22 @@ class DriveLamp(
     private val dark: () -> Boolean,
 ) {
     private var armed = false
-    private var ours = false
-    private var offAt = 0L
 
-    /** Drive (not) running; returns the time to call [tick] at, or 0. */
-    @Synchronized fun armed(now: Long, running: Boolean): Long {
-        if (running == armed) return 0L
+    /** Drive (not) running. */
+    @Synchronized fun armed(running: Boolean) {
+        if (running == armed) return
         armed = running
-        if (running) {
-            offAt = 0L
-            if (!ours && lampOn() != true && dark() && switch(true)) ours = true
-            return 0L
-        }
-        if (!ours) return 0L
-        offAt = now + LINGER_MS
-        return offAt
+        if (running && lampOn() != true && dark()) switch(true)
     }
 
-    @Synchronized fun tick(now: Long) {
-        if (armed || !ours || offAt == 0L || now < offAt) return
-        offAt = 0L; ours = false
-        switch(false)
+    /** The gateway's camera finds the image too dark during a drive (cloudy dusk, shade): lamp on, as at night. */
+    @Synchronized fun darkSeen() {
+        if (armed && lampOn() != true) switch(true)
     }
 
     companion object {
         /** Sun elevation under which the camera needs the lamp (degrees): from shortly before sunset. */
         const val DARK_ELEVATION = 2.0
-        /** Lamp kept between drives (map sync items, mowing legs). */
-        const val LINGER_MS = 60_000L
 
         fun dark(lat: Double?, lon: Double?, now: Long): Boolean =
             lat != null && lon != null && SunPosition.elevation(lat, lon, now) < DARK_ELEVATION

@@ -378,6 +378,12 @@ class GatewayRobot(
         trace("vision_stop", reason, mapOf("wire" to wire, "outcome" to outcome))
     }
 
+    /** The camera watch finds the image too dark during a drive: the pilot switches the headlamp on ([fr.luba.poc.ble.DriveLamp]). */
+    fun visionDark() {
+        synchronized(lock) { pilot }?.event(GatewayProtocol.VISION_DARK_EVENT, "")
+        trace("vision_dark", "camera image too dark: headlamp asked of the pilot", emptyMap())
+    }
+
     fun write(from: GatewayPilot, frame: ByteArray) {
         // A pilot writing during autonomous tracking takes control back: tracking stops (robot stopped) first.
         if (autonomy.running) autonomy.abort(0, "Écriture du pilote pendant le suivi autonome")

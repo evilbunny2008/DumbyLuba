@@ -83,8 +83,8 @@ fun GatewayVisionHost(robot: RobotBle, cloud: CloudViewModel, cloudState: CloudU
                 if (shot.jpeg.isEmpty()) continue
                 withContext(Dispatchers.Default) {
                     val bitmap = BitmapFactory.decodeByteArray(shot.jpeg, 0, shot.jpeg.size) ?: return@withContext
-                    val found = try { detector.detect(bitmap) } finally { bitmap.recycle() }
-                    GatewayVision.frame(context, found, shot.frameAt?.takeIf { it > 0 } ?: Clock.now(), shot.jpeg, detector.lastMs)
+                    val (found, luma) = try { detector.detect(bitmap) to luma(bitmap) } finally { bitmap.recycle() }
+                    GatewayVision.frame(context, found, shot.frameAt?.takeIf { it > 0 } ?: Clock.now(), shot.jpeg, detector.lastMs, luma = luma)
                 }
             }
         } catch (cancel: CancellationException) {
@@ -93,6 +93,13 @@ fun GatewayVisionHost(robot: RobotBle, cloud: CloudViewModel, cloudState: CloudU
             GatewayVision.failed(tr("Analysis stopped: ${error.message ?: error.javaClass.simpleName}", "Analyse arrêtée : ${error.message ?: error.javaClass.simpleName}"))
         } finally { runCatching { detector.close() } }
     }
+}
+
+/** Mean brightness of [bitmap] ([GatewayVision.meanLuma]), one pixel in 7. */
+private fun luma(bitmap: android.graphics.Bitmap): Int {
+    val pixels = IntArray(bitmap.width * bitmap.height)
+    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+    return GatewayVision.meanLuma(pixels, step = 7)
 }
 
 /** Gateway home card: switch, account requirement and the watch's state. */

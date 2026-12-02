@@ -314,8 +314,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         // joysticks, the obstacle learning (it drives into obstacles on purpose) or the firmware's own mowing.
         val driving = mutable.value.let { it.robotRoute.running || it.navTest.running }
         (gatt as? GatewayLink)?.visionArmed = driving
-        val now = Clock.now()
-        driveLamp.armed(now, driving).takeIf { it > 0 }?.let { at -> handler.postDelayed({ driveLamp.tick(Clock.now()) }, at - now + 100) }
+        driveLamp.armed(driving)
     }
     /** Headlamp on for the automatic drives in the dark ([DriveLamp]). */
     private val driveLamp by lazy { DriveLamp({ cameraObserver.value.headlampOn }, { on -> headlamp(on) }, {
@@ -881,6 +880,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             alerts.gatewayEvent(kind, text)
             if (kind == "gateway_" + GatewayProtocol.OTA_BEGIN_EVENT) routes.gatewayUpdateAnnounced(text)
             if (kind == "gateway_" + GatewayProtocol.VISION_STOP_EVENT) visionStopped(text)
+            if (kind == "gateway_" + GatewayProtocol.VISION_DARK_EVENT) driveLamp.darkSeen()
             // Wi-Fi cut during autonomous tracking: the link is resumed, the robot carries on alone.
             if (kind == "gateway_outage") { gatewayOutageSince = SystemClock.elapsedRealtime(); update { it.copy(gatewayOutage = true) } }
             if (kind == "gateway_resumed") {

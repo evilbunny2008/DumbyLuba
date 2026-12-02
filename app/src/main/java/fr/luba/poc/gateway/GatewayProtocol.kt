@@ -51,6 +51,8 @@ object GatewayProtocol {
     const val CAP_VISION = "vision"
     /** Event (EVENT frame): the gateway stopped the robot on what its camera saw ([fr.luba.poc.vision.VisionStopWire]). */
     const val VISION_STOP_EVENT = "vision_stop"
+    /** Event (EVENT frame): the camera image is too dark during a drive; the pilot switches the headlamp on. */
+    const val VISION_DARK_EVENT = "vision_dark"
     /** Event (EVENT frame): the gateway is about to restart for an update; robot stopped, back in ~1 min. */
     const val OTA_BEGIN_EVENT = "ota_begin"
     /** [CONFIG] setting: update accepted while the pilot holds the robot (mowing in progress). */

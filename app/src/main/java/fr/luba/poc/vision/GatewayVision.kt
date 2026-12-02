@@ -86,6 +86,32 @@ object GatewayVision {
         return settleMs(s.enabled, s.wanted, s.live, liveSince, now)
     }
 
+    /**
+     * Mean luma (0..255) under which a frame counts as too dark to see obstacles: from dusk, or earlier on a cloudy
+     * evening than the sun alone says ([fr.luba.poc.ble.DriveLamp]). 2026-12-02 21:30 the robot drove into the garden
+     * cart with the headlamp off.
+     */
+    const val DARK_LUMA = 45
+    /** Consecutive dark frames before the headlamp is asked for. */
+    const val DARK_FRAMES = 2
+
+    /** Mean luma of ARGB [pixels] (every [step]th one), 0..255. */
+    fun meanLuma(pixels: IntArray, step: Int = 1): Int {
+        var sum = 0L; var n = 0
+        var i = 0
+        while (i < pixels.size) {
+            val c = pixels[i]
+            sum += (299 * ((c shr 16) and 0xFF) + 587 * ((c shr 8) and 0xFF) + 114 * (c and 0xFF)) / 1000
+            n++; i += step
+        }
+        return if (n == 0) 0 else (sum / n).toInt()
+    }
+
+    /** Asks the pilot for the headlamp (gateway side), once per drive. */
+    @Volatile var darkReporter: (() -> Unit)? = null
+    private var darkRun = 0
+    private var darkAsked = false
+
     @Volatile private var pilotArmed = false
     @Volatile var autonomyRunning: () -> Boolean = { false }
     /** Stop written by the gateway's robot link (wire text for the pilot). */
@@ -116,7 +142,7 @@ object GatewayVision {
     @Synchronized fun refresh(now: Long = Clock.now()) {
         val s = mutable.value
         val armed = s.enabled && armedNow
-        if (armed && !s.armed) watch.arm(now)
+        if (armed && !s.armed) { watch.arm(now); darkRun = 0; darkAsked = false }
         if (!armed && s.armed) disarmedAt = now
         val wanted = s.enabled && (armed || (disarmedAt != 0L && now - disarmedAt < LINGER_MS))
         if (armed != s.armed || wanted != s.wanted) mutable.value = s.copy(armed = armed, wanted = wanted,
@@ -128,11 +154,12 @@ object GatewayVision {
     }
 
     /** Detections of a frame displayed at [frameAt]; [jpeg] kept if it stops the robot. */
-    @Synchronized fun frame(context: Context, detections: List<Detection>, frameAt: Long, jpeg: ByteArray, inferenceMs: Long, now: Long = Clock.now()) {
+    @Synchronized fun frame(context: Context, detections: List<Detection>, frameAt: Long, jpeg: ByteArray, inferenceMs: Long, now: Long = Clock.now(), luma: Int? = null) {
         val s = mutable.value
         if (!s.live) liveSince = now
         mutable.value = s.copy(live = true, inferenceMs = inferenceMs)
         if (!s.armed) return
+        if (luma != null && dark(luma)) darkReporter?.let { report -> worker.execute { runCatching { report() } } }
         when (val decision = watch.frame(detections, frameAt, now)) {
             ObstacleWatch.Decision.None -> Unit
             is ObstacleWatch.Decision.Stop -> {
@@ -141,6 +168,14 @@ object GatewayVision {
                 stop(VisionStopWire.obstacle(detection), decision.reason)
             }
         }
+    }
+
+    /** One more frame of [luma]: true once [DARK_FRAMES] dark frames in a row, once per arming. */
+    internal fun dark(luma: Int): Boolean {
+        darkRun = if (luma < DARK_LUMA) darkRun + 1 else 0
+        if (darkAsked || darkRun < DARK_FRAMES) return false
+        darkAsked = true
+        return true
     }
 
     /** Periodic check: stream gone while the robot is driven. */

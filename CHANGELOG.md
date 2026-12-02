@@ -2500,3 +2500,10 @@ Version 1.32.39 (295): **Headlamp on for automatic drives in the dark.**
   took the robot out of the safe corridor (and misread an unwrapped heading, -928°). The join is nearest first again;
   only a point nearer than 40 cm (the bench joins at about 50 cm) that needs a pivot of more than 20° to face is
   put after the others.
+
+Version 1.32.40 (296): **The headlamp also comes on when the camera image is too dark.**
+- A cloudy evening darkens before sunset: during a drive, two frames in a row darker than a mean luma of 45/255 make
+  the gateway send `vision_dark` and the pilot switch the headlamp on (once per drive, never off on a bright image,
+  which the lamp itself makes). `ObstacleWatchTest`, `DriveLampTest`.
+- The app no longer switches the headlamp off a minute after the last drive: the robot's docking switches it off once
+  docked (user's choice).

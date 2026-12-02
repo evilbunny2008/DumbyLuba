@@ -90,6 +90,19 @@ class ObstacleWatchTest {
         assertEquals(0L, GatewayVision.settleMs(enabled = true, wanted = false, live = false, liveSince = 0, now = 10_000))
     }
 
+    @Test fun aDarkImageAsksForTheHeadlampOncePerDrive() {
+        assertEquals(0, GatewayVision.meanLuma(IntArray(10) { 0xFF000000.toInt() }))
+        assertEquals(255, GatewayVision.meanLuma(IntArray(10) { 0xFFFFFFFF.toInt() }))
+        GatewayVision.pilotArmed(false); GatewayVision.refresh(0)
+        GatewayVision.pilotArmed(true)                       // arming resets the count
+        assertFalse(GatewayVision.dark(20))
+        assertFalse(GatewayVision.dark(120))                 // a bright frame breaks the run
+        assertFalse(GatewayVision.dark(20))
+        assertTrue(GatewayVision.dark(20))
+        assertFalse(GatewayVision.dark(10))                  // asked once per drive
+        GatewayVision.pilotArmed(false)
+    }
+
     @Test fun theGatewayAnnouncesItsCameraWatch() {
         val caps = GatewayProtocol.capabilities(GatewayProtocol.Frame(GatewayProtocol.WELCOME, GatewayProtocol.welcome()))
         assertTrue(GatewayProtocol.CAP_VISION in caps)

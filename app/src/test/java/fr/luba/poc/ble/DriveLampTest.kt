@@ -19,24 +19,28 @@ class DriveLampTest {
         assertFalse(DriveLamp.dark(null, null, cart))
     }
 
-    @Test fun onForADriveInTheDarkOffAMinuteAfterTheLast() {
+    @Test fun onForADriveInTheDarkAndLeftOnForTheDocking() {
         val sent = mutableListOf<Boolean>()
         val lamp = DriveLamp({ false }, { sent += it; true }, { true })
-        assertEquals(0L, lamp.armed(0, true))
-        val at = lamp.armed(10_000, false)
-        assertEquals(10_000 + DriveLamp.LINGER_MS, at)
-        lamp.armed(20_000, true)                    // next item: kept on, no new write
-        lamp.tick(at)
+        lamp.armed(true); lamp.armed(true)
+        lamp.armed(false)
         assertEquals(listOf(true), sent)
-        val off = lamp.armed(30_000, false)
-        lamp.tick(off - 1); assertEquals(listOf(true), sent)
-        lamp.tick(off); assertEquals(listOf(true, false), sent)
+    }
+
+    @Test fun aDarkCameraImageSwitchesTheLampOnDuringADriveInDaylight() {
+        val sent = mutableListOf<Boolean>()
+        val lamp = DriveLamp({ false }, { sent += it; true }, { false })
+        lamp.darkSeen()                                     // no drive: nothing
+        lamp.armed(true)
+        assertEquals(emptyList<Boolean>(), sent)
+        lamp.darkSeen()
+        assertEquals(listOf(true), sent)
     }
 
     @Test fun theUsersLampAndDaylightAreLeftAlone() {
         val sent = mutableListOf<Boolean>()
-        assertEquals(0L, DriveLamp({ true }, { sent += it; true }, { true }).apply { armed(0, true) }.armed(1, false))
-        assertEquals(0L, DriveLamp({ false }, { sent += it; true }, { false }).apply { armed(0, true) }.armed(1, false))
+        DriveLamp({ true }, { sent += it; true }, { true }).apply { armed(true); darkSeen(); armed(false) }
+        DriveLamp({ false }, { sent += it; true }, { false }).apply { armed(true); armed(false) }
         assertEquals(emptyList<Boolean>(), sent)
     }
 }
