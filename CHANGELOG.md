@@ -2346,3 +2346,25 @@ Version 1.32.20 (276): **Phone-only zones can be renamed.** Map → corrections 
 zone opens a name box (40 characters). The new name is the one on the phone's map and the one given to the robot when the
 zone is synced; the list label keeps its area with the old name replaced (`MapCorrections.renamed`). Until now the name
 was only chosen when the recording was saved. `ZoneRenameTest`.
+
+Version 1.32.21 (277): **A dock exit pushed round is stopped and not learned.** 2026-12-02 12:41: the Yuka mini ran into
+the awning pole 0.6 m off the dock (not on the map) and swung from 155° to 190°, no rotation being commanded, until the
+50 cm corridor stopped it; that exit then taught the dock line 170° (axis 140° → 155°, towards the pole). The straight exit
+now compares the line travelled over its last 25 cm with the one taken once settled off the ramp (25–50 cm out), on
+positions (the LUBA 2 recalibrates its published heading by 77–90° while rolling): beyond 20° "Robot turned by itself
+during the straight exit", 2 s earlier on that log, and the exit is not learned (`DockExit.DEFLECTED_DEG`,
+`DockExit.deflected`). The robot's own drift on the same dock, 9° (12:32), passes. `DockExitDeflectionTest`.
+
+Version 1.32.22 (278): **The bend of a dock exit is logged, no longer a stop.** 1.32.21 stopped the straight exit when its
+line bent more than 20°; on its own the Yuka mini bent 23° on the same dock (2026-12-02 12:54, 155° → 126°, nothing in the
+way), as much as when the awning pole pushed it round (26–32°, 12:41): the angle cannot tell them apart. The bend is now
+logged (`DockExit.bend`, `bendDeg` in `route_dock_exit` and the exit failures) and the 50 cm corridor, obstacle and envelope
+checks still stop the exit. A stopped exit teaches the dock line only while none is learned for that dock (a dock just
+moved): the pushed exit of 12:41 had turned the learned 140° to 155°, towards the pole. `DockExitDeflectionTest` (the
+three exits of the day).
+
+Version 1.32.23 (279): **Washing spot.** Manual control → "Washing spot": drive the robot to where it is hosed down and
+"Save spot here" (RTK FIX, inside the mapped zones, not against a no-go zone: `WashSpot.refusal`); "Go to washing spot"
+then drives it there by itself, blades stopped, as a move to a point (straight exit first when it is docked), with
+"Stop" while it drives. Kept per robot in the map frame (`WashSpotStore`), so map edits and syncs keep it; shown on the
+map as a blue dot ringed in white. `WashSpotTest`.

@@ -54,10 +54,16 @@ internal class DockExitRunner(private val host: RobotBle) {
         val memory = store?.let { runCatching { it.readExit() }.getOrNull() }?.takeIf { it.appliesTo(base, null) }
         val docked = state.value.telemetry.takeIf { it.chargeState != null && it.chargeState != 0 && it.x != null && it.y != null && it.heading?.isFinite() == true }
             ?.let { Point(it.x!!, it.y!!) to it.heading!! }?.takeIf { (p, _) -> p.distance(base) <= BaseDeparture.CHARGING_BASE_M }
+        var failed = false
         try {
             return exitDock(base, approach, routes, heightMm, returnPercent, obstacles, live, onPosition, onGateway, stopLabel, navProgress, memory?.restHeading)
+        } catch (failure: Exception) {
+            failed = true
+            throw failure
         } finally {
-            if (store != null && docked != null) learn(store, memory, docked.first, docked.second)
+            // A stopped exit teaches the line only while none is learned for this dock (a dock just moved): 2026-12-02 12:41,
+            // an exit pushed round by the awning pole taught 170° and turned the learned 140° to 155°, towards the pole.
+            if (store != null && docked != null && (!failed || memory == null)) learn(store, memory, docked.first, docked.second)
         }
     }
 

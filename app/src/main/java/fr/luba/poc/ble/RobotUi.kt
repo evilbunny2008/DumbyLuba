@@ -108,6 +108,8 @@ data class RobotUi(
     /** Zone, passage or no-go being recorded by driving the robot ([DrivenRecording]); null outside a recording. */
     val driven: DrivenTrace? = null,
     val lastKnown: LastKnownPosition? = null, val positionSaveError: Boolean = false,
+    /** Washing spot of the selected robot ([fr.luba.poc.map.WashSpot]); null when none is saved. */
+    val washSpot: Point? = null,
     /** Map shown and used everywhere: the Mammotion map corrected by the local overlay ([mapCorrections]). */
     val robotMap: RobotMap = RobotMap(), val mapLoading: Boolean = false,
     /**

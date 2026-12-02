@@ -164,7 +164,7 @@ class LegRunner(
             if (trail.lastOrNull()?.distance(position)?.let { it > 0.03 } != false) {
                 trail.addLast(position); while (trail.size > TRAIL_POINTS) trail.removeFirst()
             }
-            lastDiagnostic = mapOf("x" to position.x, "y" to position.y, "reportedHeading" to reported, "axis" to exit.axis,
+            lastDiagnostic = mapOf("x" to position.x, "y" to position.y, "reportedHeading" to reported, "axis" to exit.axis, "bendDeg" to exit.bend,
                 "positionAgeMs" to now - view.positionPrevious, "robotState" to live.robotState, "chargeState" to live.chargeState)
             val step = exit.step(position, reported)
             if (step.done) break
@@ -198,7 +198,7 @@ class LegRunner(
             env.delay(200)
         }
         env.event("route_dock_exit", tr("Slow straight exit to the link point", "Sortie rectiligne lente jusqu'au point de liaison"), mapOf("durationMs" to env.now() - begin,
-            "headingJumpDeg" to exit.headingJump))
+            "headingJumpDeg" to exit.headingJump, "bendDeg" to exit.bend))
         return LegResult(spec.legId, LegOutcome.DONE, path.size, calibration = calibration(), trail = recentTrail())
     }
 

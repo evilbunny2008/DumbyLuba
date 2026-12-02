@@ -36,6 +36,12 @@ class DockExit(private val base: Point, private val approach: Point,
     var headingJump: Double? = null; private set
     /** The published heading was checked against the axis on the first step, at rest on the dock. */
     private var restChecked = false
+    /** Positions since the start: the direction travelled must stay the one taken off the dock ([DEFLECTED_DEG]). */
+    private val trail = ArrayList<Point>()
+    /** Largest bend of the line travelled (degrees, + left), against the line once settled off the ramp. */
+    var bend: Double = 0.0; private set
+    /** Direction travelled over the [TRACK_M] that end [TRACK_M] further on, once settled off the ramp (a loose dock slides it sideways). */
+    private var firstTrack: Double? = null
 
     init { require(length > 0.2) { tr("Link point too close to the base", "Point de liaison trop proche de la base") } }
 
@@ -92,6 +98,18 @@ class DockExit(private val base: Point, private val approach: Point,
             }
             else -> axis
         }
+        trail.add(position)
+        if (firstTrack == null && moved >= 2 * TRACK_M) trail.lastOrNull { it.distance(position) >= TRACK_M }?.let { firstTrack = direction(it, position) }
+        firstTrack?.let { reference ->
+            // No rotation is ever commanded during the exit: the bend of the line travelled is logged (on positions, not
+            // the published heading: the LUBA 2 recalibrates it by 77–90° while rolling). Not a stop: on its own the Yuka
+            // mini bent 23–29° on this dock (2026-12-02 12:54), as much as when it was pushed round by the awning pole
+            // (26–32°, 12:41). Obstacles near the dock are kept off its exit by the obstacle and envelope checks.
+            trail.dropLast(1).lastOrNull { it.distance(position) >= TRACK_M }?.let { back ->
+                val turned = -RouteRecharge.headingError(reference, direction(back, position))
+                if (abs(turned) > abs(bend)) bend = turned
+            }
+        }
         if (moved >= START_M && headingJump == null && abs(RouteRecharge.headingError(restHeading ?: axis, reportedHeading)) > START_HEADING_DEG)
             headingJump = RouteRecharge.headingError(restHeading ?: axis, reportedHeading)
         return Step(RouteRecharge.EXIT_LINEAR, heading, false)
@@ -109,6 +127,8 @@ class DockExit(private val base: Point, private val approach: Point,
             else tr("Station exit outside the safe envelope: the next step leaves the free surface $where",
                 "Sortie de station hors enveloppe sûre : le pas suivant quitte la surface libre $where")
         }
+        private fun direction(from: Point, to: Point) = Math.toDegrees(atan2(to.y - from.y, to.x - from.x))
+
         const val LATERAL_M = 0.10
         /** Up to here the robot is still at rest on the base: its published heading must be the axis one. */
         const val START_M = 0.05

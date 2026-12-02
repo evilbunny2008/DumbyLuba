@@ -152,6 +152,13 @@ Canvas(
             null, colors.Ink, mapBase?.approachDistanceM ?: 1.5, (1.5/camera.zoom).toFloat())
         if (stationNeedsBadge(scale, screenUnit)) drawStationBadge(o, screenUnit, colors.Ink, colors.OnInk)
     }
+    // Washing spot ([WashSpot]): blue disc ringed in white, a constant size on screen.
+    state.washSpot?.let { p ->
+        val o = screen(p)
+        drawCircle(Color.White, radius = 7f * screenUnit, center = o)
+        drawCircle(Color(0xFF2F80ED), radius = 5f * screenUnit, center = o)
+        drawCircle(Color.White, radius = 1.8f * screenUnit, center = o)
+    }
     sim.state?.takeIf { !showingRobotRoute }?.let { s ->
         // Already mowed: dark green stripes at the cutting width, under the robot trace.
         sim.engine?.edges?.take(s.edge)?.filter { it.cutting }?.forEach { e ->

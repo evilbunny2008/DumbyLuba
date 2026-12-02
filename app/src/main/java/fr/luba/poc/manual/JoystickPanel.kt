@@ -1,8 +1,18 @@
 package fr.luba.poc.manual
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import fr.luba.poc.map.Point
+import fr.luba.poc.ui.components.PrimaryPillButton
+import fr.luba.poc.ui.components.SecondaryPillButton
+import fr.luba.poc.ui.theme.Dimens
 import androidx.compose.ui.Modifier
 import fr.luba.poc.ble.RobotBle
 import fr.luba.poc.ble.RobotUi
@@ -38,7 +48,42 @@ fun JoystickPanel(robot: RobotBle, state: RobotUi, belowControls: @Composable ()
         if (state.manualStatus.isNotBlank()) StatusNote(state.manualStatus, tone = if (state.manualActive) NoteTone.WARNING else NoteTone.INFO)
     }
     belowControls()
+    WashSpotGroup(robot, state)
     InfoNote(tr("Releasing a joystick resets its axis to zero; releasing both stops the robot. The response is progressive beyond the 12 % dead zone; a tick is felt at each third of the travel and at the end stop. ",
         "Relâcher un joystick remet son axe à zéro ; relâcher les deux arrête le robot. La réponse est progressive au-delà de la zone morte de 12 % ; un cran se fait sentir à chaque tiers de la course et en butée. ") +
         tr("100 % ≈ 1 m/s and 45 °/s, the Mammotion joystick ceiling (estimated m/s, measured up to 0.5 m/s).", "100 % ≈ 1 m/s et 45 °/s, plafond du joystick Mammotion (m/s estimés, mesurés jusqu'à 0,5 m/s)."))
+}
+
+/**
+ * Washing spot ([fr.luba.poc.map.WashSpot]): saved where the robot stands (driven there with the joysticks), then
+ * reached on its own with the blades stopped, like a move to a point (straight exit first when it is on its dock).
+ */
+@Composable
+private fun WashSpotGroup(robot: RobotBle, state: RobotUi) {
+    var note by remember { mutableStateOf<Pair<String, NoteTone>?>(null) }
+    // Drive started from here: its progress and result are shown below, not those of another drive (sync, map).
+    var started by remember { mutableStateOf(false) }
+    val spot = state.washSpot
+    val moving = state.navTest.running
+    SettingsGroup(title = tr("Washing spot", "Lieu de lavage")) {
+        val here = state.telemetry.x?.let { x -> state.telemetry.y?.let { y -> Point(x, y) } }
+        InfoNote(if (spot == null) tr("Drive the robot to where you hose it down, then save that spot: it can then drive there by itself, blades stopped.",
+                "Conduisez le robot là où vous le lavez au jet, puis enregistrez ce lieu : il pourra ensuite s'y rendre seul, lames arrêtées.")
+            else tr("Saved spot (%.1f m, %.1f m)", "Lieu enregistré (%.1f m, %.1f m)").format(I18n.locale, spot.x, spot.y) +
+                (here?.let { tr(" · robot %.1f m away", " · robot à %.1f m").format(I18n.locale, it.distance(spot)) } ?: ""))
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
+            SecondaryPillButton(if (spot == null) tr("Save spot here", "Enregistrer ici") else tr("Move spot here", "Déplacer ici"), {
+                started = false
+                note = robot.setWashSpotHere()?.let { it to NoteTone.WARNING } ?: (tr("Washing spot saved", "Lieu de lavage enregistré") to NoteTone.INFO)
+            }, Modifier.weight(1f), enabled = !moving && !state.manualActive)
+            if (moving) PrimaryPillButton(tr("Stop", "Arrêter"), {
+                robot.stopNavTest(tr("Drive to the washing spot stopped", "Trajet vers le lieu de lavage arrêté"), userInitiated = true)
+            }, Modifier.weight(1f))
+            else PrimaryPillButton(tr("Go to washing spot", "Aller au lavage"), { note = null; started = true; robot.goToWashSpot() }, Modifier.weight(1f),
+                enabled = spot != null && !state.manualActive)
+        }
+        if (spot != null && !moving) SecondaryPillButton(tr("Remove the washing spot", "Supprimer le lieu de lavage"), { robot.clearWashSpot(); note = null }, Modifier.fillMaxWidth())
+        val status = note ?: state.navTest.status.takeIf { started }?.let { it to if (moving) NoteTone.WARNING else NoteTone.INFO }
+        status?.let { (text, tone) -> StatusNote(text, tone = tone) }
+    }
 }

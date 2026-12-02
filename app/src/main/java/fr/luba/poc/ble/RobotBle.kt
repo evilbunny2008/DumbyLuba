@@ -92,6 +92,7 @@ import kotlinx.coroutines.withContext
 class RobotBle(app: Application) : AndroidViewModel(app) {
     internal val handler = Handler(Looper.getMainLooper())
     private val positionStore = LastKnownPositionStore(app.filesDir)
+    private val washSpots = WashSpotStore(app)
     private val positionWrites = Channel<LastKnownPosition>(Channel.CONFLATED)
     private val positionPreferences = app.getSharedPreferences("last_position_robot", 0)
     /** Motion gains calibrated per robot (BLE address), reused at the start of the next mission. */
@@ -313,6 +314,33 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     fun acknowledgeNavInterruption() = navigation.acknowledgeNavInterruption()
     fun acknowledgeManualError() = manualDrive.acknowledgeManualError()
     fun startPointNavigation(target: Point) = navigation.startPointNavigation(target)
+
+    /** Saves the robot's current position as its washing spot; returns the refusal, null when saved. */
+    fun setWashSpotHere(): String? {
+        val robotId = state.value.selected?.address ?: return tr("No robot selected", "Aucun robot sélectionné")
+        val t = state.value.telemetry
+        val here = t.x?.let { x -> t.y?.let { y -> Point(x, y) } }
+        WashSpot.refusal(state.value.robotMap, here, t.rtkFix)?.let { return it }
+        val spot = requireNotNull(here)
+        washSpots.save(robotId, spot)
+        update { it.copy(washSpot = spot) }
+        event("wash_spot_saved", tr("Washing spot saved", "Lieu de lavage enregistré"), mapOf("x" to spot.x, "y" to spot.y))
+        return null
+    }
+
+    fun clearWashSpot() {
+        val robotId = state.value.selected?.address ?: return
+        washSpots.save(robotId, null)
+        update { it.copy(washSpot = null) }
+        event("wash_spot_cleared", tr("Washing spot removed", "Lieu de lavage supprimé"))
+    }
+
+    /** Drive to the washing spot, blades stopped (move to a point: leaves the dock first if docked). */
+    fun goToWashSpot() {
+        val spot = state.value.washSpot ?: return
+        event("wash_spot_go", tr("Driving to the washing spot", "Départ vers le lieu de lavage"), mapOf("x" to spot.x, "y" to spot.y))
+        startPointNavigation(spot)
+    }
     fun discardPointResume() = navigation.discardPointResume()
     fun stopNavTest(reason: String = tr("Release / manual stop", "Relâchement / arrêt manuel"), userInitiated: Boolean = false) = navigation.stopNavTest(reason, userInitiated)
     /** Last non-zero motion setpoint confirmed as written (0: none since the stop). */
@@ -776,7 +804,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         lastTelemetry = 0L; closing = false; stopPending = false; closeAfterStop = false
         positionPreferences.edit { putString("id", device.address) }
         val survey = signalSurveys.switchRobot(device.address)
-        update { it.copy(signalSurvey = survey, surveySaveError = false, lastKnown = positionStore.read(device.address), positionSaveError = false, selected = device, mapReadFailure = null, productType = storedProductType(device.address), missionCheckpoint = it.missionCheckpoint?.takeIf { cp -> cp.robotId == device.address } ?: checkpointStore.read(device.address), pointResume = it.pointResume?.takeIf { p -> p.robotId == device.address } ?: pointResumeStore.read(device.address), motorWatchdog = watchdogResult(device.address), rssi = device.rssi, connection = ConnectionState.Connecting, telemetry = Telemetry(), bumperRest = 0, ageMs = null, ready = false, mtu = 23).withMammotionMap(mapCache.read(device.address) ?: RobotMap()) }
+        update { it.copy(signalSurvey = survey, surveySaveError = false, lastKnown = positionStore.read(device.address), positionSaveError = false, washSpot = washSpots.read(device.address), selected = device, mapReadFailure = null, productType = storedProductType(device.address), missionCheckpoint = it.missionCheckpoint?.takeIf { cp -> cp.robotId == device.address } ?: checkpointStore.read(device.address), pointResume = it.pointResume?.takeIf { p -> p.robotId == device.address } ?: pointResumeStore.read(device.address), motorWatchdog = watchdogResult(device.address), rssi = device.rssi, connection = ConnectionState.Connecting, telemetry = Telemetry(), bumperRest = 0, ageMs = null, ready = false, mtu = 23).withMammotionMap(mapCache.read(device.address) ?: RobotMap()) }
         stationReader = StationReader(state.value.robotMap.station)
         TrackingTolerance.use(device.name); RobotLook.use(device.name); Geometry.useRobot(device.name)
         event("connect", tr("Connecting ${device.name} ${device.address}", "Connexion ${device.name} ${device.address}"))
