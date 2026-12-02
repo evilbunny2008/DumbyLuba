@@ -22,6 +22,7 @@ import org.junit.Test
 class MapSyncRunnerTest {
     private fun rect(x: Double, y: Double, w: Double, h: Double) = listOf(Point(x, y), Point(x + w, y), Point(x + w, y + h), Point(x, y + h))
     private val lawn = MapShape(101L, 0, rect(0.0, 0.0, 20.0, 12.0), "Lawn")
+    // New zones overlap the lawn's edge and reach beyond it: the robot refuses one started inside its task area.
     private val bed = MapShape(201L, 1, rect(14.0, 4.0, 2.0, 2.0), "Bed")
 
     /** Robot that records what it is asked to and keeps a log of the operations. */
@@ -111,7 +112,7 @@ class MapSyncRunnerTest {
     }
 
     @Test fun aMissingZoneIsDrivenRecordedCheckedAndLeavesThePhone() {
-        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(2.0, 2.0, 8.0, 6.0))
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
         val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
         val run = runToEnd(robot)
         assertEquals(SyncPhase.DONE, run.phase)
@@ -140,7 +141,7 @@ class MapSyncRunnerTest {
 
     /** 2026-12-02: robot left in its recording state by an earlier attempt; abandoned before driving to the outline. */
     @Test fun aLeftoverRecordingIsAbandonedBeforeTheSyncDrives() {
-        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(2.0, 2.0, 8.0, 6.0))
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
         val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
         robot.leftOver = true
         val run = runToEnd(robot)
@@ -150,7 +151,7 @@ class MapSyncRunnerTest {
 
     /** 2026-12-02 11:01/11:15/11:18: a 1.5 s Bluetooth stall no longer loses the outline. */
     @Test fun anOutlineInterruptedByTheLinkIsResumedFromWhereTheRobotStopped() {
-        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(2.0, 2.0, 8.0, 6.0))
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
         val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
         robot.stalls = 1
         val run = runToEnd(robot)
@@ -159,7 +160,7 @@ class MapSyncRunnerTest {
     }
 
     @Test fun anOutlineIsAbandonedWhenTheLinkDoesNotComeBackOrKeepsFailing() {
-        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(2.0, 2.0, 8.0, 6.0))
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
         val lost = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
         lost.stalls = 1; lost.linkBack = false
         assertEquals(SyncPhase.FAILED, runToEnd(lost).phase)
@@ -171,7 +172,7 @@ class MapSyncRunnerTest {
     }
 
     @Test fun anInterruptedOutlineAbandonsTheRecordingAndChangesNothingOnThePhone() {
-        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(2.0, 2.0, 8.0, 6.0))
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
         val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
         robot.failTrace = "Bumper contact"
         val run = runToEnd(robot)
@@ -186,7 +187,7 @@ class MapSyncRunnerTest {
     }
 
     @Test fun anElementOnlyKeptAfterAnExplicitSaveIsSavedThenFound() {
-        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(2.0, 2.0, 8.0, 6.0))
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
         val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
         robot.saveNeeded = true
         val run = runToEnd(robot)

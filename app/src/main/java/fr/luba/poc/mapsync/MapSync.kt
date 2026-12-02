@@ -292,11 +292,12 @@ object MapSyncPlanner {
      * For a zone: true for a point where the robot may not start recording it, inside the robot's existing zones or
      * less than [START_OUTSIDE_M] from them. The firmware refuses a new perimeter started inside the task area (error
      * -1122, 2026-12-02 11:46: "DL zone 1", recorded overlapping its neighbours, started inside "Big shed"); a zone may
-     * overlap the others when its recording starts outside them. Other kinds: never.
+     * overlap the others when its recording starts outside them. [replaced]: the element a corrected zone replaces (deleted
+     * once the new one is recorded), not counted. Other kinds: never.
      */
-    fun insideTaskArea(map: RobotMap, kind: SyncKind): (Point) -> Boolean {
+    fun insideTaskArea(map: RobotMap, kind: SyncKind, replaced: Long? = null): (Point) -> Boolean {
         if (kind != SyncKind.ZONE) return { false }
-        val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }.map { valid(polygon(it.points)) }
+        val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 && it.id != replaced }.map { valid(polygon(it.points)) }
         if (zones.isEmpty()) return { false }
         val factory = GeometryFactory()
         val area = OverlayNGRobust.union(factory.buildGeometry(zones)).buffer(START_OUTSIDE_M)

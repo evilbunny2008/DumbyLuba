@@ -234,7 +234,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     /** One element; null after a failure (already reported). */
     private suspend fun sync(item: SyncItem, before: RobotMap): Synced? {
         mark(item.key, ItemStatus.ACTIVE)
-        val inside = MapSyncPlanner.insideTaskArea(before, item.kind)
+        val inside = MapSyncPlanner.insideTaskArea(before, item.kind, item.previous?.id)
         var trace = MapSyncPlanner.startNear(item.trace, item.kind.closed, port.robotPosition(), inside)
         if (inside(trace.first())) {
             fail(item.key, tr("The outline has no point outside the robot's existing zones to start from: the robot refuses a new zone started inside them. Extend it beyond them, or record it with the Mammotion app",
