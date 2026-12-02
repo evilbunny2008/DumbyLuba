@@ -168,7 +168,7 @@ object CoveragePlanner {
     fun plan(zone: List<Point>, holes: List<List<Point>>, spacing: Double, margin: Double,
              mode: CoverageMode, includeBorders: Boolean,
              borderPasses: Int = 1, noGoPasses: Int = 1, obstacles: List<ObstacleDisc> = emptyList(),
-             robot: RobotEnvelope = RobotEnvelope.LUBA2, recordedBoundary: Boolean = false, basePoint: Point? = null, onProgress: (Preview) -> Unit = {}, sweepOptions: SweepOptions? = null,
+             robot: RobotEnvelope = RobotEnvelope.active, recordedBoundary: Boolean = false, basePoint: Point? = null, onProgress: (Preview) -> Unit = {}, sweepOptions: SweepOptions? = null,
              continuous: Boolean = false, candidateCost: ((Preview) -> Double)? = null,
              /** Called in the order of the orientations, on the calling thread. */
              observeCandidate: ((Preview) -> Unit)? = null,

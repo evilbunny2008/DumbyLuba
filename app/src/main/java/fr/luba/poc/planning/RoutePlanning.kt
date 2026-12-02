@@ -117,7 +117,7 @@ object RoutePlanning {
      */
     fun navigation(map: RobotMap,margin: Double,holes: List<List<Point>>,
         accesses: List<List<Point>> = emptyList(),base: MapBase? = null,
-        robot: RobotEnvelope = RobotEnvelope.LUBA2,recordedBoundary: Boolean = false,
+        robot: RobotEnvelope = RobotEnvelope.active,recordedBoundary: Boolean = false,
         limitCenter: Point? = null,limitRadius: Double? = null,curveSegments: Int = 8,
         avoidAreas: List<List<Point>> = emptyList(),dangerLines: List<List<Point>> = emptyList()): TrajectoryPlanner {
         if(base!=null) {
@@ -166,7 +166,7 @@ object RoutePlanning {
                 Point(obstacle.x+radius*cos(a),obstacle.y+radius*sin(a))
             }
         }
-        return navigation(map,RobotEnvelope.LUBA2.halfWidthM+0.05,
+        return navigation(map,RobotEnvelope.active.halfWidthM+0.05,
             map.shapes.filter { it.excludes }.map { it.points }+obstacleHoles,
             accesses,base=base,recordedBoundary=recordedBoundary,avoidAreas=avoidAreas,dangerLines=dangerLines)
     }
@@ -206,7 +206,7 @@ object RoutePlanning {
         registered.filter { maxOf(it.createdAtMs, it.updatedAtMs) > startedAt }
 
     fun physical(map: RobotMap,obstacles: List<LocalObstacle>,recordedBoundary: Boolean = true): TrajectoryPlanner =
-        navigation(map,RobotEnvelope.LUBA2.halfWidthM+0.05,
+        navigation(map,RobotEnvelope.active.halfWidthM+0.05,
             map.shapes.filter { it.excludes }.map { it.points } +
                 obstacles.map { ObstacleBypass.circle(Point(it.x,it.y),it.radiusM) },
             recordedBoundary=recordedBoundary)

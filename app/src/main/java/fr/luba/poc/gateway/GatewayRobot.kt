@@ -1,6 +1,7 @@
 package fr.luba.poc.gateway
 
 import fr.luba.poc.simulation.TrackingTolerance
+import fr.luba.poc.obstacles.RobotEnvelope
 import fr.luba.poc.Clock
 import fr.luba.poc.autonomy.GatewayAutonomy
 import fr.luba.poc.autonomy.GatewayDetachment
@@ -630,7 +631,7 @@ class GatewayRobot(
         override fun onDiscovering(link: RobotLink) = live { pilot?.discovering() }
         override fun onReady(link: RobotLink, mtu: Int) = live {
             ready = true; this@GatewayRobot.mtu = mtu; lastKeepalive = Clock.now()
-            TrackingTolerance.use(name)
+            TrackingTolerance.use(name); RobotEnvelope.use(name)
             report(tr("Robot ${name ?: address} connected over Bluetooth (MTU $mtu)", "Robot ${name ?: address} connecté en Bluetooth (MTU $mtu)"))
             pilot?.ready(mtu)
             publish(); pump()

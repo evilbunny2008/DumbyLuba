@@ -195,7 +195,7 @@ object Geometry {
      * was overstated (25 cm passes shown as full coverage on a 19 cm deck).
      */
     @Volatile var CUT_WIDTH_M = ModelSupport.LUBA_CUT_WIDTH_M; private set
-    fun useRobot(name: String?) { CUT_WIDTH_M = ModelSupport.cutWidthM(name) }
+    fun useRobot(name: String?) { CUT_WIDTH_M = ModelSupport.cutWidthM(name); RobotEnvelope.use(name) }
     fun inside(p: Point, poly: List<Point>): Boolean {
         var yes=false
         for(i in poly.indices) { val a=poly[i]; val b=poly[(i+1)%poly.size]
@@ -220,7 +220,7 @@ object Geometry {
              mode:CoverageMode=CoverageMode.LINES,borders:Boolean=true,
              borderPasses:Int=1,noGoPasses:Int=1,
              obstacles:List<ObstacleDisc> = emptyList(),
-             robot:RobotEnvelope = RobotEnvelope.LUBA2,
+             robot:RobotEnvelope = RobotEnvelope.active,
              recordedBoundary:Boolean=false, basePoint:Point?=null,
              outerOffsetM:Double=CoveragePlanner.RECORDED_OUTER_OFFSET_M,
              turnStyle:TurnStyle=TurnStyle.FAST, speedMps:Double=0.3, cutWidthM:Double=spacing, facingObstacleClearanceM:Double=0.0,
