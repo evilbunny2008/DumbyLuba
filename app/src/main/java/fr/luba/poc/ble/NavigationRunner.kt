@@ -617,7 +617,11 @@ internal class NavigationRunner(private val host: RobotBle) {
                     if (fixed) navSlideMeter.update(position,Clock.now(),reckoning.rotationSlide)?.let { difficulties.learnSlide(it,"local") }
                     val headingTrusted = reckoning.headingConfirmed
                     confirmedHeading = heading.takeIf { headingTrusted }
-                    MapNavGuard.positionFailure(plan,position,heading,headingTrusted)?.let { reason ->
+                    // Heading not confirmed: the rotation centre is projected along a heading that may be wrong; the
+                    // published position is what was measured. 2026-12-02 19:45:25, outline resumed after a link loss: the
+                    // published point on the outline, the centre 8 cm off it along an unconfirmed 303° ("outside the
+                    // navigable area", recording abandoned).
+                    MapNavGuard.positionFailure(plan,if (headingTrusted) position else published,heading,headingTrusted)?.let { reason ->
                         event("nav_margin", reason, mapOf("segment" to index, "x" to position.x, "y" to position.y, "heading" to heading,
                             "reportedHeading" to reportedHeading, "headingConfirmed" to headingTrusted))
                         throw RobotBle.NavAbort(reason)

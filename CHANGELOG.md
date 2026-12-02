@@ -2457,3 +2457,23 @@ Version 1.32.33 (289): **Gateway crash from the camera watch fixed; dock exit re
 - 19:26: "Robot not aligned with the exit axis (heading 154°, axis 174°)": with the dock pinned down, the robot
   publishes 154° on it, on the 156° line learned from the joystick, but was checked against the 174° it published
   before. At rest it is now accepted when within 10° of either. `DockExitRestHeadingTest`.
+
+Version 1.32.34 (290): **Camera watch: no "stale" stop at the start of a drive.**
+- 2026-12-02 19:39: the map sync stopped 9 s into its first drive as "no image": a frame left from the previous stream
+  made the watch live as it armed, and the new stream's first image was still on its way. Only a frame displayed after
+  the arming makes the stream live now, and the gap allowed between images is 2.5 s (1.5 s).
+- The pilot read the stop's text with the gateway's prefix ("stale ahead (150 %)"): the prefix is removed. A drive to
+  a point stopped by the camera ends with that reason (the sync reported "StandaloneCoroutine was cancelled").
+  `ObstacleWatchTest`.
+
+Version 1.32.35 (291): **Outline resumed after a link loss no longer refused on its first check.**
+- 2026-12-02 19:45: "Back patio plus Driveway" was being recorded when a Bluetooth stall on the gateway closed the link;
+  the outline resumed 4 s later and stopped at once ("Robot outside the navigable area"): with the heading not yet
+  confirmed, the position check used the rotation centre projected 8 cm along that unconfirmed heading, off the narrow
+  strip along the outline, while the published position was on it. Until the heading is confirmed by motion, the
+  published position is checked.
+
+Version 1.32.36 (292): **Camera watch: far objects no longer stop the robot.**
+- 2026-12-02 19:52: the shed 15 m away, high in the frame ("truck", 50 %), stopped the "Back patio plus Driveway"
+  outline: a large box alone counted as near. The camera sits close to the ground with the horizon near mid-frame, so
+  an object now blocks only when it reaches the lower 40 % of the frame. `ObstacleWatchTest`.

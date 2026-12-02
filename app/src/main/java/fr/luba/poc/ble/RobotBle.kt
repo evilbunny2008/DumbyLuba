@@ -2153,6 +2153,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         val reason = VisionStopWire.display(wire)
         if (!state.value.let { it.robotRoute.running || it.navTest.running }) return
         routes.cancelLiftResume(reason)
+        // The drive ends with this reason (a map sync reports it), then the usual stop.
+        if (state.value.navTest.running) stopNavTest(reason, userInitiated = true)
         requestStop(false, reason, intentional = true)
         status(reason)
     }

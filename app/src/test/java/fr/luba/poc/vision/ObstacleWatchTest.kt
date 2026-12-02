@@ -11,7 +11,7 @@ class ObstacleWatchTest {
     private val carAhead = Detection("car", 0.7f, 0.1f, 0.3f, 0.9f, 0.95f)
 
     @Test fun aCarCloseAheadStopsOnceSeenInTwoOfThreeFrames() {
-        val watch = ObstacleWatch().apply { arm() }
+        val watch = ObstacleWatch().apply { arm(0) }
         assertEquals(ObstacleWatch.Decision.None, watch.frame(listOf(carAhead), 1000, 1000))
         assertEquals(ObstacleWatch.Decision.None, watch.frame(emptyList(), 1200, 1200))
         val stop = watch.frame(listOf(carAhead), 1400, 1400)
@@ -21,7 +21,7 @@ class ObstacleWatchTest {
     }
 
     @Test fun aSingleFalseDetectionNeverStops() {
-        val watch = ObstacleWatch().apply { arm() }
+        val watch = ObstacleWatch().apply { arm(0) }
         var t = 0L
         repeat(10) { k ->
             t += 200
@@ -31,7 +31,7 @@ class ObstacleWatchTest {
     }
 
     @Test fun afterAStopTheWatchHoldsWhileThePilotStops() {
-        val watch = ObstacleWatch().apply { arm() }
+        val watch = ObstacleWatch().apply { arm(0) }
         watch.frame(listOf(carAhead), 0, 0)
         assertTrue(watch.frame(listOf(carAhead), 200, 200) is ObstacleWatch.Decision.Stop)
         assertEquals(ObstacleWatch.Decision.None, watch.frame(listOf(carAhead), 400, 400))
@@ -45,16 +45,19 @@ class ObstacleWatchTest {
         assertFalse(ObstacleRules.blocking(Detection("car", 0.3f, 0.2f, 0.3f, 0.8f, 0.95f)))     // unsure
         assertFalse(ObstacleRules.blocking(Detection("kite", 0.9f, 0.2f, 0.3f, 0.8f, 0.95f)))    // not an obstacle kind
         assertTrue(ObstacleRules.blocking(Detection("dog", 0.6f, 0.45f, 0.5f, 0.6f, 0.7f)))
-        assertTrue(ObstacleRules.blocking(Detection("car", 0.6f, 0.0f, 0.0f, 1.0f, 0.5f)))       // fills the frame
+        assertTrue(ObstacleRules.blocking(Detection("car", 0.6f, 0.0f, 0.05f, 1.0f, 0.95f)))     // fills the frame
+        assertFalse(ObstacleRules.blocking(Detection("truck", 0.5f, 0.05f, 0.18f, 0.45f, 0.42f))) // 19:52: the shed, 15 m away
     }
 
     @Test fun aLostStreamStopsOnlyWhileDrivingAndOnceItWasLive() {
-        val watch = ObstacleWatch().apply { arm() }
+        val watch = ObstacleWatch().apply { arm(59_000) }
         assertEquals(ObstacleWatch.Decision.None, watch.tick(moving = true, now = 60_000))   // first frame still awaited
+        watch.frame(emptyList(), 50_000, 60_000)                                               // left from before the arming
+        assertEquals(ObstacleWatch.Decision.None, watch.tick(moving = true, now = 60_100))
         watch.frame(emptyList(), 60_000, 60_000)
-        assertEquals(ObstacleWatch.Decision.None, watch.tick(moving = true, now = 61_400))
-        assertEquals(ObstacleWatch.Decision.None, watch.tick(moving = false, now = 62_000))
-        val stop = watch.tick(moving = true, now = 61_600)
+        assertEquals(ObstacleWatch.Decision.None, watch.tick(moving = true, now = 62_400))
+        assertEquals(ObstacleWatch.Decision.None, watch.tick(moving = false, now = 63_000))
+        val stop = watch.tick(moving = true, now = 62_600)
         assertTrue(stop is ObstacleWatch.Decision.Stop && stop.stale)
     }
 
@@ -74,6 +77,7 @@ class ObstacleWatchTest {
     @Test fun pilotTextIsRebuiltFromTheWire() {
         assertTrue(VisionStopWire.display(VisionStopWire.obstacle(carAhead)).contains("(70 %)"))
         assertTrue(VisionStopWire.display(VisionStopWire.stale(1.6)).contains("1.6"))
+        assertTrue(VisionStopWire.display("Gateway: " + VisionStopWire.obstacle(carAhead)).contains("(70 %)"))
         assertNull(ObstacleRules.nearest(emptyList()))
     }
 

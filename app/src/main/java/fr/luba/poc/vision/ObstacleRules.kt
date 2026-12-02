@@ -13,7 +13,9 @@ data class Detection(val label: String, val score: Float, val left: Float, val t
  *
  * An object blocks when it is of a kind the mower must never touch ([LABELS]), scored at least [MIN_SCORE], overlaps
  * the band ahead of the mower ([AHEAD_LEFT]..[AHEAD_RIGHT]) and is near: its bottom in the lower part of the frame
- * ([NEAR_BOTTOM]) or filling a large share of it ([NEAR_AREA]).
+ * ([NEAR_BOTTOM]). The camera sits a few centimetres above the ground with the horizon near mid-frame, so anything close
+ * reaches down into the lower part; 2026-12-02 19:52, the shed 15 m away (bottom at 42 % of the height, "truck" 50 %)
+ * stopped a map sync when a large box alone was enough.
  */
 object ObstacleRules {
     /** COCO labels of EfficientDet-Lite0 that stop the mower: people, animals, vehicles and outdoor furniture. */
@@ -23,10 +25,9 @@ object ObstacleRules {
     const val AHEAD_LEFT = 0.2f
     const val AHEAD_RIGHT = 0.8f
     const val NEAR_BOTTOM = 0.6f
-    const val NEAR_AREA = 0.12f
 
     fun blocking(detection: Detection): Boolean = detection.label in LABELS && detection.score >= MIN_SCORE &&
-        detection.right > AHEAD_LEFT && detection.left < AHEAD_RIGHT && (detection.bottom >= NEAR_BOTTOM || detection.area >= NEAR_AREA)
+        detection.right > AHEAD_LEFT && detection.left < AHEAD_RIGHT && detection.bottom >= NEAR_BOTTOM
 
     /** Nearest blocking detection of a frame (lowest bottom edge first, then the best score), or null. */
     fun nearest(detections: List<Detection>): Detection? =
@@ -73,11 +74,17 @@ class ObstacleWatch(private val staleMs: Long = STALE_MS, private val holdMs: Lo
         private set
 
     /** Watch (re)armed: a new drive, history forgotten. */
-    fun arm() { recent.clear(); lastFrameAt = 0L; live = false; heldUntil = 0L }
+    private var armedAt = 0L
+
+    /**
+     * Watch (re)armed at [now]: a new drive, history forgotten. Only a frame displayed after [now] makes the stream live:
+     * 2026-12-02 19:39, a frame left from the previous stream made it live and the drive stopped 9 s later as "stale".
+     */
+    fun arm(now: Long) { recent.clear(); lastFrameAt = 0L; live = false; heldUntil = 0L; armedAt = now }
 
     /** Detections of a frame displayed at [frameAt]. */
     fun frame(detections: List<Detection>, frameAt: Long, now: Long): Decision {
-        if (frameAt > lastFrameAt) { lastFrameAt = frameAt; live = true }
+        if (frameAt > lastFrameAt && frameAt >= armedAt) { lastFrameAt = frameAt; live = true }
         recent.addLast(ObstacleRules.nearest(detections))
         while (recent.size > CONFIRM_WINDOW) recent.removeFirst()
         if (now < heldUntil) return Decision.None
@@ -100,7 +107,7 @@ class ObstacleWatch(private val staleMs: Long = STALE_MS, private val holdMs: Lo
     companion object {
         const val CONFIRM_OF = 2
         const val CONFIRM_WINDOW = 3
-        const val STALE_MS = 1500L
+        const val STALE_MS = 2500L
         const val HOLD_MS = 5000L
     }
 }

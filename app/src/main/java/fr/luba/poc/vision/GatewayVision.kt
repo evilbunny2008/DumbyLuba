@@ -22,7 +22,9 @@ object VisionStopWire {
 
     /** Text shown on the pilot. */
     fun display(wire: String): String {
-        val (kind, value) = wire.split('|', limit = 2).let { it[0] to it.getOrNull(1)?.toDoubleOrNull() }
+        // The pilot receives gateway event texts with the gateway's prefix.
+        val bare = wire.removePrefix("Gateway: ").removePrefix("Passerelle : ").trim()
+        val (kind, value) = bare.split('|', limit = 2).let { it[0] to it.getOrNull(1)?.toDoubleOrNull() }
         return if (kind == STALE) tr("Gateway camera: no image for ${value ?: "?"} s while driving, robot stopped",
             "Caméra de la passerelle : aucune image depuis ${value ?: "?"} s en roulant, robot arrêté")
         else tr("Gateway camera: ${ObstacleRules.label(kind)} ahead${value?.let { " (${(it * 100).toInt()} %)" } ?: ""}, robot stopped",
@@ -89,7 +91,7 @@ object GatewayVision {
     @Synchronized fun refresh(now: Long = Clock.now()) {
         val s = mutable.value
         val armed = s.enabled && armedNow
-        if (armed && !s.armed) watch.arm()
+        if (armed && !s.armed) watch.arm(now)
         if (!armed && s.armed) disarmedAt = now
         val wanted = s.enabled && (armed || (disarmedAt != 0L && now - disarmedAt < LINGER_MS))
         if (armed != s.armed || wanted != s.wanted) mutable.value = s.copy(armed = armed, wanted = wanted,
