@@ -2290,3 +2290,12 @@ STOP confirmed by GATT is reported in the status line only, without a notificati
 not be confirmed, a link loss during a mowing route (not resumed), and a bumper contact are still alerted at once; a
 lasting loss raises the outage alerts. The three `RobotBleManuelTest` cases that used self-check 25 without a bumper bit
 as a collision (ignored by the joystick since 1.32.5) now press the bumper, and the off-map event wording is updated.
+
+Version 1.32.14 (270): **A new zone starts recording outside the existing zones.** 2026-12-02 11:46, sync of "DL zone 1"
+(recorded by driving, overlapping its neighbours since 1.32.12): the robot was sent to start on a straight stretch inside
+"Big shed" and refused with error -1122, "A new perimeter cannot be added inside the task area". The firmware accepts a
+zone that overlaps the others only when its recording starts outside them. The start of a zone and the join onto it now
+go first to points of the outline at least 0.35 m outside every existing zone of the robot (the element a corrected zone
+replaces excepted), then to straight stretches, nearest first (`MapSyncPlanner.insideTaskArea`, `START_OUTSIDE_M`); an
+outline with no such point is refused before the robot moves. Tests: `MapSyncStartOutsideTest` (the field data),
+`MapSyncRunnerTest` (its new zones now cross the lawn's edge instead of lying inside it).
