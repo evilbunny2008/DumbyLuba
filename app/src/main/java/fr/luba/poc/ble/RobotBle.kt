@@ -1921,7 +1921,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         private fun accesses(map: RobotMap): List<List<Point>> = runCatching { BaseStore(getApplication(), map).accesses() }.getOrDefault(emptyList())
 
         private fun check(map: RobotMap, obstacles: List<LocalObstacle>, accesses: List<List<Point>>): (List<Point>) -> String? = { trace ->
-            try { PointPlanner.tracePlan(map, trace, obstacles, accesses); null }
+            try { PointPlanner.tracePlan(map, trace, obstacles, accesses, edgeM = MapSyncPlanner.NARROW_CLEARANCE_M); null }
             catch (e: IllegalArgumentException) { e.message ?: e.javaClass.simpleName }
             catch (e: IllegalStateException) { e.message ?: e.javaClass.simpleName }
         }
@@ -2037,7 +2037,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             val ui = state.value
             // Joined beforehand: the robot stands on the start (arrival tolerance); a short link is only added beyond it.
             val path = if (here.distance(trace.first()) > 0.3) listOf(here) + trace else trace
-            val plan = try { PointPlanner.tracePlan(ui.robotMap, path, ui.obstacles, accesses(ui.robotMap)) }
+            val plan = try { PointPlanner.tracePlan(ui.robotMap, path, ui.obstacles, accesses(ui.robotMap), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M) }
                 catch (e: IllegalArgumentException) { return e.message ?: e.javaClass.simpleName }
                 catch (e: IllegalStateException) { return e.message ?: e.javaClass.simpleName }
             // Faced along the first edge in place first: the join leaves the robot at up to 25° from the outline, and the

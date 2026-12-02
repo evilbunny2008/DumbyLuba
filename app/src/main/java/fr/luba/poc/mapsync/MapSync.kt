@@ -117,14 +117,16 @@ object MapSyncPlanner {
      */
     private const val SIMPLIFY_M = 0.06
     /** Simplification of an outline joined through a narrow part: below half the gap between its two sides there. */
-    private const val NARROW_SIMPLIFY_M = 0.02
+    private const val NARROW_SIMPLIFY_M = 0.005
     /**
-     * Gap kept between each side of the robot and the zone edge in a narrow part: the margin of the moves
-     * ([fr.luba.poc.simulation.PointPlanner.tracePlan]: half width + 5 cm), so the outline stays drivable for them.
+     * Gap kept between each side of the robot and the zone edge in a narrow part, checked again by the drive of the
+     * outline ([fr.luba.poc.simulation.PointPlanner.tracePlan] edgeM; 5 cm for the moves). A zone edge recorded with the
+     * Mammotion app is where the chassis side went, not an obstacle: "Back patio plus Driveway" is 0.52 m wide where its
+     * arms meet, two passes of the 0.413 m Yuka mini about 7 cm apart.
      */
-    const val NARROW_CLEARANCE_M = 0.05
-    /** Distance around the gap between two pieces of an outline over which the narrow part joining them is looked for. */
-    private const val BRIDGE_REACH_M = 0.6
+    const val NARROW_CLEARANCE_M = 0.02
+    /** Half-width of the strip, along the gap between two pieces of an outline, where the narrow part joining them is taken. */
+    private const val BRIDGE_REACH_M = 0.15
     private val factory = GeometryFactory()
 
     /**

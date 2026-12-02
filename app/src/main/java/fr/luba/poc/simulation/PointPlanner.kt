@@ -237,24 +237,31 @@ object PointPlanner {
      * detour would be drawn into the element. The station is not a routing exclusion here: [MapSyncPlanner] keeps the
      * outline away from it. Throws if a section leaves the safe surface or the chassis cannot pivot at a corner.
      */
+    /**
+     * [edgeM]: gap kept between the robot's side and the zone edges. 5 cm for the moves; an outline recorded for the
+     * Mammotion map passes 2 cm from them in a narrow part ([fr.luba.poc.mapsync.MapSyncPlanner.NARROW_CLEARANCE_M]).
+     */
     fun tracePlan(map: RobotMap, points: List<Point>, obstacles: List<LocalObstacle>, accesses: List<List<Point>> = emptyList(),
-                  routes: TrajectoryPlanner? = null): MapNavPlan {
+                  routes: TrajectoryPlanner? = null, edgeM: Double = MOVE_EDGE_M): MapNavPlan {
         require(points.size >= 2 && points.all { it.x.isFinite() && it.y.isFinite() }) { tr("Invalid outline", "Tracé invalide") }
-        val planner = routes ?: traceRoutes(map, obstacles, accesses)
+        val planner = routes ?: traceRoutes(map, obstacles, accesses, edgeM)
         val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
         val passages = map.shapes.filter { it.kind == ShapeKind.PASSAGE && it.points.size >= 2 }
-        return build(zones, passages, holes(map, obstacles), RobotEnvelope.active.halfWidthM + 0.05, planner, points.first(), points.last(),
+        return build(zones, passages, holes(map, obstacles), RobotEnvelope.active.halfWidthM + edgeM, planner, points.first(), points.last(),
             planner.navigableSurface, preset = points)
     }
 
+    /** Gap kept between the robot's side and the zone edges by the moves. */
+    const val MOVE_EDGE_M = 0.05
+
     /** Surface of [tracePlan], built once to check several candidate outlines ([TrajectoryPlanner.requirePath]). */
-    fun traceRoutes(map: RobotMap, obstacles: List<LocalObstacle>, accesses: List<List<Point>> = emptyList()): TrajectoryPlanner {
+    fun traceRoutes(map: RobotMap, obstacles: List<LocalObstacle>, accesses: List<List<Point>> = emptyList(), edgeM: Double = MOVE_EDGE_M): TrajectoryPlanner {
         require(map.complete && !map.source.contains("DÉMONSTRATION", true)) { tr("A complete real map is required", "Carte réelle complète obligatoire") }
         requireInterpretedLines(map)
         val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
         require(zones.isNotEmpty()) { tr("No mapped zone", "Aucune zone cartographiée") }
         val passages = map.shapes.filter { it.kind == ShapeKind.PASSAGE && it.points.size >= 2 }
-        return RoutePlanning.navigation(map.copy(shapes = zones + passages), RobotEnvelope.active.halfWidthM + 0.05,
+        return RoutePlanning.navigation(map.copy(shapes = zones + passages), RobotEnvelope.active.halfWidthM + edgeM,
             holes(map, obstacles), accesses, recordedBoundary = true)
     }
 
