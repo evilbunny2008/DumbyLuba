@@ -54,6 +54,18 @@ class MapSyncNarrowTest {
         PointPlanner.tracePlan(map, trace, emptyList(), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M)
     }
 
+    /** A zone recorded by driving is retraced where it was driven: half a chassis + 2.5 cm in, not + 15 cm. */
+    @Test fun aDrivenZoneIsRetracedWhereItWasDriven() {
+        Geometry.useRobot("Yuka-MNLKJ5Z6")
+        val square = listOf(Point(0.0, 0.0), Point(6.0, 0.0), Point(6.0, 6.0), Point(0.0, 6.0))
+        val driven = MapSyncPlanner.trace(SyncKind.ZONE, square, driven = true)
+        val edited = MapSyncPlanner.trace(SyncKind.ZONE, square)
+        // Bottom side: the centre ran half the width (0.2065 m) from the outer side of the chassis.
+        val y = driven.minOf { it.y }
+        assertTrue("driven at $y", y in 0.2065..0.2065 + 0.03)
+        assertTrue(edited.minOf { it.y } >= 0.2065 + 0.15 - 1e-6)
+    }
+
     /** Two lawns joined by a strip: 0.52 m lets the Yuka mini through, 0.45 m is narrower than it plus its 2 × 2 cm. */
     @Test fun aStripSlightlyWiderThanTheRobotIsJoinedANarrowerOneIsRefused() {
         Geometry.useRobot("Yuka-MNLKJ5Z6")

@@ -2392,3 +2392,9 @@ Version 1.32.25 (281): **Zone outlines bent round the charging station.**
   Yuka mini) now bends round it, its corners rounded to 0.3 m, instead of the zone being refused ("record it with the
   Mammotion app"). 2026-12-02 "Back patio plus Driveway" reaches 0.7 m in front of the dock: its outline passed 1.0 m
   from it. `MapSyncNarrowTest.thePatioOutlineBendsRoundTheDock`.
+
+Version 1.32.26 (282): **Zones recorded by driving synced where they were driven.**
+- A DumbyLuba zone recorded by driving (its outline is the outer side of the chassis) is now driven again for the
+  Mammotion map 2.5 cm inside it, its corners rounded to 0.2 m: the robot centre retraces the driven path. It was
+  driven 15 cm further in with the pivot radius at the corners, like a zone edited on the phone: 2026-12-02 "Back
+  driveway" (42.0 m²) became a 32.4 m² Mammotion zone. `MapSyncNarrowTest.aDrivenZoneIsRetracedWhereItWasDriven`.

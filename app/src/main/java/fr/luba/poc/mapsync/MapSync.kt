@@ -197,10 +197,13 @@ object MapSyncPlanner {
         val warnings = buildList {
             if (action == SyncAction.REPLACE && kind == SyncKind.ZONE) add(tr("Recorded again in full: the robot gives it a new identifier, Mammotion schedules of this zone must be set again",
                 "Réenregistrée en entier : le robot lui donne un nouvel identifiant, les plannings Mammotion de cette zone sont à refaire"))
-            if (kind == SyncKind.ZONE) add(tr("Ends ${(TRACE_MARGIN_M * 100).toInt()} cm inside the corrected outline (safety margin of the moves), corners rounded like the border laps",
+            if (kind == SyncKind.ZONE && MapCorrections.isAdded(shape.id)) add(tr("Driven again where it was recorded by driving",
+                "Parcourue à nouveau là où elle a été enregistrée en pilotant"))
+            else if (kind == SyncKind.ZONE) add(tr("Ends ${(TRACE_MARGIN_M * 100).toInt()} cm inside the corrected outline (safety margin of the moves), corners rounded like the border laps",
                 "Finit ${(TRACE_MARGIN_M * 100).toInt()} cm en retrait du contour corrigé (marge de sécurité des déplacements), angles arrondis comme les tours de bordure"))
         }
-        val trace = try { trace(kind, shape.points, robot, station, clearanceM) } catch (e: IllegalArgumentException) {
+        val driven = MapCorrections.isAdded(shape.id)
+        val trace = try { trace(kind, shape.points, robot, station, clearanceM, driven) } catch (e: IllegalArgumentException) {
             return SyncItem(key, action, kind, title, detail, shape.points, previous, ids, emptyList(), e.message, warnings)
         }
         val refusal = station?.takeIf { s -> distanceTo(trace, s) < clearanceM }?.let {
@@ -217,16 +220,20 @@ object MapSyncPlanner {
      */
     /**
      * [station]: a zone outline is bent around it, [stationClearanceM] from it (corners rounded), instead of refused.
+     * [driven]: zone recorded by driving the robot ([fr.luba.poc.map.AddedZone], outline = outer side of the chassis):
+     * retraced where it was driven, [NARROW_CLEARANCE_M] inside and corners rounded to [MIN_ROUNDING_M], not
+     * [TRACE_MARGIN_M] inside with the pivot radius (2026-12-02 "Back driveway": the robot went inside where it was driven).
      */
     fun trace(kind: SyncKind, outline: List<Point>, robot: RobotEnvelope = RobotEnvelope.active, station: Point? = null,
-              stationClearanceM: Double = STATION_CLEARANCE_M): List<Point> {
+              stationClearanceM: Double = STATION_CLEARANCE_M, driven: Boolean = false): List<Point> {
         if (kind == SyncKind.PASSAGE) {
             val axis = outline.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
             require(axis.size >= 2 && length(axis) >= 1.0) { tr("Passage too short", "Passage trop court") }
             return axis
         }
         require(outline.size >= 3) { tr("Outline incomplete", "Contour incomplet") }
-        val offset = robot.halfWidthM + TRACE_MARGIN_M
+        val zoneDriven = driven && kind == SyncKind.ZONE
+        val offset = robot.halfWidthM + if (zoneDriven) NARROW_CLEARANCE_M + NARROW_SIMPLIFY_M else TRACE_MARGIN_M
         val area = valid(polygon(outline))
         val params = BufferParameters(8, BufferParameters.CAP_ROUND, BufferParameters.JOIN_ROUND, 3.0)
         // Corners rounded to the chassis pivot radius, like the mowing border loops ([RecordedBoundary.ringRoundingM]):
@@ -237,7 +244,7 @@ object MapSyncPlanner {
         fun rounded(r: Double) = if (kind == SyncKind.ZONE)
             BufferOp.bufferOp(BufferOp.bufferOp(area, -(offset + r), params), r, params)
             else BufferOp.bufferOp(BufferOp.bufferOp(BufferOp.bufferOp(area, offset, params), r, params), -r, params)
-        val pivot = RecordedBoundary.ringRoundingM(robot)
+        val pivot = if (zoneDriven) MIN_ROUNDING_M else RecordedBoundary.ringRoundingM(robot)
         val moved = if (kind != SyncKind.ZONE || pivot <= MIN_ROUNDING_M) rounded(pivot) else {
             val tightest = rounded(MIN_ROUNDING_M)
             ROUNDINGS.filter { it in MIN_ROUNDING_M..pivot }.let { listOf(pivot) + it }.distinct().sortedDescending()
@@ -266,8 +273,9 @@ object MapSyncPlanner {
                 "Un passage plus étroit que le robot plus ${(2 * (NARROW_CLEARANCE_M + NARROW_SIMPLIFY_M) * 100).toInt()} cm coupe le contour parcouru par le robot en ${parts.size} morceaux : élargissez-le ou enregistrez-la avec l'app Mammotion")
         }
         // Simplified without letting the two sides of a narrow passage (a few centimetres apart) cross.
-        val simplified = if (joined != null) TopologyPreservingSimplifier.simplify(main, NARROW_SIMPLIFY_M) as Polygon else main
-        val ring = (if (joined != null) simplified.exteriorRing else DouglasPeuckerSimplifier.simplify(main.exteriorRing, SIMPLIFY_M))
+        val fine = joined != null || zoneDriven
+        val simplified = if (fine) TopologyPreservingSimplifier.simplify(main, NARROW_SIMPLIFY_M) as Polygon else main
+        val ring = (if (fine) simplified.exteriorRing else DouglasPeuckerSimplifier.simplify(main.exteriorRing, SIMPLIFY_M))
             .coordinates.map { Point(it.x, it.y) }
         val open = ring.dropLast(1).fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
         require(open.size >= 3) { tr("Outline incomplete", "Contour incomplet") }
