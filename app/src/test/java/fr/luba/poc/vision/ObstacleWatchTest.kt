@@ -81,6 +81,15 @@ class ObstacleWatchTest {
         assertNull(ObstacleRules.nearest(emptyList()))
     }
 
+    @Test fun aDriveWaitsForTheCameraStreamToSettle() {
+        // 2026-12-02 21:25:19 stream live, 21:25:21 first pivot refused with -2804.
+        assertEquals(GatewayVision.SETTLE_MS, GatewayVision.settleMs(enabled = true, wanted = true, live = false, liveSince = 0, now = 10_000))
+        assertEquals(1_000L, GatewayVision.settleMs(enabled = true, wanted = true, live = true, liveSince = 10_000, now = 12_000))
+        assertEquals(0L, GatewayVision.settleMs(enabled = true, wanted = true, live = true, liveSince = 10_000, now = 13_000))
+        assertEquals(0L, GatewayVision.settleMs(enabled = false, wanted = true, live = false, liveSince = 0, now = 10_000))
+        assertEquals(0L, GatewayVision.settleMs(enabled = true, wanted = false, live = false, liveSince = 0, now = 10_000))
+    }
+
     @Test fun theGatewayAnnouncesItsCameraWatch() {
         val caps = GatewayProtocol.capabilities(GatewayProtocol.Frame(GatewayProtocol.WELCOME, GatewayProtocol.welcome()))
         assertTrue(GatewayProtocol.CAP_VISION in caps)

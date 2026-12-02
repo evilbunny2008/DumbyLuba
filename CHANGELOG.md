@@ -2484,3 +2484,9 @@ Version 1.32.37 (293): **Map sync joins the outline where the robot needs the le
   chased the point, until the 60 cm pivot-slide limit stopped the sync. The join now weighs the pivot to face the
   point, the pivot onto the outline there and the distance (40° per metre); a point nearer than 50 cm is only taken
   roughly ahead. `MapSyncJoinTest`.
+
+Version 1.32.38 (294): **A gateway drive waits for the robot's camera stream to settle.**
+- 2026-12-02 21:25: the first pivot of the map sync was refused by the robot with -2804 ("control delayed due to poor
+  Bluetooth connection") 2 s after its camera stream went live for the gateway's obstacle watch; the only other -2804
+  the pilot ever logged (19:30:56) was also within 2 s of a stream start. While the watch wants the stream, a gateway
+  route tracking now holds its start until the stream has been live for 3 s (at most 10 s, then it drives anyway).

@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -39,6 +40,8 @@ interface LegHost {
      * own log).
      */
     fun nativeDock(approach: Point): String = tr("docking not supported by this host", "accostage non pris en charge par cet hôte")
+    /** Wait still needed before the robot may drive (camera stream starting on the robot), ms; polled until 0. */
+    fun startDelayMs(): Long = 0L
 }
 
 /**
@@ -227,6 +230,7 @@ class GatewayAutonomy(
             var result: LegResult
             if (leg.aborted) result = LegResult(spec.legId, LegOutcome.ABORTED, spec.from, leg.abortReason)
             else try {
+                settle()
                 val env = environment(leg)
                 result = LegRunner(env, spec, path, guard, physical).run()
             } catch (cancel: CancellationException) {
@@ -260,6 +264,16 @@ class GatewayAutonomy(
                 }
                 leg.done.countDown()
             }
+        }
+    }
+
+    /** Holds the start while the host asks ([LegHost.startDelayMs]), at most [START_DELAY_MAX_MS]. */
+    private suspend fun settle() {
+        val until = System.nanoTime() / 1_000_000 + START_DELAY_MAX_MS
+        while (System.nanoTime() / 1_000_000 < until) {
+            val wait = runCatching { host.startDelayMs() }.getOrDefault(0L)
+            if (wait <= 0L) return
+            delay(wait.coerceIn(50L, 250L))
         }
     }
 
@@ -309,6 +323,8 @@ class GatewayAutonomy(
     }
 
     companion object {
+        /** Longest hold of a leg's start for the host ([LegHost.startDelayMs]). */
+        const val START_DELAY_MAX_MS = 10_000L
         /** Maximum duration of a route tracking with no reachable pilot. */
         const val ORPHAN_LIMIT_MS = 20 * 60_000L
         private const val MAX_KEPT = 4

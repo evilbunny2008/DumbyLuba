@@ -61,6 +61,31 @@ object GatewayVision {
     fun intervalMs(thermal: Int): Long = when { thermal >= 3 -> 1000L; thermal >= 2 -> 400L; else -> 200L }
     private const val KEPT_PHOTOS = 30
 
+    /**
+     * The robot's Bluetooth stutters while it brings its camera stream up: both -2804 refusals the pilot ever logged
+     * ("control delayed due to poor Bluetooth connection", 2026-12-02 19:30:56 and 21:25:21) came within 2 s of the
+     * stream going live, on the first pivot of a drive. A drive waits until the stream has been live this long.
+     */
+    const val SETTLE_MS = 3_000L
+    /** Longest wait for the stream before a drive starts anyway (refused token, no account, robot without camera…). */
+    const val SETTLE_MAX_MS = 10_000L
+
+    /** Wait still needed before driving: stream wanted but not live, or live for less than [SETTLE_MS]. */
+    fun settleMs(enabled: Boolean, wanted: Boolean, live: Boolean, liveSince: Long, now: Long): Long = when {
+        !enabled || !wanted -> 0L
+        !live -> SETTLE_MS
+        else -> (SETTLE_MS - (now - liveSince)).coerceAtLeast(0L)
+    }
+
+    @Volatile private var liveSince = 0L
+
+    /** Wait still needed before the robot drives ([settleMs]), arming re-evaluated first. */
+    fun settleMs(now: Long = Clock.now()): Long {
+        refresh(now)
+        val s = mutable.value
+        return settleMs(s.enabled, s.wanted, s.live, liveSince, now)
+    }
+
     @Volatile private var pilotArmed = false
     @Volatile var autonomyRunning: () -> Boolean = { false }
     /** Stop written by the gateway's robot link (wire text for the pilot). */
@@ -105,6 +130,7 @@ object GatewayVision {
     /** Detections of a frame displayed at [frameAt]; [jpeg] kept if it stops the robot. */
     @Synchronized fun frame(context: Context, detections: List<Detection>, frameAt: Long, jpeg: ByteArray, inferenceMs: Long, now: Long = Clock.now()) {
         val s = mutable.value
+        if (!s.live) liveSince = now
         mutable.value = s.copy(live = true, inferenceMs = inferenceMs)
         if (!s.armed) return
         when (val decision = watch.frame(detections, frameAt, now)) {

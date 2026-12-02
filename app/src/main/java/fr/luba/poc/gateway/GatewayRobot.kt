@@ -1,5 +1,6 @@
 package fr.luba.poc.gateway
 
+import fr.luba.poc.vision.GatewayVision
 import fr.luba.poc.simulation.TrackingTolerance
 import fr.luba.poc.obstacles.RobotEnvelope
 import fr.luba.poc.Clock
@@ -449,6 +450,7 @@ class GatewayRobot(
         }
         override fun emergencyStop(): String = ownEmergencyStop()
         override fun nativeDock(approach: Point): String = dockAlone(approach)
+        override fun startDelayMs(): Long = GatewayVision.settleMs()
         override fun refusal(): String? = synchronized(lock) {
             when {
                 link == null || !ready -> "Robot non connecté en Bluetooth sur la passerelle"
