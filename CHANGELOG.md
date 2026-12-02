@@ -2368,3 +2368,21 @@ Version 1.32.23 (279): **Washing spot.** Manual control → "Washing spot": driv
 then drives it there by itself, blades stopped, as a move to a point (straight exit first when it is docked), with
 "Stop" while it drives. Kept per robot in the map frame (`WashSpotStore`), so map edits and syncs keep it; shown on the
 map as a blue dot ringed in white. `WashSpotTest`.
+
+Version 1.32.24 (280): **Yuka mini size, narrow parts synced, docked heading, error -1101.**
+- **Robot size of the connected model** (`RobotEnvelope.active`, set with `Geometry.useRobot` on the pilot and on
+  connection in the gateway): the Yuka mini is 413 mm wide (data sheet 525 × 413 × 281 mm), not the LUBA 2's 513 mm. Its
+  length is padded to 670 mm, 410 mm ahead of the position point, as where that point sits along the body is not measured.
+  Every envelope check, plan and outline uses it; the robot drawing keeps its look. `SweepPatternTest`: the back yard
+  sweep may now form two spirals (its innermost rings reach a narrow part).
+- **Narrow parts synced like a recording by hand**: a zone outline split by a part only slightly wider than the robot is
+  joined through it, in along one side and back along the other, along the shortest way through the part, its junctions
+  rounded to 0.3 m (`MapSyncPlanner.bridged`, `gapPath`). The robot keeps 2 cm between its sides and the zone edges there
+  (`NARROW_CLEARANCE_M`; a zone edge recorded in the Mammotion app is where the chassis side went), and the outline drive
+  and its check use that 2 cm instead of the 5 cm of the moves (`PointPlanner.tracePlan` edgeM). "Back patio plus
+  Driveway" (0.52 m where its arms meet) is now offered. Map sync sweep: 18 failures in 100 (19 before).
+  `MapSyncNarrowTest` (the real patio map, a dumbbell).
+- **Robot drawn along its dock**: on the dock the Yuka mini publishes a stored 173.5° whatever way the dock faces; docked
+  near the base it is drawn along the learned exit line (`DockedHeading`). `DockedHeadingTest`.
+- **Error -1101** ("no channel between the charging area and a task area"): a warning, no longer a stop. 13:06 it came
+  3 s after the app's own drive back to the base had replaced the refused Mammotion return, and stopped that drive.

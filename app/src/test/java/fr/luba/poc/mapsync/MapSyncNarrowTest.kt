@@ -1,0 +1,60 @@
+package fr.luba.poc.mapsync
+
+import fr.luba.poc.map.Geometry
+import fr.luba.poc.map.MapShape
+import fr.luba.poc.map.Point
+import fr.luba.poc.map.RobotMap
+import fr.luba.poc.simulation.PointPlanner
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 2026-12-02: a zone with a part only slightly wider than the robot is synced by driving it in along one side and back
+ * along the other, as the recording made by hand in the Mammotion app did.
+ */
+class MapSyncNarrowTest {
+    @After fun reset() = Geometry.useRobot(null)
+
+    private fun map(): RobotMap {
+        val json = JSONObject(requireNotNull(javaClass.getResourceAsStream("/mapsync-narrow-patio.json")).bufferedReader().use { it.readText() })
+        val array = json.getJSONArray("shapes")
+        return RobotMap((0 until array.length()).map { i -> val s = array.getJSONObject(i); val p = s.getJSONArray("points")
+            MapShape(s.getString("id").toLong(), s.getInt("type"), (0 until p.length()).map { Point(p.getJSONArray(it).getDouble(0), p.getJSONArray(it).getDouble(1)) }, s.getString("name")) },
+            true, "BLE")
+    }
+
+    /** "Back patio plus Driveway": 0.52 m where its arms meet, the 0.413 m Yuka mini drives it in two passes. */
+    @Test fun theYukaMiniDrivesThroughTheNarrowPartOfThePatio() {
+        Geometry.useRobot("Yuka-MNLKJ5Z6")
+        val map = map()
+        val patio = map.shapes.first { it.id == 6291860916197913968L }
+        val trace = MapSyncPlanner.trace(SyncKind.ZONE, patio.points)
+        assertEquals(trace.first(), trace.last())
+        // Both arms of the zone, west of the narrow part and east of it, are on the outline.
+        assertTrue(trace.any { it.x < -11.5 && it.y > 10.0 })
+        assertTrue(trace.any { it.x > -5.0 && it.y < 1.0 })
+        // Two passes through the narrow part (x = −11.2): one along each side.
+        val across = trace.zipWithNext().count { (a, b) -> (a.x - -11.2) * (b.x - -11.2) < 0 && a.y in 2.0..3.6 }
+        assertEquals(2, across)
+        PointPlanner.tracePlan(map, trace, emptyList(), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M)
+    }
+
+    /** Two lawns joined by a strip: 0.52 m lets the Yuka mini through, 0.45 m is narrower than it plus its 2 × 2 cm. */
+    @Test fun aStripSlightlyWiderThanTheRobotIsJoinedANarrowerOneIsRefused() {
+        Geometry.useRobot("Yuka-MNLKJ5Z6")
+        fun dumbbell(strip: Double): List<Point> {
+            val h = strip / 2
+            return listOf(Point(0.0, -2.0), Point(4.0, -2.0), Point(4.0, -h), Point(7.0, -h), Point(7.0, -2.0), Point(11.0, -2.0),
+                Point(11.0, 2.0), Point(7.0, 2.0), Point(7.0, h), Point(4.0, h), Point(4.0, 2.0), Point(0.0, 2.0))
+        }
+        val trace = MapSyncPlanner.trace(SyncKind.ZONE, dumbbell(0.52))
+        assertTrue(trace.any { it.x < 2.0 } && trace.any { it.x > 9.0 })
+        assertEquals(2, trace.zipWithNext().count { (a, b) -> (a.x - 5.5) * (b.x - 5.5) < 0 })
+        assertTrue(trace.filter { it.x in 4.5..6.5 }.all { kotlin.math.abs(it.y) <= 0.26 - 0.2065 - 0.02 + 1e-6 })
+        assertThrows(IllegalArgumentException::class.java) { MapSyncPlanner.trace(SyncKind.ZONE, dumbbell(0.45)) }
+    }
+}

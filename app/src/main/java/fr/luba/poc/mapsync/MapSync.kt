@@ -95,6 +95,9 @@ object MapSyncPlanner {
      * is not known (otherwise the safety zone of the moves plus [STATION_MARGIN_M]). */
     const val STATION_CLEARANCE_M = 0.7
     const val STATION_MARGIN_M = 0.15
+    /** Extra distance of an outline bent around the station (simplification), and the radius of its corners there. */
+    private const val STATION_BEND_MARGIN_M = 0.03
+    private const val STATION_BEND_ROUNDING_M = 0.3
     /**
      * Forward speed ceiling while an outline is recorded (≈ 0.3 m/s): closer tracking, evenly spaced points. Not lower
      * (2026-12-02): the Yuka mini publishes its position once a second, and the tracking measures the heading from the
@@ -197,7 +200,7 @@ object MapSyncPlanner {
             if (kind == SyncKind.ZONE) add(tr("Ends ${(TRACE_MARGIN_M * 100).toInt()} cm inside the corrected outline (safety margin of the moves), corners rounded like the border laps",
                 "Finit ${(TRACE_MARGIN_M * 100).toInt()} cm en retrait du contour corrigé (marge de sécurité des déplacements), angles arrondis comme les tours de bordure"))
         }
-        val trace = try { trace(kind, shape.points, robot) } catch (e: IllegalArgumentException) {
+        val trace = try { trace(kind, shape.points, robot, station, clearanceM) } catch (e: IllegalArgumentException) {
             return SyncItem(key, action, kind, title, detail, shape.points, previous, ids, emptyList(), e.message, warnings)
         }
         val refusal = station?.takeIf { s -> distanceTo(trace, s) < clearanceM }?.let {
@@ -212,7 +215,11 @@ object MapSyncPlanner {
      * (centre half a width plus [TRACE_MARGIN_M] inside), a no-go zone is driven around (centre as much outside), a
      * passage along its axis. Closed outlines end on their first point. Throws when the robot cannot follow it.
      */
-    fun trace(kind: SyncKind, outline: List<Point>, robot: RobotEnvelope = RobotEnvelope.active): List<Point> {
+    /**
+     * [station]: a zone outline is bent around it, [stationClearanceM] from it (corners rounded), instead of refused.
+     */
+    fun trace(kind: SyncKind, outline: List<Point>, robot: RobotEnvelope = RobotEnvelope.active, station: Point? = null,
+              stationClearanceM: Double = STATION_CLEARANCE_M): List<Point> {
         if (kind == SyncKind.PASSAGE) {
             val axis = outline.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
             require(axis.size >= 2 && length(axis) >= 1.0) { tr("Passage too short", "Passage trop court") }
@@ -236,10 +243,19 @@ object MapSyncPlanner {
             ROUNDINGS.filter { it in MIN_ROUNDING_M..pivot }.let { listOf(pivot) + it }.distinct().sortedDescending()
                 .asSequence().map(::rounded).firstOrNull { it.area >= tightest.area - ROUNDING_LOSS_M2 } ?: tightest
         }
-        val pieces = (0 until moved.numGeometries).map { moved.getGeometryN(it) }.filterIsInstance<Polygon>().filter { it.area > 0.01 }
+        // Kept off the charging station: 2026-12-02 "Back patio plus Driveway" reaches 0.7 m in front of it, its outline
+        // passed 1.0 m from it and was refused. The bite is rounded (opening) so the robot curves round it.
+        val keepOut = station?.takeIf { kind == SyncKind.ZONE }?.let {
+            factory.createPoint(Coordinate(it.x, it.y)).buffer(stationClearanceM + STATION_BEND_MARGIN_M, 16)
+        }
+        val clear = keepOut?.let { disc ->
+            BufferOp.bufferOp(BufferOp.bufferOp(OverlayNGRobust.overlay(moved, disc, OverlayNG.DIFFERENCE), -STATION_BEND_ROUNDING_M, params),
+                STATION_BEND_ROUNDING_M, params)
+        } ?: moved
+        val pieces = (0 until clear.numGeometries).map { clear.getGeometryN(it) }.filterIsInstance<Polygon>().filter { it.area > 0.01 }
         // A narrow part splits the outline: joined through it, in along one side and back along the other, as a recording
         // driven by hand in the Mammotion app does.
-        val joined = if (kind == SyncKind.ZONE && pieces.size > 1) bridged(area, pieces, robot) else null
+        val joined = if (kind == SyncKind.ZONE && pieces.size > 1) bridged(keepOut?.let { OverlayNGRobust.overlay(area, it, OverlayNG.DIFFERENCE) } ?: area, pieces, robot) else null
         val parts = joined?.let { listOf(it) } ?: pieces
         val main = parts.maxByOrNull { it.area }
         require(main != null && main.exteriorRing.length >= 2.0) {
