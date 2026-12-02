@@ -11,6 +11,7 @@ import fr.luba.poc.map.RecordedBoundary
 import fr.luba.poc.map.RobotMap
 import fr.luba.poc.map.ShapeKind
 import fr.luba.poc.map.kind
+import fr.luba.poc.obstacles.LocalObstacle
 import fr.luba.poc.obstacles.RobotEnvelope
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -151,7 +152,8 @@ object MapSyncPlanner {
      * (null when it can be driven, otherwise the reason), [fr.luba.poc.simulation.PointPlanner.tracePlan] in the app.
      */
     fun differences(raw: RobotMap, corrected: CorrectedMap, corrections: List<MapCorrection>, robot: RobotEnvelope = RobotEnvelope.active,
-                    station: Point? = null, check: (List<Point>) -> String? = { null }, stationClearanceM: Double = STATION_CLEARANCE_M): List<SyncItem> {
+                    station: Point? = null, check: (List<Point>) -> String? = { null }, stationClearanceM: Double = STATION_CLEARANCE_M,
+                    obstacles: List<LocalObstacle> = emptyList()): List<SyncItem> {
         if (!raw.complete || raw.source.contains("DÉMONSTRATION", true)) return emptyList()
         val applied = corrections.filter { it.enabled && corrected.status[it.id]?.applied == true }
         val byShape = LinkedHashMap<Long, MutableList<Long>>()
@@ -162,11 +164,11 @@ object MapSyncPlanner {
             val shape = current[id] ?: return@mapNotNull null
             val kind = SyncKind.of(shape) ?: return@mapNotNull null
             if (MapCorrections.isAdded(id)) item("create:$id", SyncAction.CREATE, kind, shape, null, ids, robot, station, check, stationClearanceM,
-                driven = applied.any { it is AddedZone && it.shapeId == id && it.driven })
+                driven = applied.any { it is AddedZone && it.shapeId == id && it.driven }, obstacles = obstacles)
             else {
                 val before = original[id] ?: return@mapNotNull null
                 if (kind == SyncKind.PASSAGE || changedArea(before.points, shape.points) < MIN_CHANGE_M2) null
-                else item("replace:$id", SyncAction.REPLACE, kind, shape, before, ids, robot, station, check, stationClearanceM)
+                else item("replace:$id", SyncAction.REPLACE, kind, shape, before, ids, robot, station, check, stationClearanceM, obstacles = obstacles)
             }
         }
         return ordered(items.map { item -> if (needsDeleteFirst(raw, item)) item.copy(deletesFirst = true, warnings = item.warnings + tr(
@@ -186,14 +188,16 @@ object MapSyncPlanner {
 
     /** Element removed by the robot with a replaced zone ([lost]): recorded again from its former outline. */
     fun recreate(shape: MapShape, robot: RobotEnvelope = RobotEnvelope.active, station: Point? = null,
-                 check: (List<Point>) -> String? = { null }, stationClearanceM: Double = STATION_CLEARANCE_M): SyncItem? {
+                 check: (List<Point>) -> String? = { null }, stationClearanceM: Double = STATION_CLEARANCE_M,
+                 obstacles: List<LocalObstacle> = emptyList()): SyncItem? {
         val kind = SyncKind.of(shape) ?: return null
-        val item = item("recreate:${shape.id}", SyncAction.CREATE, kind, shape, null, emptyList(), robot, station, check, stationClearanceM)
+        val item = item("recreate:${shape.id}", SyncAction.CREATE, kind, shape, null, emptyList(), robot, station, check, stationClearanceM, obstacles = obstacles)
         return item.copy(recreated = true, title = tr("${item.title} (removed with its zone)", "${item.title} (supprimée avec sa zone)"))
     }
 
     private fun item(key: String, action: SyncAction, kind: SyncKind, shape: MapShape, previous: MapShape?, ids: List<Long>,
-                     robot: RobotEnvelope, station: Point?, check: (List<Point>) -> String?, clearanceM: Double, driven: Boolean = false): SyncItem {
+                     robot: RobotEnvelope, station: Point?, check: (List<Point>) -> String?, clearanceM: Double, driven: Boolean = false,
+                     obstacles: List<LocalObstacle> = emptyList()): SyncItem {
         val name = MapCorrections.shapeName(shape)
         val title = when (kind) {
             SyncKind.ZONE -> if (shape.name.isBlank()) kind.label else "${kind.label} · $name"
@@ -218,7 +222,7 @@ object MapSyncPlanner {
             else if (kind == SyncKind.ZONE) add(tr("Ends ${(TRACE_MARGIN_M * 100).toInt()} cm inside the corrected outline (safety margin of the moves), corners rounded like the border laps",
                 "Finit ${(TRACE_MARGIN_M * 100).toInt()} cm en retrait du contour corrigé (marge de sécurité des déplacements), angles arrondis comme les tours de bordure"))
         }
-        val trace = try { trace(kind, shape.points, robot, station, clearanceM, driven) } catch (e: IllegalArgumentException) {
+        val trace = try { trace(kind, shape.points, robot, station, clearanceM, driven, obstacles) } catch (e: IllegalArgumentException) {
             return SyncItem(key, action, kind, title, detail, shape.points, previous, ids, emptyList(), e.message, warnings)
         }
         val refusal = station?.takeIf { s -> distanceTo(trace, s) < clearanceM }?.let {
@@ -238,9 +242,11 @@ object MapSyncPlanner {
      * [driven]: zone recorded by driving the robot ([fr.luba.poc.map.AddedZone], outline = outer side of the chassis):
      * retraced where it was driven, [NARROW_CLEARANCE_M] inside and corners rounded to [MIN_ROUNDING_M], not
      * [TRACE_MARGIN_M] inside with the pivot radius (2026-12-02 "Back driveway": the robot went inside where it was driven).
+     * [obstacles]: a zone outline is bent round each of them like round the station, [obstacleClearanceM] from its centre
+     * (2026-12-03: an outdoor chair on the edge of "Back patio plus Driveway", seen by the camera).
      */
     fun trace(kind: SyncKind, outline: List<Point>, robot: RobotEnvelope = RobotEnvelope.active, station: Point? = null,
-              stationClearanceM: Double = STATION_CLEARANCE_M, driven: Boolean = false): List<Point> {
+              stationClearanceM: Double = STATION_CLEARANCE_M, driven: Boolean = false, obstacles: List<LocalObstacle> = emptyList()): List<Point> {
         if (kind == SyncKind.PASSAGE) {
             val axis = outline.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
             require(axis.size >= 2 && length(axis) >= 1.0) { tr("Passage too short", "Passage trop court") }
@@ -267,9 +273,10 @@ object MapSyncPlanner {
         }
         // Kept off the charging station: 2026-12-02 "Back patio plus Driveway" reaches 0.7 m in front of it, its outline
         // passed 1.0 m from it and was refused. The bite is rounded (opening) so the robot curves round it.
-        val keepOut = station?.takeIf { kind == SyncKind.ZONE }?.let {
-            factory.createPoint(Coordinate(it.x, it.y)).buffer(stationClearanceM + STATION_BEND_MARGIN_M, 16)
-        }
+        fun disc(at: Point, r: Double) = factory.createPoint(Coordinate(at.x, at.y)).buffer(r, 16)
+        val discs = if (kind != SyncKind.ZONE) emptyList() else listOfNotNull(station?.let { disc(it, stationClearanceM + STATION_BEND_MARGIN_M) }) +
+            obstacles.map { disc(Point(it.x, it.y), obstacleClearanceM(it, robot)) }
+        val keepOut = discs.takeIf { it.isNotEmpty() }?.let { OverlayNGRobust.union(it) }
         val clear = keepOut?.let { disc ->
             BufferOp.bufferOp(BufferOp.bufferOp(OverlayNGRobust.overlay(moved, disc, OverlayNG.DIFFERENCE), -STATION_BEND_ROUNDING_M, params),
                 STATION_BEND_ROUNDING_M, params)
@@ -296,6 +303,14 @@ object MapSyncPlanner {
         require(open.size >= 3) { tr("Outline incomplete", "Contour incomplet") }
         return open + open.first()
     }
+
+    /**
+     * Distance kept between the robot centre and a local obstacle's centre on an outline: the obstacle as the moves see it
+     * (exclusion radius), the chassis half-width and edge gap the drive check keeps
+     * ([fr.luba.poc.simulation.PointPlanner.tracePlan]), plus what bending and simplifying may cut.
+     */
+    fun obstacleClearanceM(obstacle: LocalObstacle, robot: RobotEnvelope = RobotEnvelope.active): Double =
+        obstacle.exclusionRadiusM + robot.halfWidthM + NARROW_CLEARANCE_M + STATION_BEND_MARGIN_M + SIMPLIFY_M
 
     /**
      * [pieces] of an outline split by narrow parts, joined into one through them: each join is the part of the zone where

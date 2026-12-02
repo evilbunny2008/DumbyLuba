@@ -1,6 +1,7 @@
 package fr.luba.poc.vision
 
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.map.Point
 
 /** Object found in a camera frame: COCO [label], [score] 0..1, box normalised to the frame (0..1, y down). */
 data class Detection(val label: String, val score: Float, val left: Float, val top: Float, val right: Float, val bottom: Float) {
@@ -16,6 +17,12 @@ data class Detection(val label: String, val score: Float, val left: Float, val t
  * ([NEAR_BOTTOM]). The camera sits a few centimetres above the ground with the horizon near mid-frame, so anything close
  * reaches down into the lower part; 2026-12-02 19:52, the shed 15 m away (bottom at 42 % of the height, "truck" 50 %)
  * stopped a map sync when a large box alone was enough.
+ *
+ * Something [TALL] standing close must also rise above the horizon ([HORIZON]) by at least [UPRIGHT] of how far it
+ * drops below it: seen from a camera this low, a bench or a person whose base is near reaches high in the frame.
+ * 2026-12-03 08:28, the veranda's striped shadow on the patio bricks was a "bench" (52 %) from 38 % to 97 % of the
+ * height, flat on the ground, and stopped a map sync with the path clear; the real bench of 2026-12-02 21:54 (65 %)
+ * went from 60 % up to 9 %.
  */
 object ObstacleRules {
     /** COCO labels of EfficientDet-Lite0 that stop the mower: people, animals, vehicles and outdoor furniture. */
@@ -25,9 +32,19 @@ object ObstacleRules {
     const val AHEAD_LEFT = 0.2f
     const val AHEAD_RIGHT = 0.8f
     const val NEAR_BOTTOM = 0.6f
+    /** Kinds always taller than the camera: their box must reach above the horizon ([upright]). */
+    val TALL = setOf("person", "bicycle", "car", "motorcycle", "bus", "truck", "horse", "cow", "bench", "chair", "couch")
+    /** Horizon of the front camera on level ground, fraction of the height from the top (fences 15 m away: 45–48 %). */
+    const val HORIZON = 0.47f
+    /** Height above the horizon a [TALL] box needs, as a fraction of its depth below it. */
+    const val UPRIGHT = 0.3f
 
     fun blocking(detection: Detection): Boolean = detection.label in LABELS && detection.score >= MIN_SCORE &&
-        detection.right > AHEAD_LEFT && detection.left < AHEAD_RIGHT && detection.bottom >= NEAR_BOTTOM
+        detection.right > AHEAD_LEFT && detection.left < AHEAD_RIGHT && detection.bottom >= NEAR_BOTTOM && upright(detection)
+
+    /** False for a [TALL] kind whose box lies flat on the ground: a pattern of the ground, not an object standing on it. */
+    fun upright(detection: Detection): Boolean = detection.label !in TALL ||
+        HORIZON - detection.top >= UPRIGHT * (detection.bottom - HORIZON)
 
     /** Nearest blocking detection of a frame (lowest bottom edge first, then the best score), or null. */
     fun nearest(detections: List<Detection>): Detection? =
@@ -109,5 +126,31 @@ class ObstacleWatch(private val staleMs: Long = STALE_MS, private val holdMs: Lo
         const val CONFIRM_WINDOW = 3
         const val STALE_MS = 2500L
         const val HOLD_MS = 5000L
+    }
+}
+
+/**
+ * Whether the robot is driving, from its positions: moved at least [MOVING_M] within the last [WINDOW_MS]. The Yuka mini
+ * reports its position about once a second; a pivot on the spot slides it a few centimetres (≈ 4 cm/s, 2026-12-03),
+ * the slowest drive (station exit, ≈ 0.12 m/s) covers 0.3 m in the window.
+ */
+class MotionTrack {
+    private val samples = ArrayDeque<Pair<Long, Point>>()
+
+    fun clear() = samples.clear()
+
+    fun add(at: Point, now: Long) {
+        if (samples.lastOrNull()?.second != at) samples.addLast(now to at)
+        while (samples.isNotEmpty() && now - samples.first().first > WINDOW_MS) samples.removeFirst()
+    }
+
+    fun moving(now: Long): Boolean {
+        val recent = samples.filter { now - it.first <= WINDOW_MS }.map { it.second }
+        return recent.any { a -> recent.any { b -> a.distance(b) >= MOVING_M } }
+    }
+
+    companion object {
+        const val MOVING_M = 0.15
+        const val WINDOW_MS = 2500L
     }
 }

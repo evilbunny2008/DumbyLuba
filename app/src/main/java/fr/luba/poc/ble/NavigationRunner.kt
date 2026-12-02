@@ -502,6 +502,7 @@ internal class NavigationRunner(private val host: RobotBle) {
                             obstaclePhotos.holdForObstaclePhoto("NAV", config.heightMm)
                             host.safetyTests.awaitCollisionLatchCleared("NAV", config.heightMm)
                         }
+                        catch (cancel: CancellationException) { throw cancel }
                         catch (error: IllegalStateException) { throw RobotBle.NavAbort(error.message ?: tr("Back-off interrupted", "Recul interrompu")) }
                         event("nav_obstacle_bypass", tr("Path recomputed around the obstacle hit", "Chemin recalculé autour de l'obstacle touché"), mapOf("backOffM" to back.distance(here),
                             "points" to next.points.map { mapOf("x" to it.x, "y" to it.y) }))
@@ -541,6 +542,9 @@ internal class NavigationRunner(private val host: RobotBle) {
                             if (!state.value.navTest.running) throw RobotBle.NavAbort(tr("${encounter.message}: stop maintained", "${encounter.message} : arrêt maintenu"))
                             continue
                         }
+                        // A CancellationException is an IllegalStateException: the drive cancelled by [abandonNav] (camera
+                        // stop, 2026-12-03 08:37) must not end as "StandaloneCoroutine was cancelled" before its reason.
+                        catch (cancel: CancellationException) { throw cancel }
                         catch (failure: IllegalStateException) {
                             val reason = failure.message ?: tr("Tracking interrupted by the gateway", "Suivi interrompu par la passerelle")
                             // Deviation or envelope: same recovery as tracking from here (STOP, new path from the actual position).

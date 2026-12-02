@@ -49,6 +49,15 @@ class ObstacleWatchTest {
         assertFalse(ObstacleRules.blocking(Detection("truck", 0.5f, 0.05f, 0.18f, 0.45f, 0.42f))) // 19:52: the shed, 15 m away
     }
 
+    @Test fun aPatternFlatOnTheGroundIsNotFurniture() {
+        // 2026-12-03 08:28: the veranda's shadow stripes on the patio bricks, path clear.
+        assertFalse(ObstacleRules.blocking(Detection("bench", 0.52f, 0.49f, 0.38f, 1.0f, 0.97f)))
+        // 2026-12-02 21:54: a real bench close ahead, at night.
+        assertTrue(ObstacleRules.blocking(Detection("bench", 0.65f, 0.0f, 0.09f, 0.43f, 0.60f)))
+        // Low kinds keep the plain rule: a cat close ahead stays below the horizon.
+        assertTrue(ObstacleRules.blocking(Detection("cat", 0.6f, 0.4f, 0.55f, 0.6f, 0.8f)))
+    }
+
     @Test fun aLostStreamStopsOnlyWhileDrivingAndOnceItWasLive() {
         val watch = ObstacleWatch().apply { arm(59_000) }
         assertEquals(ObstacleWatch.Decision.None, watch.tick(moving = true, now = 60_000))   // first frame still awaited

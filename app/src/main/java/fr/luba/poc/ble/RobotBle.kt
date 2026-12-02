@@ -46,6 +46,7 @@ import fr.luba.poc.gateway.GatewayScanFailed
 import fr.luba.poc.gateway.GatewayService
 import fr.luba.poc.gateway.KeepaliveLoss
 import fr.luba.poc.gateway.PhoneWifi
+import fr.luba.poc.vision.VisionGround
 import fr.luba.poc.vision.VisionStopWire
 import fr.luba.poc.history.BlackBoxCommand
 import fr.luba.poc.history.BlackBoxNote
@@ -1975,14 +1976,14 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             val accesses = accesses(ui.robotMap)
             return withContext(Dispatchers.Default) {
                 MapSyncPlanner.differences(ui.mammotionMap, ui.correctedMap, ui.mapCorrections, station = station,
-                    check = check(ui.robotMap, ui.obstacles, accesses), stationClearanceM = clearance)
+                    check = check(ui.robotMap, ui.obstacles, accesses), stationClearanceM = clearance, obstacles = ui.obstacles)
             }
         }
 
         override fun recreate(shape: MapShape): SyncItem? {
             val ui = state.value
             return MapSyncPlanner.recreate(shape, station = station(ui.robotMap), check = check(ui.robotMap, ui.obstacles, accesses(ui.robotMap)),
-                stationClearanceM = stationClearance(ui.robotMap))
+                stationClearanceM = stationClearance(ui.robotMap), obstacles = ui.obstacles)
         }
 
         private fun config(drawState: Int?) = NavConfig(pointDestination = true, linearSpeed = PathFollower.linearFor(state.value.trajectorySpeedPercent)
@@ -2109,6 +2110,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 
         override fun linkFailures(): Long = linkFailureCount
 
+        override fun obstaclesLearnt(): Long = visionObstacles
+
         override suspend fun awaitRecordingLink(timeoutMs: Long): Boolean {
             val deadline = SystemClock.elapsedRealtime() + timeoutMs
             // Telemetry from before the failure does not count: the reconnection brings a new first telemetry.
@@ -2166,11 +2169,30 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     private fun visionStopped(wire: String) {
         val reason = VisionStopWire.display(wire)
         if (!state.value.let { it.robotRoute.running || it.navTest.running }) return
+        learnVisionObstacle(wire)
         routes.cancelLiftResume(reason)
         // The drive ends with this reason (a map sync reports it), then the usual stop.
         if (state.value.navTest.running) stopNavTest(reason, userInitiated = true)
         requestStop(false, reason, intentional = true)
         status(reason)
+    }
+
+    /** Fixed objects saved from camera stops ([VisionGround]): a map sync recomputes its outline round them. */
+    internal var visionObstacles = 0L
+
+    /** Fixed object that stopped the robot, saved as a local obstacle where the camera places it ([VisionGround]). */
+    private fun learnVisionObstacle(wire: String) {
+        val detection = VisionStopWire.detection(wire)?.takeIf { it.label in VisionGround.FIXED } ?: return
+        val t = state.value.telemetry
+        val x = t.x; val y = t.y; val heading = contactHeading(t.heading)
+        val spot = if (x == null || y == null || heading == null || positionPrevious == 0L || SystemClock.elapsedRealtime() - positionPrevious !in 0..2000) null
+            else VisionGround.locate(detection, Point(x, y), heading, RobotEnvelope.active.frontM)
+        if (x == null || y == null || spot == null) { event("vision_obstacle_skipped", tr("Camera obstacle not placed: no fresh position or box", "Obstacle caméra non placé : pas de position fraîche ni de cadre"), mapOf("wire" to wire)); return }
+        val obstacle = VisionGround.obstacle(detection, spot, state.value.obstacles, Point(x, y), Clock.now()) { UUID.randomUUID().toString() }
+        saveObstacle(obstacle)
+        visionObstacles++
+        event("vision_obstacle_saved", obstacle.label, mapOf("id" to obstacle.id, "x" to obstacle.x, "y" to obstacle.y, "radiusM" to obstacle.radiusM,
+            "distanceM" to spot.distanceM, "robotX" to x, "robotY" to y, "heading" to heading, "wire" to wire))
     }
 
     /** Saves the recorded shape as a local correction and ends the recording. */

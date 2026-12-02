@@ -154,6 +154,7 @@ class GatewayService : Service() {
             robot = shared
             GatewayVision.autonomyRunning = { shared.autonomy.running }
             GatewayVision.stopper = shared::visionStop
+            GatewayVision.position = shared::freshPosition
             GatewayVision.darkReporter = shared::visionDark
             tilt = PhoneTiltSensor(this).also { it.start() }
             instance = this
@@ -364,7 +365,7 @@ class GatewayService : Service() {
         // Pilot plugged in: safety stop written by the gateway, pilot told, then Bluetooth closed. Off the main thread
         // (up to a few seconds if GATT lags); CPU and Wi-Fi locks kept until the end.
         val shared = robot; robot = null
-        GatewayVision.stopper = null; GatewayVision.darkReporter = null; GatewayVision.autonomyRunning = { false }
+        GatewayVision.stopper = null; GatewayVision.darkReporter = null; GatewayVision.position = { null }; GatewayVision.autonomyRunning = { false }
         val current = admission.current
         val cpu = wake; wake = null
         val radio = wifi; wifi = null

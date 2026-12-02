@@ -1759,7 +1759,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     if (wait.update(now,live.robotState,live.selfCheck)) break
                     delay(200)
                 }
-            } catch (error: IllegalStateException) { throw IllegalStateException(tr("${pause.message}: ${error.message}", "${pause.message} : ${error.message}")) }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (error: IllegalStateException) { throw IllegalStateException(tr("${pause.message}: ${error.message}", "${pause.message} : ${error.message}")) }
             event("route_protection_cleared",tr("Protection cleared by the robot: mowing resumes", "Protection levée par le robot : reprise de la tonte"),mapOf("reason" to pause.message,
                 "waitedMs" to SystemClock.elapsedRealtime()-began,"count" to protectionPauses))
             return recoverDrift(RouteDrift(pause.index,pause.message ?: tr("Protection cleared", "Protection levée")),protection=true)

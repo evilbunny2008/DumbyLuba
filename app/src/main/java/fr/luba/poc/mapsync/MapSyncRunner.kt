@@ -57,6 +57,8 @@ interface MapSyncPort {
     fun recordingLeftOver(): Boolean = false
     /** Link failures so far (GATT timeout, link lost): an outline interrupted by one may be resumed. */
     fun linkFailures(): Long = 0
+    /** Fixed objects saved so far from camera stops: an outline interrupted by one is planned again round it. */
+    fun obstaclesLearnt(): Long = 0
     /** Waits up to [timeoutMs] for the link back with the robot still recording and its position known. */
     suspend fun awaitRecordingLink(timeoutMs: Long): Boolean = false
     suspend fun deleteElement(kind: SyncKind, hash: Long): String?
@@ -117,6 +119,8 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     val state: StateFlow<MapSyncRun> = mutable.asStateFlow()
     private var job: Job? = null
     @Volatile private var recording = false
+    /** Item interrupted by an object the camera saved: planned again round it instead of failing ([interrupted]). */
+    private var retryKey: String? = null
 
     /** Starts the sync of the elements whose key is in [keys]. Returns false (with a message) if it cannot start. */
     fun start(keys: Set<String>): Boolean {
@@ -216,9 +220,29 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 tr("${missing.size} element(s) no longer differ from the robot map", "${missing.size} élément(s) ne diffèrent plus de la carte du robot")) }
             if (queue.isEmpty()) return finish(SyncPhase.DONE, if (missing.isEmpty()) tr("Nothing to send to the robot", "Rien à envoyer au robot")
                 else tr("The robot map already holds the chosen elements", "La carte du robot contient déjà les éléments choisis"))
+            var retries = 0
             while (queue.isNotEmpty()) {
                 val item = queue.removeFirst()
-                val after = sync(item, before) ?: return
+                retryKey = null
+                val after = sync(item, before)
+                if (after == null) {
+                    if (retryKey != item.key) return
+                    val again = if (retries < MAX_OBSTACLE_RETRIES) port.differences().firstOrNull { it.key == item.key } else null
+                    when {
+                        again == null -> fail(item.key, tr("Obstacle on the outline seen again by the camera: move it or change the zone on the phone",
+                            "Obstacle sur le contour revu par la caméra : déplacez-le ou modifiez la zone sur le téléphone"))
+                        !again.possible -> fail(item.key, tr("Outline bent round the obstacle seen by the camera, but: ${again.refusal}",
+                            "Contour contourné autour de l'obstacle vu par la caméra, mais : ${again.refusal}"))
+                        else -> {
+                            retries++
+                            port.log("map_sync_obstacle_replanned", item.title, mapOf("key" to item.key, "retry" to retries, "traceM" to again.traceM))
+                            mutable.update { run -> run.copy(items = run.items.map { if (it.item.key == item.key) SyncRunItem(again, note = it.note) else it }) }
+                            queue.addFirst(again)
+                            continue
+                        }
+                    }
+                    return
+                }
                 before = after.map
                 after.lost.mapNotNull { shape -> port.recreate(shape)?.let { extra -> after.kept[shape.id]?.let { extra.copy(correctionIds = listOf(it)) } ?: extra } }.forEach { extra ->
                     queue.addLast(extra)
@@ -308,6 +332,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     /** One element; null after a failure (already reported). */
     private suspend fun sync(item: SyncItem, initial: RobotMap): Synced? {
         mark(item.key, ItemStatus.ACTIVE)
+        val learnt = port.obstaclesLearnt()
         var before = initial
         val inside = MapSyncPlanner.insideTaskArea(before, item.kind, item.previous?.id)
         var trace = MapSyncPlanner.startNear(item.trace, item.kind.closed, port.robotPosition(), inside)
@@ -340,7 +365,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         val here = port.robotPosition()
         if (here == null || here.distance(trace.first()) > ARRIVED_M) {
             phase(SyncPhase.TRANSIT, item.key)
-            port.driveTo(MapSyncPlanner.approaches(trace, item.kind, item.outline))?.let { fail(item.key, tr("Move to the start refused or interrupted: $it", "Trajet vers le début refusé ou interrompu : $it")); return null }
+            port.driveTo(MapSyncPlanner.approaches(trace, item.kind, item.outline))?.let { interrupted(item, learnt, tr("Move to the start refused or interrupted: $it", "Trajet vers le début refusé ou interrompu : $it")); return null }
         }
         // Join onto the outline before recording, in a straight line at a shallow angle (never facing the boundary).
         val from = port.robotPosition()
@@ -350,7 +375,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 fail(item.key, tr("No safe way to join the outline from here: record it with the Mammotion app",
                     "Aucun raccord sûr vers le contour depuis ici : enregistrez-le avec l'app Mammotion")); return null
             }
-            port.driveExact(listOf(from, chosen.first()))?.let { fail(item.key, tr("Join onto the outline interrupted: $it", "Raccord au contour interrompu : $it")); return null }
+            port.driveExact(listOf(from, chosen.first()))?.let { interrupted(item, learnt, tr("Join onto the outline interrupted: $it", "Raccord au contour interrompu : $it")); return null }
             trace = chosen
         }
         phase(SyncPhase.STARTING, item.key)
@@ -362,7 +387,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         phase(SyncPhase.RECORDING, item.key)
         mutable.update { it.copy(progress = 0.0) }
         traceRecorded(item, trace)?.let { reason ->
-            fail(item.key, tr("Outline interrupted, recording abandoned: $reason", "Contour interrompu, enregistrement abandonné : $reason")); return null
+            interrupted(item, learnt, tr("Outline interrupted, recording abandoned: $reason", "Contour interrompu, enregistrement abandonné : $reason")); return null
         }
         phase(SyncPhase.SAVING, item.key)
         val ended = port.endRecording(item.kind)
@@ -460,6 +485,18 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         run.copy(currentKey = key, items = run.items.map { if (it.item.key == key) it.copy(status = status, note = note ?: it.note) else it })
     }
 
+    /**
+     * A drive of [item] stopped: when the camera saved a fixed object meanwhile (more than [learnt]), the robot stops,
+     * the recording is abandoned and the item waits to be planned again round it ([run]); otherwise [fail].
+     */
+    private fun interrupted(item: SyncItem, learnt: Long, reason: String) {
+        if (port.obstaclesLearnt() <= learnt) return fail(item.key, reason)
+        halt(reason)
+        retryKey = item.key
+        mark(item.key, ItemStatus.PENDING, tr("Obstacle seen by the camera: outline planned again round it", "Obstacle vu par la caméra : contour replanifié autour"))
+        port.log("map_sync_obstacle_retry", reason, mapOf("key" to item.key))
+    }
+
     private fun fail(key: String?, reason: String) {
         // STOP first, then the cancel, as in [halt]: the STOP purges the BLE queue, which dropped a cancel queued before
         // it (2026-12-02 10:41:18, robot left in its recording state 31 after "Outline interrupted").
@@ -480,6 +517,8 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     companion object {
         /** Robot already at the start of the outline: no move before the recording. */
         const val ARRIVED_M = 0.3
+        /** Outlines planned again round obstacles the camera saw, per sync. */
+        const val MAX_OBSTACLE_RETRIES = 2
     }
 }
 

@@ -2525,3 +2525,31 @@ Version 1.32.43 (299): **Black screen on the gateway phone.**
   in black, system bars hidden and backlight at its minimum; a touch brings the screen back (that touch does not reach
   the button under it). The camera watch keeps working: the video view stays composed under the black layer. On by
   default; "Black screen when idle" in the gateway settings. `NightScreen`.
+
+Version 1.33.1 (301): **The camera watch no longer takes patio shadows for a bench.**
+- 2026-12-03 08:28, a map sync stopped a metre off the base on "Furniture ahead (52 %)" with the path clear: the
+  veranda's striped shadow on the patio bricks was a "bench" from 38 % to 97 % of the frame height, flat on the ground.
+  A person, vehicle, large animal or piece of furniture close ahead must now also reach above the horizon (47 % of the
+  height) by at least 0.3 of its depth below it; the real bench of 2026-12-02 21:54 (9 % to 60 %) still stops the
+  robot. Cats, dogs, birds, balls and pot plants keep the plain rule. `ObstacleWatchTest`.
+
+Version 1.33.2 (302): **A camera stop now gives its own reason when a map sync fails.**
+- A drive stopped by the camera during a gateway-tracked join (2026-12-03 08:37) ended the map sync with "StandaloneCoroutine
+  was cancelled" instead of the camera's reason: Kotlin's `CancellationException` is an `IllegalStateException`, so
+  the catch meant for gateway tracking failures took the drive's own cancellation (run at once by `Main.immediate`)
+  as a failure and recorded it first. The cancellation is rethrown there, in the contact back-off and in the mowing
+  protection pause.
+
+Version 1.33.3 (303): **A map sync goes round a chair the camera sees on the outline.**
+- 2026-12-03 08:37, the camera rightly stopped the join onto "Back patio plus Driveway" in front of an outdoor chair
+  standing on the zone's edge. The user wants the boundary to go round such things. The gateway's stop now carries the
+  object's box (`label|score|left|top|right|bottom`); for a fixed kind (bench, chair, couch, pot plant, fire hydrant)
+  the pilot places it on the ground from the robot's position and heading, the box's bottom edge below the horizon
+  and its width (`VisionGround`, camera height and field of view estimated, ±30 %), and saves it as a local obstacle
+  ("Chair seen by the camera", 0.2 m margin), or grows the saved one it overlaps. People, animals and vehicles are
+  never saved.
+- Sync outlines of zones bend round local obstacles as they do round the charging station: each is cut out at its
+  exclusion radius plus the chassis half-width and the trace gaps, the bite rounded.
+- A drive of a sync item stopped while the camera saved an obstacle no longer ends the sync: the robot stops, the
+  recording is abandoned, the item is planned again round the obstacle and driven again, twice at most per sync.
+  `VisionGroundTest`, `MapSyncRunnerTest`, `MapSyncTest`.

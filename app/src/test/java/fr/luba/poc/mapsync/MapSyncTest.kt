@@ -10,6 +10,8 @@ import fr.luba.poc.map.NoGoOrigin
 import fr.luba.poc.map.Point
 import fr.luba.poc.map.RobotMap
 import fr.luba.poc.map.ShapeOffset
+import fr.luba.poc.obstacles.LocalObstacle
+import fr.luba.poc.obstacles.ObstacleKind
 import fr.luba.poc.obstacles.RobotEnvelope
 import fr.luba.poc.simulation.PointPlanner
 import org.junit.Assert.assertEquals
@@ -83,6 +85,22 @@ class MapSyncTest {
         assertTrue(trace.minOf { it.distance(corner) } > (inset + turn) * Math.sqrt(2.0) - turn - 0.03)
         // Straight sides stay at the inset.
         assertTrue(trace.zipWithNext().any { (a, b) -> a.distance(b) > 10.0 })
+    }
+
+    /** 2026-12-03: an outdoor chair on the edge of "Back patio plus Driveway": the outline bends round it, not through it. */
+    @Test fun aZoneOutlineBendsRoundALocalObstacleOnItsEdge() {
+        val outline = rect(0.0, 0.0, 8.0, 6.0)
+        val chair = LocalObstacle("chair", ObstacleKind.OTHER, 8.0, 3.0, 0.3, 0.2)
+        val plain = MapSyncPlanner.trace(SyncKind.ZONE, outline, RobotEnvelope.LUBA2)
+        val bent = MapSyncPlanner.trace(SyncKind.ZONE, outline, RobotEnvelope.LUBA2, obstacles = listOf(chair))
+        val keep = MapSyncPlanner.obstacleClearanceM(chair, RobotEnvelope.LUBA2)
+        assertTrue(plain.any { it.distance(Point(8.0, 3.0)) < keep })
+        assertTrue(bent.all { it.distance(Point(8.0, 3.0)) >= keep - 0.02 })
+        // Still one closed outline, unchanged away from the chair.
+        assertEquals(bent.first(), bent.last())
+        assertTrue(bent.any { it.x < inset + 0.01 })
+        val far = LocalObstacle("far", ObstacleKind.OTHER, 30.0, 30.0, 0.3, 0.2)
+        assertEquals(plain, MapSyncPlanner.trace(SyncKind.ZONE, outline, RobotEnvelope.LUBA2, obstacles = listOf(far)))
     }
 
     @Test fun aNoGoZoneIsDrivenAroundAndAPassageAlongItsAxis() {

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import fr.luba.poc.Clock
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.map.Point
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,14 +18,25 @@ import java.util.concurrent.Executors
  */
 object VisionStopWire {
     const val STALE = "stale"
-    fun obstacle(detection: Detection) = "${detection.label}|${"%.2f".format(Locale.ROOT, detection.score)}"
+    /** `label|score|left|top|right|bottom`: the box lets the pilot place a fixed object on the map ([VisionGround]). */
+    fun obstacle(detection: Detection) = listOf(detection.score, detection.left, detection.top, detection.right, detection.bottom)
+        .joinToString("|", prefix = "${detection.label}|") { "%.2f".format(Locale.ROOT, it) }
     fun stale(seconds: Double) = "$STALE|${"%.1f".format(Locale.ROOT, seconds)}"
+
+    private fun bare(wire: String) = wire.removePrefix("Gateway: ").removePrefix("Passerelle : ").trim()
+
+    /** Detection carried by an obstacle stop, null for a stale stream or a wire without its box (older gateway). */
+    fun detection(wire: String): Detection? {
+        val parts = bare(wire).split('|')
+        if (parts.size < 6 || parts[0] == STALE) return null
+        val v = parts.drop(1).take(5).map { it.toFloatOrNull() ?: return null }
+        return runCatching { Detection(parts[0], v[0], v[1], v[2], v[3], v[4]) }.getOrNull()
+    }
 
     /** Text shown on the pilot. */
     fun display(wire: String): String {
         // The pilot receives gateway event texts with the gateway's prefix.
-        val bare = wire.removePrefix("Gateway: ").removePrefix("Passerelle : ").trim()
-        val (kind, value) = bare.split('|', limit = 2).let { it[0] to it.getOrNull(1)?.toDoubleOrNull() }
+        val (kind, value) = bare(wire).split('|').let { it[0] to it.getOrNull(1)?.toDoubleOrNull() }
         return if (kind == STALE) tr("Gateway camera: no image for ${value ?: "?"} s while driving, robot stopped",
             "Caméra de la passerelle : aucune image depuis ${value ?: "?"} s en roulant, robot arrêté")
         else tr("Gateway camera: ${ObstacleRules.label(kind)} ahead${value?.let { " (${(it * 100).toInt()} %)" } ?: ""}, robot stopped",
@@ -114,6 +126,10 @@ object GatewayVision {
 
     @Volatile private var pilotArmed = false
     @Volatile var autonomyRunning: () -> Boolean = { false }
+    /** Robot position if fresh, from the gateway's robot link (null: unknown). */
+    @Volatile var position: () -> Point? = { null }
+    private val track = MotionTrack()
+
     /** Stop written by the gateway's robot link (wire text for the pilot). */
     @Volatile var stopper: ((wire: String, reason: String) -> Unit)? = null
     private var disarmedAt = 0L
@@ -142,7 +158,7 @@ object GatewayVision {
     @Synchronized fun refresh(now: Long = Clock.now()) {
         val s = mutable.value
         val armed = s.enabled && armedNow
-        if (armed && !s.armed) { watch.arm(now); darkRun = 0; darkAsked = false }
+        if (armed && !s.armed) { watch.arm(now); track.clear(); darkRun = 0; darkAsked = false }
         if (!armed && s.armed) disarmedAt = now
         val wanted = s.enabled && (armed || (disarmedAt != 0L && now - disarmedAt < LINGER_MS))
         if (armed != s.armed || wanted != s.wanted) mutable.value = s.copy(armed = armed, wanted = wanted,
@@ -160,7 +176,12 @@ object GatewayVision {
         mutable.value = s.copy(live = true, inferenceMs = inferenceMs)
         if (!s.armed) return
         if (luma != null && dark(luma)) darkReporter?.let { report -> worker.execute { runCatching { report() } } }
-        when (val decision = watch.frame(detections, frameAt, now)) {
+        // An object ahead matters while the robot drives: standing or pivoting in front of a known chair (a map sync
+        // planned again round it, 2026-12-03) is not a reason to stop. Unknown position: watched as before.
+        val here = position()
+        if (here != null) track.add(here, now)
+        val seen = if (here == null || track.moving(now)) detections else emptyList()
+        when (val decision = watch.frame(seen, frameAt, now)) {
             ObstacleWatch.Decision.None -> Unit
             is ObstacleWatch.Decision.Stop -> {
                 val detection = decision.detection ?: return

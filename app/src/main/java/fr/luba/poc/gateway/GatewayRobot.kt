@@ -590,8 +590,8 @@ class GatewayRobot(
         timer.execute { runCatching { trace(StartTrace.EVENT, detail, fields) } }
     }
 
-    /** Robot position less than 2 s old, or null. */
-    private fun freshPosition(): Point? {
+    /** Robot position less than 2 s old, or null (also the camera watch's motion check, [fr.luba.poc.vision.MotionTrack]). */
+    internal fun freshPosition(): Point? {
         val v = observer.view
         if (v.positionPrevious == 0L || monotonicMs() - v.positionPrevious !in 0..2000) return null
         val x = v.telemetry.x?.takeIf { it.isFinite() } ?: return null

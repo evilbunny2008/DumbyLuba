@@ -7,6 +7,8 @@ import fr.luba.poc.map.MapShape
 import fr.luba.poc.map.Point
 import fr.luba.poc.map.RobotMap
 import fr.luba.poc.map.ShapeOffset
+import fr.luba.poc.obstacles.LocalObstacle
+import fr.luba.poc.obstacles.ObstacleKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -40,11 +42,21 @@ class MapSyncRunnerTest {
         override fun refusal() = refuse
         override fun robotPosition() = position
         override suspend fun differences(): List<SyncItem> =
-            MapSyncPlanner.differences(map, MapCorrections.apply(map, corrections), corrections)
+            MapSyncPlanner.differences(map, MapCorrections.apply(map, corrections), corrections, obstacles = obstacles)
+        /** Local obstacles; [cameraStops] joins stopped by the camera, each saving [cameraSees]. */
+        var obstacles: List<LocalObstacle> = emptyList()
+        var cameraStops = 0
+        var cameraSees: LocalObstacle? = null
+        private var learnt = 0L
+        override fun obstaclesLearnt(): Long = learnt
         override fun recreate(shape: MapShape) = MapSyncPlanner.recreate(shape)
         override suspend fun driveTo(targets: List<Point>): String? { calls += "drive"; position = targets.first(); return null }
         override fun firstDrivable(paths: List<List<Point>>): Int? = if (paths.isEmpty()) null else 0
-        override suspend fun driveExact(path: List<Point>): String? { calls += "join"; position = path.last(); return null }
+        override suspend fun driveExact(path: List<Point>): String? {
+            calls += "join"
+            if (cameraStops > 0) { cameraStops--; cameraSees?.let { obstacles = listOf(it) }; learnt++; return "Gateway camera: Furniture ahead (46 %), robot stopped" }
+            position = path.last(); return null
+        }
         override suspend fun startRecording(kind: SyncKind): String? { calls += "start:${kind.type}"; recordingType = kind.type; lastTrace = emptyList(); return null }
         private var lastTrace: List<Point> = emptyList()
         override suspend fun driveTrace(trace: List<Point>, kind: SyncKind, progress: (Double) -> Unit): String? {
@@ -195,6 +207,39 @@ class MapSyncRunnerTest {
         assertEquals(MapCorrections.isAdded(kept.shapeId), true)
         // Offered again as a zone to create, retraced 15 cm inside like a zone drawn on the phone.
         assertEquals(SyncAction.CREATE, runBlocking { robot.differences() }.single().action)
+    }
+
+    /** 2026-12-03 08:37: the camera stops the join in front of a chair on the edge; the outline is planned round it and driven. */
+    @Test fun anOutlineStoppedByAChairTheCameraSawIsPlannedRoundItAndDriven() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
+        val chair = LocalObstacle("chair", ObstacleKind.OTHER, 26.0, 5.0, 0.3, 0.2)
+        robot.cameraStops = 1; robot.cameraSees = chair
+        val run = runToEnd(robot)
+        assertEquals(run.message, SyncPhase.DONE, run.phase)
+        assertEquals(2, robot.calls.count { it == "join" })
+        val trace = run.items.single().item.trace
+        val keep = MapSyncPlanner.obstacleClearanceM(chair)
+        assertTrue(trace.all { it.distance(Point(chair.x, chair.y)) >= keep - 0.02 })
+    }
+
+    @Test fun aChairSeenAgainAfterTwoNewOutlinesStopsTheSync() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
+        robot.cameraStops = 5; robot.cameraSees = LocalObstacle("chair", ObstacleKind.OTHER, 26.0, 5.0, 0.3, 0.2)
+        val run = runToEnd(robot)
+        assertEquals(SyncPhase.FAILED, run.phase)
+        assertEquals(1 + MapSyncRunner.MAX_OBSTACLE_RETRIES, robot.calls.count { it == "join" })
+        assertTrue(run.message, run.message.contains("seen again"))
+    }
+
+    @Test fun aStopWithoutANewObstacleStillFailsAtOnce() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
+        robot.failTrace = "Gateway camera: Person ahead (80 %), robot stopped"
+        val run = runToEnd(robot)
+        assertEquals(SyncPhase.FAILED, run.phase)
+        assertEquals(1, robot.calls.count { it == "trace" })
     }
 
     /** 2026-12-02: robot left in its recording state by an earlier attempt; abandoned before driving to the outline. */
