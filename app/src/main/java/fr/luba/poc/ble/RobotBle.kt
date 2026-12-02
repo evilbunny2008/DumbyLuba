@@ -1932,6 +1932,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             }
         }
 
+        override fun robotHeading(): Double? = state.value.telemetry.heading?.takeIf { it.isFinite() }
+
         override fun robotPosition(): Point? = state.value.telemetry.let { t ->
             val x = t.x; val y = t.y
             if (x != null && y != null && x.isFinite() && y.isFinite()) Point(x, y) else null

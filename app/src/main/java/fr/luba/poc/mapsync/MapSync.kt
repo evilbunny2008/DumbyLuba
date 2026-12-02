@@ -400,16 +400,39 @@ object MapSyncPlanner {
      * [JOIN_STEP_M], nearest first), so that the robot reaches it in a straight line at a shallow angle instead of facing
      * the boundary. A passage is only joined at its start.
      */
-    fun joins(trace: List<Point>, closed: Boolean, from: Point, inside: (Point) -> Boolean = { false }): List<List<Point>> {
+    fun joins(trace: List<Point>, closed: Boolean, from: Point, inside: (Point) -> Boolean = { false }, heading: Double? = null): List<List<Point>> {
         if (!closed || trace.size < 3) return listOf(trace)
         val loop = densify(if (trace.first() == trace.last()) trace.dropLast(1) else trace, JOIN_STEP_M)
         // Outside the existing zones first ([insideTaskArea]), then straight stretches, nearest first; corners last
-        // ([straightStart], 2026-12-02 10:54).
-        return loop.indices.sortedWith(compareBy({ inside(loop[it]) }, { !straightStart(loop, it) }, { loop[it].distance(from) }))
+        // ([straightStart], 2026-12-02 10:54). With the robot's [heading]: least turning first ([joinCost]).
+        val cost: (Int) -> Double = if (heading == null) { i -> loop[i].distance(from) } else { i -> joinCost(loop, i, from, heading) }
+        return loop.indices.sortedWith(compareBy({ inside(loop[it]) }, { !straightStart(loop, it) }, cost))
             .take(MAX_JOINS).map { i ->
             val turned = loop.drop(i) + loop.take(i)
             turned + turned.first()
         }
+    }
+
+    /** Joins closer than this are only taken without a turn: the bearing of a near point swings as the robot slides. */
+    const val JOIN_SHORT_M = 0.5
+    /** Turning worth one metre of join, degrees. */
+    const val JOIN_DEGREES_PER_M = 40.0
+
+    /**
+     * Cost of joining [loop] at [i] from [from] facing [heading]: the pivot to face the point, the pivot onto the outline
+     * there, and the distance. 2026-12-02 20:05, "Back patio plus Driveway" on the sloping gravel: the nearest point,
+     * 27 cm away at 90° from the robot's heading, took 7 pivots that each slid it about 10 cm downhill, chasing the
+     * point until the 60 cm pivot-slide limit stopped the sync.
+     */
+    internal fun joinCost(loop: List<Point>, i: Int, from: Point, heading: Double): Double {
+        fun turn(a: Double, b: Double) = abs((a - b + 540.0) % 360.0 - 180.0)
+        val p = loop[i]; val next = loop[(i + 1) % loop.size]
+        val d = p.distance(from)
+        val bearing = Math.toDegrees(atan2(p.y - from.y, p.x - from.x))
+        val along = Math.toDegrees(atan2(next.y - p.y, next.x - p.x))
+        val first = turn(bearing, heading)
+        val shortPenalty = if (d < JOIN_SHORT_M && first > 20.0) 180.0 else 0.0
+        return first + turn(along, bearing) + d * JOIN_DEGREES_PER_M + shortPenalty
     }
 
     /** [loop] (open ring) with intermediate points so that no edge is longer than [stepM]. */

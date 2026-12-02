@@ -31,6 +31,8 @@ interface MapSyncPort {
     /** Reason why the sync cannot start now (robot not connected, model not validated, robot busy…), null if it can. */
     fun refusal(): String?
     fun robotPosition(): Point?
+    /** Robot heading (map convention, degrees), or null when unknown. */
+    fun robotHeading(): Double? = null
     /** Current differences between the robot map and the corrected map, with their traces checked. */
     suspend fun differences(): List<SyncItem>
     /** Element removed by the robot with a replaced zone, as a sync item (traces checked on the current map). */
@@ -343,7 +345,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         // Join onto the outline before recording, in a straight line at a shallow angle (never facing the boundary).
         val from = port.robotPosition()
         if (from != null && from.distance(trace.first()) > MapSyncPlanner.JOINED_M) {
-            val options = MapSyncPlanner.joins(trace, item.kind.closed, from, inside).filter { !inside(it.first()) }
+            val options = MapSyncPlanner.joins(trace, item.kind.closed, from, inside, port.robotHeading()).filter { !inside(it.first()) }
             val chosen = port.firstDrivable(options.map { listOf(from) + it.take(2) })?.let { options[it] } ?: run {
                 fail(item.key, tr("No safe way to join the outline from here: record it with the Mammotion app",
                     "Aucun raccord sûr vers le contour depuis ici : enregistrez-le avec l'app Mammotion")); return null

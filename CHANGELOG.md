@@ -2477,3 +2477,10 @@ Version 1.32.36 (292): **Camera watch: far objects no longer stop the robot.**
 - 2026-12-02 19:52: the shed 15 m away, high in the frame ("truck", 50 %), stopped the "Back patio plus Driveway"
   outline: a large box alone counted as near. The camera sits close to the ground with the horizon near mid-frame, so
   an object now blocks only when it reaches the lower 40 % of the frame. `ObstacleWatchTest`.
+
+Version 1.32.37 (293): **Map sync joins the outline where the robot needs the least turning.**
+- 2026-12-02 20:05: the join onto "Back patio plus Driveway" took the nearest outline point, 27 cm away at 90° from the
+  robot's heading, on the sloping gravel of the driveway; 7 pivots each slid the robot about 10 cm downhill while it
+  chased the point, until the 60 cm pivot-slide limit stopped the sync. The join now weighs the pivot to face the
+  point, the pivot onto the outline there and the distance (40° per metre); a point nearer than 50 cm is only taken
+  roughly ahead. `MapSyncJoinTest`.

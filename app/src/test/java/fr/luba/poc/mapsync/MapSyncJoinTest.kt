@@ -1,0 +1,39 @@
+package fr.luba.poc.mapsync
+
+import fr.luba.poc.map.Point
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+import kotlin.math.atan2
+
+/**
+ * 2026-12-02 20:05: the join onto "Back patio plus Driveway" went to the nearest outline point, 27 cm away at 90° from
+ * the robot's heading, on sloping gravel; 7 pivots each slid it about 10 cm downhill and the sync stopped.
+ */
+class MapSyncJoinTest {
+    private val square = listOf(Point(0.0, 0.0), Point(4.0, 0.0), Point(4.0, 4.0), Point(0.0, 4.0), Point(0.0, 0.0))
+
+    private fun turn(a: Double, b: Double) = abs((a - b + 540.0) % 360.0 - 180.0)
+
+    @Test fun withTheHeadingTheJoinAvoidsANearPointBehindTheRobot() {
+        val from = Point(2.0, 0.2)
+        val first = MapSyncPlanner.joins(square, closed = true, from = from, heading = 90.0).first().first()
+        // Far enough that a slide of a few centimetres barely changes the bearing to chase.
+        assertTrue("join $first too near", first.distance(from) >= MapSyncPlanner.JOIN_SHORT_M)
+        val bearing = Math.toDegrees(atan2(first.y - from.y, first.x - from.x))
+        assertTrue("turn ${turn(bearing, 90.0)} to face $first", turn(bearing, 90.0) < 135.0)
+    }
+
+    @Test fun withoutTheHeadingTheNearestPointStaysFirst() {
+        val from = Point(2.0, 0.2)
+        val first = MapSyncPlanner.joins(square, closed = true, from = from).first().first()
+        assertEquals(0.2, first.distance(from), 1e-6)
+    }
+
+    @Test fun aNearPointStraightAheadIsStillTaken() {
+        val from = Point(2.0, 0.3)
+        val first = MapSyncPlanner.joins(square, closed = true, from = from, heading = -90.0).first().first()
+        assertEquals(0.3, first.distance(from), 0.15)
+    }
+}
