@@ -2272,3 +2272,21 @@ is not resumed. **Find and test** on the pilot no longer opens a second session 
 through that gateway (the gateway held it 8 s then refused it, "a pilot is already connected", shown as a failure), and
 the empty "Gateways on this Wi-Fi" list explains that the announcement may not cross between a router's 2.4 GHz and
 5 GHz networks. Tests: `MapSyncRunnerTest`, `MapSyncTest`, `GatewaySearchTest`.
+
+Version 1.32.12 (268): **A zone recorded by driving keeps its overlap with the existing zones.** The new DumbyLuba
+zone was the driven outline minus the existing zones, so a zone driven over the edge of its neighbours was saved edge
+to edge with them (2026-12-02, "DL zone 1" against Back yard, Back patio plus Driveway and Big shed), and the map sync,
+which keeps the robot's outer side half a chassis plus 15 cm inside the outline, recorded it smaller still. Overlapping
+zones navigate better between each other than narrow passages: the new zone is now the whole driven outline (outer side
+of the chassis), overlap included; it is refused only when it adds nothing to the existing zones
+(`DrivenRecording.zone`). Enlarging an existing zone is unchanged. Tests: `DrivenRecordingTest`.
+
+Version 1.32.13 (269): **No popup for a Bluetooth stall that the link gets over.** 2026-12-02 11:35, joystick driving:
+one write left unconfirmed for 1.5 s, the link back 2 s later with the gateway's STOP confirmed by GATT, and two
+notifications each time: CRITICAL "Unexpected stop · BLE queue saturated" (heads-up popup) and INFO "Link restored". A
+stop caused by the link (link closing or not ready) during joystick driving or a supervised move now raises "Unexpected
+stop" only if the link is not back within 10 s (`RobotAlertCenter.linkStop`, event `alert_link_stop_deferred`); a gateway
+STOP confirmed by GATT is reported in the status line only, without a notification. Unchanged: a gateway STOP that could
+not be confirmed, a link loss during a mowing route (not resumed), and a bumper contact are still alerted at once; a
+lasting loss raises the outage alerts. The three `RobotBleManuelTest` cases that used self-check 25 without a bumper bit
+as a collision (ignored by the joystick since 1.32.5) now press the bumper, and the off-map event wording is updated.

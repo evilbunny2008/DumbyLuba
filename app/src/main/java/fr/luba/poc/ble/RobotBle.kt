@@ -851,7 +851,10 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                     val lost = if (link is GatewayLink && GatewayLink.gatewayDisconnected(code)) tr("Gateway lost", "Perte passerelle") else tr("BLE lost", "Perte BLE")
                     taskHistory.taskEvent(TaskEventType.LINK_LOST, "$lost: $reason", mapOf("code" to code))
                     alerts.alertRouteFailure(tr("$lost: return / resume interrupted", "$lost : retour / reprise interrompu"))
-                    if(state.value.robotRoute.running || state.value.navTest.running || state.value.manualActive) alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, tr("$lost: physical STOP not guaranteed", "$lost : STOP physique non garanti"))
+                    // A mowing route is not resumed after the reconnection: alerted at once. Joystick and supervised moves: only if
+                    // the link stays lost ([RobotAlertCenter.linkStop]).
+                    if (state.value.robotRoute.running) alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, tr("$lost: physical STOP not guaranteed", "$lost : STOP physique non garanti"))
+                    else if (state.value.navTest.running || state.value.manualActive) alerts.linkStop(tr("$lost: physical STOP not guaranteed", "$lost : STOP physique non garanti"))
                     campaignFailure = tr("$lost unexpectedly ($code)", "$lost inattendue ($code)")
                     campaignFailure?.let { event("failure", it, mapOf("code" to code, "stopTransmitted" to false)) }
                     update { it.copy(interruptions = it.interruptions + 1) }

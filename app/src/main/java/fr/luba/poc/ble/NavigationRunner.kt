@@ -870,7 +870,7 @@ internal class NavigationRunner(private val host: RobotBle) {
         if (navTestId.isBlank()) return
         if (outcome in setOf("ABORTED", "FAILED")) {
             host.alerts.alertMotionFailure(detail)
-            host.alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, detail)
+            if (host.alerts.linkCaused()) host.alerts.linkStop(detail) else host.alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, detail)
             if(detail.contains(tr("resume", "reprise"),ignoreCase=true)) host.alerts.alert(AlertKind.RESUME_FAILED, Severity.CRITICAL, detail)
         }
         val elapsed = SystemClock.elapsedRealtime() - navStarted

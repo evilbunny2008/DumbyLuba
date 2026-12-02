@@ -81,12 +81,13 @@ class DrivenRecordingTest {
         val trace = drive(DrivenKind.ZONE, densify(rect(9.5, 0.5, 6.5, 7.0), close = true))
         val zone = DrivenRecording.finish(trace, raw) as DrivenOutcome.Zone
         val separate = requireNotNull(zone.separate)
-        assertEquals("New zone = what the outline adds to the lawn", 10.0, separate.minOf { it.x }, 1e-3)
+        // New zone = the whole driven outline, overlapping the lawn by the chassis (2026-12-02: the overlap was cut off).
+        assertEquals("Outer side of the chassis, over the lawn", 9.5 - RobotEnvelope.LUBA2.halfWidthM, separate.minOf { it.x }, 0.02)
         assertTrue("Contiguous to the lawn: reachable", zone.connected)
-        assertEquals(zone.separateAreaM2, zone.beyondM2, 0.01)
+        assertTrue("Only part of it lies beyond the lawn", zone.beyondM2 < zone.separateAreaM2 - 1.0)
         val enlargement = requireNotNull(zone.enlargement)
         assertEquals(lawn.id, enlargement.targetId)
-        assertEquals(area(separate), enlargement.addedM2, 0.05)
+        assertEquals(zone.beyondM2, enlargement.addedM2, 0.05)
 
         // New DumbyLuba zone.
         val added = DrivenRecording.correction(zone, false, "Verger", emptyList(), raw, raw, 5L) as AddedZone
@@ -97,7 +98,7 @@ class DrivenRecordingTest {
         assertTrue(MapCorrections.isDumbyLuba(shape))
         assertFalse(MapCorrections.isDumbyLuba(corrected.shapes.single { it.id == lawn.id }))
         assertEquals("Verger · DL", MapCorrections.zoneTitle(shape, "Zone"))
-        assertEquals(area(shape.points), MapCorrections.beyondMammotion(corrected).areaM2, 0.01)
+        assertEquals(zone.beyondM2, MapCorrections.beyondMammotion(corrected).areaM2, 0.05)
         assertEquals(0.0, MapCorrections.beyondMammotion(corrected, listOf(lawn.id)), 1e-9)
 
         // Or enlargement of the lawn.

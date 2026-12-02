@@ -234,7 +234,13 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     /** One element; null after a failure (already reported). */
     private suspend fun sync(item: SyncItem, before: RobotMap): Synced? {
         mark(item.key, ItemStatus.ACTIVE)
-        var trace = MapSyncPlanner.startNear(item.trace, item.kind.closed, port.robotPosition())
+        val inside = MapSyncPlanner.insideTaskArea(before, item.kind)
+        var trace = MapSyncPlanner.startNear(item.trace, item.kind.closed, port.robotPosition(), inside)
+        if (inside(trace.first())) {
+            fail(item.key, tr("The outline has no point outside the robot's existing zones to start from: the robot refuses a new zone started inside them. Extend it beyond them, or record it with the Mammotion app",
+                "Le contour n'a aucun point hors des zones existantes du robot pour démarrer : le robot refuse une nouvelle zone commencée à l'intérieur. Prolongez-le au-delà, ou enregistrez-la avec l'app Mammotion"))
+            return null
+        }
         port.log("map_sync_item", item.title, mapOf("key" to item.key, "action" to item.action.name, "kind" to item.kind.name,
             "traceM" to item.traceM, "previous" to item.previous?.id, "corrections" to item.correctionIds))
         val here = port.robotPosition()
@@ -245,7 +251,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         // Join onto the outline before recording, in a straight line at a shallow angle (never facing the boundary).
         val from = port.robotPosition()
         if (from != null && from.distance(trace.first()) > MapSyncPlanner.JOINED_M) {
-            val options = MapSyncPlanner.joins(trace, item.kind.closed, from)
+            val options = MapSyncPlanner.joins(trace, item.kind.closed, from, inside).filter { !inside(it.first()) }
             val chosen = port.firstDrivable(options.map { listOf(from) + it.take(2) })?.let { options[it] } ?: run {
                 fail(item.key, tr("No safe way to join the outline from here: record it with the Mammotion app",
                     "Aucun raccord sûr vers le contour depuis ici : enregistrez-le avec l'app Mammotion")); return null

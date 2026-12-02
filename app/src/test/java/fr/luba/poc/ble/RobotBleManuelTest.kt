@@ -204,11 +204,12 @@ class RobotBleManuelTest {
         bench.connect()
         bench.ble.beginManualGesture()
         assertTrue(hold(250, 0, 1000))
-        bench.sim.selfCheck = 25
+        // A collision: self-check 25 with the bumper pressed (25 alone is ignored by the joystick since 2026-12-02).
+        bench.sim.selfCheck = 25; bench.sim.sensorLow = 1
         hold(250, 0, 2500)
         assertFalse(bench.state.manualActive)
         assertTrue(bench.state.manualStatus, bench.state.manualStatus.contains("collision") || bench.state.manualStatus.contains("refusé"))
-        bench.sim.selfCheck = 0
+        bench.sim.selfCheck = 0; bench.sim.sensorLow = 0
         bench.advance(2000)
         bench.ble.beginManualGesture()
         assertTrue(hold(250, 0, 1000))
@@ -249,7 +250,8 @@ class RobotBleManuelTest {
         bench.connect()
         bench.ble.beginManualGesture()
         assertTrue(hold(-250, 0, 1000))
-        bench.sim.selfCheck = 25
+        // Collision lock with the bumper pressed (25 alone is ignored by the joystick since 2026-12-02).
+        bench.sim.selfCheck = 25; bench.sim.sensorLow = 1
         hold(-250, 0, 1500)
         assertFalse(bench.state.manualActive)
         val id = requireNotNull(bench.state.manualContactId) { bench.dump() }
@@ -275,7 +277,7 @@ class RobotBleManuelTest {
         assertTrue(bench.state.manualStatus, hold(-250, 0, 1500))
         assertTrue(bench.state.manualActive)
         assertTrue("robot moved back towards the zone: ${bench.sim.position}", bench.sim.position.x < 10.9)
-        assertTrue(bench.state.events.any { it.contains("hors des zones") || it.contains("beyond the mapped") })
+        assertTrue(bench.state.events.any { it.contains("hors zone de travail") || it.contains("outside the task area") })
         // Bumper pressed: stop as before.
         bench.sim.sensorLow = 1
         hold(-250, 0, 1500)

@@ -251,11 +251,13 @@ object MapSyncPlanner {
      * [JOIN_STEP_M], nearest first), so that the robot reaches it in a straight line at a shallow angle instead of facing
      * the boundary. A passage is only joined at its start.
      */
-    fun joins(trace: List<Point>, closed: Boolean, from: Point): List<List<Point>> {
+    fun joins(trace: List<Point>, closed: Boolean, from: Point, inside: (Point) -> Boolean = { false }): List<List<Point>> {
         if (!closed || trace.size < 3) return listOf(trace)
         val loop = densify(if (trace.first() == trace.last()) trace.dropLast(1) else trace, JOIN_STEP_M)
-        // Straight stretches first, nearest first; corners last ([straightStart], 2026-12-02 10:54).
-        return loop.indices.sortedWith(compareBy({ !straightStart(loop, it) }, { loop[it].distance(from) })).take(MAX_JOINS).map { i ->
+        // Outside the existing zones first ([insideTaskArea]), then straight stretches, nearest first; corners last
+        // ([straightStart], 2026-12-02 10:54).
+        return loop.indices.sortedWith(compareBy({ inside(loop[it]) }, { !straightStart(loop, it) }, { loop[it].distance(from) }))
+            .take(MAX_JOINS).map { i ->
             val turned = loop.drop(i) + loop.take(i)
             turned + turned.first()
         }
@@ -276,15 +278,33 @@ object MapSyncPlanner {
      * outline was interrupted after 7 s. Starting on a straight stretch leaves the corner for later, with the robot
      * already rolling along the outline.
      */
-    fun startNear(trace: List<Point>, closed: Boolean, from: Point?): List<Point> {
+    fun startNear(trace: List<Point>, closed: Boolean, from: Point?, inside: (Point) -> Boolean = { false }): List<Point> {
         if (from == null || trace.size < 2) return trace
         if (!closed) return if (trace.last().distance(from) < trace.first().distance(from)) trace.reversed() else trace
         val loop = densify(if (trace.first() == trace.last()) trace.dropLast(1) else trace, JOIN_STEP_M)
-        val straight = loop.indices.filter { straightStart(loop, it) }
-        val i = (straight.ifEmpty { loop.indices.toList() }).minByOrNull { loop[it].distance(from) } ?: 0
+        // Outside the existing zones first: the robot refuses a new zone started inside its task area (error -1122).
+        val i = loop.indices.minWithOrNull(compareBy({ inside(loop[it]) }, { !straightStart(loop, it) }, { loop[it].distance(from) })) ?: 0
         val turned = loop.drop(i) + loop.take(i)
         return turned + turned.first()
     }
+
+    /**
+     * For a zone: true for a point where the robot may not start recording it, inside the robot's existing zones or
+     * less than [START_OUTSIDE_M] from them. The firmware refuses a new perimeter started inside the task area (error
+     * -1122, 2026-12-02 11:46: "DL zone 1", recorded overlapping its neighbours, started inside "Big shed"); a zone may
+     * overlap the others when its recording starts outside them. Other kinds: never.
+     */
+    fun insideTaskArea(map: RobotMap, kind: SyncKind): (Point) -> Boolean {
+        if (kind != SyncKind.ZONE) return { false }
+        val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }.map { valid(polygon(it.points)) }
+        if (zones.isEmpty()) return { false }
+        val factory = GeometryFactory()
+        val area = OverlayNGRobust.union(factory.buildGeometry(zones)).buffer(START_OUTSIDE_M)
+        return { p -> area.covers(factory.createPoint(Coordinate(p.x, p.y))) }
+    }
+
+    /** Clearance between the robot centre at the start of a new zone and the existing zones (half a chassis and more). */
+    const val START_OUTSIDE_M = 0.35
 
     /** Loop vertex [i] with less than [START_TURN_DEGREES] of turn over [START_STRAIGHT_M] on each side. */
     internal fun straightStart(loop: List<Point>, i: Int): Boolean {

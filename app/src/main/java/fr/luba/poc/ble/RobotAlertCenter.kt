@@ -37,6 +37,7 @@ import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -330,9 +331,28 @@ internal class RobotAlertCenter(private val host: RobotBle) {
     internal fun gatewayStopReported(text: String) {
         val confirmed = GatewayStopReport.confirmed(text)
         host.status(if (confirmed) tr("$text — confirmed by GATT, check the physical stop", "$text — confirmé par GATT, vérifier l'arrêt physique") else tr("$text — robot stop not guaranteed", "$text — arrêt du robot non garanti"))
-        if (confirmed) alert(AlertKind.RECOVERY, Severity.INFO, tr("$text (confirmed by GATT, not mechanically)", "$text (confirmé par GATT, pas mécaniquement)"))
-        else alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, tr("$text: check that the robot has physically stopped", "$text : vérifier l'arrêt physique du robot"))
+        // Confirmed: status only, no notification (2026-12-02: one "Link restored" notification per Bluetooth stall).
+        if (!confirmed) alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, tr("$text: check that the robot has physically stopped", "$text : vérifier l'arrêt physique du robot"))
     }
+    /**
+     * "Unexpected stop" for a stop caused by the link (GATT write not confirmed, link closing): raised only if the link
+     * is not back within [LINK_GRACE_MS]. 2026-12-02 11:35: a 1.5 s Bluetooth stall while driving by joystick, the link
+     * back 2 s later with the gateway's STOP confirmed by GATT, and a critical popup each time. A STOP the gateway could
+     * not confirm still raises its own critical alert ([gatewayStopReported]); a lasting loss raises the outage alerts.
+     */
+    internal fun linkStop(reason: String) {
+        linkStopCheck?.cancel()
+        host.event("alert_link_stop_deferred", tr("Stop on a link failure: alert only if the link is not back in ${LINK_GRACE_MS / 1000} s",
+            "Arrêt sur panne de liaison : alerte seulement si la liaison n'est pas revenue en ${LINK_GRACE_MS / 1000} s"), mapOf("reason" to reason))
+        linkStopCheck = host.viewModelScope.launch {
+            delay(LINK_GRACE_MS)
+            if (!state.value.ready) alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, reason)
+        }
+    }
+    private var linkStopCheck: Job? = null
+    /** Link failure behind a stop being reported: the link is closing or not ready. */
+    internal fun linkCaused(): Boolean = host.closing || !state.value.ready
+
     internal fun intentionalAlertStop() { alertMonitor.disarm(); alertCommunicationExpected=false; alertLinkFault=false }
     internal fun alertRouteFailure(detail: String) {
         if(!state.value.robotRoute.running) return
@@ -345,3 +365,6 @@ internal class RobotAlertCenter(private val host: RobotBle) {
     /** Automatic return of a robot left outside already attempted for this out-of-hours period. */
     private var workWindowReturnTried = false
 }
+
+/** Time for the link to come back before a stop it caused raises the critical "unexpected stop" alert. */
+private const val LINK_GRACE_MS = 10_000L

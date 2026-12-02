@@ -218,7 +218,10 @@ internal class ManualDrive(private val host: RobotBle) {
         val live = state.value.telemetry
         val sensors = host.guardSensors(live.sensorStatus)
         val contact = ManualContact.suspected(live.selfCheck, sensors)
-        if (!contact || TeachSafety.bumperHealthAlert(sensors)) host.alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, reason)
+        if (!contact || TeachSafety.bumperHealthAlert(sensors)) {
+            if (!contact && host.alerts.linkCaused()) host.alerts.linkStop(reason)
+            else host.alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, reason)
+        }
         stopManual(reason)
         // A contact opens the obstacle sheet instead.
         if (!contact) { manualFault(reason); return }

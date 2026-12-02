@@ -229,20 +229,15 @@ object DrivenRecording {
         val zoneGeometries = zones.associate { it.id to valid(polygon(it.points)) }
         val overlaps = zones.map { it to OverlayNGRobust.overlay(polygon, zoneGeometries.getValue(it.id), OverlayNG.INTERSECTION).area }
             .filter { it.second >= MIN_OVERLAP_M2 }.sortedByDescending { it.second }
-        // New zone: what the outline adds to all the zones.
+        // New zone: the whole driven outline, overlapping the existing zones where it was driven over them. It used to be
+        // the outline minus the existing zones, which dropped the overlap the robot navigates through between zones
+        // (2026-12-02, "DL zone 1" saved edge to edge with Back yard, Back patio and Big shed). Refused only when the
+        // outline adds nothing to the existing zones.
         val rest = if (zones.isEmpty()) polygon else OverlayNGRobust.overlay(polygon, union(zoneGeometries.values), OverlayNG.DIFFERENCE)
         var separate: List<Point>? = null
         var refusal: String? = null
         if (rest.area < MapCorrections.MIN_ZONE_AREA_M2) refusal = tr("The outline stays inside the existing zones", "Le contour reste dans les zones existantes")
-        else when (val r = MapCorrections.check(points(largest(rest) ?: rest), ShapeKind.ZONE)) {
-            is ShapeResult.Ok -> {
-                val pieces = parts(reduce(rest)).count { it.area >= MapCorrections.MIN_ZONE_AREA_M2 }
-                if (pieces > 1) refusal = tr("The existing zones cut the outline into $pieces pieces: enlarge the zone instead, or record each piece",
-                    "Les zones existantes coupent le contour en $pieces morceaux : agrandissez plutôt la zone, ou enregistrez chaque morceau")
-                else separate = r.points
-            }
-            is ShapeResult.Refused -> refusal = r.reason
-        }
+        else separate = outline
         // Enlargement: the most overlapped zone grows by the part of the outline that no other zone covers.
         val enlargement = overlaps.firstOrNull()?.first?.let { target ->
             val others = zoneGeometries.filterKeys { it != target.id }.values
