@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import fr.luba.poc.ui.components.LubaTextField
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -163,6 +164,8 @@ fun MapCorrectionEditor(
     var undoList by remember { mutableStateOf<List<MapCorrection>?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<AddedZone?>(null) }
+    var newName by remember { mutableStateOf("") }
     var camera by remember { mutableStateOf(MapCamera()) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     var dragging by remember { mutableStateOf(false) }
@@ -511,7 +514,7 @@ fun MapCorrectionEditor(
                         val n = MapCorrections.dependents(corrections, c.id)
                         commit(MapCorrections.remove(corrections, c.id), if (n > 1) tr("Correction and ${n - 1} linked edit(s) deleted", "Correction et ${n - 1} retouche(s) liée(s) supprimées") else tr("Correction deleted", "Correction supprimée"), undoable = true)
                         listOpen = true
-                    }, onResetAll = { confirmReset = true })
+                    }, onResetAll = { confirmReset = true }, onRename = { z -> renaming = z; newName = z.name })
                     pendingCreation != null -> CreatePanel(pendingCreation, editing != null, draft, primitive, obstacleKind, freshPreview,
                         onKind = { k -> primitive = primitive?.let { PrimitiveShape(k, it.center, it.widthM, it.heightM, it.rotationDeg) } },
                         onObstacle = { k -> obstacleKind = k; primitive = primitive?.let { it.copy(widthM = k.defaultRadiusM * 2 + 0.2, heightM = k.defaultRadiusM * 2 + 0.2) } },
@@ -560,6 +563,24 @@ fun MapCorrectionEditor(
             PrimaryPillButton(tr("Restore everything", "Tout rétablir"), { confirmReset = false; commit(emptyList(), tr("Mammotion map restored", "Carte Mammotion rétablie"), undoable = true); listOpen = true }, Modifier.weight(1f))
         }
     })
+
+    renaming?.let { zone ->
+        val updated = MapCorrections.renamed(zone, newName)
+        val save = { updated?.let { z ->
+            commit(corrections.map { if (it.id == z.id) z else it }, tr("Zone renamed: ${z.name}", "Zone renommée : ${z.name}"))
+            listOpen = true }
+            renaming = null }
+        LubaDialog(onDismissRequest = { renaming = null }, title = tr("Rename the zone", "Renommer la zone"), content = {
+            LubaTextField(newName, { newName = it.take(MapCorrections.MAX_NAME_LENGTH) }, tr("Zone name", "Nom de la zone"))
+            Text(tr("Used on this phone's map, and on the robot when the zone is synced.",
+                "Utilisé sur la carte de ce téléphone, et sur le robot quand la zone est synchronisée."), style = MaterialTheme.typography.bodySmall)
+        }, footer = {
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
+                SecondaryPillButton(tr("Cancel", "Annuler"), { renaming = null }, Modifier.weight(1f))
+                PrimaryPillButton(tr("Rename", "Renommer"), { save() }, Modifier.weight(1f), enabled = updated != null)
+            }
+        })
+    }
 
     LaunchedEffect(notice) { if (notice != null && undoList == null) { delay(4000); notice = null } }
 }

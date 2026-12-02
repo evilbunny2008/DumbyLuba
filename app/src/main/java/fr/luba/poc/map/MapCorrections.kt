@@ -444,6 +444,18 @@ object MapCorrections {
     fun primitiveWkt(shape: PrimitiveShape): String = write(GeometryPrecisionReducer.reduce(polygon(shape.polygon()), precision))
 
     /** Displayed name of a shape: its Mammotion name, otherwise "Zone" / "No-go". */
+    /**
+     * Phone-only zone renamed (2026-12-02): the new name goes on the map and on the robot when the zone is synced; the
+     * list label keeps its area and has the old name replaced. Blank or unchanged: null.
+     */
+    fun renamed(zone: AddedZone, name: String): AddedZone? {
+        val title = name.trim().take(MAX_NAME_LENGTH)
+        if (title.isEmpty() || title == zone.name) return null
+        val label = if (zone.name.isNotEmpty() && zone.label.contains(zone.name)) zone.label.replace(zone.name, title) else zone.label
+        return zone.copy(name = title, label = label)
+    }
+    const val MAX_NAME_LENGTH = 40
+
     fun shapeName(shape: MapShape): String = shape.name.trim().ifEmpty { if (shape.kind == ShapeKind.NO_GO) "No-go" else "Zone" }
 
     fun meters(value: Double): String = String.format(I18n.locale, "%.1f", value)

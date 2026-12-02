@@ -2341,3 +2341,8 @@ sweep (`MAPSYNC_SWEEP=1-100`): 19 failures, against 34 to 37 before. The outline
 publishes its position once a second and the tracking measures its heading from the way travelled between fixes; at
 ≈ 0.1 m/s the sweep failed 41 draws in 100 (`TRACE_LINEAR`). `MapSyncBenchTest`: "recording under way" detected from
 0.05 m/s.
+
+Version 1.32.20 (276): **Phone-only zones can be renamed.** Map → corrections list: a "Rename" button on each DumbyLuba
+zone opens a name box (40 characters). The new name is the one on the phone's map and the one given to the robot when the
+zone is synced; the list label keeps its area with the old name replaced (`MapCorrections.renamed`). Until now the name
+was only chosen when the recording was saved. `ZoneRenameTest`.
