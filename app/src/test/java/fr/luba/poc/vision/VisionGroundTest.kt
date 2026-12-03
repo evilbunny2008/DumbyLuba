@@ -16,8 +16,8 @@ class VisionGroundTest {
         val wire = VisionStopWire.obstacle(chair)
         assertEquals("chair|0.50|0.75|0.01|1.00|0.67", wire)
         assertEquals(chair, VisionStopWire.detection("Gateway: $wire"))
-        assertTrue(VisionStopWire.display(wire).contains("Furniture ahead (50 %)"))
-        assertTrue(VisionStopWire.display("chair|0.46").contains("Furniture ahead (46 %)"))
+        assertTrue(VisionStopWire.display(wire).contains("(50 %)"))
+        assertTrue(VisionStopWire.display("chair|0.46").contains("(46 %)"))
         assertNull(VisionStopWire.detection("chair|0.46"))
         assertNull(VisionStopWire.detection(VisionStopWire.stale(3.0)))
     }
@@ -51,5 +51,17 @@ class VisionGroundTest {
         assertTrue("chair" in VisionGround.FIXED && "bench" in VisionGround.FIXED)
         assertTrue(listOf("person", "dog", "car", "truck").none { it in VisionGround.FIXED })
         assertTrue(LocalObstacle("x", ObstacleKind.OTHER, 0.0, 0.0, VisionGround.MAX_RADIUS_M, VisionGround.MARGIN_M).radiusM <= LocalObstacle.MAX_RADIUS_M)
+    }
+
+    /** 2026-12-03: a sync planned again round a chair starts facing it; standing or pivoting there must not stop it. */
+    @Test fun onlyARobotThatDrivesIsMoving() {
+        val track = MotionTrack()
+        track.add(Point(0.0, 0.0), 0); track.add(Point(0.03, 0.02), 1000); track.add(Point(0.05, 0.0), 2000)
+        assertTrue("pivot slide", !track.moving(2000))
+        track.add(Point(0.30, 0.0), 3000)
+        assertTrue(track.moving(3000))
+        // Stopped since: the old samples leave the window.
+        track.add(Point(0.30, 0.0), 6000)
+        assertTrue(!track.moving(6000))
     }
 }

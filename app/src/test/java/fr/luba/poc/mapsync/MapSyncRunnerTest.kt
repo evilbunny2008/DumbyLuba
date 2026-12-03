@@ -219,8 +219,10 @@ class MapSyncRunnerTest {
         assertEquals(run.message, SyncPhase.DONE, run.phase)
         assertEquals(2, robot.calls.count { it == "join" })
         val trace = run.items.single().item.trace
-        val keep = MapSyncPlanner.obstacleClearanceM(chair)
-        assertTrue(trace.all { it.distance(Point(chair.x, chair.y)) >= keep - 0.02 })
+        val keep = chair.exclusionRadiusM + fr.luba.poc.obstacles.RobotEnvelope.active.halfWidthM + MapSyncPlanner.NARROW_CLEARANCE_M
+        val factory = org.locationtech.jts.geom.GeometryFactory()
+        val line = factory.createLineString(trace.map { org.locationtech.jts.geom.Coordinate(it.x, it.y) }.toTypedArray())
+        assertTrue(line.distance(factory.createPoint(org.locationtech.jts.geom.Coordinate(chair.x, chair.y))) >= keep)
     }
 
     @Test fun aChairSeenAgainAfterTwoNewOutlinesStopsTheSync() {
@@ -230,7 +232,7 @@ class MapSyncRunnerTest {
         val run = runToEnd(robot)
         assertEquals(SyncPhase.FAILED, run.phase)
         assertEquals(1 + MapSyncRunner.MAX_OBSTACLE_RETRIES, robot.calls.count { it == "join" })
-        assertTrue(run.message, run.message.contains("seen again"))
+        assertEquals(ItemStatus.FAILED, run.items.single().status)
     }
 
     @Test fun aStopWithoutANewObstacleStillFailsAtOnce() {

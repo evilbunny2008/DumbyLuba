@@ -49,6 +49,7 @@ import fr.luba.poc.gateway.PhoneWifi
 import fr.luba.poc.vision.VisionGround
 import fr.luba.poc.vision.VisionStopWire
 import fr.luba.poc.history.BlackBoxCommand
+import fr.luba.poc.history.TaskKind
 import fr.luba.poc.history.BlackBoxNote
 import fr.luba.poc.history.BlackBoxRecorder
 import fr.luba.poc.history.TaskEventRecorder
@@ -85,6 +86,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -182,7 +184,17 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     val state = mutable.asStateFlow()
     /** Shell projection of [state] ([RobotShellUi]): emitted only when the connection or a running activity changes. */
     val shell: StateFlow<RobotShellUi> = state.map(RobotShellUi::from).stateIn(viewModelScope, SharingStarted.Eagerly, RobotShellUi.from(state.value))
-    internal val notifications = LocalNotifications(app, viewModelScope)
+    /** Elapsed time when mowing (attempted or under way) last ended; 0 before any. */
+    @Volatile private var mowingEndedAt = 0L
+    init {
+        viewModelScope.launch {
+            state.map { mowingUnderWay(it) }.distinctUntilChanged().collect { if (!it) mowingEndedAt = SystemClock.elapsedRealtime() }
+        }
+    }
+    /** Phone notifications only while mowing is attempted or under way, and [ALERT_GRACE_MS] after it ends (user, 2026-12-03). */
+    private fun alertsPosted(): Boolean = mowingUnderWay(state.value) ||
+        (mowingEndedAt != 0L && SystemClock.elapsedRealtime() - mowingEndedAt <= ALERT_GRACE_MS)
+    internal val notifications = LocalNotifications(app, viewModelScope, posting = ::alertsPosted)
     val localAlerts = notifications.state
     internal val alertMonitor = AlertMonitor()
     internal var alertLastTelemetryAt = 0L
@@ -1988,7 +2000,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 
         private fun config(drawState: Int?) = NavConfig(pointDestination = true, linearSpeed = PathFollower.linearFor(state.value.trajectorySpeedPercent)
             .let { if (drawState != null) minOf(it, MapSyncPlanner.TRACE_LINEAR) else it },
-            angularSpeed = PathFollower.angularLimit(state.value.trajectorySpeedPercent), automatic = true, maxDurationMs = 600_000, maxRadiusM = 200.0,
+            angularSpeed = PathFollower.angularLimit(state.value.trajectorySpeedPercent)
+                .let { if (drawState != null) minOf(it, MapSyncPlanner.TRACE_ANGULAR) else it }, automatic = true, maxDurationMs = 600_000, maxRadiusM = 200.0,
             batteryFloor = SYNC_BATTERY_FLOOR - 5, drawState = drawState, keepHeading = true)
 
         /**
@@ -2277,6 +2290,16 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         stopScan(); release(); log.close(); super.onCleared()
     }
     companion object {
+        /** Phone notifications still posted this long after mowing ends: a refused start or a stop is reported. */
+        const val ALERT_GRACE_MS = 120_000L
+
+        /**
+         * A mowing attempted or under way: native Mammotion task, local mowing from its start to its end (returns to
+         * charge and resumes included, [TaskKind.MOW] record) or a route that cuts. Not a survey, drive, recharge or map sync.
+         */
+        internal fun mowingUnderWay(ui: RobotUi): Boolean = ui.mowing.active || ui.mowingRecord?.kind == TaskKind.MOW ||
+            (ui.robotRoute.running && ui.robotRoute.cutProgress != null)
+
         val SERVICE: UUID = UUID.fromString("0000ffff-0000-1000-8000-00805f9b34fb")
         val WRITE: UUID = UUID.fromString("0000ff01-0000-1000-8000-00805f9b34fb")
         val NOTIFY: UUID = UUID.fromString("0000ff02-0000-1000-8000-00805f9b34fb")

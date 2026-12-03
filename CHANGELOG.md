@@ -2553,3 +2553,28 @@ Version 1.33.3 (303): **A map sync goes round a chair the camera sees on the out
 - A drive of a sync item stopped while the camera saved an obstacle no longer ends the sync: the robot stops, the
   recording is abandoned, the item is planned again round the obstacle and driven again, twice at most per sync.
   `VisionGroundTest`, `MapSyncRunnerTest`, `MapSyncTest`.
+
+Version 1.33.4 (304): **The camera watch only stops a robot that drives; outlines leave room to turn round an obstacle.**
+- 2026-12-03 10:32, the camera saw a chair along the patio outline and the sync planned the outline again round it, but
+  the drive check refused it ("chassis collision"): where the outline curves round the obstacle the front corners
+  swing out to the turning reach (0.46 m on the Yuka mini), not half the width. Outlines now keep the turning reach
+  from obstacles (`MapSyncPlanner.obstacleClearanceM`); replayed on the garden's map, the outline is accepted.
+- A sync planned again round an obstacle starts facing it: the gateway now only acts on what the camera sees while
+  the robot drives (moved 15 cm within 2.5 s, `MotionTrack`); standing still or pivoting in place is not stopped.
+  The stream, staleness and headlamp checks are unchanged.
+
+Version 1.33.5 (305): **Phone notifications only while mowing.**
+- User, 2026-12-03: the notifications are annoying and useless when the robot is not mowing (overnight on the dock:
+  "Prolonged BLE loss", "Gateway disconnected" every few minutes). Alerts now reach the phone's notification shade only
+  while a mowing is attempted or under way (native Mammotion task, local mowing from its start to its end with its
+  returns to charge, route that cuts) and for 2 minutes after it ends, so a refused start or a stop is still reported.
+  Otherwise they are only kept in the app's notification list (bell), never posted later. Drives, surveys, recharges
+  and map syncs post nothing. `LocalNotificationsTest`, `MowingAlertsTest`.
+
+Version 1.33.6 (306): **Gentle turns while recording an outline.**
+- The 10:49 sync of "Back patio plus Driveway" was abandoned at a bend: the robot turned at the protocol maximum (450,
+  ≈ 50 °/s, the pilot's speed setting being 100 %), its casters swung the chassis 20 cm off the line and the footprint
+  left the zone. User: travel as slowly as possible along outlines. While recording, the rotation is now capped at 100
+  (≈ 11 °/s), `MapSyncPlanner.TRACE_ANGULAR`. The forward speed stays capped at 180: slower made the tracking worse with
+  the Yuka's 1 Hz positions. `MapSyncSweepTest` at 100 % speed: 18 failures in 100 draws before, 4 after (none while
+  recording); 70 gave 10, 50 gave 48.

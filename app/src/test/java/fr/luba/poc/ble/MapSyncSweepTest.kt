@@ -25,6 +25,7 @@ import org.robolectric.annotation.Config
  * One line per draw (phase, robot map commands, final message) then a summary. Measured over 300 draws: 53 failures
  * (17.7 %) before the outline was faced in place, 35 (11.7 %) after (2026-10-24), 1 (0.3 %) once the heading is kept
  * from the previous drive and measured over the whole straight line (2026-10-25); all safe aborts (nothing recorded).
+ * At 100 % speed (2026-12-03, draws 101-200): 18 failures with the rotation at 450, 4 with the outline cap of 100.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -45,6 +46,8 @@ class MapSyncSweepTest {
                     MapShape(3L, 1, rect(15.5, 3.5, 1.0, 1.0))), true, "Banc d'essai", MapStation(base, 180.0, "Transmise par le robot"))
                 bench.sim.dock = base; bench.sim.dockedHeading = 0.0
                 bench.sim.loadMap(map); bench.installMap(map); bench.connect()
+                // The pilot's setting (2026-12-03): the outline caps ([MapSyncPlanner.TRACE_LINEAR], TRACE_ANGULAR) then apply.
+                bench.ble.setTrajectorySpeed(100)
                 bench.ble.saveMapCorrections(listOf(AddedNoGo(1, 0L, "Tree", rect(7.0, 3.0, 1.0, 1.0), NoGoOrigin.SHAPE)))
                 val items = runBlocking { bench.ble.mapSyncDifferences() }
                 bench.ble.mapSync.start(items.map { it.key }.toSet())

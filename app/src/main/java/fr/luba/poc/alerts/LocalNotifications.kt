@@ -37,9 +37,11 @@ data class NotificationUi(val enabled: Boolean = false, val entries: List<AlertE
 /**
  * Android notifications and persistent local journal. No network and no robot command.
  * [dispatcher] (publishing thread) and [clock] (anti-repeat) are only replaced by tests.
+ * [posting]: whether alerts reach the phone's notification shade now. Otherwise they are only kept in the panel's
+ * list (2026-12-03, user: notifications are only wanted while the robot is mowing or about to).
  */
 class LocalNotifications(private val context: Context, scope: CoroutineScope, dispatcher: CoroutineDispatcher = Dispatchers.IO,
-                         private val clock: () -> Long = System::currentTimeMillis) {
+                         private val posting: () -> Boolean = { true }, private val clock: () -> Long = System::currentTimeMillis) {
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val preferences = context.getSharedPreferences("robot_local_alerts_v1", Context.MODE_PRIVATE)
     private val records = mutableMapOf<String, AlertRecord>()
@@ -78,8 +80,10 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
         pending[key] = combined
         entries.add(0, AlertEntry.of(combined))
         AlertJournal.latest(entries).let { entries.clear(); entries.addAll(it) }
+        // Not mowing: kept in the panel only, never posted later either.
+        if (!posting()) pending.remove(key)
         persist() // Written before publishing: a refused permission does not lose the incident.
-        deliver(key, combined)
+        if (key in pending) deliver(key, combined)
         refreshState()
     }
     /**
@@ -108,6 +112,7 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
     /** Clears the panel list; anti-repeat records and alerts waiting for permission are kept. */
     fun clearHistory() { work.trySend { entries.clear(); persist(); refreshState() } }
     private fun flush() {
+        if (!posting()) { if (pending.isNotEmpty()) { pending.clear(); persist() } ; refreshState(); return }
         pending.toMap().forEach { (key, alert) -> deliver(key, alert) }
         refreshState()
     }

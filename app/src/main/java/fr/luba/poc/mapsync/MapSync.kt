@@ -111,6 +111,15 @@ object MapSyncPlanner {
      * way travelled between fixes; at 100 (≈ 0.1 m/s) the map sync sweep failed 41 draws in 100 against 19 at 180.
      */
     const val TRACE_LINEAR = 180
+    /**
+     * Rotation ceiling while an outline is recorded. The pilot's speed setting at 100 % gave the protocol maximum (450,
+     * ≈ 50 °/s): at bends the chassis swung and its casters threw it off the line (2026-12-03, 20 cm off at a bend
+     * of "Back patio plus Driveway", footprint outside the zone; user: travel as slowly as possible along outlines).
+     * [MapSyncSweepTest] at 100 % speed, forward 180, 100 draws: 450 → 18 failures, 210 → 11, 150 → 5, 100 → 4 (none
+     * while recording), 70 → 10, 50 → 48 (bends no longer followed). Forward speed stays at [TRACE_LINEAR]: 100 or 130
+     * gave 35-39 failures (heading measured from 1 Hz positions).
+     */
+    const val TRACE_ANGULAR = 100
     /** Change of a Mammotion outline below this area: computation noise, nothing to send. */
     const val MIN_CHANGE_M2 = 0.05
     /** Longest drive of one outline (the supervised drive is bounded to 600 s). */
@@ -274,8 +283,9 @@ object MapSyncPlanner {
         // Kept off the charging station: 2026-12-02 "Back patio plus Driveway" reaches 0.7 m in front of it, its outline
         // passed 1.0 m from it and was refused. The bite is rounded (opening) so the robot curves round it.
         fun disc(at: Point, r: Double) = factory.createPoint(Coordinate(at.x, at.y)).buffer(r, 16)
+        // Only obstacles that reach the outline: the rounding of the bite would otherwise reshape it everywhere.
         val discs = if (kind != SyncKind.ZONE) emptyList() else listOfNotNull(station?.let { disc(it, stationClearanceM + STATION_BEND_MARGIN_M) }) +
-            obstacles.map { disc(Point(it.x, it.y), obstacleClearanceM(it, robot)) }
+            obstacles.map { disc(Point(it.x, it.y), obstacleClearanceM(it, robot)) }.filter { it.intersects(moved) }
         val keepOut = discs.takeIf { it.isNotEmpty() }?.let { OverlayNGRobust.union(it) }
         val clear = keepOut?.let { disc ->
             BufferOp.bufferOp(BufferOp.bufferOp(OverlayNGRobust.overlay(moved, disc, OverlayNG.DIFFERENCE), -STATION_BEND_ROUNDING_M, params),
@@ -306,11 +316,12 @@ object MapSyncPlanner {
 
     /**
      * Distance kept between the robot centre and a local obstacle's centre on an outline: the obstacle as the moves see it
-     * (exclusion radius), the chassis half-width and edge gap the drive check keeps
-     * ([fr.luba.poc.simulation.PointPlanner.tracePlan]), plus what bending and simplifying may cut.
+     * (exclusion radius), the chassis turning reach (where the outline curves round it the front corners swing out:
+     * 2026-12-03, half the width only was refused as a chassis collision by
+     * [fr.luba.poc.simulation.PointPlanner.tracePlan]), the edge gap, plus what bending and simplifying may cut.
      */
     fun obstacleClearanceM(obstacle: LocalObstacle, robot: RobotEnvelope = RobotEnvelope.active): Double =
-        obstacle.exclusionRadiusM + robot.halfWidthM + NARROW_CLEARANCE_M + STATION_BEND_MARGIN_M + SIMPLIFY_M
+        obstacle.exclusionRadiusM + robot.turnClearanceM + NARROW_CLEARANCE_M + STATION_BEND_MARGIN_M + SIMPLIFY_M
 
     /**
      * [pieces] of an outline split by narrow parts, joined into one through them: each join is the part of the zone where

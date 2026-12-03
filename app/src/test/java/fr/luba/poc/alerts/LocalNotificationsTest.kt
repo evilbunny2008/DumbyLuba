@@ -64,6 +64,20 @@ class LocalNotificationsTest {
         assertEquals(1, s.entries.size); assertEquals(1, s.unseen); assertEquals(AlertKind.BLOCKED, s.entries[0].kind)
     }
 
+    /** 2026-12-03, user: notifications are useless and annoying unless the robot is mowing or about to. */
+    @Test fun `not mowing the alert stays in the panel without any notification`() {
+        var mowing = false
+        val n = LocalNotifications(app, scope, Dispatchers.Unconfined, posting = { mowing }) { now }
+        n.emit(alert())
+        assertNull(child()); assertTrue(shadow.allNotifications.isEmpty())
+        assertEquals(1, n.state.value.entries.size)
+        // Never posted later either, when mowing starts.
+        mowing = true; n.refresh()
+        assertNull(child())
+        n.emit(alert(AlertKind.BATTERY, Severity.WARNING))
+        assertNotNull(child(kind = AlertKind.BATTERY))
+    }
+
     @Test fun `repeat updated silently then audibly after 15 min`() {
         val n = notifications()
         n.emit(alert()); now += 60_000; n.emit(alert())

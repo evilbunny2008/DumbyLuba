@@ -94,8 +94,12 @@ class MapSyncTest {
         val plain = MapSyncPlanner.trace(SyncKind.ZONE, outline, RobotEnvelope.LUBA2)
         val bent = MapSyncPlanner.trace(SyncKind.ZONE, outline, RobotEnvelope.LUBA2, obstacles = listOf(chair))
         val keep = MapSyncPlanner.obstacleClearanceM(chair, RobotEnvelope.LUBA2)
-        assertTrue(plain.any { it.distance(Point(8.0, 3.0)) < keep })
-        assertTrue(bent.all { it.distance(Point(8.0, 3.0)) >= keep - 0.02 })
+        // What the drive check of the outline keeps (PointPlanner.tracePlan): obstacle, half the chassis, edge gap.
+        val required = chair.exclusionRadiusM + RobotEnvelope.LUBA2.halfWidthM + MapSyncPlanner.NARROW_CLEARANCE_M
+        fun nearest(trace: List<Point>) = factory.createLineString(trace.map { Coordinate(it.x, it.y) }.toTypedArray())
+            .distance(factory.createPoint(Coordinate(8.0, 3.0)))
+        assertTrue(nearest(plain) < keep)
+        assertTrue("${nearest(bent)} < $required", nearest(bent) >= required)
         // Still one closed outline, unchanged away from the chair.
         assertEquals(bent.first(), bent.last())
         assertTrue(bent.any { it.x < inset + 0.01 })
