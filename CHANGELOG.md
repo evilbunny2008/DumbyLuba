@@ -2585,3 +2585,9 @@ Version 1.33.7 (307): **The outline replanned round furniture is driven again.**
   expected)"): the robot still reported its recording state (31) for a second after the cancel, and the map sync accepted
   the recording state before any of its drives. It is now only accepted before the outline itself; the approach waits
   for READY (11 was reported 1 s later).
+
+Version 1.33.8: the refusal shown for self-check 25 now says what the Mammotion app calls it, "outside the task area",
+instead of "Collision lock after a contact".
+- 2026-12-03 18:56: the robot was stopped on the patio, beyond the mapped zones, and "Recharge" was refused with
+  "Collision lock after a contact", though nothing had touched it. The message now says the robot is outside the task
+  area (or held after a contact) and to drive it back onto a mapped zone with Manual control or carry it to the dock.

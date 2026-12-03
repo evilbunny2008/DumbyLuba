@@ -11,7 +11,7 @@ import fr.luba.poc.i18n.tr
  * protection, even when `sys_status` is 11 (READY). The user confirms pressing the robot's STOP button: 11 = locked
  * after STOP (unlock: [StopUnlock]).
  *
- * 25: collision lock, published with the bumper contact ([CollisionLatch]).
+ * 25: outside the task area (Mammotion name); also published with a bumper contact ([CollisionLatch]).
  *
  * 23: forbidden time slot set in the Mammotion app (2026-10-15: change 10 → 23 at exactly 21:00:00, robot still on
  * charge, without command or sensor; the remote unlock has no effect). The robot refuses to work until the end of
@@ -86,7 +86,12 @@ object SelfCheck {
             "until the end of that slot; turn it off in the Mammotion app and use the DumbyLuba working hours",
             "Hors de la plage horaire réglée dans l'app Mammotion (self-check 23) : le robot refuse de travailler " +
             "jusqu'à la fin de cette plage ; la désactiver dans l'app Mammotion et utiliser celle de DumbyLuba")
-        CollisionLatch.VALUE -> tr("Collision lock after a contact (self-check 25): tap \"Unlock\" on the map (30 cm back-off, blades OFF), or free the robot then STOP and Start", "Verrou de collision après un contact (self-check 25) : toucher « Déverrouiller » sur la carte (recul de 30 cm, lames OFF), ou dégager le robot puis STOP et Start")
+        CollisionLatch.VALUE -> tr("Outside the task area (self-check 25): the robot is beyond the mapped zones, or held " +
+            "after a bumper contact. Drive it back onto a mapped zone with Manual control (blades OFF), or carry it to " +
+            "the dock; after a contact, tap \"Unlock\" on the map (30 cm back-off, blades OFF)",
+            "Hors de la zone de travail (self-check 25) : le robot est au-delà des zones cartographiées, ou retenu " +
+            "après un contact du pare-chocs. Le ramener sur une zone au pilotage manuel (lames OFF), ou le porter à " +
+            "la base ; après un contact, toucher « Déverrouiller » sur la carte (recul de 30 cm, lames OFF)")
         null -> tr("Protection / self-check unknown (no telemetry)", "Protection / self-check inconnu (télémétrie absente)")
         in POSITIONING -> tr("Positioning not available: ${name(value)} (self-check $value). Nothing to unlock: the robot " +
             "refuses to work until its positioning comes back; wait, or drive it under open sky with the joystick (blades OFF)",
