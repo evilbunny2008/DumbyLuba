@@ -2011,11 +2011,13 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         /** The last [drive] really started (false: refused before any movement). */
         private var started = false
 
-        private suspend fun drive(progress: ((Double) -> Unit)?, start: () -> Unit): String? {
+        private suspend fun drive(progress: ((Double) -> Unit)?, recording: Boolean = false, start: () -> Unit): String? {
             // A move only starts from READY (or the recording state for a recorded outline): after the previous drive the
             // robot leaves its manual mode within about a second.
             // Robot on its base: charging states accepted like a move to a point (it leaves the station in a straight line).
-            val stateOk: (Int?) -> Boolean = { it == 11 || it in NavConfig.DRAW_STATES ||
+            // The recording state only for the outline itself: just after a cancelled recording (camera stop) the robot still
+            // reports it for a moment, and the approach started then was refused at once (2026-12-03 18:49, sync abandoned).
+            val stateOk: (Int?) -> Boolean = { it == 11 || (recording && it in NavConfig.DRAW_STATES) ||
                 (state.value.telemetry.chargeState in setOf(1, 2) && it in setOf(15, 39)) }
             if (!waitState(6000, stateOk)) return tr("robot not ready (state ${state.value.telemetry.robotState})", "robot non prêt (état ${state.value.telemetry.robotState})")
             val navBefore = state.value.navTest.status
@@ -2101,7 +2103,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             // check, outline abandoned): 53 failures out of 300 draws of the bench before, 35 after ([MapSyncSweepTest]; 1 with
             // the heading kept from the join, [NavHeadingMemory]).
             // A pivot on the spot adds no recorded point.
-            return drive(progress) { navigation.startMapNavigation(config(kind.drawState), preset = plan.copy(alignAtStart = true)) }
+            return drive(progress, recording = true) { navigation.startMapNavigation(config(kind.drawState), preset = plan.copy(alignAtStart = true)) }
         }
 
         override suspend fun endRecording(kind: SyncKind): String? {

@@ -2578,3 +2578,10 @@ Version 1.33.6 (306): **Gentle turns while recording an outline.**
   (≈ 11 °/s), `MapSyncPlanner.TRACE_ANGULAR`. The forward speed stays capped at 180: slower made the tracking worse with
   the Yuka's 1 Hz positions. `MapSyncSweepTest` at 100 % speed: 18 failures in 100 draws before, 4 after (none while
   recording); 70 gave 10, 50 gave 48.
+
+Version 1.33.7 (307): **The outline replanned round furniture is driven again.**
+- 2026-12-03 18:49: the camera stopped the robot at the patio furniture, the chair was saved and the outline of "Back patio
+  plus Driveway" bent round it, but the drive back to its start was refused at once ("Robot not ready (MODE_READY=11
+  expected)"): the robot still reported its recording state (31) for a second after the cancel, and the map sync accepted
+  the recording state before any of its drives. It is now only accepted before the outline itself; the approach waits
+  for READY (11 was reported 1 s later).
