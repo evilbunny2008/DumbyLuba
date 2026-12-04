@@ -316,9 +316,10 @@ object MapSyncPlanner {
 
     /**
      * Distance kept between the robot centre and a local obstacle's centre on an outline: the obstacle as the moves see it
-     * (exclusion radius), the chassis turning reach (where the outline curves round it the front corners swing out:
-     * 2026-12-03, half the width only was refused as a chassis collision by
-     * [fr.luba.poc.simulation.PointPlanner.tracePlan]), the edge gap, plus what bending and simplifying may cut.
+     * (exclusion radius: its own margin is the gap left beside it), the chassis turning reach (where the outline curves
+     * round it the front corners swing out: 2026-12-03, half the width only was refused as a chassis collision by
+     * [fr.luba.poc.simulation.PointPlanner.tracePlan]; again 2026-12-04 with half the width plus 5 cm, "segment 75" just
+     * before the bend round the pot of "Back patio plus Driveway"), the edge gap, plus what bending and simplifying may cut.
      */
     fun obstacleClearanceM(obstacle: LocalObstacle, robot: RobotEnvelope = RobotEnvelope.active): Double =
         obstacle.exclusionRadiusM + robot.turnClearanceM + NARROW_CLEARANCE_M + STATION_BEND_MARGIN_M + SIMPLIFY_M

@@ -2640,3 +2640,10 @@ Version 1.33.14: station exit falls back on the Mammotion leave-dock while the r
 Version 1.33.15: live camera on the sync screen.
 - User, 2026-12-04: the map sync screen shows the robot's front camera under the progress, as manual control does
   (same view: "Show camera" when hidden, full width with a hide button when shown), to watch the outlines being driven.
+
+Version 1.33.16: no code change to the sync outlines (documentation of the obstacle clearance).
+- User, 2026-12-04: the "Back patio plus Driveway" outline dodged the pots against the wall by almost 1 m from their
+  centre, nearly cutting the 2 m wide patio in two; the camera showed the patio clear. Half the chassis plus 5 cm in
+  place of its turning reach was refused by the drive check ("chassis collision at segment 75", the front corners
+  just before the bend), so `MapSyncPlanner.obstacleClearanceM` keeps the turning reach. Instead, on the phone, the
+  saved pot was moved back against the wall and the chair and pot margins set to 10 cm.
