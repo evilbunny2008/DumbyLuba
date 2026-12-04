@@ -437,7 +437,7 @@ object MapSyncPlanner {
         for (k in free.indices) if (free[k] && located(inFrom, at(k % nx, k / nx))) { cost[k] = 0.0; queue.add(0.0 to k) }
         var end = -1
         while (queue.isNotEmpty()) {
-            val (c, k) = queue.poll()
+            val (c, k) = queue.remove()
             if (c > cost[k]) continue
             val i = k % nx; val j = k / nx
             if (located(inTo, at(i, j))) { end = k; break }

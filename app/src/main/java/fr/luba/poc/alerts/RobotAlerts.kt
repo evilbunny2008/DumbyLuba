@@ -96,7 +96,7 @@ object AlertDedup {
     const val COOLDOWN_MS = 15 * 60 * 1000L
     fun decide(previous: AlertRecord?, severity: Severity, now: Long): AlertDecision {
         val audible = previous == null || severity > previous.severity || now < previous.soundedAt || now - previous.soundedAt >= COOLDOWN_MS
-        return AlertDecision(AlertRecord(if (previous != null && !audible && previous.severity > severity) previous.severity else severity, if (audible || previous == null) now else previous.soundedAt, (previous?.count ?: 0) + 1), audible)
+        return AlertDecision(AlertRecord(if (previous != null && !audible && previous.severity > severity) previous.severity else severity, previous?.takeUnless { audible }?.soundedAt ?: now, (previous?.count ?: 0) + 1), audible)
     }
 }
 
