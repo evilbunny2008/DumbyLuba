@@ -238,7 +238,7 @@ object MapSyncPlanner {
             else if (kind == SyncKind.ZONE) add(tr("Ends ${(TRACE_MARGIN_M * 100).toInt()} cm inside the corrected outline (safety margin of the moves), corners rounded like the border laps",
                 "Finit ${(TRACE_MARGIN_M * 100).toInt()} cm en retrait du contour corrigé (marge de sécurité des déplacements), angles arrondis comme les tours de bordure"))
         }
-        val trace = try { if (exactZone) exactTrace(shape.points) else trace(kind, shape.points, robot, station, clearanceM, driven, obstacles) }
+        val trace = try { if (exactZone) exactTrace(shape.points, station, clearanceM) else trace(kind, shape.points, robot, station, clearanceM, driven, obstacles) }
             catch (e: IllegalArgumentException) {
                 return SyncItem(key, action, kind, title, detail, shape.points, previous, ids, emptyList(), e.message, warnings, shapeId = shape.id, exact = exactZone)
             }
@@ -256,11 +256,25 @@ object MapSyncPlanner {
      * [trace] would put the centre another half width plus a margin inside, and a channel the mower fits through came
      * out 0.36-0.40 m wide, "narrower than the robot".
      */
-    fun exactTrace(points: List<Point>): List<Point> {
-        val open = points.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
-            .let { if (it.size > 1 && it.first().distance(it.last()) <= 0.01) it.dropLast(1) else it }
-        require(open.size >= 3) { tr("Outline incomplete", "Contour incomplet") }
-        return open + open.first()
+    fun exactTrace(points: List<Point>, station: Point? = null, stationClearanceM: Double = STATION_CLEARANCE_M): List<Point> {
+        fun closed(ring: List<Point>): List<Point> {
+            val open = ring.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
+                .let { if (it.size > 1 && it.first().distance(it.last()) <= 0.01) it.dropLast(1) else it }
+            require(open.size >= 3) { tr("Outline incomplete", "Contour incomplet") }
+            return open + open.first()
+        }
+        val ring = closed(points)
+        // Still bent round the charging station like any outline (2026-12-05: the patio's east end is 0.65 m from it), the
+        // rest kept on the points: an arc of the station disc replaces the part inside it, no rounding that would close a
+        // channel only as wide as the mower.
+        val s = station?.takeIf { distanceTo(ring, it) < stationClearanceM } ?: return ring
+        val disc = factory.createPoint(Coordinate(s.x, s.y)).buffer(stationClearanceM + STATION_BEND_MARGIN_M, 16)
+        val rest = OverlayNGRobust.overlay(valid(polygon(ring)), disc, OverlayNG.DIFFERENCE)
+        val main = (0 until rest.numGeometries).map { rest.getGeometryN(it) }.filterIsInstance<Polygon>().maxByOrNull { it.area }
+        require(main != null && main.area > 0.5) {
+            tr("The outline lies around the charging station: record it with the Mammotion app", "Le contour entoure la station de charge : enregistrez-le avec l'app Mammotion")
+        }
+        return closed(main.exteriorRing.coordinates.map { Point(it.x, it.y) })
     }
 
     /**

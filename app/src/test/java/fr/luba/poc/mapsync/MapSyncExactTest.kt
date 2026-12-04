@@ -44,4 +44,14 @@ class MapSyncExactTest {
         assertTrue(widened.shapes.first { it.id == 7L }.points.size > channel.size)
         assertEquals(other, widened.shapes.first { it.id == 8L })
     }
+
+    /** The patio's east end is 0.65 m from the charging station: the exact trace still bends round it. */
+    @Test fun theExactTraceBendsRoundTheStation() {
+        val station = Point(4.3, 0.2)
+        val trace = MapSyncPlanner.exactTrace(channel, station, 1.2)
+        assertEquals(trace.first(), trace.last())
+        assertTrue(trace.all { it.distance(station) >= 1.2 })
+        // Away from the station the points are kept.
+        assertTrue(Point(0.0, 0.0) in trace && Point(0.0, 0.38) in trace)
+    }
 }
