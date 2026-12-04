@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import fr.luba.poc.ui.components.LubaTextField
@@ -98,6 +99,9 @@ internal class EditorPreview(
     val key: List<Any?> = emptyList(),
 )
 
+/** Screen distance under which a dragged boundary point snaps onto the mower. */
+private val SNAP_TO_ROBOT = 28.dp
+
 /** Gesture functions of the last composition (the gesture block, started once, reads them again on each event). */
 private class GestureHandlers(
     val view: EditorView,
@@ -139,6 +143,7 @@ fun MapCorrectionEditor(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     robot: RobotPose? = null,
+    driveControls: (@Composable () -> Unit)? = null,
 ) {
     val colors = MammotionColors
     val density = LocalDensity.current
@@ -170,6 +175,8 @@ fun MapCorrectionEditor(
     var camera by remember { mutableStateOf(MapCamera()) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     var dragging by remember { mutableStateOf(false) }
+    var driveOpen by remember { mutableStateOf(false) }
+    val snapPx = with(density) { SNAP_TO_ROBOT.toPx() }
 
     val target: MapShape? = selectedId?.let { id -> corrected.map.shapes.firstOrNull { it.id == id } }
     val editing: MapCorrection? = editingId?.let { id -> corrections.firstOrNull { it.id == id } }
@@ -334,7 +341,11 @@ fun MapCorrectionEditor(
     fun drag(g: Grab, m: Point) {
         val p = primitive
         when (g) {
-            is Grab.Vertex -> draft = draft?.let { PointEditing.move(it, g.index, m) }
+            // A point dragged near the mower lands exactly on it: a fingertip can't place it that precisely (2026-12-05).
+            is Grab.Vertex -> {
+                val snapped = robot?.position?.takeIf { (view.screen(it) - view.screen(m)).getDistance() <= snapPx } ?: m
+                draft = draft?.let { PointEditing.move(it, g.index, snapped) }
+            }
             is Grab.Center -> if (p != null) primitive = p.copy(center = Point(m.x - g.dx, m.y - g.dy))
             Grab.Resize -> if (p != null) {
                 val local = p.toLocal(m)
@@ -510,6 +521,14 @@ fun MapCorrectionEditor(
             notice?.let { text ->
                 NoticeBar(text, undoList?.let { previous -> { if (onSave(previous)) { notice = tr("Correction restored", "Correction rétablie"); undoList = null } } },
                     onDismiss = { notice = null; undoList = null })
+            }
+            if (driveControls != null) {
+                SecondaryPillButton(if (driveOpen) tr("Hide the drive controls", "Masquer les commandes")
+                    else tr("Drive the mower", "Piloter le robot"), { driveOpen = !driveOpen }, Modifier.fillMaxWidth())
+                // Not in EditorPanel: its vertical scroll would fight the forward / reverse joystick.
+                if (driveOpen) Surface(shape = MaterialTheme.shapes.large, color = colors.Surface, shadowElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(horizontal = Dimens.Lg, vertical = Dimens.Md)) { driveControls() }
+                }
             }
             EditorPanel {
                 val pendingCreation = creating

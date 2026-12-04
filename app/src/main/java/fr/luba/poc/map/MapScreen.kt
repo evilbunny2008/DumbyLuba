@@ -118,6 +118,8 @@ fun MapScreen(
     onHeadlamp: (Boolean) -> Unit = {},
     /** Pause of the mowing: robot and blades stopped, link and progress kept; the resume panel continues it. */
     onPause: () -> Unit = {},
+    /** Compact manual control shown in the map correction editor (null: no robot to drive). */
+    correctionDrive: (@Composable () -> Unit)? = null,
 ) {
     // One parameter object for the body: see [MapScreenArgs] (Dalvik register limit).
     MapScreenContent(state, simulation, MapScreenArgs(
@@ -126,7 +128,7 @@ fun MapScreen(
         onBackOffBeforeResume, onStopBackOff, onDiscardMissionCheckpoint, onStopMammotionTask, cloudReturn,
         onCloudReturn, onCancelCloudReturn, cloudRobotName, onTrajectorySpeed, onStartPointNavigation,
         onStopPointNavigation, onDiscardPointResume, onUnlockRobot, onStop, onBack, onOpenManual, onOpenDrivenRecord,
-        onOpenTask, onOpenAllTasks, onSaveCorrections, startDemo, onHeadlamp, onPause))
+        onOpenTask, onOpenAllTasks, onSaveCorrections, startDemo, onHeadlamp, onPause, correctionDrive))
 }
 
 /** Map screen body: a single parameter object ([MapScreenArgs]) keeps its Dalvik registers low (see [MapScreenArgs]). */
@@ -676,7 +678,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
     MapSettingsDialogs(sheets, layers, state, map, mapSource, signals.signalView, signals.displayedSignalSamples, signals.surveyMatches, signals.simulatedSurvey,
         simulating = sim.engine != null, demo = mapView.demo, cloud = args.cloud, prep = prep,
         onToggleDemo = { mapView.demo = !mapView.demo; preview = null }, onFetchMap = { mapView.demo = false; args.onFetchMap() }, onOpenAccount = args.onOpenAccount,
-        onOpenDrivenRecord = args.onOpenDrivenRecord, onSaveCorrections = args.onSaveCorrections)
+        onOpenDrivenRecord = args.onOpenDrivenRecord, onSaveCorrections = args.onSaveCorrections, correctionDrive = args.correctionDrive)
     MapSimulationDialog(sheets, form, sim, simulation, preview.takeIf { preparedSimulation != null }, mapBase, planningMap, frame.selected, { frame.selected = it },
         mapView.demo, zoneSelectionAllowed, prep, state.robotRoute.running, latestAction(::startMowingSimulation),
         sim.engine?.takeIf { state.ready && !mapView.demo && !args.cloud && !state.robotRoute.running && it.preview.localOnly != true && !it.preview.mode.isSurvey }

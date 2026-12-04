@@ -192,6 +192,7 @@ private fun DevicePages(
             onSurveyOpened = { nav.openSurvey = false },
             state = panels,
             onSaveCorrections = robot::saveMapCorrections,
+            correctionDrive = { fr.luba.poc.manual.CorrectionDrivePanel(robot, panels) },
             onFetchMap = { nav.useCloudMap = false; robot.fetchMap() },
             onOpenRobot = { nav.openService("Robot") },
             onOpenAccount = { nav.openAccount() },

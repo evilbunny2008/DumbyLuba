@@ -2653,3 +2653,9 @@ Version 1.33.17: the map correction editor shows the mower live.
   from where it actually stands (the sync outline brought it too close to the round planter by the patio channel).
   `MapCorrectionEditor` takes the robot pose from telemetry and draws it as a dot with a 45 cm heading line, above the
   map and under the boundary handles.
+
+Version 1.33.18: drive the mower from the map correction editor, and boundary points snap onto it.
+- User, 2026-12-05: editing a boundary by driving the mower a few metres, then moving a point onto it, is fiddly with
+  a fingertip, and switching to the manual page between points is slow. The editor now has a "Drive the mower" button
+  that opens a compact joystick deck (same supervision tick and stop rules as the manual page; leaving the editor stops
+  the robot), and a point dragged within 28 dp of the mower lands exactly on the mower's position.

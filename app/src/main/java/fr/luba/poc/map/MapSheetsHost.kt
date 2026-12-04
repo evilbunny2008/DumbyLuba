@@ -143,6 +143,7 @@ internal fun MapSettingsDialogs(
     signalView: SignalReliefView, samples: List<SignalSample>, surveyMatches: Boolean, simulatedSurvey: Boolean, simulating: Boolean, demo: Boolean, cloud: Boolean, prep: RoutePreparationState,
     onToggleDemo: () -> Unit, onFetchMap: () -> Unit, onOpenAccount: () -> Unit, onOpenDrivenRecord: () -> Unit,
     onSaveCorrections: (List<MapCorrection>) -> Boolean,
+    correctionDrive: (@Composable () -> Unit)? = null,
 ) {
     if (sheets.mapActions) MapSettingsSheet(
         source = source,
@@ -174,7 +175,8 @@ internal fun MapSettingsDialogs(
             dismissOnBackPress = false, dismissOnClickOutside = false)) {
         MapCorrectionEditor(state.mammotionMap, state.mapCorrections, onSaveCorrections, onClose = { sheets.correcting = false },
             robot = state.telemetry.let { t -> val x = t.x; val y = t.y; val h = t.heading
-                if (x != null && y != null && h != null && x.isFinite() && y.isFinite() && h.isFinite()) RobotPose(Point(x, y), h) else null })
+                if (x != null && y != null && h != null && x.isFinite() && y.isFinite() && h.isFinite()) RobotPose(Point(x, y), h) else null },
+            driveControls = correctionDrive.takeIf { !demo && !cloud && !simulating })
     }
 }
 

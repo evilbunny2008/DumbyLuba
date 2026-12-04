@@ -406,4 +406,6 @@ internal class MapScreenArgs(
     val onHeadlamp: (Boolean) -> Unit,
     /** Pause of the mowing (link kept), resumed from the resume panel. */
     val onPause: () -> Unit,
+    /** Compact manual control shown in the map correction editor. */
+    val correctionDrive: (@androidx.compose.runtime.Composable () -> Unit)?,
 )
