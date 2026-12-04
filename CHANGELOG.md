@@ -2647,3 +2647,9 @@ Version 1.33.16: no code change to the sync outlines (documentation of the obsta
   place of its turning reach was refused by the drive check ("chassis collision at segment 75", the front corners
   just before the bend), so `MapSyncPlanner.obstacleClearanceM` keeps the turning reach. Instead, on the phone, the
   saved pot was moved back against the wall and the chair and pot margins set to 10 cm.
+
+Version 1.33.17: the map correction editor shows the mower live.
+- User, 2026-12-04: while editing an area's boundary point by point, show where the mower is, so points can be set
+  from where it actually stands (the sync outline brought it too close to the round planter by the patio channel).
+  `MapCorrectionEditor` takes the robot pose from telemetry and draws it as a dot with a 45 cm heading line, above the
+  map and under the boundary handles.

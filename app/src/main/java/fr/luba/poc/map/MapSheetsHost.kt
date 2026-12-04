@@ -172,7 +172,9 @@ internal fun MapSettingsDialogs(
     if (sheets.correcting) Dialog(onDismissRequest = { sheets.correcting = false },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
             dismissOnBackPress = false, dismissOnClickOutside = false)) {
-        MapCorrectionEditor(state.mammotionMap, state.mapCorrections, onSaveCorrections, onClose = { sheets.correcting = false })
+        MapCorrectionEditor(state.mammotionMap, state.mapCorrections, onSaveCorrections, onClose = { sheets.correcting = false },
+            robot = state.telemetry.let { t -> val x = t.x; val y = t.y; val h = t.heading
+                if (x != null && y != null && h != null && x.isFinite() && y.isFinite() && h.isFinite()) RobotPose(Point(x, y), h) else null })
     }
 }
 

@@ -138,6 +138,7 @@ fun MapCorrectionEditor(
     onSave: (List<MapCorrection>) -> Boolean,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    robot: RobotPose? = null,
 ) {
     val colors = MammotionColors
     val density = LocalDensity.current
@@ -448,6 +449,15 @@ fun MapCorrectionEditor(
             if (!showOriginal) drawCorrectionMarks(raw, corrected, selectedId, ::path, unit, colors)
             preview?.takeIf { !showOriginal && !drafting }?.let { drawAreas(it.added, it.removed, ::path, unit, colors) }
             raw.station?.let { s -> drawCircle(colors.Ink, 6 * unit, view.screen(s.point)); drawCircle(Color.White, 3 * unit, view.screen(s.point)) }
+            // Live mower position and heading, to place boundary points where it actually stands (2026-12-04, user request).
+            robot?.let { r ->
+                val s = view.screen(r.position)
+                val a = Math.toRadians(r.headingDegrees)
+                val nose = view.screen(Point(r.position.x + 0.45 * kotlin.math.cos(a), r.position.y + 0.45 * kotlin.math.sin(a)))
+                drawLine(colors.RobotMarker, s, nose, 3f * unit)
+                drawCircle(Color.White, 8 * unit, s)
+                drawCircle(colors.RobotMarker, 6 * unit, s)
+            }
             if (showOriginal) return@Canvas
             // Boundary being edited: filled according to its kind, green edging, handles.
             val points = draft
