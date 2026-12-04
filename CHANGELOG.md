@@ -2628,3 +2628,11 @@ Version 1.33.13: drives ride out a short pause of the robot's reports; front cas
   turning at least 6° against a sustained steering command for 2 s (`caster_drift`); after 3 such drifts the same way
   in 14 days (at least 3 in 4 of them) a "Front casters to clean" alert is raised (notification only while mowing, as
   every alert), and Service → Maintenance shows the drifts with a "Casters cleaned" button. `CasterDriftTest`.
+
+Version 1.33.14: station exit falls back on the Mammotion leave-dock while the robot charges.
+- 2026-12-04: on its station and charging (89–94 %), the Yuka mini ignored the app's exit commands (10:48:29, 11:26:41,
+  11:28:01, "Station exit stuck"); fully charged (09:33) or not charging (11:00) it drove off. After 3 s without the robot
+  starting to move, still on its charging contact, the gateway now sends the firmware's one-touch leave-dock once, writes
+  nothing while the firmware drives it off (20 s and 1.5 m at most), then carries on with the straight exit once the robot
+  is off the contact and still (`dock_leave_pile` events). The pilot still never sends a native base exit
+  (`ExternalNavigationPolicy`); chosen by the user. `PileLeaveTest`.
