@@ -55,7 +55,16 @@ not done and why, **Back to the differences**.
 Order: zones first (a passage or a no-go zone needs them), then passages, then no-go zones. Disabled corrections, and
 corrections that do not apply to the current map, are not sent.
 
-**Outline driven by the robot centre.** A Mammotion boundary describes the outer side of the chassis
+**Zones driven exactly along their points (default, 1.33.21).** A zone's edge is the path the mower took while its
+boundary was driven, or while its points were dropped on the mower in the correction editor, so by default the robot
+centre drives the points themselves. Each zone in the list has a switch, "Edge placed with the mower: drive it exactly";
+the phone remembers only the zones switched off, which use the inset trace described below. An exact outline still
+bends round the charging station and the saved obstacles (an arc of each keep-out disc replaces the part inside it,
+the rest stays on the points); no width check applies, and the drive checks see the zone as its points plus the
+chassis turning reach. Background: a patio channel the mower fits through, with points placed on the mower, came out
+0.36-0.40 m wide once the inset was taken off both sides, and the sync refused it as "narrower than the robot".
+
+**Outline driven by the robot centre (switch off).** A Mammotion boundary describes the outer side of the chassis
 ([recorded boundaries](map.md)): to record a zone, the robot centre drives half a chassis width inside the wanted outline,
 plus 15 cm; to record a no-go zone, it drives around it as far outside. The 15 cm keep the robot centre 10 cm beyond the
 safe surface of the moves (half a width + 5 cm), enough for the tracking deviation and the RTK noise: with 8 cm, the

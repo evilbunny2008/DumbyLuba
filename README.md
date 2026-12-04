@@ -105,7 +105,7 @@ The app UI is available in English and French: it follows the phone language, or
 ## Added in this fork
 
 Features in this fork that the [original repository](https://github.com/cleborgne-pro/DumbyLuba) (1.19.0) does not
-have, as of 1.33.0. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG.md) from 1.19.1 on.
+have, as of 1.33.21. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG.md) from 1.19.1 on.
 
 **Robot models**
 - **Yuka mini (`Yuka-MN…`) with full control**: routes, mowing and joystick, not read-only.
@@ -165,6 +165,8 @@ have, as of 1.33.0. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG
 - **The exit line is learned** from the robot's own exits, or set by driving it straight off the dock with the
   joystick, and kept across map changes.
 - **"Charging station moved"** (self-check 29) is named as such, with what to do.
+- **Leaving the dock while charging**: if the robot, still charging, ignores the pilot's exit commands, the gateway
+  falls back on the firmware's own leave-dock, then the route carries on from where the robot stopped.
 
 **Map and sync with the Mammotion app**
 - **Delete a zone, no-go zone or passage from the robot**, with a confirmation that names what lies inside it. The robot
@@ -177,7 +179,17 @@ have, as of 1.33.0. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG
     charging station; a zone recorded by driving is retraced where it was driven.
   - The recording starts on a straight stretch, the join onto the outline avoids short sharp pivots, and an outline
     survives a Bluetooth stall.
-  - The sync map follows the robot while it drives and can be pinch-zoomed.
+  - Every zone is driven exactly along its points by default, because a zone's edge is the path the mower took while
+    its boundary was driven or its points were placed on it. A switch on each zone ("Edge placed with the mower: drive
+    it exactly") turns it back to the older trace, half a chassis plus 15 cm inside the edge; the phone remembers the
+    zones switched off. An exact outline still bends round the charging station and the saved obstacles, the rest
+    staying on the points.
+  - The sync map follows the robot while it drives and can be pinch-zoomed, and the sync page shows the live front
+    camera.
+- **Drive the mower while correcting the map**: the map correction editor shows the mower live (a dot with a line for
+  its heading). A "Drive the mower" button opens a compact joystick deck (same supervision tick and stop rules as the
+  Manual control page), and a boundary point dragged within a fingertip of the mower lands exactly on its position:
+  drive a few metres, drop the next point on the mower, and so on.
 - **Record by driving**: holding the joystick straight back retraces the path and erases it, as in the Mammotion app; a
   tap hides a note over the map.
 - **Follow the mower while mowing** (map setting): the map zooms to about 12 m around the mower when a mowing starts.

@@ -217,6 +217,12 @@ task in progress. The editor opens full screen ("Local correction · the Mammoti
 selected it shows "Tap a zone or a no-go zone to correct" and the buttons **Drawn no-go**, **Shape no-go**,
 **Obstacle** and **Corrections (n)**. One finger moves the map, two fingers zoom and rotate.
 
+**Placing points with the mower (1.33.17-1.33.18).** The editor shows the mower live: a dot with a 45 cm line for its
+heading. **Drive the mower** opens a compact joystick deck under the map (tick "I am supervising the robot" first;
+releasing both joysticks stops it, and so does leaving the editor). A boundary point dragged within 28 dp of the mower
+snaps exactly onto its position, so an edge can be set by driving a few metres and dropping the next point on the
+mower. The sync then drives those points exactly ([map sync](map-sync.md)).
+
 | Action | Gesture |
 |---|---|
 | Pick a shape | tap a zone or a no-go (the no-go takes precedence over the zone containing it); tools **Points**, **Edge**, **Shape**, **Offset** |
