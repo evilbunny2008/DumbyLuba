@@ -36,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -120,8 +121,9 @@ fun MapSyncPage(robot: RobotBle, state: RobotUi, onClose: () -> Unit) {
     val run by robot.mapSync.state.collectAsState()
     var items by remember { mutableStateOf<List<SyncItem>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    val exact by robot.mapSyncExact.collectAsState()
     // Differences recomputed on every map or correction change, not during a sync (its own list is shown then).
-    LaunchedEffect(state.mammotionMap, state.mapCorrections, run.running) {
+    LaunchedEffect(state.mammotionMap, state.mapCorrections, run.running, exact) {
         if (run.running) return@LaunchedEffect
         error = null
         items = try { robot.mapSyncDifferences() } catch (e: Exception) { error = e.message ?: e.javaClass.simpleName; emptyList() }
@@ -131,7 +133,7 @@ fun MapSyncPage(robot: RobotBle, state: RobotUi, onClose: () -> Unit) {
         minOf(PathFollower.linearFor(state.trajectorySpeedPercent), MapSyncPlanner.TRACE_LINEAR) * MM_PER_UNIT / 1000.0, robotPoint, state.telemetry.heading,
         state.navTest.trail.map { Point(it.x, it.y) }.takeIf { run.phase == SyncPhase.RECORDING }.orEmpty(),
         onClose, onStart = { robot.mapSync.start(it) }, onStop = { robot.mapSync.stop() }, onReset = { robot.mapSync.reset() },
-        onDelete = { robot.mapSync.delete(it) })
+        onDelete = { robot.mapSync.delete(it) }, onExact = { item, on -> item.shapeId?.let { robot.setMapSyncExact(it, on) } })
 }
 
 /**
@@ -142,7 +144,7 @@ fun MapSyncPage(robot: RobotBle, state: RobotUi, onClose: () -> Unit) {
 @Composable
 fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: MapSyncRun, refusal: String?, speedMps: Double,
                    robotPoint: Point?, heading: Double?, trail: List<Point>, onClose: () -> Unit, onStart: (Set<String>) -> Unit,
-                   onStop: () -> Unit, onReset: () -> Unit, onDelete: (MapShape) -> Unit = {}) {
+                   onStop: () -> Unit, onReset: () -> Unit, onDelete: (MapShape) -> Unit = {}, onExact: (SyncItem, Boolean) -> Unit = { _, _ -> }) {
     val colors = MammotionColors
     var confirm by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<MapShape?>(null) }
@@ -175,7 +177,7 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
                 shown.isEmpty() -> StatusNote(if (map.complete) tr("No difference: the Mammotion map already holds your corrections.",
                     "Aucune différence : la carte Mammotion contient déjà vos corrections.")
                     else tr("Read the robot map first (Map sheet → Read the robot map).", "Lisez d'abord la carte du robot (feuille Carte → Lire la carte du robot)."), tone = NoteTone.INFO)
-                else -> DifferenceList(shown, run, speedMps)
+                else -> DifferenceList(shown, run, speedMps, onExact)
             }
             if (run.phase == SyncPhase.IDLE && items.orEmpty().isNotEmpty()) {
                 val meters = chosen.sumOf { it.traceM }
@@ -321,7 +323,7 @@ private fun RunPanel(run: MapSyncRun, onStop: () -> Unit, onReset: () -> Unit) {
 
 /** Differences with their tick (before the sync) or their state (during and after it). */
 @Composable
-private fun DifferenceList(items: List<SyncItem>, run: MapSyncRun, speedMps: Double) {
+private fun DifferenceList(items: List<SyncItem>, run: MapSyncRun, speedMps: Double, onExact: (SyncItem, Boolean) -> Unit) {
     val colors = MammotionColors
     val states = run.items.associateBy { it.item.key }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -349,6 +351,13 @@ private fun DifferenceList(items: List<SyncItem>, run: MapSyncRun, speedMps: Dou
                             style = MaterialTheme.typography.labelSmall, color = colors.TextSecondary)
                         (runItem?.note ?: item.refusal)?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                             color = if (runItem?.status == ItemStatus.DONE) colors.GreenDeep else colors.Danger) }
+                        // Zone edge placed by dropping its points on the mower: drive the points themselves (2026-12-05).
+                        if (item.kind == SyncKind.ZONE && item.shapeId != null && runItem == null) Row(verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.testTag("sync-exact-${item.key}")) {
+                            Text(tr("Edge placed with the mower: drive it exactly", "Bord placé avec le robot : le suivre exactement"),
+                                style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                            Switch(checked = item.exact, onCheckedChange = { onExact(item, it) }, enabled = !run.running)
+                        }
                         if (focused) item.warnings.forEach { Text("• $it", style = MaterialTheme.typography.labelSmall, color = colors.TextSecondary) }
                     }
                 }

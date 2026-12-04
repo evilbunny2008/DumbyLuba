@@ -2659,3 +2659,11 @@ Version 1.33.18: drive the mower from the map correction editor, and boundary po
   a fingertip, and switching to the manual page between points is slow. The editor now has a "Drive the mower" button
   that opens a compact joystick deck (same supervision tick and stop rules as the manual page; leaving the editor stops
   the robot), and a point dragged within 28 dp of the mower lands exactly on the mower's position.
+
+Version 1.33.19: the sync can drive a zone's points exactly, for edges placed with the mower.
+- User, 2026-12-05: "Back patio plus Driveway" was corrected by driving the mower and dropping each point on it, yet the
+  sync still said a part was narrower than the robot. The sync takes a zone edge as the physical edge and drives half a
+  chassis plus a margin inside it; points dropped on the mower are already its centre line, so the channel the mower
+  fits through came out 0.36-0.40 m wide. Each zone on the sync page now has "Edge placed with the mower: drive it
+  exactly" (kept on the phone, `MapSyncExact`): the trace is the points themselves (`MapSyncPlanner.exactTrace`), and
+  the drive checks see that zone as its points plus half the chassis (`exactGround`). Other zones are unchanged.

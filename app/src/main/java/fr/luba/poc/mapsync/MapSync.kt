@@ -89,6 +89,10 @@ data class SyncItem(
      * (-1122): the current zone is deleted first. Shown before the sync starts; never done without it.
      */
     val deletesFirst: Boolean = false,
+    /** Corrected-map shape this item records (for the per-zone [exact] choice). */
+    val shapeId: Long? = null,
+    /** Zone whose points are where the mower stood: [trace] is the points themselves ([MapSyncPlanner.exactTrace]). */
+    val exact: Boolean = false,
 ) {
     val possible: Boolean get() = refusal == null && trace.size >= 2
     val traceM: Double get() = trace.zipWithNext().sumOf { (a, b) -> a.distance(b) }
@@ -162,7 +166,7 @@ object MapSyncPlanner {
      */
     fun differences(raw: RobotMap, corrected: CorrectedMap, corrections: List<MapCorrection>, robot: RobotEnvelope = RobotEnvelope.active,
                     station: Point? = null, check: (List<Point>) -> String? = { null }, stationClearanceM: Double = STATION_CLEARANCE_M,
-                    obstacles: List<LocalObstacle> = emptyList()): List<SyncItem> {
+                    obstacles: List<LocalObstacle> = emptyList(), exact: Set<Long> = emptySet()): List<SyncItem> {
         if (!raw.complete || raw.source.contains("DÉMONSTRATION", true)) return emptyList()
         val applied = corrections.filter { it.enabled && corrected.status[it.id]?.applied == true }
         val byShape = LinkedHashMap<Long, MutableList<Long>>()
@@ -173,11 +177,11 @@ object MapSyncPlanner {
             val shape = current[id] ?: return@mapNotNull null
             val kind = SyncKind.of(shape) ?: return@mapNotNull null
             if (MapCorrections.isAdded(id)) item("create:$id", SyncAction.CREATE, kind, shape, null, ids, robot, station, check, stationClearanceM,
-                driven = applied.any { it is AddedZone && it.shapeId == id && it.driven }, obstacles = obstacles)
+                driven = applied.any { it is AddedZone && it.shapeId == id && it.driven }, obstacles = obstacles, exact = id in exact)
             else {
                 val before = original[id] ?: return@mapNotNull null
                 if (kind == SyncKind.PASSAGE || changedArea(before.points, shape.points) < MIN_CHANGE_M2) null
-                else item("replace:$id", SyncAction.REPLACE, kind, shape, before, ids, robot, station, check, stationClearanceM, obstacles = obstacles)
+                else item("replace:$id", SyncAction.REPLACE, kind, shape, before, ids, robot, station, check, stationClearanceM, obstacles = obstacles, exact = id in exact)
             }
         }
         return ordered(items.map { item -> if (needsDeleteFirst(raw, item)) item.copy(deletesFirst = true, warnings = item.warnings + tr(
@@ -206,7 +210,8 @@ object MapSyncPlanner {
 
     private fun item(key: String, action: SyncAction, kind: SyncKind, shape: MapShape, previous: MapShape?, ids: List<Long>,
                      robot: RobotEnvelope, station: Point?, check: (List<Point>) -> String?, clearanceM: Double, driven: Boolean = false,
-                     obstacles: List<LocalObstacle> = emptyList()): SyncItem {
+                     obstacles: List<LocalObstacle> = emptyList(), exact: Boolean = false): SyncItem {
+        val exactZone = exact && kind == SyncKind.ZONE
         val name = MapCorrections.shapeName(shape)
         val title = when (kind) {
             SyncKind.ZONE -> if (shape.name.isBlank()) kind.label else "${kind.label} · $name"
@@ -226,20 +231,55 @@ object MapSyncPlanner {
         val warnings = buildList {
             if (action == SyncAction.REPLACE && kind == SyncKind.ZONE) add(tr("Recorded again in full: the robot gives it a new identifier, Mammotion schedules of this zone must be set again",
                 "Réenregistrée en entier : le robot lui donne un nouvel identifiant, les plannings Mammotion de cette zone sont à refaire"))
-            if (kind == SyncKind.ZONE && driven) add(tr("Driven again where it was recorded by driving",
+            if (exactZone) add(tr("Edge placed with the mower: driven exactly along its points, no inset, width not checked",
+                "Bord placé avec le robot : parcouru exactement sur ses points, sans retrait, largeur non vérifiée"))
+            else if (kind == SyncKind.ZONE && driven) add(tr("Driven again where it was recorded by driving",
                 "Parcourue à nouveau là où elle a été enregistrée en pilotant"))
             else if (kind == SyncKind.ZONE) add(tr("Ends ${(TRACE_MARGIN_M * 100).toInt()} cm inside the corrected outline (safety margin of the moves), corners rounded like the border laps",
                 "Finit ${(TRACE_MARGIN_M * 100).toInt()} cm en retrait du contour corrigé (marge de sécurité des déplacements), angles arrondis comme les tours de bordure"))
         }
-        val trace = try { trace(kind, shape.points, robot, station, clearanceM, driven, obstacles) } catch (e: IllegalArgumentException) {
-            return SyncItem(key, action, kind, title, detail, shape.points, previous, ids, emptyList(), e.message, warnings)
-        }
+        val trace = try { if (exactZone) exactTrace(shape.points) else trace(kind, shape.points, robot, station, clearanceM, driven, obstacles) }
+            catch (e: IllegalArgumentException) {
+                return SyncItem(key, action, kind, title, detail, shape.points, previous, ids, emptyList(), e.message, warnings, shapeId = shape.id, exact = exactZone)
+            }
         val refusal = station?.takeIf { s -> distanceTo(trace, s) < clearanceM }?.let {
             tr("The outline passes less than ${MapCorrections.meters(clearanceM)} m from the charging station: record it with the Mammotion app",
                 "Le contour passe à moins de ${MapCorrections.meters(clearanceM)} m de la station de charge : enregistrez-le avec l'app Mammotion")
         } ?: check(trace)?.let { tr("The robot cannot drive this outline: $it", "Le robot ne peut pas parcourir ce contour : $it") }
-        return SyncItem(key, action, kind, title, detail, shape.points, previous, ids, if (refusal == null) trace else emptyList(), refusal, warnings)
+        return SyncItem(key, action, kind, title, detail, shape.points, previous, ids, if (refusal == null) trace else emptyList(), refusal, warnings,
+            shapeId = shape.id, exact = exactZone)
     }
+
+    /**
+     * Trace of a zone whose points were placed where the mower stood (2026-12-05, user: the edge was set by driving the
+     * mower and dropping each point on it): the robot centre drives the points themselves, closed on the first one.
+     * [trace] would put the centre another half width plus a margin inside, and a channel the mower fits through came
+     * out 0.36-0.40 m wide, "narrower than the robot".
+     */
+    fun exactTrace(points: List<Point>): List<Point> {
+        val open = points.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
+            .let { if (it.size > 1 && it.first().distance(it.last()) <= 0.01) it.dropLast(1) else it }
+        require(open.size >= 3) { tr("Outline incomplete", "Contour incomplet") }
+        return open + open.first()
+    }
+
+    /**
+     * Ground a mower-placed zone ([exactTrace]) really covers: its points are the robot centre, so the chassis reaches half
+     * a width beyond them, plus the edge gap of the drive check. Used instead of the points by the drive checks.
+     */
+    fun exactGround(points: List<Point>, robot: RobotEnvelope = RobotEnvelope.active): List<Point> {
+        val grown = BufferOp.bufferOp(valid(polygon(points)), robot.halfWidthM + NARROW_CLEARANCE_M + NARROW_SIMPLIFY_M,
+            BufferParameters(8, BufferParameters.CAP_ROUND, BufferParameters.JOIN_ROUND, 3.0))
+        val outer = (0 until grown.numGeometries).map { grown.getGeometryN(it) }.filterIsInstance<Polygon>().maxByOrNull { it.area }
+            ?: return points
+        return outer.exteriorRing.coordinates.dropLast(1).map { Point(it.x, it.y) }
+    }
+
+    /** [map] with each zone of [exact] widened to the ground its mower-placed points cover ([exactGround]). */
+    fun withExactGround(map: RobotMap, exact: Set<Long>, robot: RobotEnvelope = RobotEnvelope.active): RobotMap =
+        if (exact.isEmpty()) map else map.copy(shapes = map.shapes.map { s ->
+            if (s.id in exact && SyncKind.of(s) == SyncKind.ZONE) s.copy(points = exactGround(s.points, robot)) else s
+        })
 
     /**
      * Path of the robot centre that makes the robot record [outline]: a zone boundary is the outer side of the chassis

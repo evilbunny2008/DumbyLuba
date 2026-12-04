@@ -1948,6 +1948,15 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     /** Reason why the sync cannot start now, null if it can. */
     fun mapSyncRefusal(): String? = MapSyncLink().refusal()
 
+    /** Zones whose edge was placed with the mower: the sync drives their points exactly ([MapSyncExact]). */
+    val mapSyncExact = kotlinx.coroutines.flow.MutableStateFlow(fr.luba.poc.mapsync.MapSyncExact.load(getApplication()))
+    fun setMapSyncExact(shapeId: Long, on: Boolean) {
+        mapSyncExact.value = fr.luba.poc.mapsync.MapSyncExact.set(getApplication(), shapeId, on)
+    }
+
+    /** Corrected map for the sync's drive checks: mower-placed zones cover their points plus half the chassis. */
+    private fun syncPlanningMap(map: RobotMap): RobotMap = MapSyncPlanner.withExactGround(map, mapSyncExact.value)
+
     /** Last reply of the robot to a map writing command (logged, shown by the sync page). */
     private fun mapSyncReply(nav: MctrlNavProto.MctlNav) {
         if (!mapSync.state.value.running) return
@@ -1995,7 +2004,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         private fun accesses(map: RobotMap): List<List<Point>> = runCatching { BaseStore(getApplication(), map).accesses() }.getOrDefault(emptyList())
 
         private fun check(map: RobotMap, obstacles: List<LocalObstacle>, accesses: List<List<Point>>): (List<Point>) -> String? = { trace ->
-            try { PointPlanner.tracePlan(map, trace, obstacles, accesses, edgeM = MapSyncPlanner.NARROW_CLEARANCE_M); null }
+            try { PointPlanner.tracePlan(syncPlanningMap(map), trace, obstacles, accesses, edgeM = MapSyncPlanner.NARROW_CLEARANCE_M); null }
             catch (e: IllegalArgumentException) { e.message ?: e.javaClass.simpleName }
             catch (e: IllegalStateException) { e.message ?: e.javaClass.simpleName }
         }
@@ -2007,7 +2016,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             val accesses = accesses(ui.robotMap)
             return withContext(Dispatchers.Default) {
                 MapSyncPlanner.differences(ui.mammotionMap, ui.correctedMap, ui.mapCorrections, station = station,
-                    check = check(ui.robotMap, ui.obstacles, accesses), stationClearanceM = clearance, obstacles = ui.obstacles)
+                    check = check(ui.robotMap, ui.obstacles, accesses), stationClearanceM = clearance, obstacles = ui.obstacles,
+                    exact = mapSyncExact.value)
             }
         }
 
@@ -2094,14 +2104,14 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 
         override fun firstDrivable(paths: List<List<Point>>): Int? {
             val ui = state.value
-            val routes = try { PointPlanner.traceRoutes(ui.robotMap, ui.obstacles, accesses(ui.robotMap)) }
+            val routes = try { PointPlanner.traceRoutes(syncPlanningMap(ui.robotMap), ui.obstacles, accesses(ui.robotMap)) }
                 catch (e: IllegalArgumentException) { event("map_sync_join_refused", e.message ?: "routes"); return null }
             return paths.indexOfFirst { path -> runCatching { routes.requirePath(path) }.isSuccess }.takeIf { it >= 0 }
         }
 
         override suspend fun driveExact(path: List<Point>): String? {
             val ui = state.value
-            val plan = try { PointPlanner.tracePlan(ui.robotMap, path, ui.obstacles, accesses(ui.robotMap)) }
+            val plan = try { PointPlanner.tracePlan(syncPlanningMap(ui.robotMap), path, ui.obstacles, accesses(ui.robotMap)) }
                 catch (e: IllegalArgumentException) { return e.message ?: e.javaClass.simpleName }
                 catch (e: IllegalStateException) { return e.message ?: e.javaClass.simpleName }
             // Straight join ending on the outline (half a chassis + 15 cm from the element): faced in place first, an arc
@@ -2114,7 +2124,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             val ui = state.value
             // Joined beforehand: the robot stands on the start (arrival tolerance); a short link is only added beyond it.
             val path = if (here.distance(trace.first()) > 0.3) listOf(here) + trace else trace
-            val plan = try { PointPlanner.tracePlan(ui.robotMap, path, ui.obstacles, accesses(ui.robotMap), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M) }
+            val plan = try { PointPlanner.tracePlan(syncPlanningMap(ui.robotMap), path, ui.obstacles, accesses(ui.robotMap), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M) }
                 catch (e: IllegalArgumentException) { return e.message ?: e.javaClass.simpleName }
                 catch (e: IllegalStateException) { return e.message ?: e.javaClass.simpleName }
             // Faced along the first edge in place first: the join leaves the robot at up to 25° from the outline, and the
