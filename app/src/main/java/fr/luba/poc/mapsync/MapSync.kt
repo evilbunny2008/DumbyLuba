@@ -238,7 +238,7 @@ object MapSyncPlanner {
             else if (kind == SyncKind.ZONE) add(tr("Ends ${(TRACE_MARGIN_M * 100).toInt()} cm inside the corrected outline (safety margin of the moves), corners rounded like the border laps",
                 "Finit ${(TRACE_MARGIN_M * 100).toInt()} cm en retrait du contour corrigé (marge de sécurité des déplacements), angles arrondis comme les tours de bordure"))
         }
-        val trace = try { if (exactZone) exactTrace(shape.points, station, clearanceM) else trace(kind, shape.points, robot, station, clearanceM, driven, obstacles) }
+        val trace = try { if (exactZone) exactTrace(shape.points, station, clearanceM, obstacles, robot) else trace(kind, shape.points, robot, station, clearanceM, driven, obstacles) }
             catch (e: IllegalArgumentException) {
                 return SyncItem(key, action, kind, title, detail, shape.points, previous, ids, emptyList(), e.message, warnings, shapeId = shape.id, exact = exactZone)
             }
@@ -256,7 +256,8 @@ object MapSyncPlanner {
      * [trace] would put the centre another half width plus a margin inside, and a channel the mower fits through came
      * out 0.36-0.40 m wide, "narrower than the robot".
      */
-    fun exactTrace(points: List<Point>, station: Point? = null, stationClearanceM: Double = STATION_CLEARANCE_M): List<Point> {
+    fun exactTrace(points: List<Point>, station: Point? = null, stationClearanceM: Double = STATION_CLEARANCE_M,
+                   obstacles: List<LocalObstacle> = emptyList(), robot: RobotEnvelope = RobotEnvelope.active): List<Point> {
         fun closed(ring: List<Point>): List<Point> {
             val open = ring.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
                 .let { if (it.size > 1 && it.first().distance(it.last()) <= 0.01) it.dropLast(1) else it }
@@ -264,12 +265,15 @@ object MapSyncPlanner {
             return open + open.first()
         }
         val ring = closed(points)
-        // Still bent round the charging station like any outline (2026-12-05: the patio's east end is 0.65 m from it), the
-        // rest kept on the points: an arc of the station disc replaces the part inside it, no rounding that would close a
+        // Still bent round the charging station and the saved obstacles like any outline (2026-12-05: the patio's east end
+        // is 0.65 m from the station and 0.22 m from a chair the camera saved; user: obstacles are mapped around), the
+        // rest kept on the points: an arc of each disc replaces the part inside it, no rounding that would close a
         // channel only as wide as the mower.
-        val s = station?.takeIf { distanceTo(ring, it) < stationClearanceM } ?: return ring
-        val disc = factory.createPoint(Coordinate(s.x, s.y)).buffer(stationClearanceM + STATION_BEND_MARGIN_M, 16)
-        val rest = OverlayNGRobust.overlay(valid(polygon(ring)), disc, OverlayNG.DIFFERENCE)
+        fun disc(at: Point, radius: Double) = factory.createPoint(Coordinate(at.x, at.y)).buffer(radius, 16)
+        val discs = listOfNotNull(station?.takeIf { distanceTo(ring, it) < stationClearanceM }?.let { disc(it, stationClearanceM + STATION_BEND_MARGIN_M) }) +
+            obstacles.map { Point(it.x, it.y) to obstacleClearanceM(it, robot) }.filter { (at, r) -> distanceTo(ring, at) < r }.map { (at, r) -> disc(at, r) }
+        if (discs.isEmpty()) return ring
+        val rest = OverlayNGRobust.overlay(valid(polygon(ring)), OverlayNGRobust.union(discs), OverlayNG.DIFFERENCE)
         val main = (0 until rest.numGeometries).map { rest.getGeometryN(it) }.filterIsInstance<Polygon>().maxByOrNull { it.area }
         require(main != null && main.area > 0.5) {
             tr("The outline lies around the charging station: record it with the Mammotion app", "Le contour entoure la station de charge : enregistrez-le avec l'app Mammotion")
@@ -278,11 +282,13 @@ object MapSyncPlanner {
     }
 
     /**
-     * Ground a mower-placed zone ([exactTrace]) really covers: its points are the robot centre, so the chassis reaches half
-     * a width beyond them, plus the edge gap of the drive check. Used instead of the points by the drive checks.
+     * Ground a mower-placed zone ([exactTrace]) really covers: its points are the robot centre, so the chassis reaches its
+     * turning reach beyond them (corners swing out when it turns at a point: 2026-12-05, half a width only was refused as
+     * "chassis collision during the turn" at the west corner of "Back patio plus Driveway"), plus the edge gap of the
+     * drive check. Used instead of the points by the drive checks.
      */
     fun exactGround(points: List<Point>, robot: RobotEnvelope = RobotEnvelope.active): List<Point> {
-        val grown = BufferOp.bufferOp(valid(polygon(points)), robot.halfWidthM + NARROW_CLEARANCE_M + NARROW_SIMPLIFY_M,
+        val grown = BufferOp.bufferOp(valid(polygon(points)), max(robot.halfWidthM, robot.turnClearanceM) + NARROW_CLEARANCE_M + NARROW_SIMPLIFY_M,
             BufferParameters(8, BufferParameters.CAP_ROUND, BufferParameters.JOIN_ROUND, 3.0))
         val outer = (0 until grown.numGeometries).map { grown.getGeometryN(it) }.filterIsInstance<Polygon>().maxByOrNull { it.area }
             ?: return points

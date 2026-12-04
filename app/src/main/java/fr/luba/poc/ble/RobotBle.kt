@@ -1973,9 +1973,10 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         override fun refusal(): String? {
             val ui = state.value
             return when {
-                !ModelSupport.motionValidated(ui.selected?.name) -> tr("Writing to the robot map is reserved for a validated LUBA 2 (Luba-VS, Luba-VP)",
+                // Only for a known robot: with the mower off nothing is selected, and "connect" is the real reason (2026-12-05).
+                ui.selected != null && !ModelSupport.motionValidated(ui.selected?.name) -> tr("Writing to the robot map is reserved for a validated LUBA 2 (Luba-VS, Luba-VP)",
                     "L'écriture dans la carte du robot est réservée à un LUBA 2 validé (Luba-VS, Luba-VP)")
-                gatt == null || !ui.ready || closing -> tr("Connect the robot (Bluetooth or gateway) first", "Connectez d'abord le robot (Bluetooth ou passerelle)")
+                ui.selected == null || gatt == null || !ui.ready || closing -> tr("Connect the robot (Bluetooth or gateway) first", "Connectez d'abord le robot (Bluetooth ou passerelle)")
                 !ui.mammotionMap.complete || ui.mammotionMap.source.contains("DÉMONSTRATION", true) -> tr("Read the robot map first", "Lisez d'abord la carte du robot")
                 ui.mapLoading -> tr("Wait for the end of the map reading", "Attendez la fin de la lecture de la carte")
                 ui.robotRoute.running || ui.mowing.active || ui.navTest.running || navJob != null || ui.manualActive || ui.driven != null ||

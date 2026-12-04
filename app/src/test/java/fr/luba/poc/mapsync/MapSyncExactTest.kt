@@ -54,4 +54,16 @@ class MapSyncExactTest {
         // Away from the station the points are kept.
         assertTrue(Point(0.0, 0.0) in trace && Point(0.0, 0.38) in trace)
     }
+
+    /** A saved obstacle beside a mower-placed edge is driven round, the rest of the points kept. */
+    @Test fun theExactTraceBendsRoundASavedObstacle() {
+        Geometry.useRobot("Yuka-MNLKJ5Z6")
+        val wide = listOf(Point(0.0, 0.0), Point(6.0, 0.0), Point(6.0, 3.0), Point(0.0, 3.0))
+        val chair = fr.luba.poc.obstacles.LocalObstacle(id = "c", kind = fr.luba.poc.obstacles.ObstacleKind.OTHER, x = 3.0, y = -0.2,
+            radiusM = 0.25, marginM = 0.2, createdAtMs = 0, updatedAtMs = 0)
+        val clearance = MapSyncPlanner.obstacleClearanceM(chair)
+        val trace = MapSyncPlanner.exactTrace(wide, obstacles = listOf(chair))
+        assertTrue(trace.all { it.distance(Point(3.0, -0.2)) >= clearance - 0.01 })
+        assertTrue(Point(0.0, 3.0) in trace && Point(6.0, 3.0) in trace)
+    }
 }

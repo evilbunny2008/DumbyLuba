@@ -2667,3 +2667,12 @@ Version 1.33.19: the sync can drive a zone's points exactly, for edges placed wi
   fits through came out 0.36-0.40 m wide. Each zone on the sync page now has "Edge placed with the mower: drive it
   exactly" (kept on the phone, `MapSyncExact`): the trace is the points themselves (`MapSyncPlanner.exactTrace`), and
   the drive checks see that zone as its points plus half the chassis (`exactGround`). Other zones are unchanged.
+
+Version 1.33.20: exact outlines bend round the station and saved obstacles; clearer sync refusal with the mower off.
+- 2026-12-05, "Back patio plus Driveway" with "drive it exactly": its east end is 0.65 m from the charging station and
+  0.22 m from furniture the camera saved, and its west corner was refused as "chassis collision during the turn". The
+  exact trace now replaces the part inside each station or obstacle disc by an arc of it (the rest stays on the points,
+  `MapSyncPlanner.exactTrace`), and the drive checks give a mower-placed zone the chassis turning reach beyond its
+  points, not half a width (`exactGround`).
+- User: with the mower switched off the sync page said writing to the robot map is reserved for a validated LUBA 2. Nothing
+  is selected then; the model check now applies to a known robot only, and the page asks to connect the robot.
