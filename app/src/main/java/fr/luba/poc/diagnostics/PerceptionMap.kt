@@ -8,6 +8,14 @@ import fr.luba.poc.proto.LubaMsgProto.LubaMsg
  * return to base was requested: a 40-byte lossless WebP image of 61 × 31 pixels, entirely black. Perception
  * therefore runs while the firmware navigates by itself; the meaning of the pixels (grid around the robot, cell
  * size, colours) is still unknown. Kept outside the sensor capture: the message arrives without any subscription.
+ *
+ * Yuka mini (firmware 1.30.37.5), 2026-12-03 22:28, map sync outline driven in the recording state: 167 frames in 68 s
+ * (2–3 per second), 61 × 31 RGB in the Cityscapes palette, read as semantic classes: black unseen, (152,251,152)
+ * terrain (lawn), (107,142,35) vegetation, (244,35,232) sidewalk (paving, driveway), (250,170,30) "traffic light",
+ * presumably reused for obstacles (unconfirmed). Projecting every frame onto the map under each candidate geometry,
+ * the frames agree best with a grid fixed to the robot: robot at the bottom centre (row 31, column 30), forward up,
+ * not mirrored. Cell size not established (5 cm fits best, but that score favours small cells), and the pot the robot
+ * pushed at 22:29 did not clearly show as obstacle cells: it may lie in the blind area before the visible fan.
  */
 class PerceptionMapFrame(
     val image: ByteArray, val info: PerceptionImage.Info, val receivedAt: Long, val count: Long,

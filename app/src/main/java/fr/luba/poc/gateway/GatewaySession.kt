@@ -7,6 +7,7 @@ import fr.luba.poc.gateway.GatewayProtocol.Frame
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.PhoneGravity
 import fr.luba.poc.vision.GatewayVision
+import fr.luba.poc.vision.KnownDiscs
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
@@ -123,7 +124,13 @@ class GatewaySession(
                     GatewayProtocol.CLOSE -> { intentional = true; break }
                     LegFrames.LEG_HELLO -> legPilot = true
                     LegFrames.LEG_ACCESSORY -> if (attached) robot.accessory(pilot, frame.payload)
-                    GatewayProtocol.VISION -> { visionArmed = frame.payload.firstOrNull() == 1.toByte(); GatewayVision.pilotArmed(visionArmed) }
+                    GatewayProtocol.VISION -> {
+                        visionArmed = frame.payload.firstOrNull() == 1.toByte()
+                        // Saved obstacles after the armed byte (pilot 1.33.8 on); an older pilot sends none.
+                        GatewayVision.knownDiscs = if (frame.payload.size > 1)
+                            KnownDiscs.decode(frame.payload.copyOfRange(1, frame.payload.size).toString(Charsets.UTF_8)) else emptyList()
+                        GatewayVision.pilotArmed(visionArmed)
+                    }
                     else -> {
                         // Autonomous tracking: only once the robot link was opened by this pilot, which announced it.
                         if (attached && legPilot && robot.autonomy.onFrame(frame.type, frame.payload)) Unit
@@ -136,7 +143,7 @@ class GatewaySession(
                 "Pilote déconnecté : ${error.message ?: error.javaClass.simpleName}"))
         } finally {
             finished = true
-            if (visionArmed) { visionArmed = false; GatewayVision.pilotArmed(false) }
+            if (visionArmed) { visionArmed = false; GatewayVision.knownDiscs = emptyList(); GatewayVision.pilotArmed(false) }
             if (attached) {
                 val detached = robot.detachWithResult(pilot, emergency = !intentional)
                 val outcome = detached.outcome

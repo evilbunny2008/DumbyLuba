@@ -38,6 +38,8 @@ import kotlinx.coroutines.withContext
  */
 @SuppressLint("MissingPermission")
 internal class NavigationRunner(private val host: RobotBle) {
+    /** Robot turning against its steering during map navigation ([fr.luba.poc.maintenance.CasterDrift]). */
+    private val casterDrift = fr.luba.poc.maintenance.CasterDrift.Detector()
     // Host members used here (forwarders keep the moved code unchanged).
     private fun update(block: (RobotUi) -> RobotUi) = host.update(block)
     private fun event(kind: String, text: String, fields: Map<String, Any?> = emptyMap()) = host.event(kind, text, fields)
@@ -722,6 +724,7 @@ internal class NavigationRunner(private val host: RobotBle) {
                     } else if (motionGap <= 1500) motionStarvedLogged = false
                     host.send(commands.movement(linear,angular), "NAV_MAP_MOVE linear=$linear angular=$angular point=$index")
                     reckoning.sent(now,linear,angular)
+                    casterDrift.update(now,linear,angular,reportedHeading)?.let { host.casterDrift(it, "pilot") }
                     delay(200)
                 }
                 if (localIncidentPending || recovery != null) continue

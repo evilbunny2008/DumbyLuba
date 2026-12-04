@@ -56,6 +56,8 @@ import kotlinx.coroutines.withContext
  */
 @SuppressLint("MissingPermission")
 internal class RouteOrchestrator(private val host: RobotBle) {
+    /** Robot turning against its steering during local tracking ([fr.luba.poc.maintenance.CasterDrift]). */
+    private val casterDrift = fr.luba.poc.maintenance.CasterDrift.Detector()
     // Host members used here (forwarders keep the moved code unchanged).
     private fun update(block: (RobotUi) -> RobotUi) = host.update(block)
     private fun event(kind: String, text: String, fields: Map<String, Any?> = emptyMap()) = host.event(kind, text, fields)
@@ -189,6 +191,12 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             override fun gatewayEvent(kind: String, text: String, fields: Map<String, Any?>) {
                 host.event("gateway_leg_$kind", text, fields)
                 if (kind == GatewayDetachment.EVENT) handler.post { alerts.gatewayDetached(text, fields) }
+                if (kind == fr.luba.poc.maintenance.CasterDrift.EVENT) {
+                    val side = fr.luba.poc.maintenance.CasterDrift.Side.entries.firstOrNull { it.name == fields["side"] }
+                    val against = (fields["againstDeg"] as? Number)?.toDouble()
+                    if (side != null && against != null) host.casterDrift(fr.luba.poc.maintenance.CasterDrift.Episode(Clock.now(), side, against,
+                        (fields["durationMs"] as? Number)?.toLong() ?: 0L, (fields["angular"] as? Number)?.toInt() ?: 0), "gateway", logged = true)
+                }
                 // Slide measured by the gateway during a pivot: same learning as with local tracking.
                 if (kind == LegRunner.PIVOT_SLIDE_EVENT) {
                     fun num(key: String) = (fields[key] as? Number)?.toDouble()
@@ -1019,6 +1027,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 if (now>=queryAt) { host.send(commands.errorQuery(),"ROUTE_ERRORS"); queryAt=now+500 }
                 host.send(commands.movement(linear,angular),"ROUTE_MOVE ${follower.index} $linear $angular")
                 routeReckoning.sent(now,linear,angular)
+                casterDrift.update(now,linear,angular,reportedHeading)?.let { host.casterDrift(it, "pilot") }
                 delay(200)
             } } finally { routeBypassArmed = false }
             host.purgeQueuedCommands(); host.send(commands.stop(), "ROUTE_SEGMENT_STOP")
@@ -1831,7 +1840,9 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             routeEdgeLimits.clear()
             routeContact = null
             if (initiallyDocked) {
-                if (host.autonomousLegsAvailable()) legs.prefetch(host.viewModelScope, listOf(RobotRoute.heightSegment(routeEdges, 0, heightMm, cutting)), listOf(missionRoutes.physicalSurface, (routePhysicalRoutes ?: missionRoutes).physicalSurface))
+                // Nothing to send ahead for "Leave the station" (no edges): heightSegment requires one (2026-12-03 22:14,
+                // the exit through the gateway failed at once with "Failed requirement.").
+                if (host.autonomousLegsAvailable() && routeEdges.isNotEmpty()) legs.prefetch(host.viewModelScope, listOf(RobotRoute.heightSegment(routeEdges, 0, heightMm, cutting)), listOf(missionRoutes.physicalSurface, (routePhysicalRoutes ?: missionRoutes).physicalSurface))
                 bladesOff()
                 // Leave the base for any route started while charging (mowing, survey, painted-zone or border debug mowing):
                 // immediately if the battery is enough, after recharging otherwise.

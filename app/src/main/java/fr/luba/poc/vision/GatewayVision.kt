@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import fr.luba.poc.Clock
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.Point
+import fr.luba.poc.obstacles.RobotEnvelope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -128,6 +129,13 @@ object GatewayVision {
     @Volatile var autonomyRunning: () -> Boolean = { false }
     /** Robot position if fresh, from the gateway's robot link (null: unknown). */
     @Volatile var position: () -> Point? = { null }
+    /** Robot heading (map convention, degrees) with a fresh position, null if unknown. */
+    @Volatile var heading: () -> Double? = { null }
+    /** Saved obstacles the pilot's plans go round ([KnownDiscs]): furniture placed on one of them does not stop the robot. */
+    @Volatile var knownDiscs: List<KnownDiscs.Disc> = emptyList()
+    /** Detections of furniture already planned round, since the app started (shown on the gateway). */
+    @Volatile var plannedSkipped = 0L
+        private set
     private val track = MotionTrack()
 
     /** Stop written by the gateway's robot link (wire text for the pilot). */
@@ -180,7 +188,13 @@ object GatewayVision {
         // planned again round it, 2026-12-03) is not a reason to stop. Unknown position: watched as before.
         val here = position()
         if (here != null) track.add(here, now)
-        val seen = if (here == null || track.moving(now)) detections else emptyList()
+        val moving = if (here == null || track.moving(now)) detections else emptyList()
+        val discs = knownDiscs
+        val seen = if (discs.isEmpty() || moving.isEmpty()) moving else {
+            val h = heading()
+            moving.filterNot { ObstacleRules.blocking(it) && KnownDiscs.planned(it, discs, here, h, RobotEnvelope.active.frontM) }
+                .also { if (it.size < moving.size) plannedSkipped += moving.size - it.size }
+        }
         when (val decision = watch.frame(seen, frameAt, now)) {
             ObstacleWatch.Decision.None -> Unit
             is ObstacleWatch.Decision.Stop -> {

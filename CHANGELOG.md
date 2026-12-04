@@ -2591,3 +2591,40 @@ instead of "Collision lock after a contact".
 - 2026-12-03 18:56: the robot was stopped on the patio, beyond the mapped zones, and "Recharge" was refused with
   "Collision lock after a contact", though nothing had touched it. The message now says the robot is outside the task
   area (or held after a contact) and to drive it back onto a mapped zone with Manual control or carry it to the dock.
+
+Version 1.33.9: the gateway's camera no longer stops the robot for furniture it has already saved and the plans go round.
+- 2026-12-03 18:54: the patio chair stopped a map sync, was saved, and the outline of "Back patio plus Driveway" was
+  planned again round it; the retry stopped again for the same chair beside the path (the camera's band ahead is
+  wider than the plan's clearance). The pilot now hands the gateway its saved obstacles with the camera watch's arming
+  frame; a chair, bench, couch, pot plant or hydrant the camera places on one of them is passed. Anything new, moved,
+  living or a vehicle still stops the robot, as does furniture when the position or heading is unknown; the bumper is
+  unchanged. The gateway's camera card counts the furniture passed this way.
+
+Version 1.33.10: "Leave the station" works again when the gateway tracks the routes.
+- 2026-12-03 22:14: "Leave the station" stopped at once with "Route interrupted: Failed requirement.", robot still on
+  the base. Before leaving, the route's first segment is sent ahead to the gateway; leaving the station has no segment
+  and the cut-out of the first one requires at least one. Nothing is sent ahead for it now.
+
+Version 1.33.11: the gateway's camera no longer stops the robot for a "bird".
+- 2026-12-03 22:23: a twig on the gravel, lit by the headlamp, was a "bird" (54 %) and stopped the map sync of "Back
+  patio plus Driveway" on the driveway; a real bird flies off long before the mower reaches it. The same sync drove
+  past the saved patio chair without stopping (1.33.9).
+
+Version 1.33.12: the gateway's camera stops the robot for a pot the model calls a "vase", and saves it like furniture.
+- 2026-12-03 22:29: during the map sync of "Back patio plus Driveway" the robot pushed a large pot on a wheeled saucer
+  at a bend of the driveway; neither the camera nor the bumper (the saucer rolls away) stopped it, only the corridor
+  check did. Run on the frame afterwards, the gateway's model scored the pot "potted plant" 0.26 to 0.46 and a bucket
+  beside it "vase" 0.48. "vase" now stops the robot and is saved as an obstacle the outlines go round.
+
+Version 1.33.13: drives ride out a short pause of the robot's reports; front caster reminder.
+- 2026-12-04 morning, in daylight: four drives from the dock (map sync, washing spot) were abandoned before the robot
+  moved, each within 1–3 s of its front camera starting from cold: robot reports stopped for 4.7–4.9 s ("Robot state /
+  Position missing or stale") or the robot ignored the exit commands for 3 s ("Station exit stuck for 3 s"). The same
+  drive went through a minute later with the stream already up. The gateway's tracking now stops the robot and waits up
+  to 8 s for the reports (twice per tracking at most, blades OFF only; `report_stall_hold` events) and gives the robot 6 s
+  to start moving off its station before the 3 s blockage rule applies. `ReportStallTest`.
+- 2026-12-04 09:34: recording an outline, the robot turned right at 8°/s for 3 s while steered fully left, then would not
+  pivot left: the front casters were clogged. Every drive (gateway, map navigation, local tracking) now notes a robot
+  turning at least 6° against a sustained steering command for 2 s (`caster_drift`); after 3 such drifts the same way
+  in 14 days (at least 3 in 4 of them) a "Front casters to clean" alert is raised (notification only while mowing, as
+  every alert), and Service → Maintenance shows the drifts with a "Casters cleaned" button. `CasterDriftTest`.

@@ -7,6 +7,7 @@ import fr.luba.poc.ble.RobotLink
 import fr.luba.poc.gateway.GatewayProtocol.Frame
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.RobotTilt
+import fr.luba.poc.vision.KnownDiscs
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
@@ -104,8 +105,12 @@ class GatewayLink private constructor(private val host: String, private val port
     /** Automatic drive in progress: the gateway's camera watch is armed. Sent on change and again after a reconnection. */
     @Volatile var visionArmed = false
         set(value) { if (field != value) { field = value; pushVision() } }
+    /** Saved obstacles the plans go round ([KnownDiscs]), sent after the armed byte; re-sent on change while armed. */
+    @Volatile var visionDiscs: List<KnownDiscs.Disc> = emptyList()
+        set(value) { if (field != value) { field = value; if (visionArmed) pushVision() } }
     private fun pushVision() {
-        if (!closed && supportsVision) outbox.offer(Frame(GatewayProtocol.VISION, byteArrayOf(if (visionArmed) 1 else 0)))
+        if (!closed && supportsVision) outbox.offer(Frame(GatewayProtocol.VISION,
+            byteArrayOf(if (visionArmed) 1 else 0) + KnownDiscs.encode(visionDiscs).toByteArray(Charsets.UTF_8)))
     }
 
     /** Sends the pilot settings; no effect if the gateway does not know them (no unknown frame sent). */

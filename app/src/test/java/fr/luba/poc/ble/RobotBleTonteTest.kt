@@ -171,7 +171,7 @@ class RobotBleTonteTest {
         bench.sim.selfCheck = 25
         bench.advance(1500)
         assertFalse(bench.ble.startRobotRoute(engine, cutting = true, heightMm = 60))
-        assertTrue(bench.state.robotRoute.status, bench.state.robotRoute.status.contains("collision"))
+        assertTrue(bench.state.robotRoute.status, bench.state.robotRoute.status.contains("self-check 25"))
         bench.sim.selfCheck = 0
         bench.advance(1500)
         assertTrue(bench.dump(), bench.ble.startRobotRoute(engine, cutting = true, heightMm = 60))

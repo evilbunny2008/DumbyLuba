@@ -46,6 +46,7 @@ import fr.luba.poc.gateway.GatewayScanFailed
 import fr.luba.poc.gateway.GatewayService
 import fr.luba.poc.gateway.KeepaliveLoss
 import fr.luba.poc.gateway.PhoneWifi
+import fr.luba.poc.vision.KnownDiscs
 import fr.luba.poc.vision.VisionGround
 import fr.luba.poc.vision.VisionStopWire
 import fr.luba.poc.history.BlackBoxCommand
@@ -326,7 +327,10 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         // Gateway camera watch armed for the app's automatic drives (routes, drives to a point, map sync), never for the
         // joysticks, the obstacle learning (it drives into obstacles on purpose) or the firmware's own mowing.
         val driving = mutable.value.let { it.robotRoute.running || it.navTest.running }
-        (gatt as? GatewayLink)?.visionArmed = driving
+        (gatt as? GatewayLink)?.let { link ->
+            link.visionDiscs = KnownDiscs.of(mutable.value.obstacles)
+            link.visionArmed = driving
+        }
         driveLamp.armed(driving)
     }
     /** Headlamp on for the automatic drives in the dark ([DriveLamp]). */
@@ -557,6 +561,21 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     fun clearDifficulties() = difficulties.clearDifficulties()
     fun setAvoidPresumedObstacles(enabled: Boolean) = difficulties.setAvoidPresumedObstacles(enabled)
     fun setAvoidDifficultAreas(enabled: Boolean) = difficulties.setAvoidDifficultAreas(enabled)
+
+    /**
+     * Robot turning against its steering ([fr.luba.poc.maintenance.CasterDrift]), seen by the pilot's tracking or relayed by the
+     * gateway ([logged] false: already logged as `gateway_leg_caster_drift`): counted, and the caster reminder once it keeps happening.
+     */
+    internal fun casterDrift(episode: fr.luba.poc.maintenance.CasterDrift.Episode, source: String, logged: Boolean = false) {
+        if (!logged) event(fr.luba.poc.maintenance.CasterDrift.EVENT, tr("Robot turned %.0f° to the %s against its steering", "Robot tourné de %.0f° vers la %s contre sa direction")
+            .format(I18n.locale, episode.againstDeg, tr(episode.side.en, episode.side.fr)), mapOf("side" to episode.side.name, "againstDeg" to episode.againstDeg,
+            "durationMs" to episode.durationMs, "angular" to episode.angular, "source" to source))
+        val id = state.value.selected?.address ?: return
+        // Detectors run on the monotonic clock: the episode is dated here, in wall time, to be counted over days.
+        val side = fr.luba.poc.maintenance.CasterDriftStore.record(id, episode.copy(at = Clock.now())) ?: return
+        val count = fr.luba.poc.maintenance.CasterDriftStore.robot(id).episodes.count { it.side == side }
+        handler.post { alerts.alert(AlertKind.CASTERS, Severity.WARNING, fr.luba.poc.maintenance.CasterDrift.warning(side, count)) }
+    }
 
     /** Measured manoeuvre ([ManoeuvreStats]), local tracking or gateway progress: `route_curve_stats`. */
     internal fun logManoeuvre(summary: ManoeuvreStats.Summary, source: String) {

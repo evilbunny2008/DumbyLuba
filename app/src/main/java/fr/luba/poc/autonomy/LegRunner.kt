@@ -4,6 +4,7 @@ import fr.luba.poc.diagnostics.HeightSequence
 import fr.luba.poc.diagnostics.MotionProgressGuard
 import fr.luba.poc.diagnostics.NavSafety
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.maintenance.CasterDrift
 import fr.luba.poc.map.Point
 import fr.luba.poc.map.RobotPose
 import fr.luba.poc.map.SignalCoverage
@@ -75,6 +76,8 @@ class LegRunner(
     private val slideMeter = PivotSlideMeter()
     /** Short positioning loss ridden through (self-check 41 under a raised play house, 2026-10-25). */
     private val positioningGrace = PositioningGrace()
+    /** Robot turning against its steering: front casters to clean ([CasterDrift]), reported to the pilot. */
+    private val casterDrift = CasterDrift.Detector()
     private var ridingPositioning = false
 
     init { reckoning.slide = slideVelocity }
@@ -143,6 +146,9 @@ class LegRunner(
         val exit = DockExit(path[0].a, path[0].b, spec.dockRestHeading?.takeIf { it.isFinite() })
         val begin = env.now()
         val motionProgress = MotionProgressGuard()
+        val stall = ReportStall()
+        // Robot still where the exit started: it may take a few seconds to answer the first commands ([DockExit.FIRST_MOTION_MS]).
+        var exitOrigin: Point? = null; var exitSince = begin
         var exitOverlapLogged = false
         var nextSync = begin; var nextReports = begin
         var seq = 0L
@@ -154,6 +160,19 @@ class LegRunner(
             env.linkProblem()?.let { error(it) }
             if (now >= nextSync) { env.send(commands.sync(), "ROUTE_SYNC"); nextSync = now + 5000 }
             if (now >= nextReports) { env.send(commands.reports(true, periodMs = 200), "ROUTE_REPORTS_KEEP"); nextReports = now + 8000 }
+            when (stall.step(now, ReportStall.stale(now - view.devicePrevious, now - view.positionPrevious))) {
+                ReportStall.Step.STOP -> {
+                    env.purge(); env.send(commands.movement(0, 0), "ROUTE_DOCK_EXIT_STALL_STOP")
+                    stallEvent(stall, now, view, 1)
+                    env.delay(200); continue
+                }
+                ReportStall.Step.WAIT -> { env.delay(200); continue }
+                ReportStall.Step.RESUMED -> {
+                    motionProgress.reset(); exitOrigin = null; exitSince = now
+                    env.event(ReportStall.EVENT + "_end", ReportStall.resumeText(), mapOf("edge" to 1, "hold" to stall.count))
+                }
+                ReportStall.Step.RUN, ReportStall.Step.FAIL -> Unit
+            }
             val live = view.telemetry
             NavSafety.tickFailure(now - view.devicePrevious, live.battery, live.sensorStatus, false, -1)?.let { error(it) }
             check(SelfCheck.nominal(live.selfCheck)) { tr("Robot protection active (${live.selfCheck})", "Protection robot active (${live.selfCheck})") }
@@ -169,7 +188,11 @@ class LegRunner(
             val step = exit.step(position, reported)
             if (step.done) break
             check(now - begin < 60_000) { tr("Station exit timed out: link point not reached", "Sortie de station expirée : point de liaison non atteint") }
-            check(!motionProgress.blocked(position, view.positionPrevious, now, step.linear)) { tr("Station exit stuck for 3 s", "Sortie de station bloquée depuis 3 s") }
+            val origin = exitOrigin ?: position.also { exitOrigin = it }
+            if (position.distance(origin) >= DockExit.STARTED_M)
+                check(!motionProgress.blocked(position, view.positionPrevious, now, step.linear)) { tr("Station exit stuck for 3 s", "Sortie de station bloquée depuis 3 s") }
+            else check(now - exitSince < DockExit.FIRST_MOTION_MS) {
+                tr("Station exit stuck: the robot did not start moving in ${DockExit.FIRST_MOTION_MS / 1000} s", "Sortie de station bloquée : le robot n'a pas démarré en ${DockExit.FIRST_MOTION_MS / 1000} s") }
             val rad = Math.toRadians(step.heading)
             val reach = minOf(0.10, position.distance(path[0].b))
             val next = RobotPose(Point(position.x + reach * cos(rad), position.y + reach * sin(rad)), step.heading)
@@ -201,6 +224,11 @@ class LegRunner(
             "headingJumpDeg" to exit.headingJump, "bendDeg" to exit.bend))
         return LegResult(spec.legId, LegOutcome.DONE, path.size, calibration = calibration(), trail = recentTrail())
     }
+
+    /** Start of a [ReportStall] hold, relayed to the pilot's log. */
+    private fun stallEvent(stall: ReportStall, now: Long, view: RobotView, edge: Int) =
+        env.event(ReportStall.EVENT, ReportStall.holdText(), mapOf("edge" to edge, "hold" to stall.count,
+            "stateAgeMs" to now - view.devicePrevious, "positionAgeMs" to now - view.positionPrevious))
 
     /** Safety stop: pose, delays and track reported to the pilot (Fold log) for the test analysis. */
     private fun failed(text: String): LegResult {
@@ -289,6 +317,7 @@ class LegRunner(
         // route tracking, the pilot writes nothing. Renewed from the start: the pilot's subscription expires 10 s after its last
         // renewal (up to 8 s before the launch), otherwise positions stop at the start of the tracking.
         var nextSync = begin; var nextReports = begin
+        val stall = ReportStall()
         val heightSince = env.wall()
         val heightBudgetMs = HeightSequence.timeoutMs(env.view().telemetry.bladeHeightMm, heightMm)
         var heightReady = !blades || spec.fixedHeight
@@ -307,6 +336,27 @@ class LegRunner(
                 env.linkProblem()?.let { error(it) }
                 if (now >= nextSync) { env.send(commands.sync(), "ROUTE_SYNC"); nextSync = now + 5000 }
                 if (now >= nextReports) { env.send(commands.reports(true, periodMs = 200), "ROUTE_REPORTS_KEEP"); nextReports = now + 8000 }
+                // Reports paused for a few seconds (robot camera starting): robot stopped and waited for ([ReportStall]).
+                // Blades OFF only: with the blades turning, a stale report still ends the range at once.
+                when (if (blades) ReportStall.Step.RUN else stall.step(now, ReportStall.stale(now - view.devicePrevious, now - view.positionPrevious))) {
+                    ReportStall.Step.STOP -> {
+                        env.purge(); env.send(commands.movement(0, 0), "ROUTE_STALL_STOP"); reckoning.sent(now, 0, 0)
+                        stallEvent(stall, now, view, follower.index + 1)
+                        env.delay(200); continue
+                    }
+                    ReportStall.Step.WAIT -> {
+                        // Manual mode kept alive as for any commanded stop.
+                        if (bumperWatch && now >= keepalive) { env.send(commands.manualMow(1, 0, heightMm), "ROUTE_BUMPER_KEEPALIVE_OFF"); keepalive = now + 500 }
+                        env.send(commands.movement(0, 0), "ROUTE_STALL_WAIT"); reckoning.sent(now, 0, 0)
+                        env.delay(200); continue
+                    }
+                    ReportStall.Step.RESUMED -> {
+                        // Restart from standstill: progress timers and the gentle turn start begin again.
+                        motionProgress.reset(); progressAt = now; motionStart = -1L
+                        env.event(ReportStall.EVENT + "_end", ReportStall.resumeText(), mapOf("edge" to follower.index + 1, "hold" to stall.count))
+                    }
+                    ReportStall.Step.RUN, ReportStall.Step.FAIL -> Unit
+                }
                 val live = view.telemetry
                 NavSafety.automaticPositionFailure(now - view.positionPrevious, live.x, live.y)?.let { error(it) }
                 NavSafety.tickFailure(now - view.devicePrevious, live.battery, live.sensorStatus, true, RouteRecharge.RESERVE_PERCENT)?.let { error(it) }
@@ -487,6 +537,11 @@ class LegRunner(
                 synchronized(queuedMoves) { queuedMoves[moveLabel] = now; while (queuedMoves.size > 50) queuedMoves.remove(queuedMoves.keys.first()) }
                 env.send(commands.movement(linear, angular), moveLabel)
                 reckoning.sent(now, linear, angular)
+                casterDrift.update(now, linear, angular, reportedHeading)?.let { e ->
+                    env.event(CasterDrift.EVENT, tr("Robot turned %.0f° to the %s against its steering", "Robot tourné de %.0f° vers la %s contre sa direction")
+                        .format(e.againstDeg, tr(e.side.en, e.side.fr)), mapOf("side" to e.side.name, "againstDeg" to e.againstDeg,
+                        "durationMs" to e.durationMs, "angular" to e.angular, "edge" to follower.index + 1, "x" to position.x, "y" to position.y))
+                }
                 env.delay(200)
             }
         } finally { env.armBypass(false); env.onWritten(null); env.confirmedHeading(null); slideMeter.flush()?.let(::reportSlide) }

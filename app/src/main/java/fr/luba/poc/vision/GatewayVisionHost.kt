@@ -116,6 +116,7 @@ fun GatewayVisionCard(cloudConnected: Boolean) {
             KeyValueRow(tr("State", "État"), vision.text)
             if (vision.live) KeyValueRow(tr("Analysis", "Analyse"), "${vision.inferenceMs} ms")
             vision.lastStop?.let { KeyValueRow(tr("Last stop", "Dernier arrêt"), it) }
+            if (GatewayVision.plannedSkipped > 0) KeyValueRow(tr("Saved furniture passed", "Meubles connus passés"), "${GatewayVision.plannedSkipped}")
         }
         InfoNote(tr("During the pilot's automatic drives (routes, drives to a point, map sync) this phone watches the robot's front camera: a person, animal, vehicle or furniture close ahead, or the image lost while driving, stops the robot. The robot's own sensors still apply.",
             "Pendant les trajets automatiques du pilote (parcours, trajets vers un point, synchronisation de carte), ce téléphone surveille la caméra avant du robot : une personne, un animal, un véhicule ou un meuble proche devant, ou l'image perdue en roulant, arrête le robot. Les capteurs du robot restent actifs."),

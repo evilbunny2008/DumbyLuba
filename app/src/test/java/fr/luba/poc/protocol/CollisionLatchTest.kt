@@ -23,9 +23,10 @@ class CollisionLatchTest {
         assertFalse("robot state", CollisionLatch.reverseAllowed(15, 25L, afterContact = true))
     }
 
-    @Test fun refusalNamesTheCollisionLatchAndItsUnlock() {
+    /** 2026-12-03 18:56: Mammotion's name for 25 is "outside the task area"; the unlock after a contact is still offered. */
+    @Test fun refusalNamesTheTaskAreaAndItsUnlock() {
         val text = SelfCheck.refusal(25L)
-        assertTrue(text, text.contains("collision") && text.contains("Déverrouiller"))
+        assertTrue(text, text.contains("zone de travail") && text.contains("Déverrouiller"))
         // The lock remains a protection: joystick and routes refused.
         assertFalse(SelfCheck.nominal(25L))
         assertTrue(StopUnlock.blocked(25L))

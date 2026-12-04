@@ -22,7 +22,7 @@ import kotlin.math.tan
  */
 object VisionGround {
     /** Kinds that stay where they are: saved as obstacles when they stop the robot. */
-    val FIXED = setOf("bench", "chair", "couch", "potted plant", "fire hydrant")
+    val FIXED = setOf("bench", "chair", "couch", "potted plant", "vase", "fire hydrant")
     /** Camera height above the ground (Yuka mini front camera, estimated: not measured yet). */
     const val CAMERA_HEIGHT_M = 0.15
     /** Camera lens behind the front bumper (estimated). */
@@ -81,5 +81,40 @@ object VisionGround {
             near.edited(x = near.x + (spot.center.x - near.x) * t, y = near.y + (spot.center.y - near.y) * t, radiusM = r, atMs = now)
         }
         return grown.withIncident(incident)
+    }
+}
+
+/**
+ * Saved obstacles the pilot's plans go round, handed to the gateway's camera watch ([GatewayVision.knownDiscs]).
+ *
+ * 2026-12-03 18:54: the camera saved the patio chair, the outline of "Back patio plus Driveway" was planned again round
+ * it, and the retry stopped again for the same chair beside the path: the camera's band ahead (±0.35 m at 0.57 m) is
+ * wider than the plan's clearance. Furniture ([VisionGround.FIXED]) that the camera places on one of these discs is
+ * already planned round and no longer stops the robot; anything new, moved or living still does, and the bumper stays.
+ */
+object KnownDiscs {
+    data class Disc(val x: Double, val y: Double, val radiusM: Double)
+
+    /** Discs of the saved obstacles, margin included (every planner keeps the robot outside it). */
+    fun of(obstacles: List<LocalObstacle>): List<Disc> = obstacles.map { Disc(it.x, it.y, it.radiusM + it.marginM) }
+
+    /** `x,y,r;x,y,r` (metres, 2 decimals), after the armed byte of the VISION frame. */
+    fun encode(discs: List<Disc>): String =
+        discs.joinToString(";") { String.format(Locale.ROOT, "%.2f,%.2f,%.2f", it.x, it.y, it.radiusM) }
+
+    /** Discs of a VISION frame payload after its first byte; malformed entries are dropped. */
+    fun decode(text: String): List<Disc> = text.split(';').mapNotNull { entry ->
+        val v = entry.split(',').map { it.trim().toDoubleOrNull() ?: return@mapNotNull null }
+        if (v.size != 3 || v.any { !it.isFinite() } || v[2] <= 0) null else Disc(v[0], v[1], v[2])
+    }
+
+    /**
+     * True when [detection] is furniture the camera places on one of [discs] (spot overlapping the disc: the distance is
+     * a ±30 % estimate), seen from [robot] heading [headingDeg]. Unknown position or heading: false (it stops as before).
+     */
+    fun planned(detection: Detection, discs: List<Disc>, robot: Point?, headingDeg: Double?, bumperM: Double): Boolean {
+        if (detection.label !in VisionGround.FIXED || discs.isEmpty() || robot == null || headingDeg == null) return false
+        val spot = VisionGround.locate(detection, robot, headingDeg, bumperM) ?: return false
+        return discs.any { Point(it.x, it.y).distance(spot.center) <= it.radiusM + spot.radiusM }
     }
 }

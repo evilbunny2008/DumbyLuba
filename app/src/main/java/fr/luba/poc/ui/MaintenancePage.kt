@@ -19,12 +19,32 @@ import fr.luba.poc.i18n.tr
 import fr.luba.poc.maintenance.BladeLimitSource
 import fr.luba.poc.maintenance.BladeMaintenanceSettings
 import fr.luba.poc.maintenance.BladeWear
+import fr.luba.poc.maintenance.CasterDrift
+import fr.luba.poc.maintenance.CasterDriftStore
 import fr.luba.poc.ui.components.*
 import fr.luba.poc.ui.theme.Dimens
 import fr.luba.poc.ui.theme.MammotionColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import kotlin.math.roundToInt
+
+/** Front casters: drifts against the steering counted by [CasterDrift], and the cleaning noted here. */
+@Composable
+private fun CasterGroup(robotId: String) {
+    val robots by CasterDriftStore.flow.collectAsState()
+    val robot = robots[robotId] ?: CasterDriftStore.Robot()
+    val now = Clock.now()
+    val recent = robot.episodes.filter { now - it.at in 0..CasterDrift.WINDOW_MS }
+    SettingsGroup(title = tr("Front casters", "Roulettes avant")) {
+        KeyValueRow(tr("Turned against the steering (14 days)", "Virages contre la direction (14 jours)"),
+            CasterDrift.Side.entries.joinToString(" · ") { side -> "${recent.count { it.side == side }} " + tr("to the ${side.en}", "vers la ${side.fr}") })
+        val side = CasterDrift.due(recent, now, null)
+        if (side != null) SafetyNotice(CasterDrift.warning(side, recent.count { it.side == side }))
+        else InfoNote(tr("A robot that keeps turning the same way against its steering usually has clogged or dry front casters; a reminder is sent after ${CasterDrift.EPISODES} such drifts.",
+            "Un robot qui tourne sans cesse du même côté contre sa direction a souvent les roulettes avant encrassées ou sèches ; un rappel est envoyé après ${CasterDrift.EPISODES} dérives de ce genre."))
+        SecondaryPillButton(tr("Casters cleaned", "Roulettes nettoyées"), { CasterDriftStore.cleaned(robotId) }, Modifier.fillMaxWidth(), enabled = robot.episodes.isNotEmpty())
+    }
+}
 
 /**
  * Service → Maintenance: counters read over Bluetooth (`rpt_maintain`, no Mammotion account needed) and blade
@@ -72,6 +92,7 @@ internal fun MaintenancePage(state: RobotUi, back: () -> Unit, modifier: Modifie
                 state.telemetry.lastMaintenanceAt?.let { KeyValueRow(tr("Read at", "Lu à"), SimpleDateFormat("HH:mm:ss", I18n.locale).format(Date(it))) }
             }
         }
+        if (robotId != null) CasterGroup(robotId)
     }
     if (confirm && m != null && robotId != null) LubaDialog({ confirm = false }, title = tr("Blades replaced?", "Lames changées ?"),
         content = {

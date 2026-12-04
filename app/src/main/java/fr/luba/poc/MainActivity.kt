@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
         LawnTurnCostSetting.init(applicationContext)
         TurnBackOffSetting.init(applicationContext)
         BladeMaintenanceSettings.init(applicationContext)
+        fr.luba.poc.maintenance.CasterDriftStore.init(applicationContext)
         AccountMode.init(applicationContext)
         WorkWindowSetting.init(applicationContext)
         SmartFeatures.init(applicationContext)

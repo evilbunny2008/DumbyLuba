@@ -25,9 +25,17 @@ data class Detection(val label: String, val score: Float, val left: Float, val t
  * went from 60 % up to 9 %.
  */
 object ObstacleRules {
-    /** COCO labels of EfficientDet-Lite0 that stop the mower: people, animals, vehicles and outdoor furniture. */
+    /**
+     * COCO labels of EfficientDet-Lite0 that stop the mower: people, animals, vehicles and outdoor furniture. Not "bird":
+     * 2026-12-03 22:23, a twig on the gravel lit by the headlamp was a "bird" (54 %, 6 % of the frame wide) and stopped a
+     * map sync; a real bird flies off long before a mower at walking pace reaches it.
+     *
+     * "vase": a large pot seen close up, its plant mostly above the frame, 2026-12-03 22:29 (the robot pushed a pot on a
+     * wheeled saucer during a map sync): the model scored the pot itself "potted plant" 0.26 at most and a bucket
+     * beside it "vase" 0.48. A pot is avoided whichever of the two the model calls it.
+     */
     val LABELS = setOf("person", "bicycle", "car", "motorcycle", "bus", "truck", "cat", "dog", "horse", "sheep", "cow",
-        "bird", "bench", "chair", "couch", "suitcase", "sports ball", "skateboard", "potted plant", "fire hydrant", "backpack")
+        "bench", "chair", "couch", "suitcase", "sports ball", "skateboard", "potted plant", "vase", "fire hydrant", "backpack")
     const val MIN_SCORE = 0.45f
     const val AHEAD_LEFT = 0.2f
     const val AHEAD_RIGHT = 0.8f
@@ -63,6 +71,7 @@ object ObstacleRules {
         "bird" -> tr("Bird", "Oiseau")
         "chair", "bench", "couch" -> tr("Furniture", "Meuble")
         "potted plant" -> tr("Pot plant", "Plante en pot")
+        "vase" -> tr("Pot", "Pot")
         "sports ball" -> tr("Ball", "Ballon")
         else -> label.replaceFirstChar { it.uppercase() }
     }

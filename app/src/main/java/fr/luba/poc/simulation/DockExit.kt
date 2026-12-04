@@ -118,6 +118,14 @@ class DockExit(private val base: Point, private val approach: Point,
     }
 
     companion object {
+        /** Distance from the starting pose beyond which the robot has started leaving the station. */
+        const val STARTED_M = 0.03
+        /**
+         * Time allowed for the robot to start moving off its station: on 2026-12-04 at 10:48:29 the Yuka mini, its camera
+         * starting, ignored the exit commands for 3 s; usually it moves within 2 s. Once moving, the 3 s blockage rule applies.
+         */
+        const val FIRST_MOTION_MS = 6000L
+
         /**
          * Reason of an envelope refusal during the exit, with the pose: [overlapping] when the chassis already
          * overlapped the free surface on its station and leaving straight ahead does not clear it.

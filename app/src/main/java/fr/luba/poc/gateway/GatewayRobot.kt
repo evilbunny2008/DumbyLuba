@@ -599,6 +599,12 @@ class GatewayRobot(
         return Point(x, y)
     }
 
+    /** Robot heading (map convention, degrees) with a fresh position, the tracking's confirmed one first; null if unknown. */
+    internal fun freshHeading(): Double? {
+        if (freshPosition() == null) return null
+        return observer.confirmedHeading ?: observer.view.telemetry.heading?.takeIf { it.isFinite() }
+    }
+
     /** Own RSSI reading during a route tracking (under lock): a gateway fallen off the robot stops it at once. */
     private fun ownRssi(rssi: Int, code: Int) {
         if (code != RobotLink.GATT_SUCCESS || !observer.active || detachment.verdict != null) return

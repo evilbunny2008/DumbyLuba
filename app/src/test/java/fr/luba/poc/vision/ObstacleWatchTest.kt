@@ -49,6 +49,21 @@ class ObstacleWatchTest {
         assertFalse(ObstacleRules.blocking(Detection("truck", 0.5f, 0.05f, 0.18f, 0.45f, 0.42f))) // 19:52: the shed, 15 m away
     }
 
+    /** 2026-12-03 22:23: a twig on the gravel in the headlamp's light, scored "bird", stopped a map sync. */
+    @Test fun aBirdNeverStopsTheMower() {
+        val twig = Detection("bird", 0.54f, 0.71f, 0.60f, 0.77f, 0.69f)
+        assertFalse(ObstacleRules.blocking(twig))
+        assertTrue(ObstacleRules.blocking(twig.copy(label = "cat")))
+    }
+
+    /** 2026-12-03 22:29: the pot on a wheeled saucer the robot pushed; the model may call a pot a "vase". */
+    @Test fun aPotIsAvoidedEvenWhenTheModelCallsItAVase() {
+        val pot = Detection("vase", 0.48f, 0.30f, 0.31f, 0.64f, 0.85f)
+        assertTrue(ObstacleRules.blocking(pot))
+        assertTrue(pot.label in VisionGround.FIXED)
+        assertEquals("Pot", ObstacleRules.label("vase"))
+    }
+
     @Test fun aPatternFlatOnTheGroundIsNotFurniture() {
         // 2026-12-03 08:28: the veranda's shadow stripes on the patio bricks, path clear.
         assertFalse(ObstacleRules.blocking(Detection("bench", 0.52f, 0.49f, 0.38f, 1.0f, 0.97f)))
