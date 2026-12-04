@@ -2636,3 +2636,7 @@ Version 1.33.14: station exit falls back on the Mammotion leave-dock while the r
   nothing while the firmware drives it off (20 s and 1.5 m at most), then carries on with the straight exit once the robot
   is off the contact and still (`dock_leave_pile` events). The pilot still never sends a native base exit
   (`ExternalNavigationPolicy`); chosen by the user. `PileLeaveTest`.
+
+Version 1.33.15: live camera on the sync screen.
+- User, 2026-12-04: the map sync screen shows the robot's front camera under the progress, as manual control does
+  (same view: "Show camera" when hidden, full width with a hide button when shown), to watch the outlines being driven.

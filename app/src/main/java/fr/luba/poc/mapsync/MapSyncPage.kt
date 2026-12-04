@@ -2,6 +2,7 @@ package fr.luba.poc.mapsync
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import fr.luba.poc.camera.LiveCameraView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -163,6 +164,8 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (run.phase != SyncPhase.IDLE) RunPanel(run, onStop = onStop, onReset = onReset)
             else MoveWarning()
+            // Live front camera, as on manual control: what the robot sees while it drives the outlines (2026-12-04, user request).
+            LiveCameraView(Modifier.fillMaxWidth(), large = true)
             when {
                 items == null && run.items.isEmpty() -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
