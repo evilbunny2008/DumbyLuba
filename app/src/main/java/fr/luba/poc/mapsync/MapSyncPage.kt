@@ -121,7 +121,7 @@ fun MapSyncPage(robot: RobotBle, state: RobotUi, onClose: () -> Unit) {
     val run by robot.mapSync.state.collectAsState()
     var items by remember { mutableStateOf<List<SyncItem>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    val exact by robot.mapSyncExact.collectAsState()
+    val exact by robot.mapSyncInset.collectAsState()
     // Differences recomputed on every map or correction change, not during a sync (its own list is shown then).
     LaunchedEffect(state.mammotionMap, state.mapCorrections, run.running, exact) {
         if (run.running) return@LaunchedEffect

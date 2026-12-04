@@ -2676,3 +2676,8 @@ Version 1.33.20: exact outlines bend round the station and saved obstacles; clea
   points, not half a width (`exactGround`).
 - User: with the mower switched off the sync page said writing to the robot map is reserved for a validated LUBA 2. Nothing
   is selected then; the model check now applies to a known robot only, and the page asks to connect the robot.
+
+Version 1.33.21: the sync drives every zone's points exactly by default.
+- User, 2026-12-05: "drive it exactly" should be the default, the edge being the path the mower took while its boundary
+  was driven. Every zone is now traced along its points; the phone keeps only the zones switched back to the inset trace
+  (`MapSyncExact.loadInset`), and the drive checks of the sync widen those exact zones by the chassis turning reach.

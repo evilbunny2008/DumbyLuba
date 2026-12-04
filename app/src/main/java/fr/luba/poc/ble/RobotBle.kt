@@ -1948,14 +1948,15 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     /** Reason why the sync cannot start now, null if it can. */
     fun mapSyncRefusal(): String? = MapSyncLink().refusal()
 
-    /** Zones whose edge was placed with the mower: the sync drives their points exactly ([MapSyncExact]). */
-    val mapSyncExact = kotlinx.coroutines.flow.MutableStateFlow(fr.luba.poc.mapsync.MapSyncExact.load(getApplication()))
+    /** Zones switched back to the inset trace; every other zone is driven exactly along its points ([MapSyncExact]). */
+    val mapSyncInset = kotlinx.coroutines.flow.MutableStateFlow(fr.luba.poc.mapsync.MapSyncExact.loadInset(getApplication()))
     fun setMapSyncExact(shapeId: Long, on: Boolean) {
-        mapSyncExact.value = fr.luba.poc.mapsync.MapSyncExact.set(getApplication(), shapeId, on)
+        mapSyncInset.value = fr.luba.poc.mapsync.MapSyncExact.set(getApplication(), shapeId, on)
     }
+    private fun mapSyncExactIds(map: RobotMap): Set<Long> = fr.luba.poc.mapsync.MapSyncExact.exactIds(map, mapSyncInset.value)
 
-    /** Corrected map for the sync's drive checks: mower-placed zones cover their points plus half the chassis. */
-    private fun syncPlanningMap(map: RobotMap): RobotMap = MapSyncPlanner.withExactGround(map, mapSyncExact.value)
+    /** Corrected map for the sync's drive checks: zones driven exactly cover their points plus the chassis reach. */
+    private fun syncPlanningMap(map: RobotMap): RobotMap = MapSyncPlanner.withExactGround(map, mapSyncExactIds(map))
 
     /** Last reply of the robot to a map writing command (logged, shown by the sync page). */
     private fun mapSyncReply(nav: MctrlNavProto.MctlNav) {
@@ -2018,7 +2019,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             return withContext(Dispatchers.Default) {
                 MapSyncPlanner.differences(ui.mammotionMap, ui.correctedMap, ui.mapCorrections, station = station,
                     check = check(ui.robotMap, ui.obstacles, accesses), stationClearanceM = clearance, obstacles = ui.obstacles,
-                    exact = mapSyncExact.value)
+                    exact = mapSyncExactIds(ui.correctedMap.map))
             }
         }
 
