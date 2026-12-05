@@ -2681,3 +2681,11 @@ Version 1.33.21: the sync drives every zone's points exactly by default.
 - User, 2026-12-05: "drive it exactly" should be the default, the edge being the path the mower took while its boundary
   was driven. Every zone is now traced along its points; the phone keeps only the zones switched back to the inset trace
   (`MapSyncExact.loadInset`), and the drive checks of the sync widen those exact zones by the chassis turning reach.
+
+Version 1.33.22: exact outlines curve their sharp corners instead of pivoting on the edge.
+- 2026-12-05 11:42, "Back patio plus Driveway" driven exactly: at the retaining-block corner (-11.2, 2.9) the robot
+  pivoted from 343° to 89° on a point of the edge and its chassis corners went up the blocks. 1.33.20 had widened the
+  ground of exact zones to the chassis turning reach, which hid that pivot from the drive check. The ground is back to
+  half a chassis beyond the points (`MapSyncPlanner.exactGround`), and each convex corner turning more than 25° is
+  replaced by an arc inside the zone of the turning reach, in chords turning at most 12° (`filleted`): the robot drives
+  round the corner, as it was driven when its points were placed. Concave corners keep their point.

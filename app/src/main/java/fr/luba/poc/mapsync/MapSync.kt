@@ -265,6 +265,10 @@ object MapSyncPlanner {
             return open + open.first()
         }
         val ring = closed(points)
+        // Sharp convex corners curved inside the zone, as the mower was driven round them: a pivot on a point of the edge
+        // swings the chassis corners its turning reach beyond it (2026-12-05 11:42, "Back patio plus Driveway": up the
+        // retaining blocks at (-11.2, 2.9) while it pivoted from 343° to 89° on the edge).
+        fun curved(r: List<Point>) = filleted(r, robot.turnClearanceM)
         // Still bent round the charging station and the saved obstacles like any outline (2026-12-05: the patio's east end
         // is 0.65 m from the station and 0.22 m from a chair the camera saved; user: obstacles are mapped around), the
         // rest kept on the points: an arc of each disc replaces the part inside it, no rounding that would close a
@@ -272,23 +276,65 @@ object MapSyncPlanner {
         fun disc(at: Point, radius: Double) = factory.createPoint(Coordinate(at.x, at.y)).buffer(radius, 16)
         val discs = listOfNotNull(station?.takeIf { distanceTo(ring, it) < stationClearanceM }?.let { disc(it, stationClearanceM + STATION_BEND_MARGIN_M) }) +
             obstacles.map { Point(it.x, it.y) to obstacleClearanceM(it, robot) }.filter { (at, r) -> distanceTo(ring, at) < r }.map { (at, r) -> disc(at, r) }
-        if (discs.isEmpty()) return ring
+        if (discs.isEmpty()) return curved(ring)
         val rest = OverlayNGRobust.overlay(valid(polygon(ring)), OverlayNGRobust.union(discs), OverlayNG.DIFFERENCE)
         val main = (0 until rest.numGeometries).map { rest.getGeometryN(it) }.filterIsInstance<Polygon>().maxByOrNull { it.area }
         require(main != null && main.area > 0.5) {
             tr("The outline lies around the charging station: record it with the Mammotion app", "Le contour entoure la station de charge : enregistrez-le avec l'app Mammotion")
         }
-        return closed(main.exteriorRing.coordinates.map { Point(it.x, it.y) })
+        return curved(closed(main.exteriorRing.coordinates.map { Point(it.x, it.y) }))
     }
 
     /**
-     * Ground a mower-placed zone ([exactTrace]) really covers: its points are the robot centre, so the chassis reaches its
-     * turning reach beyond them (corners swing out when it turns at a point: 2026-12-05, half a width only was refused as
-     * "chassis collision during the turn" at the west corner of "Back patio plus Driveway"), plus the edge gap of the
-     * drive check. Used instead of the points by the drive checks.
+     * Closed [ring] with each convex corner turning more than [FILLET_MIN_DEGREES] replaced by an arc of [radiusM] inside
+     * it (smaller where the neighbouring sides are short), in chords turning at most [FILLET_STEP_DEGREES]: below the
+     * tracking's pivot threshold, so the robot drives round the corner instead of pivoting on it. Concave corners kept.
+     */
+    fun filleted(ring: List<Point>, radiusM: Double): List<Point> {
+        val pts = if (ring.size > 1 && ring.first().distance(ring.last()) <= 0.01) ring.dropLast(1) else ring
+        if (pts.size < 3) return ring
+        val area2 = (pts + pts.first()).zipWithNext().sumOf { (a, b) -> a.x * b.y - b.x * a.y }
+        val out = mutableListOf<Point>()
+        for (i in pts.indices) {
+            val a = pts[(i - 1 + pts.size) % pts.size]; val b = pts[i]; val c = pts[(i + 1) % pts.size]
+            val ab = a.distance(b); val bc = b.distance(c)
+            if (ab < 1e-6 || bc < 1e-6) { out.add(b); continue }
+            val u = Point((b.x - a.x) / ab, (b.y - a.y) / ab); val v = Point((c.x - b.x) / bc, (c.y - b.y) / bc)
+            val cross = u.x * v.y - u.y * v.x
+            val turn = Math.toDegrees(atan2(cross, u.x * v.x + u.y * v.y))
+            // Convex: turning the same way as the ring winds.
+            if (abs(turn) < FILLET_MIN_DEGREES || cross * area2 <= 0) { out.add(b); continue }
+            val half = Math.toRadians(abs(turn)) / 2
+            val t = minOf(radiusM * kotlin.math.tan(half), 0.45 * minOf(ab, bc))
+            val radius = t / kotlin.math.tan(half)
+            val start = Point(b.x - u.x * t, b.y - u.y * t)
+            val sign = if (cross > 0) 1.0 else -1.0
+            val centre = Point(start.x - sign * u.y * radius, start.y + sign * u.x * radius)
+            val from = atan2(start.y - centre.y, start.x - centre.x)
+            val sweep = Math.toRadians(turn)
+            val steps = ceil(abs(turn) / FILLET_STEP_DEGREES).toInt().coerceAtLeast(1)
+            for (k in 0..steps) {
+                val ang = from + sweep * k / steps
+                out.add(Point(centre.x + radius * kotlin.math.cos(ang), centre.y + radius * kotlin.math.sin(ang)))
+            }
+        }
+        val cleaned = out.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
+        return cleaned + cleaned.first()
+    }
+
+    /** Corners turning less than this are kept: the tracking drives through them without pivoting. */
+    private const val FILLET_MIN_DEGREES = 25.0
+    /** Largest turn between two chords of a curved corner (the tracking pivots above 30°). */
+    private const val FILLET_STEP_DEGREES = 12.0
+
+    /**
+     * Ground a mower-placed zone ([exactTrace]) really covers: its points are the robot centre, so the chassis reaches half
+     * a width beyond them, plus the edge gap of the drive check. Used instead of the points by the drive checks. Not the
+     * turning reach: that hid a pivot on the edge, which put the mower up the retaining blocks (2026-12-05 11:42); sharp
+     * corners are curved inside instead ([filleted]).
      */
     fun exactGround(points: List<Point>, robot: RobotEnvelope = RobotEnvelope.active): List<Point> {
-        val grown = BufferOp.bufferOp(valid(polygon(points)), max(robot.halfWidthM, robot.turnClearanceM) + NARROW_CLEARANCE_M + NARROW_SIMPLIFY_M,
+        val grown = BufferOp.bufferOp(valid(polygon(points)), robot.halfWidthM + NARROW_CLEARANCE_M + NARROW_SIMPLIFY_M,
             BufferParameters(8, BufferParameters.CAP_ROUND, BufferParameters.JOIN_ROUND, 3.0))
         val outer = (0 until grown.numGeometries).map { grown.getGeometryN(it) }.filterIsInstance<Polygon>().maxByOrNull { it.area }
             ?: return points

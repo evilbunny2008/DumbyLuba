@@ -23,9 +23,35 @@ class MapSyncExactTest {
         assertThrows(IllegalArgumentException::class.java) { MapSyncPlanner.trace(SyncKind.ZONE, channel) }
     }
 
+    /** Gentle corners (here 18°) are driven through on the points themselves. */
     @Test fun theExactTraceDrivesThePointsClosed() {
-        val trace = MapSyncPlanner.exactTrace(channel + Point(0.0, 0.381))
-        assertEquals(channel + channel.first(), trace)
+        val round = (0 until 20).map { k -> val a = Math.toRadians(18.0 * k); Point(3 * kotlin.math.cos(a), 3 * kotlin.math.sin(a)) }
+        val trace = MapSyncPlanner.exactTrace(round + Point(3.0, 0.001))
+        assertEquals(round + round.first(), trace)
+    }
+
+    /** 2026-12-05 11:42: a sharp corner is curved inside the zone, never pivoted on a point of the edge. */
+    @Test fun sharpCornersAreCurvedInsideWithoutPivots() {
+        Geometry.useRobot("Yuka-MNLKJ5Z6")
+        val square = listOf(Point(0.0, 0.0), Point(5.0, 0.0), Point(5.0, 4.0), Point(0.0, 4.0))
+        val trace = MapSyncPlanner.exactTrace(square)
+        assertEquals(trace.first(), trace.last())
+        assertTrue(Point(5.0, 4.0) !in trace)
+        // Inside the points (a few mm of rounding allowed), and no chord turns enough to make the tracking pivot.
+        assertTrue(trace.all { it.x in -0.005..5.005 && it.y in -0.005..4.005 })
+        val open = trace.dropLast(1)
+        val maxTurn = open.indices.maxOf { i ->
+            val a = open[(i - 1 + open.size) % open.size]; val b = open[i]; val c = open[(i + 1) % open.size]
+            val t = Math.toDegrees(kotlin.math.atan2(b.y - a.y, b.x - a.x) - kotlin.math.atan2(c.y - b.y, c.x - b.x))
+            kotlin.math.abs(((t + 540) % 360) - 180)
+        }
+        assertTrue("largest turn $maxTurn°", maxTurn < 30.0)
+    }
+
+    /** A concave corner stays on its point: curving it would leave the zone. */
+    @Test fun concaveCornersAreKept() {
+        val ell = listOf(Point(0.0, 0.0), Point(4.0, 0.0), Point(4.0, 2.0), Point(2.0, 2.0), Point(2.0, 4.0), Point(0.0, 4.0))
+        assertTrue(Point(2.0, 2.0) in MapSyncPlanner.exactTrace(ell))
     }
 
     @Test fun theGroundOfAMowerPlacedZoneReachesHalfAChassisBeyondItsPoints() {
@@ -33,6 +59,8 @@ class MapSyncExactTest {
         val ground = MapSyncPlanner.exactGround(channel)
         assertTrue(ground.minOf { it.y } < -0.2 && ground.maxOf { it.y } > 0.58)
         assertTrue(ground.minOf { it.x } < -0.2 && ground.maxOf { it.x } > 4.2)
+        // Half a chassis, not its turning reach: a pivot on the edge must stay refused.
+        assertTrue(ground.minOf { it.y } > -0.3)
     }
 
     @Test fun onlyTheChosenZonesAreWidenedForTheDriveChecks() {
@@ -51,8 +79,8 @@ class MapSyncExactTest {
         val trace = MapSyncPlanner.exactTrace(channel, station, 1.2)
         assertEquals(trace.first(), trace.last())
         assertTrue(trace.all { it.distance(station) >= 1.2 })
-        // Away from the station the points are kept.
-        assertTrue(Point(0.0, 0.0) in trace && Point(0.0, 0.38) in trace)
+        // Away from the station the trace stays on the far end of the channel.
+        assertTrue(trace.any { it.x < 0.2 })
     }
 
     /** A saved obstacle beside a mower-placed edge is driven round, the rest of the points kept. */
@@ -64,6 +92,7 @@ class MapSyncExactTest {
         val clearance = MapSyncPlanner.obstacleClearanceM(chair)
         val trace = MapSyncPlanner.exactTrace(wide, obstacles = listOf(chair))
         assertTrue(trace.all { it.distance(Point(3.0, -0.2)) >= clearance - 0.01 })
-        assertTrue(Point(0.0, 3.0) in trace && Point(6.0, 3.0) in trace)
+        // The far side, away from the chair, stays on its points.
+        assertTrue(trace.any { kotlin.math.abs(it.y - 3.0) < 1e-6 && it.x in 1.0..5.0 })
     }
 }
