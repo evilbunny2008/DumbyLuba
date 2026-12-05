@@ -246,7 +246,8 @@ have, as of 1.35.0. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG
   or when the camera image gets too dark (a cloudy evening). The app never switches it off; docking does.
 
 **Controls and alerts**
-- **Mow while driving** on the Manual control page (blades on with the joysticks, under supervision), down to 15 %
+- **Mow while driving** on the Manual control page: the blades start when the box is ticked and stay on until it is
+  unticked (or STOP, a guard, leaving the page), the joysticks only driving the wheels; under supervision, down to 15 %
   battery.
 - **Washing spot**: save where the robot is hosed down, then send it there by itself, blades stopped.
 - **Front gate stops**: "Front gate (inside)" and "Outside the gate" are saved the same way (Manual control → Front

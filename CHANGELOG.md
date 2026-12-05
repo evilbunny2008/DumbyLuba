@@ -2954,3 +2954,14 @@ Version 1.35.2: mowing while driving down to 15 % battery.
 - 2026-12-05, user: change the 30 % limit for manual mowing to 15 %. "Mow while driving" (blades on with the joysticks)
   is now refused, and its blades stopped, at 15 % or below (`ManualDrive.BLADE_BATTERY_FLOOR`, was 30 %). The joystick
   with blades stopped keeps its 5 % floor; the blade test keeps 30 %.
+
+Version 1.35.3: "Mow while driving" starts the blades at the tick and keeps them on until unticked.
+- 2026-12-06, user: the blades should spin up as soon as the box is ticked and stay on; needing joystick input hardly
+  worked at all. The blades were run by the joystick loop: on at the first input, verified OFF at every release of
+  both joysticks, so each pause in driving stopped them. They now have their own loop (`ManualDrive.mowSession`), started
+  by the tick: manual mowing mode, discs once state 20 is seen, renewed every 500 ms, whether or not a joystick is
+  held. Releasing the joysticks only stops the wheels (zero speed, no STOP: `stopManual(keepBlades = true)`).
+  Unticking, the STOP button, leaving the page, any guard (battery ≤ 15 %, stale state, protection, bumper, robot
+  state, link, another activity) or the supervision lapsing (5 minutes without input) gives the verified blade OFF and
+  unticks the box. Ticking needs "I am supervising the robot" ticked; the box can be ticked or unticked while driving.
+  Tests in `RobotBleManuelTest`.
