@@ -23,11 +23,12 @@ class MapSyncExactTest {
         assertThrows(IllegalArgumentException::class.java) { MapSyncPlanner.trace(SyncKind.ZONE, channel) }
     }
 
-    /** Gentle corners (here 18°) are driven through on the points themselves. */
+    /** A smooth outline is driven on its points, closed. */
     @Test fun theExactTraceDrivesThePointsClosed() {
         val round = (0 until 20).map { k -> val a = Math.toRadians(18.0 * k); Point(3 * kotlin.math.cos(a), 3 * kotlin.math.sin(a)) }
         val trace = MapSyncPlanner.exactTrace(round + Point(3.0, 0.001))
-        assertEquals(round + round.first(), trace)
+        assertEquals(trace.first(), trace.last())
+        assertTrue(trace.all { kotlin.math.abs(kotlin.math.hypot(it.x, it.y) - 3.0) < 0.04 })
     }
 
     /** 2026-12-05 11:42: a sharp corner is curved inside the zone, never pivoted on a point of the edge. */
@@ -48,10 +49,24 @@ class MapSyncExactTest {
         assertTrue("largest turn $maxTurn°", maxTurn < 30.0)
     }
 
-    /** A concave corner stays on its point: curving it would leave the zone. */
-    @Test fun concaveCornersAreKept() {
-        val ell = listOf(Point(0.0, 0.0), Point(4.0, 0.0), Point(4.0, 2.0), Point(2.0, 2.0), Point(2.0, 4.0), Point(0.0, 4.0))
-        assertTrue(Point(2.0, 2.0) in MapSyncPlanner.exactTrace(ell))
+    /**
+     * 12:13, Driveway: an inward corner (and a corner placed as several points a few cm apart) is driven as a bend too,
+     * never more than [MapSyncPlanner.SMOOTH_OUTSIDE_M] outside the points, on ground the chassis covered.
+     */
+    @Test fun inwardCornersAndPointClustersAreBendsJustOutsideThePoints() {
+        val ell = listOf(Point(0.0, 0.0), Point(4.0, 0.0), Point(4.0, 2.0), Point(2.0, 2.0), Point(2.03, 2.05), Point(2.0, 2.12), Point(2.0, 4.0), Point(0.0, 4.0))
+        val trace = MapSyncPlanner.exactTrace(ell)
+        assertTrue(Point(2.0, 2.0) !in trace)
+        val area = org.locationtech.jts.geom.GeometryFactory().let { f -> f.createPolygon((ell + ell.first()).map { org.locationtech.jts.geom.Coordinate(it.x, it.y) }.toTypedArray()) }
+        val worst = trace.maxOf { area.distance(org.locationtech.jts.geom.GeometryFactory().createPoint(org.locationtech.jts.geom.Coordinate(it.x, it.y))) }
+        assertTrue("outside by $worst", worst <= MapSyncPlanner.SMOOTH_OUTSIDE_M + 1e-6)
+        val open = trace.dropLast(1)
+        val maxTurn = open.indices.maxOf { i ->
+            val a = open[(i - 1 + open.size) % open.size]; val b = open[i]; val c = open[(i + 1) % open.size]
+            val t = Math.toDegrees(kotlin.math.atan2(b.y - a.y, b.x - a.x) - kotlin.math.atan2(c.y - b.y, c.x - b.x))
+            kotlin.math.abs(((t + 540) % 360) - 180)
+        }
+        assertTrue("largest turn $maxTurn°", maxTurn < 30.0)
     }
 
     @Test fun theGroundOfAMowerPlacedZoneReachesHalfAChassisBeyondItsPoints() {

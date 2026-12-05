@@ -265,10 +265,11 @@ object MapSyncPlanner {
             return open + open.first()
         }
         val ring = closed(points)
-        // Sharp convex corners curved inside the zone, as the mower was driven round them: a pivot on a point of the edge
-        // swings the chassis corners its turning reach beyond it (2026-12-05 11:42, "Back patio plus Driveway": up the
-        // retaining blocks at (-11.2, 2.9) while it pivoted from 343° to 89° on the edge).
-        fun curved(r: List<Point>) = filleted(r, robot.turnClearanceM)
+        // Driven the way the mower drove it when the points were placed: no pivot on a point of the edge, which swings the
+        // chassis corners its turning reach beyond it (2026-12-05 11:42, "Back patio plus Driveway": up the retaining blocks
+        // at (-11.2, 2.9) while it pivoted from 343° to 89° on the edge; 12:13, user: the route is where the mower has
+        // already driven to produce the map).
+        fun curved(r: List<Point>, keepOut: JtsGeometry? = null) = drivenSmooth(r, keepOut = keepOut)
         // Still bent round the charging station and the saved obstacles like any outline (2026-12-05: the patio's east end
         // is 0.65 m from the station and 0.22 m from a chair the camera saved; user: obstacles are mapped around), the
         // rest kept on the points: an arc of each disc replaces the part inside it, no rounding that would close a
@@ -277,61 +278,75 @@ object MapSyncPlanner {
         val discs = listOfNotNull(station?.takeIf { distanceTo(ring, it) < stationClearanceM }?.let { disc(it, stationClearanceM + STATION_BEND_MARGIN_M) }) +
             obstacles.map { Point(it.x, it.y) to obstacleClearanceM(it, robot) }.filter { (at, r) -> distanceTo(ring, at) < r }.map { (at, r) -> disc(at, r) }
         if (discs.isEmpty()) return curved(ring)
-        val rest = OverlayNGRobust.overlay(valid(polygon(ring)), OverlayNGRobust.union(discs), OverlayNG.DIFFERENCE)
+        val around = OverlayNGRobust.union(discs)
+        val rest = OverlayNGRobust.overlay(valid(polygon(ring)), around, OverlayNG.DIFFERENCE)
         val main = (0 until rest.numGeometries).map { rest.getGeometryN(it) }.filterIsInstance<Polygon>().maxByOrNull { it.area }
         require(main != null && main.area > 0.5) {
             tr("The outline lies around the charging station: record it with the Mammotion app", "Le contour entoure la station de charge : enregistrez-le avec l'app Mammotion")
         }
-        return curved(closed(main.exteriorRing.coordinates.map { Point(it.x, it.y) }))
+        return curved(closed(main.exteriorRing.coordinates.map { Point(it.x, it.y) }), around)
     }
 
     /**
-     * Closed [ring] with each convex corner turning more than [FILLET_MIN_DEGREES] replaced by an arc of [radiusM] inside
-     * it (smaller where the neighbouring sides are short), in chords turning at most [FILLET_STEP_DEGREES]: below the
-     * tracking's pivot threshold, so the robot drives round the corner instead of pivoting on it. Concave corners kept.
+     * Closed [ring] smoothed the way a mower drives a path placed point by point: resampled every [SMOOTH_STEP_M], each
+     * sample averaged over [SMOOTH_WINDOW_M] either side, so every corner, inward or outward, and every cluster of points
+     * a few centimetres apart becomes a bend the tracking drives through without pivoting. Inside the points the bend
+     * goes as deep as the average puts it; outside them it is held within [SMOOTH_OUTSIDE_M], ground the chassis covered
+     * (half its width either side of the points) when they were placed, and never into [keepOut].
      */
-    fun filleted(ring: List<Point>, radiusM: Double): List<Point> {
+    fun drivenSmooth(ring: List<Point>, windowM: Double = SMOOTH_WINDOW_M, outsideM: Double = SMOOTH_OUTSIDE_M, keepOut: JtsGeometry? = null): List<Point> {
         val pts = if (ring.size > 1 && ring.first().distance(ring.last()) <= 0.01) ring.dropLast(1) else ring
         if (pts.size < 3) return ring
-        val area2 = (pts + pts.first()).zipWithNext().sumOf { (a, b) -> a.x * b.y - b.x * a.y }
-        val out = mutableListOf<Point>()
-        for (i in pts.indices) {
-            val a = pts[(i - 1 + pts.size) % pts.size]; val b = pts[i]; val c = pts[(i + 1) % pts.size]
-            val ab = a.distance(b); val bc = b.distance(c)
-            if (ab < 1e-6 || bc < 1e-6) { out.add(b); continue }
-            val u = Point((b.x - a.x) / ab, (b.y - a.y) / ab); val v = Point((c.x - b.x) / bc, (c.y - b.y) / bc)
-            val cross = u.x * v.y - u.y * v.x
-            val turn = Math.toDegrees(atan2(cross, u.x * v.x + u.y * v.y))
-            // Convex: turning the same way as the ring winds.
-            if (abs(turn) < FILLET_MIN_DEGREES || cross * area2 <= 0) { out.add(b); continue }
-            val half = Math.toRadians(abs(turn)) / 2
-            val t = minOf(radiusM * kotlin.math.tan(half), 0.45 * minOf(ab, bc))
-            val radius = t / kotlin.math.tan(half)
-            val start = Point(b.x - u.x * t, b.y - u.y * t)
-            val sign = if (cross > 0) 1.0 else -1.0
-            val centre = Point(start.x - sign * u.y * radius, start.y + sign * u.x * radius)
-            val from = atan2(start.y - centre.y, start.x - centre.x)
-            val sweep = Math.toRadians(turn)
-            val steps = ceil(abs(turn) / FILLET_STEP_DEGREES).toInt().coerceAtLeast(1)
-            for (k in 0..steps) {
-                val ang = from + sweep * k / steps
-                out.add(Point(centre.x + radius * kotlin.math.cos(ang), centre.y + radius * kotlin.math.sin(ang)))
+        val loop = pts + pts.first()
+        val lengths = loop.zipWithNext().map { (a, b) -> a.distance(b) }
+        val total = lengths.sum()
+        val n = max(8, ceil(total / SMOOTH_STEP_M).toInt())
+        val step = total / n
+        val samples = ArrayList<Point>(n)
+        var seg = 0
+        var segStart = 0.0
+        for (k in 0 until n) {
+            val at = k * step
+            while (seg < lengths.size - 1 && segStart + lengths[seg] < at) { segStart += lengths[seg]; seg++ }
+            val a = loop[seg]; val b = loop[seg + 1]
+            val f = if (lengths[seg] < 1e-9) 0.0 else ((at - segStart) / lengths[seg]).coerceIn(0.0, 1.0)
+            samples.add(Point(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f))
+        }
+        val half = minOf(max(1, Math.round(windowM / step).toInt()), (n - 1) / 2)
+        val area = valid(polygon(loop))
+        // Never into [keepOut] (station and obstacle discs the outline was bent round).
+        fun outside(p: Point) = factory.createPoint(Coordinate(p.x, p.y)).let { if (keepOut?.contains(it) == true) Double.MAX_VALUE else area.distance(it) }
+        val smooth = samples.indices.map { i ->
+            var sx = 0.0; var sy = 0.0
+            for (j in -half..half) { val p = samples[Math.floorMod(i + j, n)]; sx += p.x; sy += p.y }
+            val m = Point(sx / (2 * half + 1), sy / (2 * half + 1))
+            if (outside(m) <= outsideM) m else {
+                // Pulled back towards its own sample (on the points) until within the allowance.
+                val p = samples[i]
+                var lo = 0.0; var hi = 1.0
+                repeat(12) { val mid = (lo + hi) / 2; if (outside(Point(p.x + (m.x - p.x) * mid, p.y + (m.y - p.y) * mid)) <= outsideM) lo = mid else hi = mid }
+                Point(p.x + (m.x - p.x) * lo, p.y + (m.y - p.y) * lo)
             }
         }
-        val cleaned = out.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
-        return cleaned + cleaned.first()
+        val line = factory.createLineString((smooth + smooth.first()).map { Coordinate(it.x, it.y) }.toTypedArray())
+        val kept = DouglasPeuckerSimplifier.simplify(line, SMOOTH_SIMPLIFY_M).coordinates.map { Point(it.x, it.y) }
+        val open = kept.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
+            .let { if (it.size > 1 && it.first().distance(it.last()) <= 0.01) it.dropLast(1) else it }
+        return if (open.size < 3) ring else open + open.first()
     }
 
-    /** Corners turning less than this are kept: the tracking drives through them without pivoting. */
-    private const val FILLET_MIN_DEGREES = 25.0
-    /** Largest turn between two chords of a curved corner (the tracking pivots above 30°). */
-    private const val FILLET_STEP_DEGREES = 12.0
+    private const val SMOOTH_STEP_M = 0.05
+    /** Half the averaging span: a right angle becomes a bend of about 0.3 m radius, chords turning about 10°. */
+    private const val SMOOTH_WINDOW_M = 0.25
+    /** Furthest the smoothed path goes outside the points: well within the half width (0.21 m) the chassis covered. */
+    const val SMOOTH_OUTSIDE_M = 0.06
+    private const val SMOOTH_SIMPLIFY_M = 0.005
 
     /**
      * Ground a mower-placed zone ([exactTrace]) really covers: its points are the robot centre, so the chassis reaches half
      * a width beyond them, plus the edge gap of the drive check. Used instead of the points by the drive checks. Not the
      * turning reach: that hid a pivot on the edge, which put the mower up the retaining blocks (2026-12-05 11:42); sharp
-     * corners are curved inside instead ([filleted]).
+     * corners are driven as smooth bends instead ([drivenSmooth]).
      */
     fun exactGround(points: List<Point>, robot: RobotEnvelope = RobotEnvelope.active): List<Point> {
         val grown = BufferOp.bufferOp(valid(polygon(points)), robot.halfWidthM + NARROW_CLEARANCE_M + NARROW_SIMPLIFY_M,
