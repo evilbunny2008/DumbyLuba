@@ -177,7 +177,7 @@ internal class RecoveryActions(private val host: RobotBle) {
      * Only on the station, charging. Successful once a report after the command no longer shows self-check 29; the station
      * position the robot sends back ([Telemetry.baseX]) is logged before and after.
      */
-    private fun resetChargingStation(busy: Boolean) {
+    fun resetChargingStation(busy: Boolean = currentlyBusy()) {
         val ui = state.value
         val t = ui.telemetry
         val refusal = when {
@@ -187,11 +187,11 @@ internal class RecoveryActions(private val host: RobotBle) {
             else -> null
         }
         if (refusal != null) {
-            update { it.copy(unlockStatus = tr("Station not set: $refusal", "Base non redéfinie : $refusal")) }
+            update { it.copy(stationResetStatus = tr("Station not set: $refusal", "Base non redéfinie : $refusal")) }
             event("station_reset_refused", refusal, mapOf("selfCheck" to t.selfCheck, "chargeState" to t.chargeState)); return
         }
         val before = mapOf("baseX" to t.baseX, "baseY" to t.baseY, "x" to t.x, "y" to t.y, "heading" to t.heading, "selfCheck" to t.selfCheck)
-        update { it.copy(unlockPending = true, unlockStatus = tr("Charging station being set where the mower stands…", "Base de charge en cours de redéfinition à la position du robot…")) }
+        update { it.copy(stationResetPending = true, stationResetStatus = tr("Charging station being set where the mower stands…", "Base de charge en cours de redéfinition à la position du robot…")) }
         event("station_reset_start", tr("Charging station set again where the docked robot stands (todev_reset_chg_pile)", "Base de charge redéfinie à la position du robot sur sa base (todev_reset_chg_pile)"), before)
         host.purgeQueuedCommands()
         val sentAt = SystemClock.elapsedRealtime()
@@ -207,7 +207,7 @@ internal class RecoveryActions(private val host: RobotBle) {
                 if (devicePrevious > sentAt + 1000 && now.selfCheck != null && now.selfCheck != SelfCheck.STATION_MOVED) {
                     val moved = if (t.baseX != null && t.baseY != null && now.baseX != null && now.baseY != null)
                         Point(t.baseX, t.baseY).distance(Point(now.baseX, now.baseY)) else null
-                    update { it.copy(unlockPending = false, unlockStatus = tr("Charging station set where the mower stands (self-check ${now.selfCheck})" +
+                    update { it.copy(stationResetPending = false, stationResetStatus = tr("Charging station set where the mower stands (self-check ${now.selfCheck})" +
                         (moved?.let { m -> ", moved ${"%.2f".format(m)} m in the robot's map" } ?: ""),
                         "Base de charge redéfinie à la position du robot (self-check ${now.selfCheck})" + (moved?.let { m -> ", déplacée de ${"%.2f".format(m)} m dans la carte du robot" } ?: ""))) }
                     event("station_reset_done", tr("Self-check 29 cleared after setting the station", "Self-check 29 levé après la redéfinition de la base"),
@@ -216,12 +216,15 @@ internal class RecoveryActions(private val host: RobotBle) {
                 }
             }
             val now = state.value.telemetry
-            update { it.copy(unlockPending = false, unlockStatus = tr("The robot still reports its station moved (self-check ${now.selfCheck ?: "missing"}): set the charging station again in the Mammotion app.",
+            update { it.copy(stationResetPending = false, stationResetStatus = tr("The robot still reports its station moved (self-check ${now.selfCheck ?: "missing"}): set the charging station again in the Mammotion app.",
                 "Le robot signale toujours sa base déplacée (self-check ${now.selfCheck ?: "absent"}) : redéfinissez la base de charge dans l'app Mammotion.")) }
             event("station_reset_failed", tr("Self-check 29 still reported ${STATION_RESET_TIMEOUT_MS / 1000} s after the command", "Self-check 29 toujours signalé ${STATION_RESET_TIMEOUT_MS / 1000} s après la commande"),
                 before.mapKeys { "before_${it.key}" } + mapOf("selfCheck" to now.selfCheck, "baseX" to now.baseX, "baseY" to now.baseY))
         }
     }
+
+    private fun currentlyBusy(): Boolean = state.value.let { ui -> ui.robotRoute.running || ui.navTest.running || ui.manualActive || ui.teach.running ||
+        ui.bladeTestActive || ui.campaign.running || ui.mowing.active || ui.taskStopPending || ui.unlockPending || ui.backOffPending || ui.stationResetPending }
 
     /**
      * Collision lock (self-check 25, [CollisionLatch]): the robot stays against the object it hit, and neither zero speed

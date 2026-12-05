@@ -465,6 +465,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     /** Recovery after a stop: local incident capture, collision latch unlock, back-off before resuming, Mammotion task stop and native return. */
     internal val recovery = RecoveryActions(this)
     fun unlockAfterStop() = recovery.unlockAfterStop()
+    fun resetChargingStation() = recovery.resetChargingStation()
     fun backOffBeforeResume(engine: MowingSimulation) = recovery.backOffBeforeResume(engine)
     fun stopBackOff() = recovery.stopBackOff()
     fun stopMammotionTask() = recovery.stopMammotionTask()

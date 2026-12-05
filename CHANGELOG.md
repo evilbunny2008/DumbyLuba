@@ -2783,3 +2783,9 @@ Version 1.34.15: "Set the station here" for a charging station the robot found m
   only with the mower on its station and charging. Success once a report after it no longer shows self-check 29; the
   station position the robot reports is logged before and after (`station_reset_start` / `_done` / `_failed`). If 29
   stays for 20 s, the panel says to use the Mammotion app.
+
+Version 1.34.16: "Set the station here" also in the Charging station dialog.
+- 2026-12-05, user: the button was nowhere to be found. The robot reports self-check 29 (station moved) for only about
+  a minute after docking (14:35:16-14:36:16, 14:52:38-14:53:38), so the protection panel that carried it was gone.
+  The map's Charging station dialog now offers "Set the station here" whenever the robot is on its station; its
+  progress and result have their own status (`stationResetStatus`).

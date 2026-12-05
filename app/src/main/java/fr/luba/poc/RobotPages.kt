@@ -208,6 +208,7 @@ private fun DevicePages(
             onStartPointNavigation = robot::startPointNavigation,
             onDiscardPointResume = robot::discardPointResume,
             onUnlockRobot = robot::unlockAfterStop,
+            onSetStation = robot::resetChargingStation,
             onTrajectorySpeed = robot::setTrajectorySpeed,
             onBaseAction = robot::baseAction,
             onResumeRobotRoute = robot::resumeRobotRoute,

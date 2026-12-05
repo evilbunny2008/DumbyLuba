@@ -408,4 +408,6 @@ internal class MapScreenArgs(
     val onPause: () -> Unit,
     /** Compact manual control shown in the map correction editor. */
     val correctionDrive: (@androidx.compose.runtime.Composable () -> Unit)?,
+    /** Charging station set again where the docked robot stands. */
+    val onSetStation: () -> Unit = {},
 )

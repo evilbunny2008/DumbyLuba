@@ -207,6 +207,7 @@ internal fun MapStationDialogs(
     sheets: MapSheets, actions: MapActionState, prep: RoutePreparationState, state: RobotUi, cloudStation: Boolean,
     cloudReturn: CloudReturnUi?, cloudRobotName: String?, onCloudReturn: () -> Unit, onCancelCloudReturn: () -> Unit,
     stationEnabled: Boolean, onBaseAction: (Boolean) -> Unit, onStopMammotionTask: () -> Unit, onDiscardMissionCheckpoint: () -> Unit,
+    onSetStation: () -> Unit = {},
 ) {
     if (sheets.discardConfirm) LubaDialog(onDismissRequest = { sheets.discardConfirm = false }, title = tr("Discard the interrupted task?", "Abandonner la tâche interrompue ?"), content = {
         Text(tr("The progress is cleared: the next task will start from the beginning.", "L'avancement est effacé : la prochaine tâche repartira du début."), style = MaterialTheme.typography.bodyMedium)
@@ -220,7 +221,7 @@ internal fun MapStationDialogs(
         leaveEnabled = actions.baseSupervised && stationEnabled && !actions.baseBusy,
         rechargeEnabled = stationEnabled && !actions.baseBusy,
         onLeave = { onBaseAction(true) }, onRecharge = { onBaseAction(false) },
-        onStopMammotionTask = onStopMammotionTask, onDismiss = { sheets.baseDialog = false })
+        onStopMammotionTask = onStopMammotionTask, onSetStation = onSetStation, onDismiss = { sheets.baseDialog = false })
 }
 
 /** "Device status" page opened from the status pill at the top of the map. */
@@ -282,7 +283,7 @@ private fun StationDialog(
     state: RobotUi, busy: Boolean,
     supervised: Boolean, onSupervised: (Boolean) -> Unit, error: String?,
     leaveEnabled: Boolean, rechargeEnabled: Boolean, onLeave: () -> Unit, onRecharge: () -> Unit,
-    onStopMammotionTask: () -> Unit, onDismiss: () -> Unit,
+    onStopMammotionTask: () -> Unit, onSetStation: () -> Unit = {}, onDismiss: () -> Unit,
 ) {
     val colors = MammotionColors
     val nativeReturning = state.nativeReturnActive || state.telemetry.robotState == 14
@@ -305,9 +306,14 @@ private fun StationDialog(
         val lines = listOfNotNull(tr("Preparing the station route…", "Préparation du trajet de station…").takeIf { busy },
             state.robotRoute.status.takeIf { state.robotRoute.started },
             state.nativeReturnStatus.takeIf { it.isNotBlank() },
-            state.taskStopStatus.takeIf { it.isNotBlank() })
+            state.taskStopStatus.takeIf { it.isNotBlank() },
+            state.stationResetStatus.takeIf { it.isNotBlank() })
         lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.TextSecondary) }
         if (error != null) StatusNote(error, tone = NoteTone.DANGER)
+        // 2026-12-05, user: set the station from here instead of the Mammotion app (the robot reports self-check 29,
+        // station moved, for only about a minute after docking).
+        if (presence == StationPresence.ON_BASE) TextAction(if (state.stationResetPending) tr("Setting the station…", "Redéfinition de la base…")
+            else tr("Set the station here", "Définir la base ici"), onSetStation, enabled = state.ready && !state.stationResetPending && !busy)
     }, footer = {
         if (nativeReturning) DangerPillButton(tr("Stop the Mammotion return", "Arrêter le retour Mammotion"), onStopMammotionTask, Modifier.fillMaxWidth(),
             enabled = state.ready && !state.taskStopPending)

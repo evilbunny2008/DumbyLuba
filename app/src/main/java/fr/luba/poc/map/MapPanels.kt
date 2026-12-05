@@ -212,7 +212,7 @@ internal fun RobotProtectionPanel(
         MapPanel(when { stopLock -> tr("Robot locked after STOP", "Robot verrouillé après STOP"); collision -> tr("Robot stuck against an obstacle", "Robot bloqué contre un obstacle")
             stationMoved -> tr("Charging station moved", "Base de charge déplacée"); else -> tr("Robot protection active", "Protection du robot active") },
             subtitle = blockedCheckpoint?.let { tr("${it.task.title} at ${(it.progress * 100).toInt()} % · resume possible once the robot is cleared", "${it.task.title} à ${(it.progress * 100).toInt()} % · reprise possible une fois le robot dégagé") }) {
-            Text(state.unlockStatus.ifBlank { when {
+            Text((if (stationMoved) state.stationResetStatus else state.unlockStatus).ifBlank { when {
                 stopLock -> tr("The robot's STOP button was used: it refuses any movement.", "Le bouton STOP du robot a été utilisé : il refuse tout déplacement.")
                 collision -> tr("It touched an object and refuses any movement while it stays against it. \"Clear\" backs it off by 30 cm, blades stopped.", "Il a touché un objet et refuse tout déplacement tant qu'il reste contre lui. « Dégager » le fait reculer de 30 cm, lames arrêtées.")
                 stationMoved -> tr("The robot found its charging station somewhere other than where its map records it (self-check 29). With the mower on its station, charging, \"Set the station here\" records it where the mower stands (or set it again in the Mammotion app).",

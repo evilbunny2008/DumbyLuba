@@ -120,6 +120,8 @@ fun MapScreen(
     onPause: () -> Unit = {},
     /** Compact manual control shown in the map correction editor (null: no robot to drive). */
     correctionDrive: (@Composable () -> Unit)? = null,
+    /** Charging station set again where the docked robot stands ([fr.luba.poc.ble.RobotBle.resetChargingStation]). */
+    onSetStation: () -> Unit = {},
 ) {
     // One parameter object for the body: see [MapScreenArgs] (Dalvik register limit).
     MapScreenContent(state, simulation, MapScreenArgs(
@@ -128,7 +130,7 @@ fun MapScreen(
         onBackOffBeforeResume, onStopBackOff, onDiscardMissionCheckpoint, onStopMammotionTask, cloudReturn,
         onCloudReturn, onCancelCloudReturn, cloudRobotName, onTrajectorySpeed, onStartPointNavigation,
         onStopPointNavigation, onDiscardPointResume, onUnlockRobot, onStop, onBack, onOpenManual, onOpenDrivenRecord,
-        onOpenTask, onOpenAllTasks, onSaveCorrections, startDemo, onHeadlamp, onPause, correctionDrive))
+        onOpenTask, onOpenAllTasks, onSaveCorrections, startDemo, onHeadlamp, onPause, correctionDrive, onSetStation))
 }
 
 /** Map screen body: a single parameter object ([MapScreenArgs]) keeps its Dalvik registers low (see [MapScreenArgs]). */
@@ -691,7 +693,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
         onStop = args.onStop, onTrajectorySpeed = args.onTrajectorySpeed)
     MapStationDialogs(sheets, actions, prep, state, cloudStation, args.cloudReturn, args.cloudRobotName, args.onCloudReturn, args.onCancelCloudReturn,
         stationEnabled = pointIdle && !state.navTest.running && mapBase != null, onBaseAction = latestAction1(::baseAction),
-        onStopMammotionTask = args.onStopMammotionTask, onDiscardMissionCheckpoint = args.onDiscardMissionCheckpoint)
+        onStopMammotionTask = args.onStopMammotionTask, onDiscardMissionCheckpoint = args.onDiscardMissionCheckpoint, onSetStation = args.onSetStation)
 }
 
 /**
