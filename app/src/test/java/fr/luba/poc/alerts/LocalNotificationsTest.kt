@@ -64,6 +64,18 @@ class LocalNotificationsTest {
         assertEquals(1, s.entries.size); assertEquals(1, s.unseen); assertEquals(AlertKind.BLOCKED, s.entries[0].kind)
     }
 
+    /** 2026-12-05, user: the gate notifications are posted outside mowing too, with sound at each arrival. */
+    @Test fun `gate stops notify outside mowing and ring every time`() {
+        val n = LocalNotifications(app, scope, Dispatchers.Unconfined, posting = { false }) { now }
+        n.emit(alert(AlertKind.GATE_OUT, Severity.WARNING, detail = "Au portail"))
+        assertFalse(child(kind = AlertKind.GATE_OUT)!!.silent())
+        now += 60_000
+        n.emit(alert(AlertKind.GATE_OUT, Severity.WARNING, detail = "Au portail"))
+        assertFalse("a second arrival rings again", child(kind = AlertKind.GATE_OUT)!!.silent())
+        n.emit(alert(AlertKind.GATE_IN, Severity.WARNING, detail = "Devant le portail"))
+        assertNotNull(child(kind = AlertKind.GATE_IN))
+    }
+
     /** 2026-12-03, user: notifications are useless and annoying unless the robot is mowing or about to. */
     @Test fun `not mowing the alert stays in the panel without any notification`() {
         var mowing = false

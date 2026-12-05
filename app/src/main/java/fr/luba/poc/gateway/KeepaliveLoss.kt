@@ -24,6 +24,8 @@ object KeepaliveLoss {
     const val AFTER_RESUME_MS = 3000L
     /** Strict operation timeout: bound on the delay of a setpoint or of the STOP when this phone drives the motion. */
     const val STRICT_MS = 1500L
+    /** Write confirmation awaited during a blades-OFF automatic drive through the gateway: the report hold. */
+    const val GATEWAY_HELD_MS = fr.luba.poc.autonomy.ReportStall.MAX_HOLD_MS
     /** Gateway without a mission: a Wi-Fi delay is not a link loss. */
     const val GATEWAY_IDLE_MS = 3000L
     /**
@@ -40,8 +42,11 @@ object KeepaliveLoss {
      * timeout. Through the gateway, automatic tracking runs on the gateway: this phone only writes while stopped (between
      * two trackings, recharge). Keepalive there tolerates the Wi-Fi; during a mission, other writes keep the strict timeout.
      */
-    fun timeoutMs(viaGateway: Boolean, keepalive: Boolean, operatorDriving: Boolean, missionRunning: Boolean): Long = when {
+    fun timeoutMs(viaGateway: Boolean, keepalive: Boolean, operatorDriving: Boolean, missionRunning: Boolean, bladesOffDrive: Boolean = false): Long = when {
         !viaGateway || operatorDriving -> STRICT_MS
+        // Blades-OFF drive tracked by this phone through the gateway: the gateway's Bluetooth to the robot pausing for a
+        // few seconds holds the drive ([fr.luba.poc.autonomy.ReportStall]) instead of dropping the link (2026-12-05 19:58).
+        bladesOffDrive -> GATEWAY_HELD_MS
         keepalive -> GATEWAY_KEEPALIVE_MS
         missionRunning -> STRICT_MS
         else -> GATEWAY_IDLE_MS

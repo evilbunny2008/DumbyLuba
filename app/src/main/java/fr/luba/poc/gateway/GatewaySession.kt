@@ -9,6 +9,7 @@ import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.PhoneGravity
 import fr.luba.poc.vision.GatewayVision
 import fr.luba.poc.vision.KnownDiscs
+import fr.luba.poc.vision.PathAhead
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
@@ -122,6 +123,7 @@ class GatewaySession(
                     }
                     GatewayProtocol.WRITE -> robot.write(pilot, frame.payload)
                     GatewayProtocol.RSSI -> robot.readRssi(pilot)
+                    GatewayProtocol.RELINK -> if (attached) robot.relink(pilot)
                     GatewayProtocol.CLOSE -> { intentional = true; break }
                     LegFrames.LEG_HELLO -> legPilot = true
                     LegFrames.LEG_ACCESSORY -> if (attached) robot.accessory(pilot, frame.payload)
@@ -129,9 +131,13 @@ class GatewaySession(
                         visionArmed = frame.payload.firstOrNull() == 1.toByte()
                         // Saved obstacles after the armed byte (pilot 1.33.8 on); an older pilot sends none.
                         val text = if (frame.payload.size > 1) frame.payload.copyOfRange(1, frame.payload.size).toString(Charsets.UTF_8) else ""
-                        GatewayVision.knownDiscs = KnownDiscs.decode(text.substringBefore('#'))
+                        val parts = text.split('#')
+                        GatewayVision.knownDiscs = KnownDiscs.decode(parts[0])
                         // Camera geometry measured on the pilot (1.34.18 on), after a '#'; kept as is when absent.
-                        text.substringAfter('#', "").takeIf { it.isNotBlank() }?.let(CameraGeometry::decode)?.let { CameraGeometry.current = it }
+                        parts.getOrNull(1)?.takeIf { it.isNotBlank() }?.let(CameraGeometry::decode)?.let { CameraGeometry.current = it }
+                        // Route ahead and outline being recorded (1.34.27 on): empty for an older pilot.
+                        PathAhead.pilotRoute = parts.getOrNull(2)?.takeIf { it.isNotBlank() }?.let(PathAhead::decode).orEmpty()
+                        PathAhead.outline = parts.getOrNull(3)?.takeIf { it.isNotBlank() }?.let(PathAhead::decode).orEmpty()
                         GatewayVision.pilotArmed(visionArmed)
                     }
                     else -> {
@@ -146,7 +152,7 @@ class GatewaySession(
                 "Pilote déconnecté : ${error.message ?: error.javaClass.simpleName}"))
         } finally {
             finished = true
-            if (visionArmed) { visionArmed = false; GatewayVision.knownDiscs = emptyList(); GatewayVision.pilotArmed(false) }
+            if (visionArmed) { visionArmed = false; GatewayVision.knownDiscs = emptyList(); PathAhead.pilotRoute = emptyList(); PathAhead.outline = emptyList(); GatewayVision.pilotArmed(false) }
             if (attached) {
                 val detached = robot.detachWithResult(pilot, emergency = !intentional)
                 val outcome = detached.outcome

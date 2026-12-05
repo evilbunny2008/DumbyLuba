@@ -1,5 +1,6 @@
 package fr.luba.poc.mapsync
 
+import kotlin.math.floor
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.AddedZone
 import fr.luba.poc.map.CorrectedMap
@@ -659,6 +660,35 @@ object MapSyncPlanner {
         val loop = densify(if (trace.first() == trace.last()) trace.dropLast(1) else trace, JOIN_STEP_M)
         // Outside the existing zones first: the robot refuses a new zone started inside its task area (error -1122).
         val i = loop.indices.minWithOrNull(compareBy({ inside(loop[it]) }, { !straightStart(loop, it) }, { loop[it].distance(from) })) ?: 0
+        val turned = loop.drop(i) + loop.take(i)
+        return turned + turned.first()
+    }
+
+    /** Distance kept from the starts already tried by [otherStart]. */
+    const val OTHER_START_M = 1.5
+    /** Turn needed to face a start, counted in steps of this many degrees ([otherStart]): least turning first. */
+    private const val OTHER_START_TURN_STEP = 30.0
+
+    /**
+     * Same closed [trace] started elsewhere, after the move to its start failed from [from] (heading [headingDeg]):
+     * at least [OTHER_START_M] from every start in [tried], outside the existing zones ([inside]), on a straight stretch
+     * when there is one; the start needing the least turning from the robot's heading first, then the nearest. Null for
+     * a passage or when no other start remains.
+     *
+     * 2026-12-05 17:24, user: the move to "Driveway" failed again (the robot would not spin to face the start); if it
+     * fails, the start should be moved somewhere else to see whether it goes.
+     */
+    fun otherStart(trace: List<Point>, closed: Boolean, from: Point?, headingDeg: Double?, inside: (Point) -> Boolean, tried: List<Point>): List<Point>? {
+        if (!closed || from == null || trace.size < 3) return null
+        val loop = densify(if (trace.first() == trace.last()) trace.dropLast(1) else trace, JOIN_STEP_M)
+        val free = loop.indices.filter { i -> !inside(loop[i]) && tried.all { it.distance(loop[i]) >= OTHER_START_M } }
+        if (free.isEmpty()) return null
+        fun turn(p: Point): Double {
+            if (headingDeg == null) return 0.0
+            val bearing = Math.toDegrees(atan2(p.y - from.y, p.x - from.x))
+            return floor(abs((bearing - headingDeg + 540.0) % 360.0 - 180.0) / OTHER_START_TURN_STEP)
+        }
+        val i = free.minWithOrNull(compareBy({ !straightStart(loop, it) }, { turn(loop[it]) }, { loop[it].distance(from) })) ?: return null
         val turned = loop.drop(i) + loop.take(i)
         return turned + turned.first()
     }

@@ -70,7 +70,7 @@ val GatewayHealth.wifiKnown: Boolean get() = wifiRssiDbm in -126..-1
 
 /** One line summarizing the gateway health: "78 % (charging) · Wi-Fi −65 dBm · 31 °C". */
 fun GatewayHealth.summary(): String = buildList {
-    if (batteryPercent >= 0) add("$batteryPercent %" + if (charging) tr(" (charging)", " (en charge)") else "")
+    if (batteryPercent >= 0) add("$batteryPercent %" + (currentText()?.let { " $it" } ?: "") + if (charging) tr(" (charging)", " (en charge)") else "")
     if (wifiKnown) add("Wi-Fi $wifiRssiDbm dBm" + if (wifiMbps > 0) " · $wifiMbps Mb/s" else "")
     if (batteryTempDeciC > 0) add("${batteryTempDeciC / 10} °C")
 }.joinToString(" · ").ifEmpty { tr("unknown state", "état inconnu") }
@@ -230,7 +230,8 @@ private fun temperatureTone(h: GatewayHealth): Color = when {
 
 /** Labels of the gateway health display. */
 object GatewayHealthText {
-    fun battery(h: GatewayHealth): String = if (h.batteryPercent < 0) "—" else "${h.batteryPercent} %"
+    /** Battery level with the current going in or out beside it: "81 % +0.39A" (user, 2026-12-05). */
+    fun battery(h: GatewayHealth): String = if (h.batteryPercent < 0) "—" else "${h.batteryPercent} %" + (h.currentText()?.let { " $it" } ?: "")
     fun batteryLabel(h: GatewayHealth): String = when {
         h.batteryPercent < 0 -> tr("Battery", "Batterie")
         h.charging -> tr("Battery · plugged in", "Batterie · branchée")

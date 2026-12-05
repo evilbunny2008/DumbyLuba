@@ -18,6 +18,13 @@ object OutageAlertSettings {
 
     fun enabled(context: Context): Boolean = context.getSharedPreferences(PREFS, 0).getBoolean(KEY, true)
 
+    private const val RTK_KEY = "rtk_alerts"
+    /** RTK loss notifications ([AlertKind.RTK_LOST]): off by default (user, 2026-12-05); also needs [enabled]. */
+    fun rtkEnabled(context: Context): Boolean = context.getSharedPreferences(PREFS, 0).getBoolean(RTK_KEY, false)
+    fun setRtk(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, 0).edit { putBoolean(RTK_KEY, enabled) }
+    }
+
     fun set(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, 0).edit { putBoolean(KEY, enabled) }
     }

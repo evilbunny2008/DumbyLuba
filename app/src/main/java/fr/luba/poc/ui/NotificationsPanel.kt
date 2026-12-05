@@ -202,8 +202,12 @@ private fun NotificationSettings(alerts: NotificationUi, onTest: (Severity) -> U
         val context = LocalContext.current
         var outages by remember { mutableStateOf(OutageAlertSettings.enabled(context)) }
         ToggleRow(tr("Notify prolonged outages", "Notifier les coupures prolongées"), outages, { outages = it; OutageAlertSettings.set(context, it) },
-            subtitle = tr("Bluetooth, gateway, robot offline, RTK. Removed by themselves once the link or the FIX is back.",
-                "Bluetooth, passerelle, robot hors ligne, RTK. Retirées d'elles-mêmes au retour de la liaison ou du FIX."))
+            subtitle = tr("Bluetooth, gateway, robot offline. Removed by themselves once the link is back.",
+                "Bluetooth, passerelle, robot hors ligne. Retirées d'elles-mêmes au retour de la liaison."))
+        var rtk by remember { mutableStateOf(OutageAlertSettings.rtkEnabled(context)) }
+        ToggleRow(tr("Notify RTK loss", "Notifier la perte RTK"), rtk, { rtk = it; OutageAlertSettings.setRtk(context, it) },
+            subtitle = tr("Off by default. Removed by itself once the FIX is back.", "Désactivé par défaut. Retirée d'elle-même au retour du FIX."),
+            enabled = outages)
     }
     SettingsGroup(title = tr("Test reception (no movement)", "Tester la réception (sans mouvement)")) {
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {

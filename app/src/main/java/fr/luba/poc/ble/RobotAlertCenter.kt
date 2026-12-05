@@ -114,7 +114,8 @@ internal class RobotAlertCenter(private val host: RobotBle) {
         else tr("End of the working hours ${WorkWindowSetting.value.label} · BLE return · blades OFF", "Fin de la plage horaire ${WorkWindowSetting.value.label} · retour BLE · lames OFF")
 
     internal fun alert(kind: AlertKind, severity: Severity, detail: String = kind.title, photo: String? = null) {
-        if (kind in OutageAlertSettings.KINDS && !OutageAlertSettings.enabled(host.getApplication())) {
+        if (kind in OutageAlertSettings.KINDS && (!OutageAlertSettings.enabled(host.getApplication()) ||
+                (kind == AlertKind.RTK_LOST && !OutageAlertSettings.rtkEnabled(host.getApplication())))) {
             event("alert_muted", tr("Outage alert not notified (turned off): ${kind.title}", "Alerte de coupure non notifiée (désactivée) : ${kind.title}"),
                 mapOf("kind" to kind.name, "severity" to severity.name, "detail" to detail))
             return

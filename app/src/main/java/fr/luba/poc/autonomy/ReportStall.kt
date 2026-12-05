@@ -3,7 +3,8 @@ package fr.luba.poc.autonomy
 import fr.luba.poc.i18n.tr
 
 /**
- * Robot reports paused for a few seconds during a tracking run on the gateway: the robot is stopped and the reports are
+ * Robot reports paused for a few seconds during a tracking run (on the gateway, or on the pilot for a blades-OFF drive
+ * since 1.34.28): the robot is stopped and the reports are
  * waited for, instead of abandoning the drive at the first report older than 2 s.
  *
  * Yuka mini, 2026-12-04 in daylight: each time its front camera was started from cold (the pilot's live view or the
@@ -51,8 +52,9 @@ class ReportStall(private val maxHoldMs: Long = MAX_HOLD_MS, private val maxHold
     }
 
     companion object {
-        const val MAX_HOLD_MS = 8000L
-        const val MAX_HOLDS = 2
+        /** 2026-12-05 19:58, user: wait at least 10 s for a fresh position instead of failing at once. */
+        const val MAX_HOLD_MS = 12_000L
+        const val MAX_HOLDS = 3
         /** Event relayed to the pilot when a hold starts (fields edge, stateAgeMs, positionAgeMs, hold). */
         const val EVENT = "report_stall_hold"
 

@@ -37,7 +37,7 @@ class MapSyncRunnerTest {
         /** Elements the robot removes together with a deleted one (parent zone). */
         var dropWith: Map<Long, List<Long>> = emptyMap()
         private var recordingType: Int? = null
-        private var position = Point(10.0, 6.0)
+        var position = Point(10.0, 6.0)
 
         override fun refusal() = refuse
         override fun robotPosition() = position
@@ -56,7 +56,21 @@ class MapSyncRunnerTest {
         var blindMoves = 0
         /** Moves to the start where the robot does not translate before one goes through. */
         var stalledMoves = 0
-        override suspend fun driveTo(targets: List<Point>): String? {
+        /** Moves to the start where the robot will not spin, before one goes through; first target of each move. */
+        var blockedTurns = 0
+        val driveTargets = mutableListOf<Point>()
+        /** Link restarts asked; [relinkCures]: the robot obeys again after one. */
+        var relinks = 0
+        var relinkCures = false
+        override suspend fun restartRobotLink(): String? { relinks++; if (relinkCures) { blockedTurns = 0; stalledMoves = 0 }; return null }
+        /** Zone left out of the last move's planning. */
+        var lastUnrecorded: Long? = null
+        /** Outline the last move had to stay inside. */
+        var lastWithin: List<Point>? = null
+        override suspend fun driveTo(targets: List<Point>, unrecorded: Long?, within: List<Point>?): String? {
+            lastUnrecorded = unrecorded; lastWithin = within
+            driveTargets += targets.last()
+            if (blockedTurns > 0) { blockedTurns--; calls += "drive"; return "Turn blocked: no rotation in 3 tries of 3 s spinning on the spot (edge 1)" }
             if (stalledMoves > 0) { stalledMoves--; calls += "drive"; return "Presumed blockage: no translation for 3 s, bumper contact not confirmed" }
             if (blindMoves > 0) { blindMoves--; calls += "drive"; return "Gateway camera: no image for 2.7 s while driving, robot stopped" }
             calls += "drive"
@@ -131,7 +145,8 @@ class MapSyncRunnerTest {
         override fun corrections() = corrections
         override fun saveCorrections(corrections: List<MapCorrection>): Boolean { calls += "save:${corrections.size}"; this.corrections = corrections; return true }
         override fun stopMotion(reason: String) { calls += "stop" }
-        override fun log(kind: String, text: String, fields: Map<String, Any?>) {}
+        val logged = mutableListOf<String>()
+        override fun log(kind: String, text: String, fields: Map<String, Any?>) { logged += kind }
     }
 
     private fun runToEnd(robot: FakeRobot, keys: Set<String>? = null): MapSyncRun = runBlocking {
@@ -194,9 +209,15 @@ class MapSyncRunnerTest {
         val run = runToEnd(robot)
         assertEquals(SyncPhase.DONE, run.phase)
         assertEquals(3, robot.calls.count { it == "drive" })
+        // Still refused after the retries: the gateway's robot link restarted, the same start tried again (1.34.24).
         val stubborn = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { turnRefusals = 3 }
-        assertEquals(SyncPhase.FAILED, runToEnd(stubborn).phase)
-        assertEquals(3, stubborn.calls.count { it == "drive" })
+        assertEquals(SyncPhase.DONE, runToEnd(stubborn).phase)
+        assertEquals(4, stubborn.calls.count { it == "drive" })
+        assertEquals(1, stubborn.relinks)
+        // First start twice (before and after the link restart), then two other starts: three tries each.
+        val never = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { turnRefusals = 12 }
+        assertEquals(SyncPhase.FAILED, runToEnd(never).phase)
+        assertEquals(12, never.calls.count { it == "drive" })
     }
 
     /** 2026-12-05 16:15: the robot did not move for 3 s on the way to "Driveway": stopped and asked again, twice at most. */
@@ -205,9 +226,54 @@ class MapSyncRunnerTest {
         val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { stalledMoves = 2 }
         assertEquals(SyncPhase.DONE, runToEnd(robot).phase)
         assertEquals(3, robot.calls.count { it == "drive" })
-        val stuck = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { stalledMoves = 3 }
+        // 2026-12-05 17:02: the zone being created is not in the robot yet, its own outline left out of the approach.
+        assertEquals(-1_000_001L, robot.lastUnrecorded)
+        val stuck = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { stalledMoves = 12 }
         assertEquals(SyncPhase.FAILED, runToEnd(stuck).phase)
-        assertEquals(3, stuck.calls.count { it == "drive" })
+        assertEquals(12, stuck.calls.count { it == "drive" })
+        assertEquals(2, stuck.logged.count { it == "map_sync_other_start" })
+    }
+
+    /** 2026-12-05 17:24: the robot would not spin to face the start; another start on the outline is tried, twice at most. */
+    @Test fun aStartTheRobotWillNotTurnToIsMovedAlongTheOutline() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        // Blocked at the first start before and after the link restart, then at the second: the third start goes.
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { blockedTurns = 3 }
+        assertEquals(SyncPhase.DONE, runToEnd(robot).phase)
+        assertEquals(2, robot.logged.count { it == "map_sync_other_start" })
+        val starts = robot.driveTargets.distinct()
+        assertEquals(3, starts.size)
+        assertTrue(starts.zipWithNext().all { (a, b) -> a.distance(b) >= MapSyncPlanner.OTHER_START_M })
+        val stuck = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { blockedTurns = 4 }
+        assertEquals(SyncPhase.FAILED, runToEnd(stuck).phase)
+        assertEquals(4, stuck.calls.count { it == "drive" })
+    }
+
+    /** 2026-12-05 18:24: the robot ignored every gateway drive; restarting the gateway's link to it is tried once first. */
+    @Test fun aRobotIgnoringDrivesGetsItsGatewayLinkRestartedOnceThenTheSameStart() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { stalledMoves = 99; relinkCures = true }
+        assertEquals(SyncPhase.DONE, runToEnd(robot).phase)
+        assertEquals(1, robot.relinks)
+        assertEquals(0, robot.logged.count { it == "map_sync_other_start" })
+        assertEquals(1, robot.driveTargets.distinct().size)
+        // Not cured: one restart only, then the other starts as before.
+        val deaf = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { blockedTurns = 99 }
+        assertEquals(SyncPhase.FAILED, runToEnd(deaf).phase)
+        assertEquals(1, deaf.relinks)
+        assertEquals(2, deaf.logged.count { it == "map_sync_other_start" })
+    }
+
+    /** 2026-12-05 18:35: the robot inside the zone being synced stays inside it on the way to the start. */
+    @Test fun aRobotInsideTheZoneBeingSyncedDrivesToTheStartInsideIt() {
+        val outline = rect(18.0, 2.0, 8.0, 6.0)
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", outline)
+        val inside = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { position = Point(22.0, 5.0) }
+        assertEquals(SyncPhase.DONE, runToEnd(inside).phase)
+        assertTrue(inside.lastWithin!!.all { p -> outline.any { it.distance(p) < 1e-9 } })
+        val outside = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
+        assertEquals(SyncPhase.DONE, runToEnd(outside).phase)
+        assertEquals(null, outside.lastWithin)
     }
 
     @Test fun aCorrectedZoneIsRecordedFirstThenTheFormerOneIsDeleted() {

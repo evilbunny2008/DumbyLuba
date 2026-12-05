@@ -1,5 +1,8 @@
 package fr.luba.poc.manual
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +52,7 @@ fun JoystickPanel(robot: RobotBle, state: RobotUi, belowControls: @Composable ()
     }
     belowControls()
     WashSpotGroup(robot, state)
+    GateGroup(robot, state)
     InfoNote(tr("Releasing a joystick resets its axis to zero; releasing both stops the robot. The response is progressive beyond the 12 % dead zone; a tick is felt at each third of the travel and at the end stop. ",
         "Relâcher un joystick remet son axe à zéro ; relâcher les deux arrête le robot. La réponse est progressive au-delà de la zone morte de 12 % ; un cran se fait sentir à chaque tiers de la course et en butée. ") +
         tr("100 % ≈ 1 m/s and 45 °/s, the Mammotion joystick ceiling (estimated m/s, measured up to 0.5 m/s).", "100 % ≈ 1 m/s et 45 °/s, plafond du joystick Mammotion (m/s estimés, mesurés jusqu'à 0,5 m/s)."))
@@ -84,6 +88,43 @@ private fun WashSpotGroup(robot: RobotBle, state: RobotUi) {
         }
         if (spot != null && !moving) SecondaryPillButton(tr("Remove the washing spot", "Supprimer le lieu de lavage"), { robot.clearWashSpot(); note = null }, Modifier.fillMaxWidth())
         val status = note ?: state.navTest.status.takeIf { started }?.let { it to if (moving) NoteTone.WARNING else NoteTone.INFO }
+        status?.let { (text, tone) -> StatusNote(text, tone = tone) }
+    }
+}
+
+/**
+ * Front gate stops ([fr.luba.poc.map.GateSpot], user 2026-12-05): inside the gate on the way out, outside it on the way
+ * back to the dock. Saved where the robot stands; reached on its own, blades stopped, then a notification asks to open
+ * the gate.
+ */
+@Composable
+private fun GateGroup(robot: RobotBle, state: RobotUi) {
+    var note by remember { mutableStateOf<Pair<String, NoteTone>?>(null) }
+    var started by remember { mutableStateOf<fr.luba.poc.map.GateSide?>(null) }
+    val moving = state.navTest.running
+    SettingsGroup(title = tr("Front gate", "Portail")) {
+        InfoNote(tr("Two stops: in front of the gate on the way out, and outside it on the way back to the dock. Drive the robot to each and save it. When the robot reaches one, this phone notifies you to open the gate.",
+            "Deux arrêts : devant le portail pour sortir, et de l'autre côté pour revenir à la base. Conduisez le robot à chacun et enregistrez-le. Quand le robot en atteint un, ce téléphone vous avertit d'ouvrir le portail."))
+        val here = state.telemetry.x?.let { x -> state.telemetry.y?.let { y -> Point(x, y) } }
+        fr.luba.poc.map.GateSide.entries.forEach { side ->
+            val spot = robot.gateSpot(side)
+            Text(side.label + (spot?.let { tr(" · (%.1f m, %.1f m)", " · (%.1f m, %.1f m)").format(I18n.locale, it.x, it.y) +
+                (here?.let { h -> tr(" · robot %.1f m away", " · robot à %.1f m").format(I18n.locale, h.distance(spot)) } ?: "") } ?: tr(" · not saved", " · non enregistré")),
+                style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
+                SecondaryPillButton(if (spot == null) tr("Save here", "Enregistrer ici") else tr("Move here", "Déplacer ici"), {
+                    started = null
+                    note = robot.setGateSpotHere(side)?.let { it to NoteTone.WARNING } ?: (tr("${side.label} saved", "${side.label} enregistré") to NoteTone.INFO)
+                }, Modifier.weight(1f), enabled = !moving && !state.manualActive)
+                if (moving && started == side) PrimaryPillButton(tr("Stop", "Arrêter"), {
+                    robot.stopNavTest(tr("Drive to the gate stopped", "Trajet vers le portail arrêté"), userInitiated = true)
+                }, Modifier.weight(1f))
+                else PrimaryPillButton(tr("Go there", "Y aller"), { note = null; started = side; robot.goToGate(side) }, Modifier.weight(1f),
+                    enabled = spot != null && !moving && !state.manualActive)
+            }
+            if (spot != null && !moving) TextButton({ robot.clearGateSpot(side); note = null }) { Text(tr("Remove", "Supprimer")) }
+        }
+        val status = note ?: state.navTest.status.takeIf { started != null }?.let { it to if (moving) NoteTone.WARNING else NoteTone.INFO }
         status?.let { (text, tone) -> StatusNote(text, tone = tone) }
     }
 }

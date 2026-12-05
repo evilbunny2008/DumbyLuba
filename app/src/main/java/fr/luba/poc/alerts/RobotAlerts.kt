@@ -71,6 +71,12 @@ enum class AlertKind(private val titleEn: String, val titleFr: String, private v
     CASTERS("Front casters to clean", "Roulettes avant à nettoyer",
         "Hose out the front casters and lubricate them with a water-repellent lubricant, then tap Casters cleaned in Service → Maintenance.",
         "Nettoyer les roulettes avant au jet et les lubrifier avec un lubrifiant hydrofuge, puis appuyer sur Roulettes nettoyées dans Service → Entretien."),
+    GATE_OUT("Open the front gate", "Ouvrir le portail",
+        "The robot is waiting in front of the gate on its way out. Open the gate, then send it on.",
+        "Le robot attend devant le portail pour sortir. Ouvrir le portail, puis le faire repartir."),
+    GATE_IN("Robot outside the gate", "Robot devant le portail",
+        "The robot is waiting outside the gate on its way back to the dock. Open the gate, then send it home.",
+        "Le robot attend devant le portail pour rentrer à la base. Ouvrir le portail, puis le renvoyer à la base."),
     MOWING_REPORT("Mowing finished", "Tonte terminée",
         "Mowing report available: duration and recharges compared with the estimate, in the app and Service → Task history.",
         "Rapport de tonte disponible : durée et recharges comparées à l’estimation, dans l’application et Service → Historique des tâches."),
@@ -83,6 +89,11 @@ enum class AlertKind(private val titleEn: String, val titleFr: String, private v
 
     val title: String get() = tr(titleEn, titleFr)
     val action: String get() = tr(actionEn, actionFr)
+
+    companion object {
+        /** Asked for by the user: posted even outside mowing, and with sound each time ([LocalNotifications]). */
+        val ALWAYS_POSTED = setOf(GATE_OUT, GATE_IN)
+    }
 }
 data class AlertContext(val robotId: String, val robotName: String, val state: String, val battery: Int?, val position: String?)
 /** [photo]: path of an image attached to the notification (obstacle photo), shown large if the file still exists. */

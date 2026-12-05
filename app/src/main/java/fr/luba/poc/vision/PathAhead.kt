@@ -18,6 +18,27 @@ import kotlin.math.sin
 object PathAhead {
     /** Route from the robot onwards, up to [LOOK_M]; empty when no route is known (then every object ahead stops). */
     @Volatile var points: List<Point> = emptyList()
+    /**
+     * Route ahead sent by the pilot ([fr.luba.poc.gateway.GatewayProtocol.VISION]) while it drives the robot itself, as
+     * during a map sync recording (2026-12-05 19:33: [points] stayed empty, so nothing could be judged beside the way).
+     * Used when [points] is empty.
+     */
+    @Volatile var pilotRoute: List<Point> = emptyList()
+    /**
+     * Outline of the zone being recorded by a map sync, sent by the pilot; empty otherwise. The user drew it round what
+     * is in the way: an object placed entirely outside it does not stop the recording ([outside]).
+     */
+    @Volatile var outline: List<Point> = emptyList()
+
+    /** The route to check: the gateway's own tracking first, else the pilot's. */
+    fun route(): List<Point> = points.takeIf { it.size >= 2 } ?: pilotRoute
+
+    /** Points as sent in the VISION frame: "x,y;x,y" in metres, 2 decimals. */
+    fun encode(points: List<Point>): String = points.joinToString(";") { "%.2f,%.2f".format(java.util.Locale.ROOT, it.x, it.y) }
+    fun decode(text: String): List<Point> = text.split(';').mapNotNull { p ->
+        val v = p.split(',')
+        if (v.size != 2) null else runCatching { Point(v[0].toDouble(), v[1].toDouble()) }.getOrNull()?.takeIf { it.x.isFinite() && it.y.isFinite() }
+    }
 
     /** Length of route ahead that is checked. */
     const val LOOK_M = 2.5
@@ -46,15 +67,7 @@ object PathAhead {
      */
     fun beside(detection: Detection, robot: Point, headingDeg: Double, frontM: Double, halfWidthM: Double, route: List<Point>): Boolean {
         if (route.size < 2) return false
-        val geometry = CameraGeometry.current
-        val near = VisionGround.groundDistance(detection, geometry) ?: return false
-        val far = near + DEPTH_M
-        val offset = (frontM - geometry.behindM).coerceAtLeast(0.0)
-        val h = Math.toRadians(headingDeg)
-        fun at(forward: Double, right: Double) = Point(robot.x + forward * cos(h) + right * sin(h), robot.y + forward * sin(h) - right * cos(h))
-        fun lateral(x: Float, distance: Double) = geometry.right(x.toDouble(), distance)
-        val quad = listOf(at(offset + near, lateral(detection.left, near)), at(offset + near, lateral(detection.right, near)),
-            at(offset + far, lateral(detection.right, far)), at(offset + far, lateral(detection.left, far)))
+        val quad = ground(detection, robot, headingDeg, frontM) ?: return false
         val need = halfWidthM + CLEAR_M
         for (i in 0 until route.size - 1) {
             val a = route[i]; val b = route[i + 1]
@@ -63,6 +76,42 @@ object PathAhead {
                 val p = Point(a.x + (b.x - a.x) * k / steps, a.y + (b.y - a.y) * k / steps)
                 if (inside(quad, p) || quad.indices.any { j -> segment(p, quad[j], quad[(j + 1) % quad.size]) < need }) return false
             }
+        }
+        return true
+    }
+
+    /** Ground quadrilateral of [detection] on the map: its box's width, from its near edge to [DEPTH_M] beyond. */
+    fun ground(detection: Detection, robot: Point, headingDeg: Double, frontM: Double): List<Point>? {
+        val geometry = CameraGeometry.current
+        val near = VisionGround.groundDistance(detection, geometry) ?: return null
+        val far = near + DEPTH_M
+        val offset = (frontM - geometry.behindM).coerceAtLeast(0.0)
+        val h = Math.toRadians(headingDeg)
+        fun at(forward: Double, right: Double) = Point(robot.x + forward * cos(h) + right * sin(h), robot.y + forward * sin(h) - right * cos(h))
+        fun lateral(x: Float, distance: Double) = geometry.right(x.toDouble(), distance)
+        return listOf(at(offset + near, lateral(detection.left, near)), at(offset + near, lateral(detection.right, near)),
+            at(offset + far, lateral(detection.right, far)), at(offset + far, lateral(detection.left, far)))
+    }
+
+    /**
+     * True when [detection] lies entirely outside [outline] (the zone being recorded): no part of its ground
+     * quadrilateral, sampled every 5 cm, inside it. False when it cannot be placed or there is no outline.
+     *
+     * 2026-12-05 19:33, Frontyard recording: the water meter box (read as a "suitcase", 69 %) beside the outline's
+     * north-east corner stopped the mower; the user had drawn the outline round it.
+     */
+    fun outside(detection: Detection, robot: Point, headingDeg: Double, frontM: Double, outline: List<Point>): Boolean {
+        if (outline.size < 3) return false
+        val quad = ground(detection, robot, headingDeg, frontM) ?: return false
+        if (outline.any { inside(quad, it) }) return false
+        val a = quad[0]; val b = quad[1]; val d = quad[3]
+        val across = maxOf(1, (a.distance(b) / 0.05).toInt()); val deep = maxOf(1, (a.distance(d) / 0.05).toInt())
+        for (i in 0..across) for (j in 0..deep) {
+            val u = i.toDouble() / across; val v = j.toDouble() / deep
+            // Bilinear point of the quadrilateral a, b, c, d.
+            val c = quad[2]
+            val p = Point((1 - v) * (a.x + (b.x - a.x) * u) + v * (d.x + (c.x - d.x) * u), (1 - v) * (a.y + (b.y - a.y) * u) + v * (d.y + (c.y - d.y) * u))
+            if (inside(outline, p)) return false
         }
         return true
     }

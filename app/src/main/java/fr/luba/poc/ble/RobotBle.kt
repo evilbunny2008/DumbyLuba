@@ -90,6 +90,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -99,6 +100,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     internal val handler = Handler(Looper.getMainLooper())
     private val positionStore = LastKnownPositionStore(app.filesDir)
     private val washSpots = WashSpotStore(app)
+    private val gateSpots = fr.luba.poc.map.GateSpotStore(app)
     private val manualDockExit = ManualDockExit()
     /** Base of the current map, read while the robot charges ([learnManualDockExit]). */
     private var chargingBase: Point? = null
@@ -334,6 +336,10 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         }
         driveLamp.armed(driving)
     }
+    /** Route ahead of a drive the pilot tracks itself, for the gateway camera ([fr.luba.poc.vision.PathAhead.pilotRoute]). */
+    internal fun visionRoute(route: List<Point>) { (gatt as? GatewayLink)?.visionRoute(route) }
+    /** Outline of the zone being recorded, for the gateway camera ([fr.luba.poc.vision.PathAhead.outline]). */
+    internal fun visionOutline(outline: List<Point>) { (gatt as? GatewayLink)?.visionOutline = outline }
     /** Headlamp on for the automatic drives in the dark ([DriveLamp]). */
     private val driveLamp by lazy { DriveLamp({ cameraObserver.value.headlampOn }, { on -> headlampSwitch(on) }, {
         val t = state.value.telemetry
@@ -393,6 +399,57 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         val spot = state.value.washSpot ?: return
         event("wash_spot_go", tr("Driving to the washing spot", "Départ vers le lieu de lavage"), mapOf("x" to spot.x, "y" to spot.y))
         startPointNavigation(spot)
+    }
+    /** Gate stop of [side] ([fr.luba.poc.map.GateSpot]). */
+    fun gateSpot(side: fr.luba.poc.map.GateSide): Point? = if (side == fr.luba.poc.map.GateSide.INSIDE) state.value.gateInside else state.value.gateOutside
+
+    /** Saves the robot's current position as the gate stop of [side]; returns the refusal, null when saved. */
+    fun setGateSpotHere(side: fr.luba.poc.map.GateSide): String? {
+        val robotId = state.value.selected?.address ?: return tr("No robot selected", "Aucun robot sélectionné")
+        val t = state.value.telemetry
+        val here = t.x?.let { x -> t.y?.let { y -> Point(x, y) } }
+        fr.luba.poc.map.GateSpot.refusal(state.value.robotMap, here, t.rtkFix)?.let { return it }
+        val spot = requireNotNull(here)
+        gateSpots.save(robotId, side, spot)
+        update { if (side == fr.luba.poc.map.GateSide.INSIDE) it.copy(gateInside = spot) else it.copy(gateOutside = spot) }
+        event("gate_spot_saved", tr("${side.label} saved", "${side.label} enregistré"), mapOf("side" to side.key, "x" to spot.x, "y" to spot.y))
+        return null
+    }
+
+    fun clearGateSpot(side: fr.luba.poc.map.GateSide) {
+        val robotId = state.value.selected?.address ?: return
+        gateSpots.save(robotId, side, null)
+        update { if (side == fr.luba.poc.map.GateSide.INSIDE) it.copy(gateInside = null) else it.copy(gateOutside = null) }
+        event("gate_spot_cleared", tr("${side.label} removed", "${side.label} supprimé"), mapOf("side" to side.key))
+    }
+
+    /** Drive in progress towards a gate stop, watched for its arrival ([goToGate]). */
+    private var gateWatch: kotlinx.coroutines.Job? = null
+
+    /**
+     * Drive to the gate stop of [side], blades stopped (move to a point). Reached: a notification asks to open the gate
+     * (user, 2026-12-05), posted even outside mowing ([fr.luba.poc.alerts.AlertKind.ALWAYS_POSTED]).
+     */
+    fun goToGate(side: fr.luba.poc.map.GateSide) {
+        val spot = gateSpot(side) ?: return
+        event("gate_go", tr("Driving to the ${side.label.lowercase()}", "Départ vers ${side.label.lowercase()}"), mapOf("side" to side.key, "x" to spot.x, "y" to spot.y))
+        gateWatch?.cancel()
+        startPointNavigation(spot)
+        gateWatch = viewModelScope.launch {
+            // The drive starts within a few seconds (a docked robot leaves its base first), then runs to its end.
+            val started = kotlinx.coroutines.withTimeoutOrNull(15_000) { state.first { it.navTest.running } } != null
+            if (!started) { event("gate_arrival", tr("Drive to the gate did not start", "Le trajet vers le portail n'a pas démarré"), mapOf("side" to side.key)); return@launch }
+            val end = state.first { !it.navTest.running }
+            val t = end.telemetry
+            val here = t.x?.let { x -> t.y?.let { y -> Point(x, y) } }
+            val reached = end.navTest.outcome == "PASS" && here != null && here.distance(spot) <= fr.luba.poc.map.GateSpot.ARRIVED_M
+            event("gate_arrival", if (reached) tr("Reached the ${side.label.lowercase()}", "Arrivé ${side.label.lowercase()}") else tr("Gate stop not reached: ${end.navTest.status}", "Arrêt au portail non atteint : ${end.navTest.status}"),
+                mapOf("side" to side.key, "reached" to reached, "x" to here?.x, "y" to here?.y))
+            if (reached) alerts.alert(if (side == fr.luba.poc.map.GateSide.INSIDE) fr.luba.poc.alerts.AlertKind.GATE_OUT else fr.luba.poc.alerts.AlertKind.GATE_IN,
+                fr.luba.poc.alerts.Severity.WARNING,
+                if (side == fr.luba.poc.map.GateSide.INSIDE) tr("At the front gate: open it to let the robot out", "Au portail : l'ouvrir pour laisser sortir le robot")
+                else tr("Outside the gate: open it to let the robot back in", "Devant le portail : l'ouvrir pour laisser rentrer le robot"))
+        }
     }
     fun discardPointResume() = navigation.discardPointResume()
     fun stopNavTest(reason: String = tr("Release / manual stop", "Relâchement / arrêt manuel"), userInitiated: Boolean = false) = navigation.stopNavTest(reason, userInitiated)
@@ -875,7 +932,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         lastTelemetry = 0L; closing = false; stopPending = false; closeAfterStop = false
         positionPreferences.edit { putString("id", device.address) }
         val survey = signalSurveys.switchRobot(device.address)
-        update { it.copy(signalSurvey = survey, surveySaveError = false, lastKnown = positionStore.read(device.address), positionSaveError = false, washSpot = washSpots.read(device.address), selected = device, mapReadFailure = null, productType = storedProductType(device.address), missionCheckpoint = it.missionCheckpoint?.takeIf { cp -> cp.robotId == device.address } ?: checkpointStore.read(device.address), pointResume = it.pointResume?.takeIf { p -> p.robotId == device.address } ?: pointResumeStore.read(device.address), motorWatchdog = watchdogResult(device.address), rssi = device.rssi, connection = ConnectionState.Connecting, telemetry = Telemetry(), bumperRest = 0, ageMs = null, ready = false, mtu = 23).withMammotionMap(mapCache.read(device.address) ?: RobotMap()) }
+        update { it.copy(signalSurvey = survey, surveySaveError = false, lastKnown = positionStore.read(device.address), positionSaveError = false, washSpot = washSpots.read(device.address), gateInside = gateSpots.read(device.address, fr.luba.poc.map.GateSide.INSIDE),
+            gateOutside = gateSpots.read(device.address, fr.luba.poc.map.GateSide.OUTSIDE), selected = device, mapReadFailure = null, productType = storedProductType(device.address), missionCheckpoint = it.missionCheckpoint?.takeIf { cp -> cp.robotId == device.address } ?: checkpointStore.read(device.address), pointResume = it.pointResume?.takeIf { p -> p.robotId == device.address } ?: pointResumeStore.read(device.address), motorWatchdog = watchdogResult(device.address), rssi = device.rssi, connection = ConnectionState.Connecting, telemetry = Telemetry(), bumperRest = 0, ageMs = null, ready = false, mtu = 23).withMammotionMap(mapCache.read(device.address) ?: RobotMap()) }
         stationReader = StationReader(state.value.robotMap.station)
         TrackingTolerance.use(device.name); RobotLook.use(device.name); Geometry.useRobot(device.name)
         event("connect", tr("Connecting ${device.name} ${device.address}", "Connexion ${device.name} ${device.address}"))
@@ -1425,7 +1483,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             check(accepted) { tr("GATT operation refused", "Opération GATT refusée") }
             val keepalive = state.value.viaGateway && KeepaliveLoss.keepalive(op is Operation.Rssi, (op as? Operation.Write)?.label)
             operationTimeout = viewModelScope.launch {
-                delay(KeepaliveLoss.timeoutMs(state.value.viaGateway, keepalive, needsScreen(), autonomousRunning()))
+                delay(KeepaliveLoss.timeoutMs(state.value.viaGateway, keepalive, needsScreen(), autonomousRunning(),
+                    bladesOffDrive = state.value.navTest.running && navConfig.automatic && !navConfig.tonte))
                 // Link keep-alive (sync, report subscription, RSSI) sent into a held gateway Wi-Fi cut: its confirmation
                 // can only come back after the reconnection, which is awaited. Every other write keeps the strict timeout.
                 val started = operationStarted
@@ -2065,7 +2124,9 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             val statusBefore = state.value.status
             start()
             started = state.value.navTest.running
-            if (!started) return when {
+            // The planning's own reason first: the same refusal twice leaves the status line unchanged (2026-12-05 17:02,
+            // "drive refused" shown for "No safe path to this point").
+            if (!started) return navigation.lastRefusal ?: when {
                 state.value.navTest.status != navBefore -> state.value.navTest.status
                 state.value.status != statusBefore -> state.value.status
                 else -> tr("drive refused", "déplacement refusé")
@@ -2089,10 +2150,10 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             return true
         }
 
-        override suspend fun driveTo(targets: List<Point>): String? {
+        override suspend fun driveTo(targets: List<Point>, unrecorded: Long?, within: List<Point>?): String? {
             var refusal: String? = null
             for (target in targets) {
-                val reason = drive(null) { navigation.startMapNavigation(config(null), target) } ?: return null
+                val reason = drive(null) { navigation.startMapNavigation(config(null), target, unrecorded = unrecorded, within = within) } ?: return null
                 // Interrupted after it started: no other attempt. Refused before moving: next point.
                 if (started) return reason
                 event("map_sync_approach_refused", reason, mapOf("x" to target.x, "y" to target.y))
@@ -2167,6 +2228,24 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         override fun recordingLeftOver(): Boolean = state.value.telemetry.robotState in NavConfig.DRAW_STATES
 
         override fun linkFailures(): Long = linkFailureCount
+
+        override suspend fun restartRobotLink(): String? {
+            val link = gatt as? GatewayLink ?: return tr("robot not driven through the gateway", "robot non piloté par la passerelle")
+            if (!link.supportsRelink) return tr("gateway app too old to restart its robot link: update it", "app de la passerelle trop ancienne pour relancer sa liaison robot : la mettre à jour")
+            event("map_sync_relink", tr("Gateway asked to restart its Bluetooth link to the robot", "Passerelle invitée à relancer sa liaison Bluetooth au robot"))
+            val failures = linkFailureCount
+            if (!link.relink()) return tr("request not sent to the gateway", "demande non transmise à la passerelle")
+            // The link drops (seen as a lost link), then the usual reconnection brings the robot back.
+            val asked = SystemClock.elapsedRealtime()
+            val deadline = asked + RELINK_TIMEOUT_MS
+            while (linkFailureCount == failures && state.value.ready && SystemClock.elapsedRealtime() < asked + RELINK_DROP_MS) delay(100)
+            while (!(state.value.ready && state.value.telemetry.robotState != null) && SystemClock.elapsedRealtime() < deadline) delay(250)
+            if (!state.value.ready) return tr("robot not reconnected within ${RELINK_TIMEOUT_MS / 1000} s", "robot non reconnecté en ${RELINK_TIMEOUT_MS / 1000} s")
+            // Fresh state and position after the reconnection.
+            delay(3_000)
+            event("map_sync_relinked", tr("Robot link restarted by the gateway", "Liaison robot relancée par la passerelle"))
+            return null
+        }
 
         override fun obstaclesLearnt(): Long = visionObstacles
 
@@ -2357,3 +2436,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         const val ABORT_HOLD_MS = 60_000L
     }
 }
+
+/** Wait for the robot to come back after the gateway restarted its link ([GatewayLink.relink]). */
+private const val RELINK_TIMEOUT_MS = 45_000L
+/** Wait for the link to drop after the request. */
+private const val RELINK_DROP_MS = 6_000L

@@ -159,6 +159,13 @@ Canvas(
         drawCircle(Color(0xFF2F80ED), radius = 5f * screenUnit, center = o)
         drawCircle(Color.White, radius = 1.8f * screenUnit, center = o)
     }
+    // Front gate stops ([GateSpot]): amber discs ringed in white, the outside one with a dark centre.
+    listOfNotNull(state.gateInside?.let { it to true }, state.gateOutside?.let { it to false }).forEach { (p, inside) ->
+        val o = screen(p)
+        drawCircle(Color.White, radius = 7f * screenUnit, center = o)
+        drawCircle(Color(0xFFF2994A), radius = 5f * screenUnit, center = o)
+        drawCircle(if (inside) Color.White else Color(0xFF5A3A12), radius = 1.8f * screenUnit, center = o)
+    }
     sim.state?.takeIf { !showingRobotRoute }?.let { s ->
         // Already mowed: dark green stripes at the cutting width, under the robot trace.
         sim.engine?.edges?.take(s.edge)?.filter { it.cutting }?.forEach { e ->

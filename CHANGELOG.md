@@ -2814,3 +2814,84 @@ Version 1.34.19: the sync asks again when the robot does not move on the way to 
   spot in two runs, no bumper contact. Only -2804 refusals and the camera's lost image were tried again. That stop is
   now tried again too, twice, 3 s apart (`MapSyncRunner.retryRefusedTurn`, `map_sync_stall_retry`). Test:
   `aRobotThatDoesNotMoveOnTheWayToTheStartIsAskedAgain`.
+
+Version 1.34.20: the move to a new zone's start no longer plans over that zone.
+- 2026-12-05 17:02, user: the sync still fails to go to the start of "Driveway". The move was refused with "No safe
+  path to this point" (shown only as "drive refused": the same refusal twice left the status line unchanged). Replayed
+  on the phone's map: correction 28 (16:50) gave the pending Driveway zone a spike overlapping Frontyard, too thin to
+  drive through; the planner then saw the two zones as linked and found that link unreachable. Without correction 28,
+  or without the Driveway zone, the same move plans (3.6 m). A zone being created is not in the robot yet and its
+  outline is where the move ends: it is now left out of the approach's planning (`MapSyncPort.driveTo(unrecorded)`,
+  `NavigationRunner.startMapNavigation(unrecorded)`). A refused drive reports the planner's reason
+  (`NavigationRunner.lastRefusal`).
+
+Version 1.34.21: the sync tries another start on the outline when the robot will not go to the first.
+- 2026-12-05 17:24, user: the move to the start of "Driveway" failed again (the robot would not spin on the spot to
+  face it: no rotation in 3 tries of 3 s); if it fails, the start should be moved elsewhere to see whether it goes.
+  After a refused or blocked turn, no translation or no path to the start, the sync now starts the outline elsewhere:
+  at least 1.5 m from the starts already tried, outside the existing zones, on a straight stretch, needing the least
+  turning from where the robot faces, then the nearest (`MapSyncPlanner.otherStart`); twice at most
+  (`map_sync_other_start`). Tests: `aStartTheRobotWillNotTurnToIsMovedAlongTheOutline`, `anotherStartIsTheOneTheRobotFaces`.
+
+Version 1.34.22: the gateway's battery shows the current going in or out.
+- 2026-12-05, user: the gateway charge display should also show how many amps are going in, as the pilot sees it.
+  The gateway reads Android's battery current (µA, or mA on some phones; sign set from the plug as makers differ) and
+  sends it in its health frame after the acceleration (a block with age -1 when there is none). Shown next to the
+  battery on the gateway's own tiles and on the pilot's "Gateway on the robot" strip, tiles and summary line:
+  "+1.23 A" charging, "−0.35 A" draining. Tests: `GatewayCurrentTest`.
+
+Version 1.34.23: the gateway current sits beside the battery level.
+- 2026-12-05, user: the amps should be next to the battery charge as a simple +/-X.XXA, not under it. The battery
+  value reads "81 % +0.39A" (pilot strip and tiles, gateway tile, summary line); the label below is back to
+  "Battery · plugged in".
+
+Version 1.34.24: the sync restarts the gateway's link to the robot when the robot ignores its drives.
+- 2026-12-05 18:22-18:25, user: the sync still fails to start. After a camera stop (cat) at 18:21:20 the robot
+  ignored every gateway drive (-2804, then spins and straight drives with no movement at all, at three starts),
+  while the joystick had just worked. Same pattern as 13:44-14:34, cured each time by restarting the gateway app.
+  The gateway now drops and reopens its Bluetooth link to the robot on the pilot's request (`GatewayProtocol.RELINK`,
+  capability "relink", `GatewayRobot.relink`, the pilot told as for a lost link and reconnecting as usual). The sync
+  asks for it once per element when the robot ignores the move to the start (no rotation, no translation, -2804),
+  then tries the same start again, then other starts (`MapSyncPort.restartRobotLink`, `map_sync_relink_result`).
+  Test: `aRobotIgnoringDrivesGetsItsGatewayLinkRestartedOnceThenTheSameStart`.
+
+Version 1.34.25: a robot inside the zone being synced stays inside it on the way to the start.
+- 2026-12-05, user: if the mower is inside the area it is syncing, it should not take a shortcut outside that area
+  to get to the starting point (Driveway: its edge is raised pavers the mower struggles to climb). Since 1.34.20 the
+  move to the start of a new zone planned without that zone, so it took straight lines beyond the map. With the robot
+  inside the zone's outline, the move is now planned on that outline alone, no-go zones and obstacles kept
+  (`MapSyncPort.driveTo(within)`, `NavigationRunner.startMapNavigation(within)`). Robot outside it: as before.
+  Test: `aRobotInsideTheZoneBeingSyncedDrivesToTheStartInsideIt`.
+
+Version 1.34.26: front gate stops; RTK loss notifications optional, off by default.
+- 2026-12-05, user: another stop like the washing spot for the front gate: the robot drives there and the app sends a
+  notification to open the gate; and a second stop outside the gate on the way back to the dock, with the same
+  notification on arrival. Manual control → "Front gate": "Front gate (inside)" and "Outside the gate", each saved
+  where the robot stands (RTK FIX, not in a no-go zone; may be beyond the mapped zones), "Go there" drives to it blades
+  stopped (move to a point). Reached within 0.6 m: notification "Open the front gate" / "Robot outside the gate"
+  (`AlertKind.GATE_OUT`, `GATE_IN`), posted even outside mowing and with sound at every arrival
+  (`AlertKind.ALWAYS_POSTED`). Amber markers on the map. Tests: `GateSpotTest`, `LocalNotificationsTest`.
+- RTK loss notifications are now their own setting (Notifications → Outages → "Notify RTK loss"), off by default
+  (`OutageAlertSettings.rtkEnabled`).
+
+Version 1.34.27: the gateway camera no longer stops a map sync recording for fixtures outside the outline.
+- 2026-12-05 19:33, user: the camera stopped the Frontyard recording for a "suitcase" (69 %) that was the water meter
+  box; the outline had been drawn round it. Two causes: during a recording the pilot drives the robot itself, so the
+  gateway had no route ahead and its beside-the-route filter ([PathAhead], 1.34.17) never ran; and even with the route,
+  the box sat about 25 cm from the outline's sharp corner, within the camera's distance error.
+- The pilot now sends the gateway the route ahead of the drives it tracks itself (at most every 0.7 s) and, during a
+  recording, the outline being recorded (VISION frame, after the camera geometry). A fixture placed entirely outside
+  that outline no longer stops the recording: the user drew round it (`PathAhead.outside`). People and animals
+  (`ObstacleRules.LIVING`) still stop it wherever they are. The gateway's Camera page counts both kinds of skipped
+  objects. Replayed on the 19:33 trace: the box lies outside the outline at all three positions before the stop.
+- Going round an object is still not done while recording: it would bend the recorded boundary.
+
+Version 1.34.28: a stale or missing robot position is waited for instead of ending the drive at once.
+- 2026-12-05 19:58, user: the Frontyard recording stopped on "Position missing or stale in automatic mode" (last position
+  3 s old; a write through the gateway also went unconfirmed for 1.5 s and dropped the link); it should wait at least
+  10 s for an update. The pilot's own tracking (map sync recordings, moves to a point, map routes) now holds like the
+  gateway's: blades OFF, stale reports stop the robot once (zero setpoint, then one a second on an empty queue) and are
+  waited for up to 12 s, then the drive carries on (`ReportStall` in `NavigationRunner`; events `report_stall_hold`,
+  `report_stall_hold_end`). Hold raised from 8 s to 12 s, and 3 holds per drive instead of 2, on the gateway as well.
+  Through the gateway during such a drive, a write is now given 12 s to be confirmed before the link is dropped
+  (`KeepaliveLoss.GATEWAY_HELD_MS`). Blades turning and the joysticks keep the strict 2 s / 1.5 s limits.

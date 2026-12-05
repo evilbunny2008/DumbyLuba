@@ -110,6 +110,9 @@ data class RobotUi(
     val lastKnown: LastKnownPosition? = null, val positionSaveError: Boolean = false,
     /** Washing spot of the selected robot ([fr.luba.poc.map.WashSpot]); null when none is saved. */
     val washSpot: Point? = null,
+    /** Front gate stops of the selected robot ([fr.luba.poc.map.GateSpot]); null when not saved. */
+    val gateInside: Point? = null,
+    val gateOutside: Point? = null,
     /** Map shown and used everywhere: the Mammotion map corrected by the local overlay ([mapCorrections]). */
     val robotMap: RobotMap = RobotMap(), val mapLoading: Boolean = false,
     /**

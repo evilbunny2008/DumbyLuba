@@ -1,6 +1,8 @@
 @file:Suppress("DEPRECATION")
 package fr.luba.poc.ble
 
+import fr.luba.poc.map.ShapeKind
+import fr.luba.poc.map.MapShape
 import android.annotation.SuppressLint
 import android.bluetooth.*
 import android.bluetooth.le.*
@@ -12,6 +14,7 @@ import fr.luba.poc.autonomy.LegFrames
 import fr.luba.poc.autonomy.LegObstacle
 import fr.luba.poc.autonomy.LegSpec
 import fr.luba.poc.autonomy.RemoteLegs
+import fr.luba.poc.autonomy.ReportStall
 import fr.luba.poc.diagnostics.*
 import fr.luba.poc.gateway.GatewayLink
 import fr.luba.poc.i18n.I18n
@@ -241,7 +244,24 @@ internal class NavigationRunner(private val host: RobotBle) {
         setPointResume(current.robotId, PointResume.after(current, outcome, reason))
     }
 
-    internal fun startMapNavigation(requested: NavConfig, target: Point? = null, preset: MapNavPlan? = null) {
+    /** Reason the last [startMapNavigation] was refused by its checks or its planning, null if it was not. */
+    @Volatile var lastRefusal: String? = null
+        private set
+
+    /**
+     * [unrecorded]: a local zone that is not in the robot yet and is left out of the planning of a move to a point (map
+     * sync: the zone about to be recorded, whose outline the move ends on). 2026-12-05 17:02: the move to the start of
+     * "Driveway" was refused ("Unreachable link: Frontyard → beyond the map") once a correction gave the pending zone a
+     * spike overlapping Frontyard too thin to drive through; without it, the same move plans (3.6 m).
+     */
+    /**
+     * [within]: the outline of the zone being synced, when the robot is already inside it: the move to a point is
+     * planned on that zone alone (no-go zones and obstacles kept), so it never leaves it for a shortcut. 2026-12-05
+     * 18:35, user: the robot inside "Driveway" was taken across its edge (the raised pavers) to reach the start.
+     */
+    internal fun startMapNavigation(requested: NavConfig, target: Point? = null, preset: MapNavPlan? = null, unrecorded: Long? = null,
+                                    within: List<Point>? = null) {
+        lastRefusal = null
         // Blades stopped (move to a point, bypass, border positioning, map sync, navigation test): no height chosen, the
         // deck stays at the reported height instead of `NavConfig`'s 60 mm ([HoldHeight], DumbyLuba#2). Cutting test: its height.
         val config = if (requested.tonte) requested
@@ -285,7 +305,12 @@ internal class NavigationRunner(private val host: RobotBle) {
             if (departure != null) require(preset == null) { tr("Robot on its base: leave the station first (Charging station → Leave the station)",
                 "Robot sur sa base : sortir d'abord de la station (Station de charge → Sortir de la station)") }
             navMapPlan = preset ?: if (target == null) MapNavPlanner.plan(navMap, departure?.approach ?: here, config.maxRadiusM, state.value.obstacles).copy(departure = departure)
-                else RoutePlanning.point(navMap, here, target, state.value.obstacles,
+                else RoutePlanning.point(when {
+                    within != null -> navMap.copy(shapes = listOf(MapShape(WITHIN_ZONE_ID, 0, within, tr("Zone being synced", "Zone en cours de synchronisation"))) +
+                        navMap.shapes.filter { it.kind != ShapeKind.ZONE && it.kind != ShapeKind.PASSAGE })
+                    unrecorded != null -> navMap.copy(shapes = navMap.shapes.filterNot { it.id == unrecorded })
+                    else -> navMap
+                }, here, target, state.value.obstacles,
                     offMap = config.pointDestination, base = navBase, charging = charging, accesses = navAccesses)
             navPlanObstacles = state.value.obstacles.toSet()
             navStarted = SystemClock.elapsedRealtime()
@@ -327,6 +352,7 @@ internal class NavigationRunner(private val host: RobotBle) {
             host.send(host.reportsCommand(false, periodMs = 200), "NAV_RPT_FAST")
             navJob = host.viewModelScope.launch { runMapNavTest(config, requireNotNull(navMapPlan)) }
         } catch (error: Exception) {
+            lastRefusal = tr("Navigation refused: ${error.message}", "Navigation refusée : ${error.message}")
             update { it.copy(navTest = it.navTest.copy(status = tr("Navigation refused: ${error.message}", "Navigation refusée : ${error.message}"))) }
             event("nav_test_refused", error.message ?: tr("Drive refused", "Marche refusée"))
         }
@@ -417,6 +443,8 @@ internal class NavigationRunner(private val host: RobotBle) {
             // Manual mode (state 20) carries the height: in the READY state the setpoint alone is ignored.
             // Recorded outline: the manual mode would end the recording; the recording state is checked instead.
             if (config.tracing) confirmDrawState(config) else enterNavBumperMode(config)
+            // Gateway camera: a recorded outline was drawn round what is in the way ([fr.luba.poc.vision.PathAhead.outline]).
+            host.visionOutline(if (config.tracing) plan.points else emptyList())
             if (config.tonte && !ModelSupport.fixedCutHeight(state.value.selected?.name)) navSetHeight(config.heightMm)
             while (index < plan.points.size) {
                 // Blades running: no automatic bypass, the test stops and cuts the blades.
@@ -584,14 +612,43 @@ internal class NavigationRunner(private val host: RobotBle) {
                 var progressAt = started
                 var nextErrorQuery = started
                 val motionProgress=MotionProgressGuard()
+                // Reports paused (gateway Bluetooth, robot camera starting): robot stopped and reports waited for up to
+                // [ReportStall.MAX_HOLD_MS], blades OFF only (2026-12-05 19:58: Frontyard recording abandoned on a 3 s old position).
+                val reportStall = ReportStall()
+                var stallWaitSent = 0L
                 fun showPoint() = update { it.copy(navTest = it.navTest.copy(segmentIndex = index,
                     status = "${plan.labels[index]} · point $index/${plan.points.size-1}")) }
                 showPoint()
                 var finished = false
                 while (true) {
                     if (localIncidentPending) break
-                    navTick(config,if (plan.physicalGuard) null else plan.zone)
+                    val stallNow = SystemClock.elapsedRealtime()
+                    val stallStep = if (blades) ReportStall.Step.RUN else reportStall.step(stallNow, ReportStall.stale(
+                        if (devicePrevious == 0L) Long.MAX_VALUE else stallNow - devicePrevious, if (positionPrevious == 0L) Long.MAX_VALUE else stallNow - positionPrevious))
+                    val held = stallStep == ReportStall.Step.STOP || stallStep == ReportStall.Step.WAIT
+                    navTick(config,if (plan.physicalGuard) null else plan.zone, reportsHeld = held)
                     val now = SystemClock.elapsedRealtime()
+                    when (stallStep) {
+                        ReportStall.Step.STOP -> {
+                            host.purgeQueuedCommands(); host.send(commands.movement(0,0), "NAV_STALL_STOP"); reckoning.sent(now,0,0); stallWaitSent = now
+                            event(ReportStall.EVENT, ReportStall.holdText(), mapOf("testId" to navTestId, "segment" to index, "hold" to reportStall.count,
+                                "stateAgeMs" to now - devicePrevious, "positionAgeMs" to now - positionPrevious))
+                            update { it.copy(navTest = it.navTest.copy(status = ReportStall.holdText())) }
+                            delay(200); continue
+                        }
+                        ReportStall.Step.WAIT -> {
+                            // A stuck write must not pile more behind it: one zero setpoint a second, only on an empty queue.
+                            if (now - stallWaitSent >= 1000 && queue.isEmpty()) { host.send(commands.movement(0,0), "NAV_STALL_WAIT"); stallWaitSent = now }
+                            reckoning.sent(now,0,0); motionProgress.reset(); progressAt = now
+                            delay(200); continue
+                        }
+                        ReportStall.Step.RESUMED -> {
+                            motionProgress.reset(); progressAt = now
+                            event(ReportStall.EVENT + "_end", ReportStall.resumeText(), mapOf("testId" to navTestId, "segment" to index, "hold" to reportStall.count))
+                            showPoint()
+                        }
+                        ReportStall.Step.RUN, ReportStall.Step.FAIL -> Unit
+                    }
                     if (now-navStarted >= config.maxDurationMs) throw RobotBle.NavAbort(tr("Maximum duration reached: route incomplete (point $index/${plan.points.size-1})", "Durée maximale atteinte : parcours incomplet (point $index/${plan.points.size-1})"))
                     val t = state.value.telemetry
                     NavSafety.automaticPositionFailure(if (positionPrevious == 0L) null else now-positionPrevious,t.x,t.y)?.let { throw RobotBle.NavAbort(it) }
@@ -632,6 +689,8 @@ internal class NavigationRunner(private val host: RobotBle) {
                             "reportedHeading" to reportedHeading, "headingConfirmed" to headingTrusted))
                         throw RobotBle.NavAbort(reason)
                     }
+                    // Gateway camera: the route ahead, so an object beside it is not a reason to stop ([fr.luba.poc.vision.PathAhead]).
+                    host.visionRoute(fr.luba.poc.vision.PathAhead.ahead(position, (follower.index until path.size).map { path[it].b }))
                     val predicted = reckoning.predict(now) ?: RobotPose(position,heading)
                     // Heading not confirmed by motion: slow advance until the first direction measurement.
                     // After a pivot: slow advance until the position that measures the heading reached.
@@ -740,6 +799,7 @@ internal class NavigationRunner(private val host: RobotBle) {
         } catch (abort: RobotBle.NavAbort) { finishNav("ABORTED",abort.motif) }
         catch (cancel: CancellationException) { throw cancel }
         catch (error: Exception) { finishNav("FAILED",error.message ?: tr("Map navigation error", "Erreur navigation carte")) }
+        finally { host.visionRoute(emptyList()); host.visionOutline(emptyList()) }
     }
 
     /**
@@ -856,16 +916,17 @@ internal class NavigationRunner(private val host: RobotBle) {
     }
 
     /** Continuous check of the drive; any anomaly throws NavAbort and stops all movement. */
-    private fun navTick(config: NavConfig, zone: List<Point>?) {
+    /** [reportsHeld]: robot stopped while its reports are waited for ([ReportStall]): their age is not checked. */
+    private fun navTick(config: NavConfig, zone: List<Point>?, reportsHeld: Boolean = false) {
         if (!log.healthy || !state.value.ready || closing) throw RobotBle.NavAbort(tr("BLE / log unavailable", "BLE / journal indisponible"))
         val t = state.value.telemetry
-        NavSafety.automaticPositionFailure(if (positionPrevious == 0L) null else SystemClock.elapsedRealtime() - positionPrevious, t.x, t.y)?.let { throw RobotBle.NavAbort(it) }
+        if (!reportsHeld) NavSafety.automaticPositionFailure(if (positionPrevious == 0L) null else SystemClock.elapsedRealtime() - positionPrevious, t.x, t.y)?.let { throw RobotBle.NavAbort(it) }
         if (t.x != null && t.y != null && state.value.robotMap.shapes.any { it.excludes && Geometry.inside(Point(t.x, t.y), it.points) }) throw RobotBle.NavAbort(tr("Entered a no-go zone", "Entrée dans une zone interdite"))
         // Move to a point beyond the mapped zones: 25 published there is not a contact ([offMapLatchIgnored]).
         if (t.robotState !in (config.drawState?.let { listOf(it) } ?: listOf(11, 20)) || !(SelfCheck.nominal(t.selfCheck) ||
                 (config.pointDestination && !config.tonte && host.manualDrive.offMapLatchIgnored(t)))) throw RobotBle.NavAbort(tr("Robot state / protection changed", "État / protection robot changé"))
         val failure = NavSafety.tickFailure(
-            if (devicePrevious == 0L) null else SystemClock.elapsedRealtime() - devicePrevious,
+            if (reportsHeld) 0L else if (devicePrevious == 0L) null else SystemClock.elapsedRealtime() - devicePrevious,
             t.battery, host.guardSensors(t.sensorStatus), config.tonte, config.batteryFloor,
             t.x, t.y, navStart, config.maxRadiusM, zone, NavSafety.ZONE_MARGIN_M)
         if (failure != null) throw RobotBle.NavAbort(failure)
@@ -955,3 +1016,6 @@ internal class NavigationRunner(private val host: RobotBle) {
             "batteryPercent" to state.value.telemetry.battery))
     }
 }
+
+/** Id of the synced zone's outline when a move is planned inside it ([NavigationRunner.startMapNavigation] `within`). */
+private const val WITHIN_ZONE_ID = -999_001L

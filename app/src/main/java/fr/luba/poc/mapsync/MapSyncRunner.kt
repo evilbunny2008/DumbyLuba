@@ -1,5 +1,6 @@
 package fr.luba.poc.mapsync
 
+import fr.luba.poc.map.Geometry
 import fr.luba.poc.Clock
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.AddedNoGo
@@ -40,7 +41,13 @@ interface MapSyncPort {
     /** Element removed by the robot with a replaced zone, as a sync item (traces checked on the current map). */
     fun recreate(shape: MapShape): SyncItem?
     /** Move, blades stopped, by the usual move to a point, to the first of [targets] that the move accepts. */
-    suspend fun driveTo(targets: List<Point>): String?
+    /** [within]: the outline of the zone being synced, the robot inside it: the move stays inside it. */
+    suspend fun driveTo(targets: List<Point>, unrecorded: Long? = null, within: List<Point>? = null): String?
+    /**
+     * Restarts the gateway's Bluetooth link to the robot and waits for the robot to be ready again: null when done,
+     * otherwise why not (no gateway, older gateway, no reconnection).
+     */
+    suspend fun restartRobotLink(): String? = tr("no gateway", "pas de passerelle")
     /** Puts the robot in recording mode for [kind] (robot state [SyncKind.drawState] confirmed). */
     suspend fun startRecording(kind: SyncKind): String?
     /** Index of the first of [paths] that the moves accept (surface, footprint, pivots), null if none. */
@@ -128,6 +135,8 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     @Volatile private var recording = false
     /** Drives of the current element stopped by the camera's lost image and tried again ([cameraRetry]). */
     private var cameraRetries = 0
+    /** The gateway's robot link was already restarted for the current element ([MapSyncPort.restartRobotLink]). */
+    private var relinked = false
     /** Pauses asked so far: a drive that ends after one is waited on and resumed, not failed ([pausable]). */
     @Volatile private var pauses = 0L
     /** Item interrupted by an object the camera saved: planned again round it instead of failing ([interrupted]). */
@@ -376,6 +385,23 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     }
 
     /**
+     * Outline of the zone being synced when the robot stands inside it: the move to its start stays inside it instead
+     * of a shortcut outside (2026-12-05 18:35, user: across the raised pavers along "Driveway"). Null otherwise.
+     */
+    private fun within(item: SyncItem): List<Point>? {
+        if (item.kind != SyncKind.ZONE || item.outline.size < 3) return null
+        val here = port.robotPosition() ?: return null
+        return item.outline.takeIf { Geometry.inside(here, it) }
+    }
+
+    /**
+     * New local zone (no former outline in the robot): not in the robot yet, left out of the move to its start. A
+     * corrected zone recorded again keeps its surface: it stands for the robot's own zone, the robot may be inside it.
+     */
+    private fun unrecorded(item: SyncItem): Long? =
+        if (item.action == SyncAction.CREATE && item.previous == null) item.key.removePrefix("create:").toLongOrNull() else null
+
+    /**
      * [move] again, up to [TURN_RETRIES] times after a pause, while the robot answers -2804 to it. 2026-12-05: the robot
      * refused 10 of 12 turns on the spot that started the move to the outline (-2804, "robot control is delayed due to poor
      * Bluetooth connection"), whatever the link (writes confirmed in 31-74 ms), sometimes 50 ms after the first command,
@@ -430,6 +456,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     private suspend fun sync(item: SyncItem, initial: RobotMap): Synced? {
         mark(item.key, ItemStatus.ACTIVE)
         cameraRetries = 0
+        relinked = false
         val learnt = port.obstaclesLearnt()
         var before = initial
         val inside = MapSyncPlanner.insideTaskArea(before, item.kind, item.previous?.id)
@@ -463,7 +490,31 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         val here = port.robotPosition()
         if (here == null || here.distance(trace.first()) > ARRIVED_M) {
             phase(SyncPhase.TRANSIT, item.key)
-            pausable { retryRefusedTurn { port.driveTo(MapSyncPlanner.approaches(trace, item.kind, item.outline)) } }?.let { interrupted(item, learnt, tr("Move to the start refused or interrupted: $it", "Trajet vers le début refusé ou interrompu : $it")); return null }
+            var reason = pausable { retryRefusedTurn { port.driveTo(MapSyncPlanner.approaches(trace, item.kind, item.outline), unrecorded(item), within(item)) } }
+            // The robot would not turn or move towards that start (or no path to it): another start on the outline,
+            // needing the least turning from where the robot faces, up to [OTHER_STARTS] times.
+            // Robot ignoring the gateway's drive commands (no rotation, no translation, -2804): the gateway's link to it is
+            // restarted once and the same start tried again before others (2026-12-05, cured by restarting the gateway).
+            if (reason != null && !relinked && IGNORED.any { it in reason!! }) {
+                relinked = true
+                mutable.update { it.copy(message = tr("Robot ignoring drive commands: restarting the gateway's link to it", "Robot sourd aux ordres de déplacement : relance de la liaison de la passerelle")) }
+                val failed = port.restartRobotLink()
+                port.log("map_sync_relink_result", failed?.let { tr("Robot link not restarted: $it", "Liaison robot non relancée : $it") }
+                    ?: tr("Robot link restarted: start tried again", "Liaison robot relancée : nouvel essai du départ"), mapOf("reason" to reason, "failed" to failed))
+                mutable.update { it.copy(message = it.phase.label) }
+                if (failed == null) reason = pausable { retryRefusedTurn { port.driveTo(MapSyncPlanner.approaches(trace, item.kind, item.outline), unrecorded(item), within(item)) } }
+            }
+            val tried = mutableListOf(trace.first())
+            val startOk = if (item.previous != null && item.kind == SyncKind.ZONE) MapSyncPlanner.insideTaskArea(before, item.kind) else inside
+            while (reason != null && tried.size <= OTHER_STARTS && STUCK.any { it in reason!! }) {
+                val other = MapSyncPlanner.otherStart(item.trace, item.kind.closed, port.robotPosition(), port.robotHeading(), startOk, tried) ?: break
+                port.log("map_sync_other_start", tr("Start moved along the outline after: $reason", "Départ déplacé le long du contour après : $reason"),
+                    mapOf("x" to other.first().x, "y" to other.first().y, "attempt" to tried.size, "reason" to reason))
+                mutable.update { it.copy(message = tr("Trying another start on the outline (${tried.size}/$OTHER_STARTS)", "Essai d'un autre départ sur le contour (${tried.size}/$OTHER_STARTS)")) }
+                tried += other.first(); trace = other
+                reason = pausable { retryRefusedTurn { port.driveTo(MapSyncPlanner.approaches(trace, item.kind, item.outline), unrecorded(item), within(item)) } }
+            }
+            reason?.let { interrupted(item, learnt, tr("Move to the start refused or interrupted: $it", "Trajet vers le début refusé ou interrompu : $it")); return null }
         }
         // Join onto the outline before recording, in a straight line at a shallow angle (never facing the boundary).
         val from = port.robotPosition()
@@ -643,6 +694,13 @@ private const val TURN_RETRIES = 2
 private const val TURN_RETRY_WAIT_MS = 3_000L
 /** Gateway/pilot stop when the robot does not translate for 3 s ([fr.luba.poc.diagnostics.MotionProgressGuard]), both languages. */
 private val NO_TRANSLATION = listOf("no translation for", "aucune translation depuis")
+/** The robot ignored the drive (no rotation, no translation, refused as delayed): worth restarting the gateway's link. */
+private val IGNORED = listOf(TURN_REFUSED, "Turn blocked", "Rotation bloquée", "no translation for", "aucune translation depuis")
+/** Other starts on the outline tried after the move to the start failed for one of [STUCK]. */
+private const val OTHER_STARTS = 2
+/** Failures of the move to the start worth another start: refused or blocked turn, no translation, no path (both languages). */
+private val STUCK = listOf(TURN_REFUSED, "Turn blocked", "Rotation bloquée", "no translation for", "aucune translation depuis",
+    "No safe path to this point", "Aucun chemin sûr jusqu")
 /** Moves to the outline tried again after that stop. */
 private const val STALL_RETRIES = 2
 /** Drives stopped by the gateway camera's lost image tried again, per element, and the wait before each. */

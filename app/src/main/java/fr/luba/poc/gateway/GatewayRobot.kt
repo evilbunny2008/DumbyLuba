@@ -403,6 +403,19 @@ class GatewayRobot(
         submitOwn(payload, "ACCESSORY")
     }
 
+    /**
+     * Pilot's request ([GatewayProtocol.RELINK]): the robot link is dropped and reopened, the pilot told as for a lost
+     * link (it reconnects as usual). Any tracking is stopped first. Ignored from another pilot or without a link.
+     */
+    fun relink(from: GatewayPilot) {
+        if (autonomy.running) autonomy.abort(0, "Liaison robot relancée à la demande du pilote")
+        synchronized(lock) {
+            if (pilot !== from || link == null) return@synchronized
+            report(tr("Robot link restarted at the pilot's request", "Liaison robot relancée à la demande du pilote"))
+            drop("liaison robot relancée à la demande du pilote", Clock.now())
+        }
+    }
+
     fun readRssi(from: GatewayPilot) = synchronized(lock) {
         if (pilot !== from || !ready) { from.rssi(0, -1); return@synchronized }
         queue.addLast(Op.Rssi(from)); pump()

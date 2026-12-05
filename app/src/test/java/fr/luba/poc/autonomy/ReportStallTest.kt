@@ -50,4 +50,12 @@ class ReportStallTest {
         assertTrue(ReportStall.stale(500, 2001))
         assertTrue(ReportStall.stale(-5, 500))
     }
+
+    /** 2026-12-05 19:58, user: a stale or missing position is waited for at least 10 s. */
+    @Test fun aStaleReportIsWaitedForAtLeastTenSeconds() {
+        val stall = ReportStall()
+        assertEquals(Step.STOP, stall.step(0, true))
+        assertEquals(Step.WAIT, stall.step(10_000, true))
+        assertEquals(Step.RESUMED, stall.step(10_500, false))
+    }
 }

@@ -11,7 +11,7 @@ class GatewayTiltTest {
         assertEquals(36, plain.size)
         assertNull(GatewayHealth.decode(plain)!!.gravity)
         val tilted = health.copy(gravity = PhoneGravity(0.512, -1.25, 9.731), gravityAgeMs = 120).encode()
-        assertEquals(52, tilted.size)
+        assertEquals(56, tilted.size) // 1.34.22: the battery current after the acceleration
         // The first 36 bytes are the ones an older pilot (or the ESP32) knows.
         assertArrayEquals(plain, tilted.copyOf(36))
         val decoded = GatewayHealth.decode(tilted)!!

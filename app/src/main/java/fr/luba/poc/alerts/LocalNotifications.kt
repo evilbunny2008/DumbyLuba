@@ -81,7 +81,7 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
         entries.add(0, AlertEntry.of(combined))
         AlertJournal.latest(entries).let { entries.clear(); entries.addAll(it) }
         // Not mowing: kept in the panel only, never posted later either.
-        if (!posting()) pending.remove(key)
+        if (!posting() && alert.kind !in AlertKind.ALWAYS_POSTED) pending.remove(key)
         persist() // Written before publishing: a refused permission does not lose the incident.
         if (key in pending) deliver(key, combined)
         refreshState()
@@ -118,7 +118,8 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
     }
     private fun deliver(key: String, alert: RobotAlert) {
         val previous = records[key]
-        val decision = AlertDedup.decide(previous, alert.severity, clock())
+        // Gate stops: each arrival rings, not only the first in 15 minutes.
+        val decision = AlertDedup.decide(previous.takeUnless { alert.kind in AlertKind.ALWAYS_POSTED }, alert.severity, clock())
         val level = decision.record.severity
         if (!enabled(level)) return
         val count = (previous?.count ?: 0) + alert.count

@@ -109,6 +109,8 @@ object GatewayHealthReader {
             thermalStatus = if (Build.VERSION.SDK_INT >= 29) power.currentThermalStatus else -1,
             powerSave = power.isPowerSaveMode,
             batteryExempt = power.isIgnoringBatteryOptimizations(context.packageName),
-            screenOn = power.isInteractive)
+            screenOn = power.isInteractive,
+            currentMa = GatewayHealth.currentMa(context.getSystemService(BatteryManager::class.java)
+                ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0, plugged, percent))
     }
 }

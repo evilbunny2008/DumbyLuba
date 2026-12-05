@@ -36,6 +36,8 @@ object ObstacleRules {
      */
     val LABELS = setOf("person", "bicycle", "car", "motorcycle", "bus", "truck", "cat", "dog", "horse", "sheep", "cow",
         "bench", "chair", "couch", "suitcase", "sports ball", "skateboard", "potted plant", "vase", "fire hydrant", "backpack")
+    /** People and animals: they move, so an outline drawn round the garden's fixtures says nothing about them. */
+    val LIVING = setOf("person", "cat", "dog", "horse", "sheep", "cow")
     const val MIN_SCORE = 0.45f
     const val AHEAD_LEFT = 0.2f
     const val AHEAD_RIGHT = 0.8f

@@ -42,4 +42,18 @@ class MapSyncJoinTest {
         val first = MapSyncPlanner.joins(square, closed = true, from = from, heading = -90.0).first().first()
         assertEquals(0.3, first.distance(from), 0.15)
     }
+
+    /** 2026-12-05 17:24: another start is the one the robot faces, away from the start already tried. */
+    @Test fun anotherStartIsTheOneTheRobotFaces() {
+        val square = listOf(Point(0.0, 0.0), Point(6.0, 0.0), Point(6.0, 6.0), Point(0.0, 6.0))
+        val from = Point(3.0, -2.0)
+        // Facing east (0°): the start lies on the east part of the outline, not near the one tried at (3, 0).
+        val east = MapSyncPlanner.otherStart(square, true, from, 0.0, { false }, listOf(Point(3.0, 0.0)))!!
+        assertTrue(east.first().distance(Point(3.0, 0.0)) >= MapSyncPlanner.OTHER_START_M)
+        assertTrue(east.first().x > 3.0)
+        // Facing west: the west part.
+        assertTrue(MapSyncPlanner.otherStart(square, true, from, 180.0, { false }, listOf(Point(3.0, 0.0)))!!.first().x < 3.0)
+        // A passage has no other start.
+        assertEquals(null, MapSyncPlanner.otherStart(square, false, from, 0.0, { false }, listOf(Point(3.0, 0.0))))
+    }
 }

@@ -39,6 +39,8 @@ class GatewayChannel private constructor(val socket: Socket, val input: DataInpu
     fun close() { runCatching { socket.close() } }
 
     companion object {
+        /** Shortest gap between two route-ahead updates sent to the gateway camera. */
+        const val ROUTE_PUSH_MS = 700L
         /** Maximum wait for the challenge: the gateway may hold the pilot (PING) while the previous session ends. */
         const val ADMISSION_MS = GatewayAdmission.WAIT_MS + 2000
 
@@ -109,10 +111,30 @@ class GatewayLink private constructor(private val host: String, private val port
     /** Saved obstacles the plans go round ([KnownDiscs]), sent after the armed byte; re-sent on change while armed. */
     @Volatile var visionDiscs: List<KnownDiscs.Disc> = emptyList()
         set(value) { if (field != value) { field = value; if (visionArmed) pushVision() } }
+    /** Outline of the zone being recorded ([fr.luba.poc.vision.PathAhead.outline]), sent after the geometry; re-sent on change while armed. */
+    @Volatile var visionOutline: List<fr.luba.poc.map.Point> = emptyList()
+        set(value) { if (field != value) { field = value; if (visionArmed) pushVision() } }
+    /** Route ahead of a drive the pilot tracks ([fr.luba.poc.vision.PathAhead.pilotRoute]); at most every [GatewayChannel.ROUTE_PUSH_MS]. */
+    @Volatile private var routeAhead: List<fr.luba.poc.map.Point> = emptyList()
+    private var routePushedAt = 0L
+    fun visionRoute(route: List<fr.luba.poc.map.Point>) {
+        if (route == routeAhead) return
+        val now = Clock.now()
+        if (route.isNotEmpty() && routeAhead.isNotEmpty() && now - routePushedAt < GatewayChannel.ROUTE_PUSH_MS) return
+        routeAhead = route; routePushedAt = now
+        if (visionArmed) pushVision()
+    }
+    /** Gateway able to restart its robot link on request ([GatewayProtocol.RELINK]). */
+    val supportsRelink: Boolean get() = channel?.capabilities?.contains(GatewayProtocol.CAP_RELINK) == true
+    /** Asks the gateway to drop and reopen its Bluetooth link to the robot; false if it cannot. */
+    fun relink(): Boolean = !closed && supportsRelink && outbox.offer(Frame(GatewayProtocol.RELINK))
+
     private fun pushVision() {
         if (!closed && supportsVision) outbox.offer(Frame(GatewayProtocol.VISION,
             // Camera geometry after a '#' ([CameraGeometry]): the gateway places what it sees with the pilot's calibration.
-            byteArrayOf(if (visionArmed) 1 else 0) + (KnownDiscs.encode(visionDiscs) + "#" + CameraGeometry.current.encode()).toByteArray(Charsets.UTF_8)))
+            // Then the route ahead and the outline being recorded ([fr.luba.poc.vision.PathAhead], 1.34.27 on).
+            byteArrayOf(if (visionArmed) 1 else 0) + (KnownDiscs.encode(visionDiscs) + "#" + CameraGeometry.current.encode() + "#" +
+                fr.luba.poc.vision.PathAhead.encode(routeAhead) + "#" + fr.luba.poc.vision.PathAhead.encode(visionOutline)).toByteArray(Charsets.UTF_8)))
     }
 
     /** Sends the pilot settings; no effect if the gateway does not know them (no unknown frame sent). */

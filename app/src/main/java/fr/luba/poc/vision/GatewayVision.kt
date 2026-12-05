@@ -142,6 +142,9 @@ object GatewayVision {
     /** Detections ignored because they stood beside the route ahead ([PathAhead]). */
     @Volatile var besideSkipped = 0L
         private set
+    /** Detections ignored during a map sync recording because they stood outside the outline ([PathAhead.outside]). */
+    @Volatile var outsideSkipped = 0L
+        private set
     private val track = MotionTrack()
 
     /** Stop written by the gateway's robot link (wire text for the pilot). */
@@ -203,14 +206,23 @@ object GatewayVision {
         }
         // Beside the route rather than on it ([PathAhead], 2026-12-05 15:44: the parked car on the left, the route turning
         // right): not a reason to stop. Without a known route or position, every object in the band ahead stops as before.
-        val route = PathAhead.points
+        val route = PathAhead.route()
         val h = heading()
         val seen = if (here == null || h == null || route.size < 2 || planned.isEmpty()) planned else {
             val envelope = RobotEnvelope.active
             planned.filterNot { ObstacleRules.blocking(it) && PathAhead.beside(it, here, h, envelope.frontM, envelope.halfWidthM, route) }
                 .also { if (it.size < planned.size) besideSkipped += planned.size - it.size }
         }
-        when (val decision = watch.frame(seen, frameAt, now)) {
+        // Map sync recording: the outline was drawn round what is in the way, so an object entirely outside it does not
+        // stop the recording (2026-12-05 19:33, the water meter box beside Frontyard's corner). People and animals move:
+        // they stop it wherever they are.
+        val outline = PathAhead.outline
+        val kept = if (here == null || h == null || outline.size < 3 || seen.isEmpty()) seen else {
+            val envelope = RobotEnvelope.active
+            seen.filterNot { ObstacleRules.blocking(it) && it.label !in ObstacleRules.LIVING && PathAhead.outside(it, here, h, envelope.frontM, outline) }
+                .also { if (it.size < seen.size) outsideSkipped += seen.size - it.size }
+        }
+        when (val decision = watch.frame(kept, frameAt, now)) {
             ObstacleWatch.Decision.None -> Unit
             is ObstacleWatch.Decision.Stop -> {
                 val detection = decision.detection ?: return

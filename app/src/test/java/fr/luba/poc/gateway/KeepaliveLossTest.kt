@@ -59,4 +59,14 @@ class KeepaliveLossTest {
         // Gateway without a mission: 3 s.
         assertEquals(KeepaliveLoss.GATEWAY_IDLE_MS, KeepaliveLoss.timeoutMs(true, false, false, false))
     }
+
+    /** 2026-12-05 19:58, user: wait at least 10 s instead of failing on a paused gateway Bluetooth link. */
+    @Test fun aBladesOffDriveThroughTheGatewayWaitsAtLeastTenSecondsForAWrite() {
+        assertTrue(KeepaliveLoss.timeoutMs(true, false, false, true, bladesOffDrive = true) >= 10_000)
+        // Direct link, or the joysticks: still strict.
+        assertEquals(KeepaliveLoss.STRICT_MS, KeepaliveLoss.timeoutMs(false, false, false, true, bladesOffDrive = true))
+        assertEquals(KeepaliveLoss.STRICT_MS, KeepaliveLoss.timeoutMs(true, false, true, false, bladesOffDrive = true))
+        // Blades turning: still strict.
+        assertEquals(KeepaliveLoss.STRICT_MS, KeepaliveLoss.timeoutMs(true, false, false, true))
+    }
 }

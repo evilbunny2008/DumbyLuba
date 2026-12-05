@@ -27,7 +27,7 @@ class GatewayDiscoveryTextTest {
     @Test fun `app version announced after the capabilities, ignored by the capability parser`() {
         val welcome = GatewayProtocol.Frame(GatewayProtocol.WELCOME, GatewayProtocol.welcome())
         assertEquals(BuildConfig.VERSION_NAME, GatewayProtocol.appVersion(welcome))
-        assertEquals(setOf(GatewayProtocol.CAP_AUTONOMY, GatewayProtocol.CAP_DOCK_EXIT, GatewayProtocol.CAP_ACCESSORY, GatewayProtocol.CAP_VISION), GatewayProtocol.capabilities(welcome))
+        assertEquals(setOf(GatewayProtocol.CAP_AUTONOMY, GatewayProtocol.CAP_DOCK_EXIT, GatewayProtocol.CAP_ACCESSORY, GatewayProtocol.CAP_VISION, GatewayProtocol.CAP_RELINK), GatewayProtocol.capabilities(welcome))
         // Older gateway or ESP32: no version line.
         val esp = GatewayProtocol.Frame(GatewayProtocol.WELCOME, "DumbyLuba passerelle\ncaps=ota".toByteArray())
         assertNull(GatewayProtocol.appVersion(esp))

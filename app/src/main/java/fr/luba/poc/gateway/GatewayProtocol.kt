@@ -49,6 +49,8 @@ object GatewayProtocol {
      * receives [VISION] (an unknown frame closes the session).
      */
     const val CAP_VISION = "vision"
+    /** Gateway that closes and reopens its Bluetooth link to the robot when the pilot asks ([RELINK], 1.34.24 on). */
+    const val CAP_RELINK = "relink"
     /** Event (EVENT frame): the gateway stopped the robot on what its camera saw ([fr.luba.poc.vision.VisionStopWire]). */
     const val VISION_STOP_EVENT = "vision_stop"
     /** Event (EVENT frame): the camera image is too dark during a drive; the pilot switches the headlamp on. */
@@ -66,7 +68,7 @@ object GatewayProtocol {
      * line, so it changes nothing for them; the ESP32 does not send it.
      */
     private const val APP_LINE = "app="
-    fun welcome(capabilities: List<String> = listOf(CAP_AUTONOMY, CAP_DOCK_EXIT, CAP_ACCESSORY, CAP_VISION), appVersion: String? = BuildConfig.VERSION_NAME): ByteArray =
+    fun welcome(capabilities: List<String> = listOf(CAP_AUTONOMY, CAP_DOCK_EXIT, CAP_ACCESSORY, CAP_VISION, CAP_RELINK), appVersion: String? = BuildConfig.VERSION_NAME): ByteArray =
         (GATEWAY_NAME + (if (capabilities.isEmpty()) "" else "\ncaps=" + capabilities.joinToString(",")) +
             (appVersion?.let { "\n$APP_LINE$it" } ?: "")).toByteArray(Charsets.UTF_8)
     fun capabilities(welcome: Frame): Set<String> = welcome.text().lineSequence().drop(1).firstOrNull { it.startsWith("caps=") }
@@ -140,6 +142,12 @@ object GatewayProtocol {
     const val CONFIG = 0x61
     /** Automatic drive in progress on the pilot (1) or not (0): the gateway's camera watch is armed; only with [CAP_VISION]. */
     const val VISION = 0x62
+    /**
+     * Close and reopen the gateway's Bluetooth link to the robot, the pilot told as for a lost link; only with
+     * [CAP_RELINK]. 2026-12-05: after an interrupted drive the robot ignored the gateway's drive commands while the
+     * joystick still worked, five times; restarting the gateway app (which drops that link) cured it each time.
+     */
+    const val RELINK = 0x63
 
     // Both directions
     const val PING = 0x50
@@ -217,11 +225,22 @@ data class GatewayHealth(val batteryPercent: Int = -1, val charging: Boolean = f
     val wifiRssiDbm: Int = -1000, val wifiMbps: Int = -1, val thermalStatus: Int = -1,
     val powerSave: Boolean = false, val batteryExempt: Boolean = true, val screenOn: Boolean = false,
     /** Acceleration of the gateway phone (m/s², Android frame) and its age when sent, for the terrain; null if absent. */
-    val gravity: PhoneGravity? = null, val gravityAgeMs: Int = 0) {
+    val gravity: PhoneGravity? = null, val gravityAgeMs: Int = 0,
+    /**
+     * Battery current in mA, positive into the battery (charging), negative out of it; [CURRENT_UNKNOWN] if not reported.
+     * Sent after the acceleration (1.34.22 on), so only with it.
+     */
+    val currentMa: Int = CURRENT_UNKNOWN) {
+    /** Current shown beside the battery level: "+1.23A" charging, "-0.35A" draining; null if unknown. */
+    fun currentText(): String? = currentMa.takeIf { it != CURRENT_UNKNOWN }?.let {
+        (if (it >= 0) "+" else "-") + String.format(java.util.Locale.ROOT, "%.2fA", kotlin.math.abs(it) / 1000.0)
+    }
+
     fun encode(): ByteArray = GatewayProtocol.ints(batteryPercent, if (charging) 1 else 0, batteryTempDeciC, wifiRssiDbm, wifiMbps,
         thermalStatus, if (powerSave) 1 else 0, if (batteryExempt) 1 else 0, if (screenOn) 1 else 0) +
-        (gravity?.let { g -> GatewayProtocol.ints((g.x * 1000).toInt(), (g.y * 1000).toInt(), (g.z * 1000).toInt(), gravityAgeMs.coerceAtLeast(0)) }
-            ?: ByteArray(0))
+        // No acceleration but a current: the block is sent with age -1 (no acceleration) to carry the current.
+        (gravity?.let { g -> GatewayProtocol.ints((g.x * 1000).toInt(), (g.y * 1000).toInt(), (g.z * 1000).toInt(), gravityAgeMs.coerceAtLeast(0), currentMa) }
+            ?: if (currentMa != CURRENT_UNKNOWN) GatewayProtocol.ints(0, 0, 0, -1, currentMa) else ByteArray(0))
 
     /**
      * Reason to stop any autonomous tracking (even blades OFF). The battery is not part of it: if the phone mounted on the
@@ -260,6 +279,24 @@ data class GatewayHealth(val batteryPercent: Int = -1, val charging: Boolean = f
     }
 
     companion object {
+        const val CURRENT_UNKNOWN = Int.MIN_VALUE
+
+        /**
+         * mA from Android's `BATTERY_PROPERTY_CURRENT_NOW` [raw] (documented in µA, some phones report mA), positive while
+         * [plugged] and charging: the sign convention differs between makers, so it is set from the plug when the size of
+         * the current is clear. Unknown for 0 or Android's "not supported" value.
+         */
+        fun currentMa(raw: Int, plugged: Boolean, percent: Int): Int {
+            if (raw == 0 || raw == Int.MIN_VALUE || raw == Int.MAX_VALUE) return CURRENT_UNKNOWN
+            val ma = if (kotlin.math.abs(raw) >= 20_000) raw / 1000 else raw
+            // Plugged in and not full: the current goes in; unplugged: it comes out.
+            return when {
+                plugged && percent in 0..99 -> kotlin.math.abs(ma)
+                !plugged -> -kotlin.math.abs(ma)
+                else -> ma
+            }
+        }
+
         /** Battery level (%) at or below which, while not charging, the blades no longer spin (blades-OFF moves allowed). */
         const val CUTTING_MIN_BATTERY = 4
         fun decode(payload: ByteArray): GatewayHealth? {
@@ -267,9 +304,9 @@ data class GatewayHealth(val batteryPercent: Int = -1, val charging: Boolean = f
             fun int(i: Int) = ((payload[i * 4].toInt() and 255) shl 24) or ((payload[i * 4 + 1].toInt() and 255) shl 16) or
                 ((payload[i * 4 + 2].toInt() and 255) shl 8) or (payload[i * 4 + 3].toInt() and 255)
             // Fields added at the end of the frame: absent from older gateways (and from the ESP32).
-            val gravity = if (payload.size >= 13 * 4) PhoneGravity(int(9) / 1000.0, int(10) / 1000.0, int(11) / 1000.0) else null
+            val gravity = if (payload.size >= 13 * 4 && int(12) >= 0) PhoneGravity(int(9) / 1000.0, int(10) / 1000.0, int(11) / 1000.0) else null
             return GatewayHealth(int(0), int(1) == 1, int(2), int(3), int(4), int(5), int(6) == 1, int(7) == 1, int(8) == 1,
-                gravity, if (gravity != null) int(12) else 0)
+                gravity, if (gravity != null) int(12) else 0, if (payload.size >= 14 * 4) int(13) else GatewayHealth.CURRENT_UNKNOWN)
         }
     }
 }
