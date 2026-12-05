@@ -1,6 +1,8 @@
 package fr.luba.poc.vision
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CameraStopTest {
@@ -15,5 +17,14 @@ class CameraStopTest {
     @Test fun `people get longer to move away than a lost image`() {
         assertEquals(CameraStop.LIVING_SETTLE_MS, CameraStop.settleMs("dog"))
         assertEquals(CameraStop.STALE_SETTLE_MS, CameraStop.settleMs(null))
+    }
+
+    @Test fun `the gateway's camera abort text is recognised when its event was lost`() {
+        assertTrue(CameraStop.aborted("No camera image for 2.6 s: stopped until the view is back"))
+        assertTrue(CameraStop.aborted("Aucune image caméra depuis 2.6 s : arrêt jusqu'au retour de la vue"))
+        assertTrue(CameraStop.aborted("Truck ahead (69 %)"))
+        assertTrue(CameraStop.aborted("Camion devant (69 %)"))
+        assertFalse(CameraStop.aborted("Stop requested by the pilot"))
+        assertFalse(CameraStop.aborted(null))
     }
 }

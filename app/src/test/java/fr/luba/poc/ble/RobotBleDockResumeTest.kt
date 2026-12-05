@@ -4,6 +4,7 @@ import fr.luba.poc.map.Point
 import fr.luba.poc.simulation.RoutePhase
 import fr.luba.poc.simulation.SimConfig
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,7 +52,8 @@ class RobotBleDockResumeTest {
         bench.assertNativeDockOnlyAtApproach(engine)
     }
 
-    @Test fun `link lost mid-mowing, no automatic resume`() {
+    /** 2026-12-06: a link lost in the field is a passing fault ([fr.luba.poc.simulation.TransientResume]), resumed there. */
+    @Test fun `link lost mid-mowing resumes in the field once the link is back`() {
         bench.sim.placeDocked(RobotBench.BASE, RobotBench.DOCKED_HEADING)
         bench.sim.battery = 90.0
         bench.installMap()
@@ -63,9 +65,8 @@ class RobotBleDockResumeTest {
         bench.advance(3000)
         bench.link.drop(-2)
         bench.until(5000, "mowing interrupted") { !bench.state.robotRoute.running }
-        assertTrue(bench.state.autoResumeStatus + "\n" + bench.dump(), bench.state.autoResumeStatus.isBlank())
-        bench.advance(60_000)
-        assertTrue(bench.dump(), !bench.state.robotRoute.running)
-        assertNotNull(bench.state.missionCheckpoint)
+        assertTrue(bench.dump(), bench.state.autoResumeStatus.isNotBlank())
+        bench.until(60_000, "mowing resumed in the field") { bench.state.robotRoute.running }
+        assertEquals(1, bench.state.missionCheckpoint?.resumes)
     }
 }

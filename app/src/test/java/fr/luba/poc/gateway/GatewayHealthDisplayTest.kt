@@ -24,23 +24,26 @@ class GatewayHealthDisplayTest {
         assertEquals(SignalQuality.EXCELLENT, SignalQuality.of(-50))
         assertEquals(SignalQuality.GOOD, SignalQuality.of(-63))
         assertEquals(SignalQuality.FAIR, SignalQuality.of(-69))
-        // −70 dBm: the same value raises the "Wi-Fi weak" warning.
-        assertEquals(SignalQuality.WEAK, SignalQuality.of(-70))
-        assertTrue(GatewayHealth(wifiRssiDbm = -70).warnings().any { "Wi-Fi" in it })
+        // 2026-12-06, user: "-77dBm isn't weak, -80dBm should be considered weak".
+        assertEquals(SignalQuality.FAIR, SignalQuality.of(-77))
+        assertTrue(GatewayHealth(wifiRssiDbm = -77).warnings().none { "Wi-Fi" in it })
+        // −80 dBm: the same value raises the "Wi-Fi weak" warning.
+        assertEquals(SignalQuality.WEAK, SignalQuality.of(-80))
+        assertTrue(GatewayHealth(wifiRssiDbm = -80).warnings().any { "Wi-Fi" in it })
         assertEquals(SignalQuality.UNKNOWN, SignalQuality.of(-127))
         assertEquals(listOf(4, 3, 2, 1, 0), SignalQuality.entries.map { it.bars })
     }
 
     @Test fun healthTextsOfTheTilesAndTheStrip() {
         I18n.override = "fr"
-        val h = GatewayHealth(batteryPercent = 93, batteryTempDeciC = 186, wifiRssiDbm = -72, wifiMbps = 65, thermalStatus = 0, powerSave = true)
+        val h = GatewayHealth(batteryPercent = 93, batteryTempDeciC = 186, wifiRssiDbm = -82, wifiMbps = 65, thermalStatus = 0, powerSave = true)
         assertEquals("93 %", GatewayHealthText.battery(h))
         assertEquals("Wi-Fi · faible", GatewayHealthText.wifiLabel(h))
         assertEquals("65 Mb/s", GatewayHealthText.rate(h))
         assertEquals("18,6 °C", GatewayHealthText.temperature(h))
         assertEquals("19 °C", GatewayHealthText.temperature(h, decimals = false))
         assertEquals("normal", GatewayHealthText.thermal(h))
-        assertEquals("Wi-Fi de la passerelle faible (-72 dBm) (+1 autre)", GatewayHealthText.warning(h))
+        assertEquals("Wi-Fi de la passerelle faible (-82 dBm) (+1 autre)", GatewayHealthText.warning(h))
         assertEquals(null, GatewayHealthText.warning(GatewayHealth(batteryPercent = 80, wifiRssiDbm = -50)))
         assertEquals("—", GatewayHealthText.battery(GatewayHealth()))
         assertEquals("Batterie · branchée", GatewayHealthText.batteryLabel(GatewayHealth(batteryPercent = 40, charging = true)))

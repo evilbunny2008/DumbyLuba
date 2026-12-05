@@ -2973,7 +2973,7 @@ Version 1.35.4: with the blades on, "I am supervising the robot" lapses after 30
   `SupervisionLease.idleMs`). Blades off, the 5 minutes are unchanged. Test:
   `blades on, 30 s without input stops them and unticks the supervision`.
 
-Version 1.36.0: a mowing stopped by a passing fault resumes by itself.
+Version 1.36.0: a mowing stopped by a passing fault resumes by itself, goes round what the camera sees, and is driven back into its task area.
 - 2026-12-06, user: "the mower is mowing out the front and there is a lot of temporary errors it hard fails on, rather
   than wait and retry". Frontyard, 08:30–09:18: about 30 interruptions, two thirds of them passing faults (9 "Gateway
   camera: no image for 2.5 s", 2 "No camera image" from the gateway tracking, 3 "Link closed", 3 GATT timeouts, a stale
@@ -2983,3 +2983,36 @@ Version 1.36.0: a mowing stopped by a passing fault resumes by itself.
   resumes in a row without 2 m of mowing between them, then an alert leaves it to the user. A camera obstacle, contact,
   protection, pause or STOP is not resumed; STOP, the robot's STOP button, a pause or the joystick cancels the wait.
   Tests: `TransientResumeTest`.
+  Bench tests changed accordingly: `RobotBleDockResumeTest` and `RobotBleSecuriteTest` (reconnection itself still resumes
+  nothing; the field resume does, after the settle).
+- 2026-12-06, user: "obstacle detection shouldn't fail either, but move around the obstacle where possible". A camera
+  stop during a tracking handed to the gateway no longer ends the mowing (`RouteOrchestrator.noteVisionStop`,
+  `CameraStop`): an object the camera places on the ground becomes a mission obstacle bypassed like a contact (segment
+  deferred to the end when no bypass fits; fixed kinds still saved as before); a person or animal waits 10 s, an object
+  it cannot place or a lost image 5 s, then the route resumes from where the robot stands, at most 12 times per mowing.
+  Tests: `CameraStopTest`.
+- 2026-12-06, user: "instead of showing errors about being outside the area being mowed it should be auto driven until
+  it is inside again". A start or resume with the robot beyond its zones (self-check 25, bumper and lift clear) first
+  drives it, blades OFF, to the nearest place 40 cm inside its zones and clear of no-go zones (`PointPlanner.backInside`,
+  `RouteOrchestrator.startOrDriveIn`), waits for the robot to lift 25, then starts. A robot still held in manual mode
+  after a dropped link gets blades OFF (leaving manual mode) before the automatic resume. Test: `OffMapLatchTest`.
+
+Version 1.37.0: in the sweep pattern, resumes, recoveries, bypasses and missed bits are joined by rolling curves instead of pivots.
+- 2026-12-06, user: "there needs to be more efficient handling of missed bits as it pivots a lot before deciding to
+  continue. in sweep mode the mower most definitely shouldn't be pivoting at all as a pivot anywhere should be an
+  absolute last resort, approximate start locations would be perfectly fine rather than pivots". Frontyard, 09:30–09:40:
+  8 to 19 pivots a minute in one spot, each recovery link starting and ending with a pivot. With the sweep pattern
+  (`Preview.rollingLinks`), every join built during the mowing tries a rolling curve (`RollingLink`) from the robot's
+  heading first, pivots in place staying the fallback: the resume and start link (`RobotRoute.missionEdges`), meeting
+  the first pass at its start or up to 1.5 m along it (`RobotRoute.rollingEntry`); the links between deferred portions
+  (`RobotRoute.spanRoute`) the same way; the return link; trajectory-exit and border-contact recoveries
+  (`DriftRecovery.plan`), where an entry up to 2.5 m further on competes and each pivot costs 30 s
+  (`DriftRecovery.ROLLING_WINDOW_M`, `ROLLING_PIVOT_S`); and obstacle bypass links (`ObstacleBypass.repair`). Pilot
+  only: the gateway follows the curves it is given. Tests: `DriftRecoveryTest` (sweep rejoin without pivot, portion met
+  after its start).
+
+Version 1.37.1: gateway Wi-Fi counted as weak from −80 dBm instead of −70 dBm.
+- 2026-12-06, user: "-77dBm isn't weak, -80dBm should be considered weak". One limit, `GatewayHealth.WIFI_WEAK_DBM`
+  (−80 dBm), for the "gateway Wi-Fi weak" warning, the weak-Wi-Fi hint of outage messages, the Wi-Fi label of the gateway
+  tiles (fair down to −79 dBm) and the setup check at the base. The Bluetooth placement check of the gateway phone on the
+  robot is unchanged. Tests: `GatewayHealthDisplayTest`, `GatewayHealthStoreTest`, `SetupCheckTest`.

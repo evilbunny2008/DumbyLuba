@@ -60,11 +60,11 @@ object GatewayHealthStore {
 
     /**
      * " · Gateway Wi-Fi −89 dBm (2 min ago): too weak, …" if the last received level, less than [WIFI_HINT_MS] old, is
-     * below [GatewayHealth.warnings] (−70 dBm). Test of 2026-10-15: −87 to −89 dBm, link lost every 3 to 6 s, then
+     * at or below [GatewayHealth.WIFI_WEAK_DBM]. Test of 2026-10-15: −87 to −89 dBm, link lost every 3 to 6 s, then
      * gateway unreachable.
      */
     fun wifiHint(dbm: Int, ageMs: Long, robotDbm: Int? = null): String {
-        if (dbm !in -127..-70 || ageMs !in -2_000..WIFI_HINT_MS) return ""
+        if (dbm !in -127..GatewayHealth.WIFI_WEAK_DBM || ageMs !in -2_000..WIFI_HINT_MS) return ""
         val age = if (ageMs < 60_000) "" else tr(" (${ageMs / 60_000} min ago)", " (il y a ${ageMs / 60_000} min)")
         // Fold test of 2026-11-02: the ESP32 got 10 to 15 dB less than the robot at the same places (−70 against −56 dBm).
         if (robotDbm != null && robotDbm - dbm >= ANTENNA_GAP_DB)

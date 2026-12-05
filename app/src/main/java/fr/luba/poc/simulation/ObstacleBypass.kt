@@ -460,7 +460,9 @@ object ObstacleBypass {
     fun repair(base: TrajectoryPlanner, physicalBase: TrajectoryPlanner?, path: List<SimEdge>, origins: List<Int>?,
                index: Int, position: Point, headingDegrees: Double, discovered: List<LocalObstacle>,
                zones: List<List<Point>>, contact: Boolean, trail: List<Point> = emptyList(),
-               difficulty: ((Point) -> Double)? = null): RouteRepair {
+               difficulty: ((Point) -> Double)? = null,
+               /** Sweep pattern ([fr.luba.poc.map.Preview.rollingLinks]): rolling links first, pivots in place the last resort. */
+               rolling: Boolean = false): RouteRepair {
         require(index in path.indices) { tr("Interrupted edge outside the route", "Arête interrompue hors trajet") }
         require(discovered.isNotEmpty()) { tr("No obstacle to bypass", "Aucun obstacle à contourner") }
         require(origins == null || origins.size == path.size)
@@ -543,13 +545,14 @@ object ObstacleBypass {
                         if (start.distance(entry.a) < 0.02) emptyList()
                         // First link blades OFF (transit): optional escape included.
                         else link(start, headingDegrees, entry.a, entry.heading, false) {
-                            RobotRoute.departure(routes, physical, start, headingDegrees, entry.a, entry.heading)
+                            RobotRoute.departure(routes, physical, start, headingDegrees, entry.a, entry.heading, rolling)
                         }
                     } else {
                         val exit = tail.last()
                         val bladesOn = exit.bladesOn && entry.bladesOn && !bladesOffLink
                         link(exit.b, exit.heading, entry.a, entry.heading, bladesOn) {
-                            val points = routes.alignedArrival(routes.between(exit.b, entry.a, exit.heading, entry.heading), exit.heading, entry.heading)
+                            val points = (if (rolling) RobotRoute.rollingJoin(routes, exit.b, exit.heading, entry.a, entry.heading) else null)
+                                ?: routes.alignedArrival(routes.between(exit.b, entry.a, exit.heading, entry.heading), exit.heading, entry.heading)
                             routes.requirePath(points, exit.heading, entry.heading)
                             edges(points, bladesOn && insideOneZone(points, zones))
                         }

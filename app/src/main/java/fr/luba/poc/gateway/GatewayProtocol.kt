@@ -272,13 +272,18 @@ data class GatewayHealth(val batteryPercent: Int = -1, val charging: Boolean = f
         else if (batteryPercent in 15..24 && !charging) add(tr("gateway battery low ($batteryPercent %)", "batterie de la passerelle faible ($batteryPercent %)"))
         if (thermalStatus >= 2) add(tr("gateway overheating (level $thermalStatus)", "passerelle en surchauffe (niveau $thermalStatus)"))
         else if (batteryTempDeciC >= 450) add(tr("gateway battery hot (${batteryTempDeciC / 10} °C)", "batterie de la passerelle chaude (${batteryTempDeciC / 10} °C)"))
-        // −72 dBm measured on the Redmi A1: latency peaks > 600 ms; the warning therefore starts at −70 dBm.
-        if (wifiRssiDbm in -127..-70) add(tr("gateway Wi-Fi weak ($wifiRssiDbm dBm)", "Wi-Fi de la passerelle faible ($wifiRssiDbm dBm)"))
+        if (wifiRssiDbm in -127..WIFI_WEAK_DBM) add(tr("gateway Wi-Fi weak ($wifiRssiDbm dBm)", "Wi-Fi de la passerelle faible ($wifiRssiDbm dBm)"))
         if (powerSave) add(tr("battery saver active on the gateway", "économiseur d'énergie actif sur la passerelle"))
         if (!batteryExempt) add(tr("gateway not exempted from battery optimization", "passerelle non exemptée de l'optimisation batterie"))
     }
 
     companion object {
+        /**
+         * Gateway Wi-Fi at or below this level: weak (warning, status hint, setup check, signal label). −70 dBm until
+         * 2026-12-06 (−72 dBm on the Redmi A1 gave latency peaks > 600 ms); user: "-77dBm isn't weak, -80dBm should be
+         * considered weak".
+         */
+        const val WIFI_WEAK_DBM = -80
         const val CURRENT_UNKNOWN = Int.MIN_VALUE
 
         /**

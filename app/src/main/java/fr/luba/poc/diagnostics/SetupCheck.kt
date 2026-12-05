@@ -27,8 +27,8 @@ object SetupCheck {
     const val PLACED_DBM = -50
     /** Below this, the gateway ↔ robot link drops easily. */
     const val WEAK_DBM = -70
-    /** Gateway Wi-Fi at or below this level: warning (the docking of 16/10/2026 lost the link at −73 dBm). */
-    const val WIFI_WEAK_DBM = -70
+    /** Gateway Wi-Fi at or below this level: warning ([GatewayHealth.WIFI_WEAK_DBM]). */
+    const val WIFI_WEAK_DBM = GatewayHealth.WIFI_WEAK_DBM
     /** Connection + two round trips above this: slow Wi-Fi for the commands still driven from the pilot. */
     const val SLOW_HANDSHAKE_MS = 800L
 

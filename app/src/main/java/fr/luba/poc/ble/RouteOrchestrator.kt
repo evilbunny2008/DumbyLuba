@@ -328,6 +328,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         throw ObstacleEncounter(result.index, null, listOf(note.obstacle), note.reason)
                     throw RouteLegLost(result.index, note.reason, camera = true, settleMs = CameraStop.settleMs(note.label))
                 }
+                // Camera stop event lost in a gateway Wi-Fi cut: recognised from the outcome's own text.
+                if (CameraStop.aborted(result.text)) { mergeTrail(); throw RouteLegLost(result.index, result.text, camera = true, settleMs = CameraStop.STALE_SETTLE_MS) }
                 error(tr("Autonomous tracking interrupted: ${result.text}", "Suivi autonome interrompu : ${result.text}"))
             }
         }
@@ -1514,7 +1516,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val escape=routePhysicalRoutes ?: physicalRoutes
             val built=withContext(Dispatchers.Default) { runCatching {
                 val mission=RobotRoute.missionEdges(engine,start,heading,escape,MissionResume.of(next),returnLanes)
-                mission to if (obstaclesNow.isEmpty()) null else ObstacleBypass.repair(engine.routes,physicalRoutes,mission.edges,null,0,start,heading,obstaclesNow,zones,false)
+                mission to if (obstaclesNow.isEmpty()) null else ObstacleBypass.repair(engine.routes,physicalRoutes,mission.edges,null,0,start,heading,obstaclesNow,zones,false,rolling=engine.preview.rollingLinks)
             } }.getOrElse { error ->
                 event("route_replan_failed",tr("Reordered remainder impossible to follow: usual resume kept", "Reste réordonné impossible à suivre : reprise habituelle conservée"),mapOf("reason" to error.message))
                 return false
@@ -1619,7 +1621,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val trail=state.value.robotRoute.trail.takeLast(400)
             val pathNow=routeEdges; val originsNow=routeOrigins; val routesNow=missionRoutes
             val plan=try { withContext(Dispatchers.Default) {
-                DriftRecovery.plan(routesNow,physical,pathNow,originsNow,encounter.index.coerceIn(pathNow.indices),position,heading,trail,afterContact=true) } }
+                DriftRecovery.plan(routesNow,physical,pathNow,originsNow,encounter.index.coerceIn(pathNow.indices),position,heading,trail,afterContact=true,
+                    rolling=engine.preview.rollingLinks) } }
                 catch (error: IllegalArgumentException) {
                     event("route_edge_contact_fallback",tr("Border contact: no back-off along the trail, handled as an obstacle", "Contact en bordure : pas de recul le long de la trace, traité comme un obstacle"),
                         mapOf("reason" to error.message,"x" to position.x,"y" to position.y,"heading" to heading))
@@ -1706,7 +1709,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val hardship=difficulties.difficultyCost()
             val repair=try { withContext(Dispatchers.Default) {
                 ObstacleBypass.repair(engine.routes,physicalRoutes,pathNow,originsNow,encounter.index,position,heading,
-                    obstaclesNow,zones,contact!=null,trail,hardship) } }
+                    obstaclesNow,zones,contact!=null,trail,hardship,engine.preview.rollingLinks) } }
                 catch (error: IllegalArgumentException) {
                     touched?.let { difficulties.recordDifficulty(if (encounter.blockage) DifficultyKind.BLOCKED else DifficultyKind.CONTACT, tr("${encounter.message}: bypass impossible", "${encounter.message} : contournement impossible"), position,
                         contact?.code, heading, Point(it.x,it.y), state.value.obstaclePhoto.request?.contactAt ?: contact?.atMs) }
@@ -1731,7 +1734,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         // Deferral impossible after the back-off: the repair is computed again from here and kept.
                         val again=withContext(Dispatchers.Default) {
                             ObstacleBypass.repair(engine.routes,physicalRoutes,pathNow,originsNow,encounter.index,start,startHeading,obstaclesNow,zones,false,
-                                state.value.robotRoute.trail.takeLast(400),hardship) }
+                                state.value.robotRoute.trail.takeLast(400),hardship,engine.preview.rollingLinks) }
                         missionRoutes=again.routes; routePhysicalRoutes=again.physical
                         routeEdges=again.edges; routeOrigins=again.origins
                         update { it.copy(robotRoute=it.robotRoute.withPlan(again.edges)) }
@@ -1814,7 +1817,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val plan=try { withContext(Dispatchers.Default) {
                 DriftRecovery.plan(routesNow,physical,pathNow,originsNow,drift.index.coerceIn(pathNow.indices),position,heading,trail,
                     skipM=if (protection) 0.0 else driftStreak*DriftRecovery.SAME_SPOT_M,
-                    obstacles=dockFitted(state.value.obstacles+presumedObstacles+discovered).map { Point(it.x,it.y) }) } }
+                    obstacles=dockFitted(state.value.obstacles+presumedObstacles+discovered).map { Point(it.x,it.y) },
+                    rolling=engine.preview.rollingLinks) } }
                 catch (error: IllegalArgumentException) { throw IllegalStateException(tr("${drift.message}: ${error.message}", "${drift.message} : ${error.message}")) }
             event("route_drift_recovery",tr("Trajectory exit recovered: back-off then link to the route", "Sortie de trajectoire rattrapée : recul puis raccord au trajet"),mapOf("reason" to drift.message,
                 "edge" to drift.index,"x" to position.x,"y" to position.y,"heading" to heading,"count" to driftRecoveries,"streak" to driftStreak,
@@ -2338,6 +2342,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             var lastRetry = 0L
             var stillAt: Point? = null
             var stillSince = 0L
+            var stopSent = false
             delay(TransientResume.SETTLE_MS)
             while (SystemClock.elapsedRealtime() - since < TransientResume.WINDOW_MS) {
                 delay(500)
@@ -2363,6 +2368,13 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 }
                 if (stillAt == null || stillAt.distance(position) > TransientResume.STILL_M) { stillAt = position; stillSince = now; continue }
                 if (now - stillSince < TransientResume.STILL_MS) continue
+                // Still held in manual mode (20) by the interrupted drive (link dropped before the gateway wrote its blades
+                // OFF): the robot refuses to start from there; blades OFF leaves manual mode, as the gateway does.
+                if (t.robotState == 20 && !stopSent) {
+                    stopSent = true
+                    host.purgeQueuedCommands(); host.send(commands.manualBlades(false, current.heightMm), "FIELD_RESUME_BLADES_OFF")
+                    stillAt = null; continue
+                }
                 offMapTarget()?.let { target ->
                     driveBackInside(target)?.let { lastRefusal = it; attempts++; if (attempts >= TransientResume.MAX_ATTEMPTS) break }
                     stillAt = null; continue

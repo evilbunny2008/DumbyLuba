@@ -3,6 +3,7 @@ package fr.luba.poc.ble
 import fr.luba.poc.alerts.AlertKind
 import fr.luba.poc.map.Point
 import fr.luba.poc.simulation.RoutePhase
+import fr.luba.poc.simulation.TransientResume
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -162,7 +163,12 @@ class RobotBleSecuriteTest {
         assertTrue(bench.state.ready)
     }
 
-    @Test fun `link loss while mowing, the robot stops on its own and reconnection resumes nothing`() {
+    /**
+     * Reconnection itself resumes nothing; since 2026-12-06 a link lost in the field is a passing fault
+     * ([fr.luba.poc.simulation.TransientResume]): the mowing starts again, through a full start, only once the link has
+     * settled and the robot has stood still.
+     */
+    @Test fun `link loss while mowing, the robot stops on its own and reconnection resumes nothing until the field resume`() {
         bench.mowingUnderway()
         val lostAt = bench.now
         bench.link.drop()
@@ -176,8 +182,9 @@ class RobotBleSecuriteTest {
         assertEquals(0.0, bench.sim.speed, 0.005)
         bench.until(10_000, "reconnection") { bench.links.size == 2 && bench.state.connection == ConnectionState.Receiving }
         val reconnected = bench.now
-        bench.advance(20_000)
+        bench.advance(TransientResume.LINK_SETTLE_MS - 1000)
         assertFalse(bench.state.robotRoute.running)
+        assertTrue(bench.state.autoResumeStatus.isNotBlank())
         // The simulated link refuses every write after drop(); virtual time stays frozen until the next advance, so a
         // frame written just before the loss by a late background thread carries the loss instant: only later ones count.
         val afterLoss = bench.labelsSince(lostAt + 1)
@@ -185,6 +192,8 @@ class RobotBleSecuriteTest {
         assertTrue(bench.labelsSince(reconnected).none { it == "manual" })
         bench.awaitReal(5000, "unexpected stop alert") { bench.alerted(AlertKind.UNEXPECTED_STOP) }
         assertEquals(1, bench.state.interruptions)
+        bench.until(60_000, "field resume") { bench.state.robotRoute.running }
+        assertEquals(1, bench.state.missionCheckpoint?.resumes)
     }
 
     @Test fun `robot unreachable after a loss, reconnection abandoned after five attempts`() {

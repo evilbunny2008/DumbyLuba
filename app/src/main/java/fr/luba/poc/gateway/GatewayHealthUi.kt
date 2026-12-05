@@ -175,7 +175,7 @@ enum class SignalQuality(private val labelEn: String, private val labelFr: Strin
             dbm !in -126..-1 -> UNKNOWN
             dbm >= -55 -> EXCELLENT
             dbm >= -63 -> GOOD
-            dbm > -70 -> FAIR
+            dbm > GatewayHealth.WIFI_WEAK_DBM -> FAIR
             else -> WEAK
         }
     }

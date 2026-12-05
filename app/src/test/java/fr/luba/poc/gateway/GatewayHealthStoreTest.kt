@@ -47,19 +47,19 @@ class GatewayHealthStoreTest {
         assertTrue(GatewayHealthStore.weakWifiHint(t0 + 2 * 60_000 + 5).contains("-89 dBm (il y a 2 min)"))
         assertEquals("", GatewayHealthStore.weakWifiHint(t0 + GatewayHealthStore.WIFI_HINT_MS + 1))
         // Wi-Fi fine: nothing to say.
-        GatewayHealthStore.update(GatewayHealth(wifiRssiDbm = -69), t0 + 3_000)
+        GatewayHealthStore.update(GatewayHealth(wifiRssiDbm = -77), t0 + 3_000)
         assertEquals("", GatewayHealthStore.weakWifiHint(t0 + 4_000))
         assertEquals("", GatewayHealthStore.wifiHint(-128, 0))
-        assertTrue(GatewayHealthStore.wifiHint(-70, 0).isNotEmpty())
+        assertTrue(GatewayHealthStore.wifiHint(-80, 0).isNotEmpty())
     }
 
     /** Fold test of 2026-11-02: the ESP32 got −70 dBm where the robot got −56 dBm: its antenna, not the distance. */
     @Test fun `weak gateway Wi-Fi where the robot receives well points to the gateway antenna`() {
-        val far = GatewayHealthStore.wifiHint(-80, 0, robotDbm = -75)
+        val far = GatewayHealthStore.wifiHint(-85, 0, robotDbm = -80)
         assertTrue(far, far.contains("rapprocher le robot du point d'accès"))
-        val antenna = GatewayHealthStore.wifiHint(-70, 0, robotDbm = -56)
+        val antenna = GatewayHealthStore.wifiHint(-80, 0, robotDbm = -56)
         assertTrue(antenna, antenna.contains("le robot capte -56 dBm") && antenna.contains("antenne de la passerelle"))
-        GatewayHealthStore.update(GatewayHealth(wifiRssiDbm = -72), t0)
+        GatewayHealthStore.update(GatewayHealth(wifiRssiDbm = -82), t0)
         GatewayHealthStore.robotWifi(-58, t0 + 10_000)
         assertTrue(GatewayHealthStore.weakWifiHint(t0 + 20_000).contains("antenne"))
         // Robot level read far from the gateway's (another place): the usual advice.

@@ -56,7 +56,7 @@ class SetupCheckTest {
 
     @Test fun `pilot, robot linked through the gateway checked from the live link without a probe`() {
         val linked = disconnected.copy(ready = true, viaGateway = true, rssi = -62, charging = true, watchdogTested = true, watchdogDemonstrated = true)
-        val items = SetupCheck.pilot(true, 1, null, null, linked, healthy.copy(wifiRssiDbm = -74), "1.8.0", "1.8.0")
+        val items = SetupCheck.pilot(true, 1, null, null, linked, healthy.copy(wifiRssiDbm = -84), "1.8.0", "1.8.0")
         assertEquals(CheckLevel.OK, items.of("Connexion à la passerelle").level)
         assertEquals(CheckLevel.OK, items.of("Liaison robot").level)
         assertEquals(CheckLevel.WARNING, items.of("Passerelle sur le robot").level)
@@ -76,7 +76,8 @@ class SetupCheckTest {
         assertEquals(CheckLevel.SKIPPED, SetupCheck.baseWifi(healthy, charging = false).level)
         assertEquals(CheckLevel.SKIPPED, SetupCheck.baseWifi(healthy.copy(wifiRssiDbm = -1000), charging = true).level)
         assertEquals(CheckLevel.OK, SetupCheck.baseWifi(healthy, charging = true).level)
-        assertEquals(CheckLevel.WARNING, SetupCheck.baseWifi(healthy.copy(wifiRssiDbm = -70), charging = true).level)
+        assertEquals(CheckLevel.OK, SetupCheck.baseWifi(healthy.copy(wifiRssiDbm = -77), charging = true).level)
+        assertEquals(CheckLevel.WARNING, SetupCheck.baseWifi(healthy.copy(wifiRssiDbm = -80), charging = true).level)
     }
 
     @Test fun `direct Bluetooth, permission, robot in range and the gateway advice`() {

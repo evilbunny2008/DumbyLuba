@@ -59,6 +59,17 @@ object DriftRecovery {
      * manoeuvre cost ([rejoinSeconds]) instead of the nearest one winning; beyond it, only when none of them is safe.
      */
     const val REJOIN_WINDOW_M = 1.0
+    /**
+     * Sweep pattern ([Preview.rollingLinks]): entries up to this far compete, so that one met by a rolling curve wins
+     * over the nearest one met with pivots ("approximate start locations would be perfectly fine rather than pivots",
+     * user, 2026-12-06).
+     */
+    const val ROLLING_WINDOW_M = 2.5
+    /**
+     * Sweep pattern: cost (s) of each pivot in place of a link (turn sharper than [PathFollower.CORNER_DEGREES]): pivots
+     * tear the lawn and drain the battery, so an entry further on reached by a rolling curve is preferred.
+     */
+    const val ROLLING_PIVOT_S = 30.0
     /** Nominal forward speed of the cost (m/s): default 30 % setting (docs/TRACKING_EXECUTION.md). */
     private const val REJOIN_SPEED_MPS = 0.13
     /**
@@ -192,12 +203,12 @@ object DriftRecovery {
      * and stop measured on the robot ([CoverageEngine.ROBOT_TURN_DEGREES_PER_SECOND], [CoverageEngine.ROBOT_STOP_SECONDS]
      * per turn sharper than [PathFollower.CORNER_DEGREES], where tracking stops and pivots).
      */
-    private fun drivingSeconds(edges: List<SimEdge>, heading: Double, finalHeading: Double): Double {
+    private fun drivingSeconds(edges: List<SimEdge>, heading: Double, finalHeading: Double, pivotS: Double = CoverageEngine.ROBOT_STOP_SECONDS): Double {
         val moving = edges.filter { it.meters > 1e-6 }
         val headings = listOf(heading) + moving.map(::headingOf) + finalHeading
         val turns = headings.zipWithNext().map { (a, b) -> abs(((b - a) % 360 + 540) % 360 - 180) }
         return moving.sumOf { it.meters } / REJOIN_SPEED_MPS + turns.sum() / CoverageEngine.ROBOT_TURN_DEGREES_PER_SECOND +
-            turns.count { it > PathFollower.CORNER_DEGREES } * CoverageEngine.ROBOT_STOP_SECONDS
+            turns.count { it > PathFollower.CORNER_DEGREES } * pivotS
     }
 
     /**
@@ -208,10 +219,10 @@ object DriftRecovery {
      * stretch instead of turning back to the corner.
      */
     private fun rejoinSeconds(path: List<SimEdge>, index: Int, from: Point, entryIndex: Int, entry: Point,
-                              link: List<SimEdge>, heading: Double, skippedCutting: Double): Double {
+                              link: List<SimEdge>, heading: Double, skippedCutting: Double, rolling: Boolean = false): Double {
         val skippedRoute = if (entryIndex == index) listOf(SimEdge(from, entry, false))
             else listOf(SimEdge(from, path[index].b, false)) + path.subList(index + 1, entryIndex) + SimEdge(path[entryIndex].a, entry, false)
-        return drivingSeconds(link, heading, headingOf(path[entryIndex])) -
+        return drivingSeconds(link, heading, headingOf(path[entryIndex]), if (rolling) ROLLING_PIVOT_S else CoverageEngine.ROBOT_STOP_SECONDS) -
             drivingSeconds(skippedRoute, headingOf(path[index]), headingOf(path[entryIndex])) +
             skippedCutting * SKIPPED_CUTTING_S_PER_M
     }
@@ -229,7 +240,9 @@ object DriftRecovery {
      */
     fun plan(routes: TrajectoryPlanner, physical: TrajectoryPlanner, path: List<SimEdge>, origins: List<Int>?, index: Int,
              position: Point, headingDegrees: Double, trail: List<Point>, skipM: Double = 0.0, afterContact: Boolean = false,
-             obstacles: List<Point> = emptyList()): DriftPlan {
+             obstacles: List<Point> = emptyList(),
+             /** Sweep pattern: rolling joins first, entries further on preferred to pivots ([ROLLING_WINDOW_M]). */
+             rolling: Boolean = false): DriftPlan {
         require(index in path.indices) { tr("Interrupted edge outside the route", "Arête interrompue hors trajet") }
         require(origins == null || origins.size == path.size)
         require(position.x.isFinite() && position.y.isFinite() && headingDegrees.isFinite()) { tr("Invalid robot pose", "Pose du robot invalide") }
@@ -268,7 +281,7 @@ object DriftRecovery {
             val start = backOff ?: position
             val e = path[entryIndex]
             val entry = Point(e.a.x + (e.b.x - e.a.x) * t, e.a.y + (e.b.y - e.a.y) * t)
-            val link = try { RobotRoute.departure(routes, physical, start, headingDegrees, entry, headingOf(e)) }
+            val link = try { RobotRoute.departure(routes, physical, start, headingDegrees, entry, headingOf(e), rolling) }
                 catch (error: IllegalArgumentException) { failure = error; return null }
             // Chassis overlapping an edge: never a pivot or a link that does not start with the escape.
             if (backOff == null && !inside && link.firstOrNull()?.escape != true) return null
@@ -283,12 +296,12 @@ object DriftRecovery {
                 if (e.cutting) (if (entryIndex == index) t - t0 else t) * e.meters else 0.0).coerceAtLeast(0.0)
             val from = Point(current.a.x + dx * t0, current.a.y + dy * t0)
             return DriftPlan(backOff, edges, link.map { -1 } + restOrigins, link.sumOf { it.meters }, skipped) to
-                rejoinSeconds(path, index, from, entryIndex, entry, link, headingDegrees, skipped)
+                rejoinSeconds(path, index, from, entryIndex, entry, link, headingDegrees, skipped, rolling)
         }
         for (strict in listOf(true, false)) for (backOff in starts) {
             val start = backOff ?: position
             val t0 = if (l2 < 1e-12) 1.0 else (((start.x - current.a.x) * dx + (start.y - current.a.y) * dy) / l2).coerceIn(0.0, 1.0)
-            val (near, far) = ENTRY_OFFSETS_M.partition { it <= REJOIN_WINDOW_M + 1e-9 }
+            val (near, far) = ENTRY_OFFSETS_M.partition { it <= (if (rolling) ROLLING_WINDOW_M else REJOIN_WINDOW_M) + 1e-9 }
             near.mapNotNull { candidate(backOff, t0, it, strict) }.minByOrNull { it.second }?.let { return it.first }
             far.firstNotNullOfOrNull { candidate(backOff, t0, it, strict) }?.let { return it.first }
         }
