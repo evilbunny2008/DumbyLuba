@@ -147,7 +147,9 @@ internal class RobotProtection(state: RobotUi, demo: Boolean, cloud: Boolean) {
     val beyondLatch = offMapLatch && PointPlanner.beyondMapped(state.robotMap, robotPoint)
     /** At a no-go zone only: the move to a point keeps its stop on 25 there, only the joystick ignores it. */
     val exclusionLatch = offMapLatch && !beyondLatch && PointPlanner.atExclusion(state.robotMap, robotPoint)
-    val robotBlocked = state.ready && !demo && !cloud && ((StopUnlock.blocked(selfCheck) && !offMapLatch) || state.unlockPending)
+    /** Station moved (29) in its first minute after docking: it clears by itself, nothing shown ([SelfCheck.stationMovedSettling]). */
+    val stationSettling = SelfCheck.stationMovedSettling(selfCheck, state.stationMovedSince, SystemClock.elapsedRealtime())
+    val robotBlocked = state.ready && !demo && !cloud && ((StopUnlock.blocked(selfCheck) && !offMapLatch && !stationSettling) || state.unlockPending)
     /** Forbidden time range of the Mammotion app (self-check 23): nothing to unlock. */
     val forbiddenTime = SelfCheck.forbiddenTime(selfCheck)
     /** Positioning condition (41 weak satellite signal…): nothing to unlock, joystick allowed. */
@@ -228,7 +230,7 @@ internal fun RobotProtectionPanel(
                 if (blockedCheckpoint != null) SecondaryPillButton(tr("Discard", "Abandonner"), onDiscard, Modifier.weight(1f),
                     enabled = !state.unlockPending)
                 PrimaryPillButton(if (state.unlockPending) tr("Unlocking…", "Déverrouillage…") else if (collision) tr("Clear", "Dégager") else if (stationMoved) tr("Set the station here", "Définir la base ici") else tr("Unlock", "Déverrouiller"), onUnlockRobot,
-                    Modifier.weight(1f), enabled = !state.unlockPending && !state.navTest.running && !state.robotRoute.running && !state.manualActive)
+                    Modifier.weight(1f), enabled = !state.unlockPending && !state.stationResetPending && !state.navTest.running && !state.robotRoute.running && !state.manualActive)
             }
         }
     }

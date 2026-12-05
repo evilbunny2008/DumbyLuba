@@ -30,6 +30,12 @@ object PathAhead {
      */
     @Volatile var outline: List<Point> = emptyList()
 
+    /**
+     * Zone recorded through plants ([fr.luba.poc.mapsync.MapSyncPlants]): only [ObstacleRules.ALWAYS_STOP] kinds stop
+     * the robot. Sent by the pilot; false otherwise.
+     */
+    @Volatile var throughPlants: Boolean = false
+
     /** The route to check: the gateway's own tracking first, else the pilot's. */
     fun route(): List<Point> = points.takeIf { it.size >= 2 } ?: pilotRoute
 

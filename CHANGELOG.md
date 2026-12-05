@@ -2895,3 +2895,47 @@ Version 1.34.28: a stale or missing robot position is waited for instead of endi
   `report_stall_hold_end`). Hold raised from 8 s to 12 s, and 3 holds per drive instead of 2, on the gateway as well.
   Through the gateway during such a drive, a write is now given 12 s to be confirmed before the link is dropped
   (`KeepaliveLoss.GATEWAY_HELD_MS`). Blades turning and the joysticks keep the strict 2 s / 1.5 s limits.
+
+Version 1.34.29: an outline recording left running in the robot is abandoned instead of blocking the joystick.
+- 2026-12-05 20:04, user: every manual drive was refused with "Robot not ready". The 19:58 Frontyard recording was
+  abandoned as the link dropped, so its cancel never reached the robot: it came back in state 31 (recording) and the
+  joystick only accepts 11 or 20. Now, when the robot reports a recording state while no map sync, drive or gateway
+  tracking of the app is using it, the pilot sends the cancel itself (event `recording_orphan_cancel`), on entering
+  that state (including at connection) and again at each joystick press refused for it. The joystick refusal now
+  names the state and says the recording is being abandoned.
+
+Version 1.34.30: a zone can be recorded through plants.
+- 2026-12-05, user: Frontyard's eastern end has plants weeping to the ground; the sync will likely stop there, but that
+  strip must be mowed all the same. The camera has read foliage as "potted plant", "chair" and "bench" several times.
+  Sync page, each zone: "Plants over the edge: drive through them" (off by default, kept per zone,
+  `MapSyncPlants`). While such a zone is recorded, the gateway camera stops only for people, animals and vehicles
+  (`ObstacleRules.ALWAYS_STOP`); plants, pots and furniture do not stop it (VISION frame flag after the outline; event
+  `map_sync_plants`; counted on the gateway's Camera page). Bumper contacts and the robot's own sensors still stop it.
+
+Version 1.34.31: the sync page's per-zone switches stay visible after a sync attempt.
+- 2026-12-05, user: "where's that setting?". The "drive it exactly" and "drive through plants" switches were hidden on
+  every card showing the result of the last sync run (failed or done) until the page was reset; they now show whenever
+  no sync is running.
+
+Version 1.34.32: the "drive through plants" switch also ignores plants the camera already saved as obstacles.
+- 2026-12-05, user: "I can't sync that section until the plants are ignored, so doing it that way is a catch 22". At
+  20:16 (1.34.29, before the switch) the camera stopped the Frontyard recording at the weeping plants and saved them
+  as an obstacle at (5.3, 15.3); the sync bent the outline round it and refused it ("Route outside the safe surface"),
+  and every later plan did the same, switch or not. For a zone with the switch on, obstacles learnt only from camera
+  stops on plants or furniture (`MapSyncPlants.cameraFixture`) are now left out of its outline, of its drivability
+  check and of the recorded drive's plan; obstacles from people, animals or vehicles, and those measured or placed by
+  hand, are kept. Other zones and the mowing still go round them. Test: `MapSyncPlantsTest`.
+
+Version 1.34.33: the sync list is checked again when a zone's "drive through plants" switch changes.
+- 2026-12-05 20:27, user (screenshot): Frontyard still showed "The robot cannot drive this outline: Route outside the
+  safe surface" with the switch on. The list was only recomputed on a map, correction or "drive it exactly" change, so
+  the refusal computed with the camera's plant obstacle stayed. Replayed on the phone's map, corrections and obstacles
+  with that obstacle left out, Frontyard's outline has no refusal.
+
+Version 1.34.34: no "Charging station moved" panel for the minute after docking.
+- 2026-12-05 20:36, user: after sending the mower to recharge, "the dock has moved" popups showed and one would not
+  dismiss after pressing its button. The robot reports self-check 29 for about a minute after each docking and clears
+  it by itself (12:57:58 → 12:58:59, 20:36:26 → 20:37:26); the panel's "Set the station here" was pressed 7 times,
+  each reset "failing" because 29 stayed until that minute was over. Now 29 is only shown once it lasts more than 90 s
+  (`SelfCheck.STATION_MOVED_SETTLE_MS`, `RobotUi.stationMovedSince`), and the panel's button is disabled while a
+  station reset is in progress. Test: `StationMovedSettleTest`.

@@ -124,8 +124,10 @@ fun MapSyncPage(robot: RobotBle, state: RobotUi, onClose: () -> Unit) {
     var items by remember { mutableStateOf<List<SyncItem>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val exact by robot.mapSyncInset.collectAsState()
-    // Differences recomputed on every map or correction change, not during a sync (its own list is shown then).
-    LaunchedEffect(state.mammotionMap, state.mapCorrections, run.running, exact) {
+    val plants by robot.mapSyncPlants.collectAsState()
+    // Differences recomputed on every map or correction change, not during a sync (its own list is shown then); also
+    // when a zone's "drive through plants" switch changes, which changes the obstacles it is checked against.
+    LaunchedEffect(state.mammotionMap, state.mapCorrections, run.running, exact, plants) {
         if (run.running) return@LaunchedEffect
         error = null
         items = try { robot.mapSyncDifferences() } catch (e: Exception) { error = e.message ?: e.javaClass.simpleName; emptyList() }
@@ -136,6 +138,7 @@ fun MapSyncPage(robot: RobotBle, state: RobotUi, onClose: () -> Unit) {
         state.navTest.trail.map { Point(it.x, it.y) }.takeIf { run.phase == SyncPhase.RECORDING }.orEmpty(),
         onClose, onStart = { robot.mapSync.start(it) }, onStop = { robot.mapSync.stop() }, onPause = { robot.mapSync.pause() }, onResume = { robot.mapSync.resume() }, onReset = { robot.mapSync.reset() },
         onDelete = { robot.mapSync.delete(it) }, onExact = { item, on -> item.shapeId?.let { robot.setMapSyncExact(it, on) } },
+        plants = plants, onPlants = { item, on -> item.shapeId?.let { robot.setMapSyncPlants(it, on) } },
         driveControls = { fr.luba.poc.manual.CorrectionDrivePanel(robot, state) })
 }
 
@@ -148,7 +151,8 @@ fun MapSyncPage(robot: RobotBle, state: RobotUi, onClose: () -> Unit) {
 fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: MapSyncRun, refusal: String?, speedMps: Double,
                    robotPoint: Point?, heading: Double?, trail: List<Point>, onClose: () -> Unit, onStart: (Set<String>) -> Unit,
                    onStop: () -> Unit, onReset: () -> Unit, onDelete: (MapShape) -> Unit = {}, onExact: (SyncItem, Boolean) -> Unit = { _, _ -> },
-                   driveControls: (@Composable () -> Unit)? = null, onPause: () -> Unit = {}, onResume: () -> Unit = {}) {
+                   driveControls: (@Composable () -> Unit)? = null, onPause: () -> Unit = {}, onResume: () -> Unit = {},
+                   plants: Set<Long> = emptySet(), onPlants: (SyncItem, Boolean) -> Unit = { _, _ -> }) {
     val colors = MammotionColors
     var confirm by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<MapShape?>(null) }
@@ -193,7 +197,7 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
                 shown.isEmpty() -> StatusNote(if (map.complete) tr("No difference: the Mammotion map already holds your corrections.",
                     "Aucune différence : la carte Mammotion contient déjà vos corrections.")
                     else tr("Read the robot map first (Map sheet → Read the robot map).", "Lisez d'abord la carte du robot (feuille Carte → Lire la carte du robot)."), tone = NoteTone.INFO)
-                else -> DifferenceList(shown, run, speedMps, onExact)
+                else -> DifferenceList(shown, run, speedMps, onExact, plants, onPlants)
             }
             if (run.phase == SyncPhase.IDLE && items.orEmpty().isNotEmpty()) {
                 val meters = chosen.sumOf { it.traceM }
@@ -343,7 +347,8 @@ private fun RunPanel(run: MapSyncRun, onStop: () -> Unit, onReset: () -> Unit, o
 
 /** Differences with their tick (before the sync) or their state (during and after it). */
 @Composable
-private fun DifferenceList(items: List<SyncItem>, run: MapSyncRun, speedMps: Double, onExact: (SyncItem, Boolean) -> Unit) {
+private fun DifferenceList(items: List<SyncItem>, run: MapSyncRun, speedMps: Double, onExact: (SyncItem, Boolean) -> Unit,
+                           plants: Set<Long> = emptySet(), onPlants: (SyncItem, Boolean) -> Unit = { _, _ -> }) {
     val colors = MammotionColors
     val states = run.items.associateBy { it.item.key }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -372,11 +377,19 @@ private fun DifferenceList(items: List<SyncItem>, run: MapSyncRun, speedMps: Dou
                         (runItem?.note ?: item.refusal)?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                             color = if (runItem?.status == ItemStatus.DONE) colors.GreenDeep else colors.Danger) }
                         // Zone edge placed by dropping its points on the mower: drive the points themselves (2026-12-05).
-                        if (item.kind == SyncKind.ZONE && item.shapeId != null && runItem == null) Row(verticalAlignment = Alignment.CenterVertically,
+                        if (item.kind == SyncKind.ZONE && item.shapeId != null && !run.running) Row(verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.testTag("sync-exact-${item.key}")) {
                             Text(tr("Edge placed with the mower: drive it exactly", "Bord placé avec le robot : le suivre exactement"),
                                 style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
                             Switch(checked = item.exact, onCheckedChange = { onExact(item, it) }, enabled = !run.running)
+                        }
+                        // Plants weeping over the edge (2026-12-05): driven through, only people, animals and vehicles stop it.
+                        if (item.kind == SyncKind.ZONE && item.shapeId != null && !run.running) Row(verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.testTag("sync-plants-${item.key}")) {
+                            Text(tr("Plants over the edge: drive through them (camera stops only for people, animals, vehicles)",
+                                "Plantes sur le bord : les traverser (la caméra n'arrête que pour personnes, animaux, véhicules)"),
+                                style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                            Switch(checked = item.shapeId in plants, onCheckedChange = { onPlants(item, it) }, enabled = !run.running)
                         }
                         if (focused) item.warnings.forEach { Text("• $it", style = MaterialTheme.typography.labelSmall, color = colors.TextSecondary) }
                     }

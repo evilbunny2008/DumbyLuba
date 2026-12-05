@@ -67,6 +67,9 @@ class MapSyncRunnerTest {
         var lastUnrecorded: Long? = null
         /** Outline the last move had to stay inside. */
         var lastWithin: List<Point>? = null
+        /** Shape ids passed to [recordThroughPlants], in order (null: off). */
+        val plantCalls = mutableListOf<Long?>()
+        override fun recordThroughPlants(shapeId: Long?) { plantCalls += shapeId }
         override suspend fun driveTo(targets: List<Point>, unrecorded: Long?, within: List<Point>?): String? {
             lastUnrecorded = unrecorded; lastWithin = within
             driveTargets += targets.last()
@@ -274,6 +277,16 @@ class MapSyncRunnerTest {
         val outside = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
         assertEquals(SyncPhase.DONE, runToEnd(outside).phase)
         assertEquals(null, outside.lastWithin)
+    }
+
+    /** 2026-12-05, user: plants weeping onto a zone's edge; the camera is told which zone is recorded, then off again. */
+    @Test fun theZoneBeingRecordedIsToldToTheCameraThenCleared() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
+        assertEquals(SyncPhase.DONE, runToEnd(robot).phase)
+        assertEquals(2, robot.plantCalls.size)
+        assertTrue(robot.plantCalls.first() != null)
+        assertEquals(null, robot.plantCalls.last())
     }
 
     @Test fun aCorrectedZoneIsRecordedFirstThenTheFormerOneIsDeleted() {

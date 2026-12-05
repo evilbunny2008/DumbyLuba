@@ -138,6 +138,8 @@ class GatewaySession(
                         // Route ahead and outline being recorded (1.34.27 on): empty for an older pilot.
                         PathAhead.pilotRoute = parts.getOrNull(2)?.takeIf { it.isNotBlank() }?.let(PathAhead::decode).orEmpty()
                         PathAhead.outline = parts.getOrNull(3)?.takeIf { it.isNotBlank() }?.let(PathAhead::decode).orEmpty()
+                        // Zone recorded through plants (1.34.30 on).
+                        PathAhead.throughPlants = parts.getOrNull(4) == "P"
                         GatewayVision.pilotArmed(visionArmed)
                     }
                     else -> {
@@ -152,7 +154,7 @@ class GatewaySession(
                 "Pilote déconnecté : ${error.message ?: error.javaClass.simpleName}"))
         } finally {
             finished = true
-            if (visionArmed) { visionArmed = false; GatewayVision.knownDiscs = emptyList(); PathAhead.pilotRoute = emptyList(); PathAhead.outline = emptyList(); GatewayVision.pilotArmed(false) }
+            if (visionArmed) { visionArmed = false; GatewayVision.knownDiscs = emptyList(); PathAhead.pilotRoute = emptyList(); PathAhead.outline = emptyList(); PathAhead.throughPlants = false; GatewayVision.pilotArmed(false) }
             if (attached) {
                 val detached = robot.detachWithResult(pilot, emergency = !intentional)
                 val outcome = detached.outcome

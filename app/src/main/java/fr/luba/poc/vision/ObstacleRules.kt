@@ -38,6 +38,8 @@ object ObstacleRules {
         "bench", "chair", "couch", "suitcase", "sports ball", "skateboard", "potted plant", "vase", "fire hydrant", "backpack")
     /** People and animals: they move, so an outline drawn round the garden's fixtures says nothing about them. */
     val LIVING = setOf("person", "cat", "dog", "horse", "sheep", "cow")
+    /** Still stop the robot when a zone is recorded through plants ([PathAhead.throughPlants]): living things and vehicles. */
+    val ALWAYS_STOP = LIVING + setOf("bicycle", "car", "motorcycle", "bus", "truck")
     const val MIN_SCORE = 0.45f
     const val AHEAD_LEFT = 0.2f
     const val AHEAD_RIGHT = 0.8f

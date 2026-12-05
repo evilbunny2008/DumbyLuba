@@ -145,6 +145,9 @@ object GatewayVision {
     /** Detections ignored during a map sync recording because they stood outside the outline ([PathAhead.outside]). */
     @Volatile var outsideSkipped = 0L
         private set
+    /** Detections driven through in a zone recorded through plants ([PathAhead.throughPlants]). */
+    @Volatile var plantsSkipped = 0L
+        private set
     private val track = MotionTrack()
 
     /** Stop written by the gateway's robot link (wire text for the pilot). */
@@ -217,11 +220,15 @@ object GatewayVision {
         // stop the recording (2026-12-05 19:33, the water meter box beside Frontyard's corner). People and animals move:
         // they stop it wherever they are.
         val outline = PathAhead.outline
-        val kept = if (here == null || h == null || outline.size < 3 || seen.isEmpty()) seen else {
+        val outlineKept = if (here == null || h == null || outline.size < 3 || seen.isEmpty()) seen else {
             val envelope = RobotEnvelope.active
             seen.filterNot { ObstacleRules.blocking(it) && it.label !in ObstacleRules.LIVING && PathAhead.outside(it, here, h, envelope.frontM, outline) }
                 .also { if (it.size < seen.size) outsideSkipped += seen.size - it.size }
         }
+        // Zone recorded through plants (user, 2026-12-05: weeping plants on Frontyard's edge): only people, animals and
+        // vehicles stop it; the model reads foliage as pots, chairs and benches.
+        val kept = if (!PathAhead.throughPlants) outlineKept else outlineKept.filter { !ObstacleRules.blocking(it) || it.label in ObstacleRules.ALWAYS_STOP }
+            .also { if (it.size < outlineKept.size) plantsSkipped += outlineKept.size - it.size }
         when (val decision = watch.frame(kept, frameAt, now)) {
             ObstacleWatch.Decision.None -> Unit
             is ObstacleWatch.Decision.Stop -> {

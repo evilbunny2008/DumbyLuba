@@ -36,6 +36,14 @@ object SelfCheck {
     const val WEAK_SATELLITE = 41L
     /** Published on docking (2026-12-02 16:35, Yuka mini, dock pinned down in a new place): the firmware's own dock check. */
     const val STATION_MOVED = 29L
+    /**
+     * Self-check 29 reported right after docking clears by itself: about a minute each time (2026-12-05 12:57:58 →
+     * 12:58:59, 20:36:26 → 20:37:26). Only reported to the user once it lasts longer than this.
+     */
+    const val STATION_MOVED_SETTLE_MS = 90_000L
+    /** Self-check 29 seen since [since] (monotonic ms) and still within its after-docking minute at [now]. */
+    fun stationMovedSettling(selfCheck: Long?, since: Long?, now: Long): Boolean =
+        selfCheck == STATION_MOVED && since != null && now - since in 0 until STATION_MOVED_SETTLE_MS
 
     /** RTK station not ready (40), weak satellite signal (41), positioning failure (42), weak RTK signal (99). */
     val POSITIONING: Set<Long> = setOf(40L, WEAK_SATELLITE, 42L, 99L)

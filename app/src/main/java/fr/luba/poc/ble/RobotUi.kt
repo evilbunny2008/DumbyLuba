@@ -146,7 +146,9 @@ data class RobotUi(
     val trajectorySpeedPercent: Int = 30,
     /** Automatic resume planned after the gateway was lost during recharging ([DockResume]); empty otherwise. */
     val autoResumeStatus: String = "",
-    val taskStopStatus: String = "", val taskStopPending: Boolean = false, val unlockStatus: String = "", val unlockPending: Boolean = false, val stationResetStatus: String = "", val stationResetPending: Boolean = false, val backOffStatus: String = "", val backOffPending: Boolean = false, val nativeReturnStatus: String = "", val nativeReturnActive: Boolean = false, val bladeHeightPending: Boolean = false, val bladeTestActive: Boolean = false, val bladeStatus: String = tr("No cutting test", "Aucun test de coupe"),
+    val taskStopStatus: String = "", val taskStopPending: Boolean = false, val unlockStatus: String = "", val unlockPending: Boolean = false, val stationResetStatus: String = "", val stationResetPending: Boolean = false,
+    /** Monotonic time the robot started reporting its station moved (self-check 29); null when it does not. */
+    val stationMovedSince: Long? = null, val backOffStatus: String = "", val backOffPending: Boolean = false, val nativeReturnStatus: String = "", val nativeReturnActive: Boolean = false, val bladeHeightPending: Boolean = false, val bladeTestActive: Boolean = false, val bladeStatus: String = tr("No cutting test", "Aucun test de coupe"),
     val bladeResults: List<TestResult> = emptyList(),
     val heightSequence: HeightSequenceUi = HeightSequenceUi(),
     /** Last bumper event received from the robot (contact 1014 or fault 1207): code and wall-clock time. */

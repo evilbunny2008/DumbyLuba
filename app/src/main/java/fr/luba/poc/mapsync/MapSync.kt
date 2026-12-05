@@ -167,7 +167,10 @@ object MapSyncPlanner {
      */
     fun differences(raw: RobotMap, corrected: CorrectedMap, corrections: List<MapCorrection>, robot: RobotEnvelope = RobotEnvelope.active,
                     station: Point? = null, check: (List<Point>) -> String? = { null }, stationClearanceM: Double = STATION_CLEARANCE_M,
-                    obstacles: List<LocalObstacle> = emptyList(), exact: Set<Long> = emptySet()): List<SyncItem> {
+                    obstacles: List<LocalObstacle> = emptyList(), exact: Set<Long> = emptySet(),
+                    plants: Set<Long> = emptySet(), plantCheck: (List<Point>) -> String? = check): List<SyncItem> {
+        // Zones recorded through plants ([MapSyncPlants]): the camera's plant and furniture finds are not obstacles there.
+        val plantFree = obstacles.filterNot(MapSyncPlants::cameraFixture)
         if (!raw.complete || raw.source.contains("DÉMONSTRATION", true)) return emptyList()
         val applied = corrections.filter { it.enabled && corrected.status[it.id]?.applied == true }
         val byShape = LinkedHashMap<Long, MutableList<Long>>()
@@ -177,12 +180,15 @@ object MapSyncPlanner {
         val items = byShape.mapNotNull { (id, ids) ->
             val shape = current[id] ?: return@mapNotNull null
             val kind = SyncKind.of(shape) ?: return@mapNotNull null
-            if (MapCorrections.isAdded(id)) item("create:$id", SyncAction.CREATE, kind, shape, null, ids, robot, station, check, stationClearanceM,
-                driven = applied.any { it is AddedZone && it.shapeId == id && it.driven }, obstacles = obstacles, exact = id in exact)
+            val through = id in plants && kind == SyncKind.ZONE
+            val zoneCheck = if (through) plantCheck else check
+            val zoneObstacles = if (through) plantFree else obstacles
+            if (MapCorrections.isAdded(id)) item("create:$id", SyncAction.CREATE, kind, shape, null, ids, robot, station, zoneCheck, stationClearanceM,
+                driven = applied.any { it is AddedZone && it.shapeId == id && it.driven }, obstacles = zoneObstacles, exact = id in exact)
             else {
                 val before = original[id] ?: return@mapNotNull null
                 if (kind == SyncKind.PASSAGE || changedArea(before.points, shape.points) < MIN_CHANGE_M2) null
-                else item("replace:$id", SyncAction.REPLACE, kind, shape, before, ids, robot, station, check, stationClearanceM, obstacles = obstacles, exact = id in exact)
+                else item("replace:$id", SyncAction.REPLACE, kind, shape, before, ids, robot, station, zoneCheck, stationClearanceM, obstacles = zoneObstacles, exact = id in exact)
             }
         }
         return ordered(items.map { item -> if (needsDeleteFirst(raw, item)) item.copy(deletesFirst = true, warnings = item.warnings + tr(

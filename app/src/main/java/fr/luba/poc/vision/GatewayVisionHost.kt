@@ -118,6 +118,7 @@ fun GatewayVisionCard(cloudConnected: Boolean) {
             vision.lastStop?.let { KeyValueRow(tr("Last stop", "Dernier arrêt"), it) }
             if (GatewayVision.plannedSkipped > 0) KeyValueRow(tr("Saved furniture passed", "Meubles connus passés"), "${GatewayVision.plannedSkipped}")
             if (GatewayVision.besideSkipped > 0) KeyValueRow(tr("Objects beside the route", "Objets à côté du trajet"), "${GatewayVision.besideSkipped}")
+            if (GatewayVision.plantsSkipped > 0) KeyValueRow(tr("Plants driven through", "Plantes traversées"), "${GatewayVision.plantsSkipped}")
             if (GatewayVision.outsideSkipped > 0) KeyValueRow(tr("Objects outside the outline being recorded", "Objets hors du contour enregistré"), "${GatewayVision.outsideSkipped}")
         }
         InfoNote(tr("During the pilot's automatic drives (routes, drives to a point, map sync) this phone watches the robot's front camera: a person, animal, vehicle or furniture close ahead, or the image lost while driving, stops the robot. The robot's own sensors still apply.",

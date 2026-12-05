@@ -60,6 +60,8 @@ interface MapSyncPort {
     suspend fun endRecording(kind: SyncKind): String?
     /** Explicit save of the mapping (APK `saveTask`), only sent when the element is missing after [endRecording]. */
     suspend fun saveRecording(): String?
+    /** Gateway camera: the zone [shapeId] is recorded through plants when the user chose so ([MapSyncPlants]); null: off. */
+    fun recordThroughPlants(shapeId: Long?) {}
     /** Abandons the recording in progress, nothing saved. Never throws. */
     fun cancelRecording()
     /** Robot still in a recording state left by an earlier attempt (cancel lost, app restarted). */
@@ -604,6 +606,11 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
      * stall, on 2.4 GHz and on 5 GHz alike). Any other stop (corridor, bumper, user) is not resumed.
      */
     private suspend fun traceRecorded(item: SyncItem, trace: List<Point>): String? {
+        port.recordThroughPlants(item.shapeId.takeIf { item.kind == SyncKind.ZONE })
+        try { return traceRecordedOnce(item, trace) } finally { port.recordThroughPlants(null) }
+    }
+
+    private suspend fun traceRecordedOnce(item: SyncItem, trace: List<Point>): String? {
         val total = MapSyncPlanner.length(trace)
         var rest = trace; var doneM = 0.0; var resumes = 0
         while (true) {

@@ -151,7 +151,10 @@ internal class ManualDrive(private val host: RobotBle) {
             val robotName = state.value.selected?.name
             check(ModelTrial.testAllowed(robotName, SystemClock.elapsedRealtime())) { tr("LUBA 2 required (or model trial armed)", "LUBA 2 requis (ou essai du modèle armé)") }
             // 20: manual mode kept by the previous gesture for bumper detection (released a moment ago).
-            check(t.robotState in listOf(11,20)) { tr("Robot not ready", "Robot non prêt") }
+            if (t.robotState in NavConfig.DRAW_STATES) host.cancelOrphanRecording()
+            check(t.robotState !in NavConfig.DRAW_STATES) { tr("Robot still recording an outline (state ${t.robotState}): recording being abandoned, try again in a few seconds",
+                "Robot encore en enregistrement de contour (état ${t.robotState}) : abandon en cours, réessayer dans quelques secondes") }
+            check(t.robotState in listOf(11,20)) { tr("Robot not ready (state ${t.robotState})", "Robot non prêt (état ${t.robotState})") }
             val failure = TeachSafety.tickFailure(if (devicePrevious == 0L) null else SystemClock.elapsedRealtime()-devicePrevious,
                 t.battery,expectedBlades(t.sensorStatus),JOYSTICK_BATTERY_FLOOR)
             check(failure == null) { failure ?: tr("State unavailable", "État indisponible") }

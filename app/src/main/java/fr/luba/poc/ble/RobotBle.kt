@@ -1380,8 +1380,22 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+    /** Abandons a recording left running in the robot ([orphanRecording]); also asked again by the joystick. */
+    internal fun cancelOrphanRecording() {
+        val t = state.value.telemetry
+        if (t.robotState !in NavConfig.DRAW_STATES || !orphanRecording() || !state.value.ready || closing) return
+        send(commands.cancelMapRecording(), "ORPHAN_RECORD_CANCEL")
+        event("recording_orphan_cancel", tr("Outline recording left running in the robot with no sync under way: abandoned",
+            "Enregistrement de contour resté actif dans le robot sans synchronisation en cours : abandonné"), mapOf("state" to t.robotState))
+    }
+    /** No map sync, drive or gateway tracking of this app is using a recording state of the robot. */
+    private fun orphanRecording(): Boolean = !mapSync.state.value.running && !state.value.navTest.running && !state.value.robotRoute.running && !remoteLegActive
     /** State or protection change from [previousTelemetry] to [t]: logged, self-check details requested when blocked. */
     private fun onStateChange(previousTelemetry: Telemetry, t: Telemetry) {
+        if (previousTelemetry.selfCheck != t.selfCheck) {
+            val moved = t.selfCheck == SelfCheck.STATION_MOVED
+            if (moved != (state.value.stationMovedSince != null)) update { it.copy(stationMovedSince = if (moved) SystemClock.elapsedRealtime() else null) }
+        }
         if (previousTelemetry.robotState != t.robotState || previousTelemetry.selfCheck != t.selfCheck || previousTelemetry.sensorStatus != t.sensorStatus) {
             event("robot_state_change", tr("State / protection change", "Changement état / protection"), mapOf("beforeState" to previousTelemetry.robotState,
                 "state" to t.robotState, "selfCheck" to t.selfCheck, "selfCheckName" to SelfCheck.name(t.selfCheck), "sensorStatus" to t.sensorStatus))
@@ -1389,6 +1403,10 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             // logged as protobuf_decoded). Never during tracking handed over to the gateway (no write from the pilot).
             if (previousTelemetry.selfCheck != t.selfCheck && StopUnlock.blocked(t.selfCheck) && !remoteLegActive)
                 send(commands.selfCheckInfo(), "SELF_CHECK_INFO")
+            // Outline recording left running in the robot with no sync under way (2026-12-05 19:58: the cancel was sent as
+            // the link dropped and never arrived; at 20:04 the robot came back in state 31 and the joystick refused it as
+            // "not ready"): abandoned at once, as a new sync would do first.
+            if (t.robotState in NavConfig.DRAW_STATES && previousTelemetry.robotState !in NavConfig.DRAW_STATES) cancelOrphanRecording()
             // Robot locking itself just after a mowing stopped for another reason: resumed once unlocked, like a lift.
             val checkpoint = state.value.missionCheckpoint
             if (previousTelemetry.selfCheck != t.selfCheck && t.selfCheck == LiftResume.LIFTED_SELF_CHECK && !state.value.robotRoute.running &&
@@ -2014,6 +2032,11 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     fun setMapSyncExact(shapeId: Long, on: Boolean) {
         mapSyncInset.value = fr.luba.poc.mapsync.MapSyncExact.set(getApplication(), shapeId, on)
     }
+    /** Zones recorded through plants ([fr.luba.poc.mapsync.MapSyncPlants]). */
+    val mapSyncPlants = kotlinx.coroutines.flow.MutableStateFlow(fr.luba.poc.mapsync.MapSyncPlants.load(getApplication()))
+    fun setMapSyncPlants(shapeId: Long, on: Boolean) {
+        mapSyncPlants.value = fr.luba.poc.mapsync.MapSyncPlants.set(getApplication(), shapeId, on)
+    }
     private fun mapSyncExactIds(map: RobotMap): Set<Long> = fr.luba.poc.mapsync.MapSyncExact.exactIds(map, mapSyncInset.value)
 
     /** Corrected map for the sync's drive checks: zones driven exactly cover their points plus the chassis reach. */
@@ -2088,7 +2111,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             return withContext(Dispatchers.Default) {
                 MapSyncPlanner.differences(ui.mammotionMap, ui.correctedMap, ui.mapCorrections, station = station,
                     check = check(ui.robotMap, ui.obstacles, accesses), stationClearanceM = clearance, obstacles = ui.obstacles,
-                    exact = mapSyncExactIds(ui.correctedMap.map))
+                    exact = mapSyncExactIds(ui.correctedMap.map), plants = mapSyncPlants.value,
+                    plantCheck = check(ui.robotMap, ui.obstacles.filterNot(fr.luba.poc.mapsync.MapSyncPlants::cameraFixture), accesses))
             }
         }
 
@@ -2194,12 +2218,25 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             return drive(null) { navigation.startMapNavigation(config(null), preset = plan.copy(alignAtStart = true)) }
         }
 
+        /** Zone being recorded through plants ([recordThroughPlants]): the camera's plant finds are not obstacles. */
+        @Volatile private var throughPlants = false
+        private fun traceObstacles(): List<LocalObstacle> = state.value.obstacles.let { all ->
+            if (throughPlants) all.filterNot(fr.luba.poc.mapsync.MapSyncPlants::cameraFixture) else all }
+
+        override fun recordThroughPlants(shapeId: Long?) {
+            val on = shapeId != null && shapeId in mapSyncPlants.value
+            throughPlants = on
+            (gatt as? GatewayLink)?.visionThroughPlants = on
+            if (on) event("map_sync_plants", tr("Zone recorded through plants: the camera stops only for people, animals and vehicles",
+                "Zone enregistrée à travers les plantes : la caméra n'arrête que pour les personnes, animaux et véhicules"), mapOf("shapeId" to shapeId))
+        }
+
         override suspend fun driveTrace(trace: List<Point>, kind: SyncKind, progress: (Double) -> Unit): String? {
             val here = robotPosition() ?: return tr("robot position unknown", "position du robot inconnue")
             val ui = state.value
             // Joined beforehand: the robot stands on the start (arrival tolerance); a short link is only added beyond it.
             val path = if (here.distance(trace.first()) > 0.3) listOf(here) + trace else trace
-            val plan = try { PointPlanner.tracePlan(syncPlanningMap(ui.robotMap), path, ui.obstacles, accesses(ui.robotMap), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M) }
+            val plan = try { PointPlanner.tracePlan(syncPlanningMap(ui.robotMap), path, traceObstacles(), accesses(ui.robotMap), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M) }
                 catch (e: IllegalArgumentException) { return e.message ?: e.javaClass.simpleName }
                 catch (e: IllegalStateException) { return e.message ?: e.javaClass.simpleName }
             // Faced along the first edge in place first: the join leaves the robot at up to 25° from the outline, and the
