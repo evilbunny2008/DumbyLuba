@@ -50,7 +50,13 @@ class MapSyncRunnerTest {
         private var learnt = 0L
         override fun obstaclesLearnt(): Long = learnt
         override fun recreate(shape: MapShape) = MapSyncPlanner.recreate(shape)
-        override suspend fun driveTo(targets: List<Point>): String? { calls += "drive"; position = targets.first(); return null }
+        /** Moves to the start refused by the robot (-2804) before one goes through. */
+        var turnRefusals = 0
+        override suspend fun driveTo(targets: List<Point>): String? {
+            calls += "drive"
+            if (turnRefusals > 0) { turnRefusals--; return "Robot error -2804 · The robot control is delayed due to poor Bluetooth connection" }
+            position = targets.first(); return null
+        }
         override fun firstDrivable(paths: List<List<Point>>): Int? = if (paths.isEmpty()) null else 0
         override suspend fun driveExact(path: List<Point>): String? {
             calls += "join"
@@ -132,6 +138,18 @@ class MapSyncRunnerTest {
         assertEquals(listOf("read", "drive", "join", "start:0", "trace", "end:0", "read", "save:0"), robot.calls)
         assertTrue(robot.map.shapes.any { it.id == 900L && it.type == 0 })
         assertTrue(robot.corrections.isEmpty())
+    }
+
+    /** 2026-12-05: a turn on the spot the robot refuses (-2804) is tried again, twice at most. */
+    @Test fun aRefusedTurnOnTheWayToTheStartIsTriedAgain() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { turnRefusals = 2 }
+        val run = runToEnd(robot)
+        assertEquals(SyncPhase.DONE, run.phase)
+        assertEquals(3, robot.calls.count { it == "drive" })
+        val stubborn = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { turnRefusals = 3 }
+        assertEquals(SyncPhase.FAILED, runToEnd(stubborn).phase)
+        assertEquals(3, stubborn.calls.count { it == "drive" })
     }
 
     @Test fun aCorrectedZoneIsRecordedFirstThenTheFormerOneIsDeleted() {

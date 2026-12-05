@@ -2719,3 +2719,11 @@ Version 1.34.5: 10 cm of slack round the ground of mower-placed zones.
   allowed half a chassis beyond the points only, leaving the robot centre 5 mm of play. `exactGround` adds
   `MapSyncPlanner.EXACT_TOLERANCE_M` (0.10 m) for positioning and tracking (user: the buffer should be wider than half a
   width), still well short of the turning circle that hid the pivot onto the retaining blocks.
+
+Version 1.34.6: a turn the robot refuses (-2804) on the way to the outline is tried again.
+- 2026-12-05: 10 of the 12 moves to the start of "Back patio plus Driveway" since 11:51 stopped on -2804 at the first
+  turn on the spot. The gateway's start traces (`gateway-log.jsonl`) show the same gentle ramp (150, then about 230,
+  310) written every 130-280 ms and confirmed in 31-74 ms in the refused and the accepted turns (12:26, 12:34), twice
+  refused 50-60 ms after the first command: not the link, not a stall. The command timestamps are not it either (robot
+  clock 2.3 s behind the pilot's, near the gateway's). The sync now tries the move to the start and the join again,
+  after 3 s, up to twice (`MapSyncRunner.retryRefusedTurn`, test `aRefusedTurnOnTheWayToTheStartIsTriedAgain`).

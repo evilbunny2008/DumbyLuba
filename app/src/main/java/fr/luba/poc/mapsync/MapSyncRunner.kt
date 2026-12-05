@@ -329,6 +329,25 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         return DeletedFirst(cleaned, lost, id, keepLost(item.key, lost))
     }
 
+    /**
+     * [move] again, up to [TURN_RETRIES] times after a pause, while the robot answers -2804 to it. 2026-12-05: the robot
+     * refused 10 of 12 turns on the spot that started the move to the outline (-2804, "robot control is delayed due to poor
+     * Bluetooth connection"), whatever the link (writes confirmed in 31-74 ms), sometimes 50 ms after the first command,
+     * while the same gentle turn from the gateway went through at 12:26 and 12:34 a few centimetres away.
+     */
+    private suspend fun retryRefusedTurn(move: suspend () -> String?): String? {
+        var result = move()
+        var attempt = 0
+        while (result != null && TURN_REFUSED in result && attempt < TURN_RETRIES) {
+            attempt++
+            port.log("map_sync_turn_retry", tr("Turn refused by the robot (-2804): tried again ($attempt/$TURN_RETRIES)",
+                "Virage refusé par le robot (-2804) : nouvel essai ($attempt/$TURN_RETRIES)"), mapOf("attempt" to attempt))
+            delay(TURN_RETRY_WAIT_MS)
+            result = move()
+        }
+        return result
+    }
+
     /** One element; null after a failure (already reported). */
     private suspend fun sync(item: SyncItem, initial: RobotMap): Synced? {
         mark(item.key, ItemStatus.ACTIVE)
@@ -365,7 +384,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         val here = port.robotPosition()
         if (here == null || here.distance(trace.first()) > ARRIVED_M) {
             phase(SyncPhase.TRANSIT, item.key)
-            port.driveTo(MapSyncPlanner.approaches(trace, item.kind, item.outline))?.let { interrupted(item, learnt, tr("Move to the start refused or interrupted: $it", "Trajet vers le début refusé ou interrompu : $it")); return null }
+            retryRefusedTurn { port.driveTo(MapSyncPlanner.approaches(trace, item.kind, item.outline)) }?.let { interrupted(item, learnt, tr("Move to the start refused or interrupted: $it", "Trajet vers le début refusé ou interrompu : $it")); return null }
         }
         // Join onto the outline before recording, in a straight line at a shallow angle (never facing the boundary).
         val from = port.robotPosition()
@@ -375,7 +394,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 fail(item.key, tr("No safe way to join the outline from here: record it with the Mammotion app",
                     "Aucun raccord sûr vers le contour depuis ici : enregistrez-le avec l'app Mammotion")); return null
             }
-            port.driveExact(listOf(from, chosen.first()))?.let { interrupted(item, learnt, tr("Join onto the outline interrupted: $it", "Raccord au contour interrompu : $it")); return null }
+            retryRefusedTurn { port.driveExact(listOf(from, chosen.first())) }?.let { interrupted(item, learnt, tr("Join onto the outline interrupted: $it", "Raccord au contour interrompu : $it")); return null }
             trace = chosen
         }
         phase(SyncPhase.STARTING, item.key)
@@ -524,6 +543,10 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
 
 /** Wait after abandoning a leftover recording, for the robot to leave its recording state. */
 private const val LEFTOVER_CANCEL_WAIT_MS = 2_000L
+/** Robot error of a turn on the spot it refuses ([MapSyncRunner.retryRefusedTurn]). */
+private const val TURN_REFUSED = "-2804"
+private const val TURN_RETRIES = 2
+private const val TURN_RETRY_WAIT_MS = 3_000L
 /** Link failures resumed in one outline before it is abandoned. */
 private const val MAX_RESUMES = 10
 /** Wait for the link (automatic reconnection about 8 s in the field) with the robot still recording. */
