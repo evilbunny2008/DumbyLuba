@@ -98,16 +98,13 @@ class MapSyncExactTest {
         assertTrue(trace.any { it.x < 0.2 })
     }
 
-    /** A saved obstacle beside a mower-placed edge is driven round, the rest of the points kept. */
-    @Test fun theExactTraceBendsRoundASavedObstacle() {
-        Geometry.useRobot("Yuka-MNLKJ5Z6")
-        val wide = listOf(Point(0.0, 0.0), Point(6.0, 0.0), Point(6.0, 3.0), Point(0.0, 3.0))
-        val chair = fr.luba.poc.obstacles.LocalObstacle(id = "c", kind = fr.luba.poc.obstacles.ObstacleKind.OTHER, x = 3.0, y = -0.2,
-            radiusM = 0.25, marginM = 0.2, createdAtMs = 0, updatedAtMs = 0)
-        val clearance = MapSyncPlanner.obstacleClearanceM(chair)
-        val trace = MapSyncPlanner.exactTrace(wide, obstacles = listOf(chair))
-        assertTrue(trace.all { it.distance(Point(3.0, -0.2)) >= clearance - 0.01 })
-        // The far side, away from the chair, stays on its points.
-        assertTrue(Point(0.0, 3.0) in trace && Point(6.0, 3.0) in trace)
+    /**
+     * 13:30: a keep-clear disc across the channel of a mower-placed zone made it two pieces, and only the larger one
+     * (the patio's north arm) was kept, without a word. Now refused, naming the cause.
+     */
+    @Test fun anOutlineCutInTwoIsRefusedNotTrimmed() {
+        val long = listOf(Point(0.0, 0.0), Point(8.0, 0.0), Point(8.0, 0.4), Point(0.0, 0.4))
+        val e = assertThrows(IllegalArgumentException::class.java) { MapSyncPlanner.exactTrace(long, Point(4.0, 0.9), 1.2) }
+        assertTrue(e.message!!.contains("2"))
     }
 }

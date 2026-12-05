@@ -238,7 +238,7 @@ object MapSyncPlanner {
             else if (kind == SyncKind.ZONE) add(tr("Ends ${(TRACE_MARGIN_M * 100).toInt()} cm inside the corrected outline (safety margin of the moves), corners rounded like the border laps",
                 "Finit ${(TRACE_MARGIN_M * 100).toInt()} cm en retrait du contour corrigé (marge de sécurité des déplacements), angles arrondis comme les tours de bordure"))
         }
-        var trace = try { if (exactZone) exactTrace(shape.points, station, clearanceM, obstacles, robot) else trace(kind, shape.points, robot, station, clearanceM, driven, obstacles) }
+        var trace = try { if (exactZone) exactTrace(shape.points, station, clearanceM) else trace(kind, shape.points, robot, station, clearanceM, driven, obstacles) }
             catch (e: IllegalArgumentException) {
                 return SyncItem(key, action, kind, title, detail, shape.points, previous, ids, emptyList(), e.message, warnings, shapeId = shape.id, exact = exactZone)
             }
@@ -268,8 +268,7 @@ object MapSyncPlanner {
      * [trace] would put the centre another half width plus a margin inside, and a channel the mower fits through came
      * out 0.36-0.40 m wide, "narrower than the robot".
      */
-    fun exactTrace(points: List<Point>, station: Point? = null, stationClearanceM: Double = STATION_CLEARANCE_M,
-                   obstacles: List<LocalObstacle> = emptyList(), robot: RobotEnvelope = RobotEnvelope.active): List<Point> {
+    fun exactTrace(points: List<Point>, station: Point? = null, stationClearanceM: Double = STATION_CLEARANCE_M): List<Point> {
         fun closed(ring: List<Point>): List<Point> {
             val open = ring.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
                 .let { if (it.size > 1 && it.first().distance(it.last()) <= 0.01) it.dropLast(1) else it }
@@ -277,20 +276,25 @@ object MapSyncPlanner {
             return open + open.first()
         }
         val ring = closed(points)
-        // Still bent round the charging station and the saved obstacles like any outline (2026-12-05: the patio's east end
-        // is 0.65 m from the station and 0.22 m from a chair the camera saved; user: obstacles are mapped around), the
-        // rest kept on the points: an arc of each disc replaces the part inside it, no rounding that would close a
-        // channel only as wide as the mower.
-        fun disc(at: Point, radius: Double) = factory.createPoint(Coordinate(at.x, at.y)).buffer(radius, 16)
-        val discs = listOfNotNull(station?.takeIf { distanceTo(ring, it) < stationClearanceM }?.let { disc(it, stationClearanceM + STATION_BEND_MARGIN_M) }) +
-            obstacles.map { Point(it.x, it.y) to obstacleClearanceM(it, robot) }.filter { (at, r) -> distanceTo(ring, at) < r }.map { (at, r) -> disc(at, r) }
-        if (discs.isEmpty()) return ring
-        val rest = OverlayNGRobust.overlay(valid(polygon(ring)), OverlayNGRobust.union(discs), OverlayNG.DIFFERENCE)
-        val main = (0 until rest.numGeometries).map { rest.getGeometryN(it) }.filterIsInstance<Polygon>().maxByOrNull { it.area }
-        require(main != null && main.area > 0.5) {
+        // Still bent round the charging station like any outline (2026-12-05: the patio's east end is 0.65 m from it), the
+        // rest kept on the points: an arc of its disc replaces the part inside it, no rounding that would close a channel
+        // only as wide as the mower. Not round the saved obstacles any more (13:30, user: the patio was mapped with a wide
+        // buffer away from all obstacles, the mower should trace it exactly and only learn they are there): the 0.92 m disc
+        // of a camera detection by the retaining blocks cut its channel, and the patio was about to be recorded as its
+        // north arm alone. The camera does not stop for saved furniture ([fr.luba.poc.vision.KnownDiscs]); the bumper stays.
+        val near = station?.takeIf { distanceTo(ring, it) < stationClearanceM } ?: return ring
+        val disc = factory.createPoint(Coordinate(near.x, near.y)).buffer(stationClearanceM + STATION_BEND_MARGIN_M, 16)
+        val rest = OverlayNGRobust.overlay(valid(polygon(ring)), disc, OverlayNG.DIFFERENCE)
+        val pieces = (0 until rest.numGeometries).map { rest.getGeometryN(it) }.filterIsInstance<Polygon>().filter { it.area > MIN_PIECE_M2 }
+        require(pieces.isNotEmpty()) {
             tr("The outline lies around the charging station: record it with the Mammotion app", "Le contour entoure la station de charge : enregistrez-le avec l'app Mammotion")
         }
-        return closed(main.exteriorRing.coordinates.map { Point(it.x, it.y) })
+        // Never part of the zone only, without a word.
+        require(pieces.size == 1) {
+            tr("The charging station's clearance cuts the outline in ${pieces.size}: move its edge away from the station, or record it with the Mammotion app",
+                "Le dégagement de la station de charge coupe le contour en ${pieces.size} : éloignez son bord de la station, ou enregistrez-le avec l'app Mammotion")
+        }
+        return closed(pieces.single().exteriorRing.coordinates.map { Point(it.x, it.y) })
     }
 
     /**
@@ -331,6 +335,9 @@ object MapSyncPlanner {
         val cleaned = out.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
         return cleaned + cleaned.first()
     }
+
+    /** Pieces of an outline smaller than this, cut off by the station's clearance, are left out (slivers). */
+    private const val MIN_PIECE_M2 = 0.5
 
     /** Corners turning less than this are kept. Low: a corner placed as several points a few cm apart turns 20-45° at each. */
     private const val FILLET_MIN_DEGREES = 10.0
