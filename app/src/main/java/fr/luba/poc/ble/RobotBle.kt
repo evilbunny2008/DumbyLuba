@@ -2106,14 +2106,16 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 
         override fun firstDrivable(paths: List<List<Point>>): Int? {
             val ui = state.value
-            val routes = try { PointPlanner.traceRoutes(syncPlanningMap(ui.robotMap), ui.obstacles, accesses(ui.robotMap)) }
+            // Same edge gap as the outline it joins ([driveTrace]): with 5 cm no join ending on a mower-placed edge passed
+            // (2026-12-05 12:26, "No safe way to join the outline from here" once 1.34.1 stopped widening that ground).
+            val routes = try { PointPlanner.traceRoutes(syncPlanningMap(ui.robotMap), ui.obstacles, accesses(ui.robotMap), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M) }
                 catch (e: IllegalArgumentException) { event("map_sync_join_refused", e.message ?: "routes"); return null }
             return paths.indexOfFirst { path -> runCatching { routes.requirePath(path) }.isSuccess }.takeIf { it >= 0 }
         }
 
         override suspend fun driveExact(path: List<Point>): String? {
             val ui = state.value
-            val plan = try { PointPlanner.tracePlan(syncPlanningMap(ui.robotMap), path, ui.obstacles, accesses(ui.robotMap)) }
+            val plan = try { PointPlanner.tracePlan(syncPlanningMap(ui.robotMap), path, ui.obstacles, accesses(ui.robotMap), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M) }
                 catch (e: IllegalArgumentException) { return e.message ?: e.javaClass.simpleName }
                 catch (e: IllegalStateException) { return e.message ?: e.javaClass.simpleName }
             // Straight join ending on the outline (half a chassis + 15 cm from the element): faced in place first, an arc

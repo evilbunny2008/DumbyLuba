@@ -2699,3 +2699,9 @@ Version 1.34.2: mower-placed outlines keep their corners; only a corner the robo
   way it left (`exactGround`): the mower was there when the point was placed (user, 12:13: the route is where the mower
   already drove). Not its whole turning circle, which hid the pivot onto the retaining blocks at 11:42. With it,
   "Driveway" (inward corner at (-4.46, 21.03)) and "Front driveway" pass with their points unchanged.
+
+Version 1.34.3: the join onto a mower-placed outline uses the outline's own edge gap.
+- 2026-12-05 12:26: "No safe way to join the outline from here" right after reaching the start of "Back patio plus
+  Driveway". The join checks (`firstDrivable`, `driveExact`) kept the 5 cm edge gap of ordinary moves while the outline
+  itself is checked and driven with 2 cm (`MapSyncPlanner.NARROW_CLEARANCE_M`): once 1.34.1 stopped widening the
+  ground of mower-placed zones to the turning circle, no join ending on their points passed.
