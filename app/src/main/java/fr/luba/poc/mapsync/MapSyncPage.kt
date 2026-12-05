@@ -26,6 +26,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CropSquare
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Timeline
@@ -132,7 +134,7 @@ fun MapSyncPage(robot: RobotBle, state: RobotUi, onClose: () -> Unit) {
     MapSyncContent(state.mammotionMap, items, error, run, robot.mapSyncRefusal(),
         minOf(PathFollower.linearFor(state.trajectorySpeedPercent), MapSyncPlanner.TRACE_LINEAR) * MM_PER_UNIT / 1000.0, robotPoint, state.telemetry.heading,
         state.navTest.trail.map { Point(it.x, it.y) }.takeIf { run.phase == SyncPhase.RECORDING }.orEmpty(),
-        onClose, onStart = { robot.mapSync.start(it) }, onStop = { robot.mapSync.stop() }, onReset = { robot.mapSync.reset() },
+        onClose, onStart = { robot.mapSync.start(it) }, onStop = { robot.mapSync.stop() }, onPause = { robot.mapSync.pause() }, onResume = { robot.mapSync.resume() }, onReset = { robot.mapSync.reset() },
         onDelete = { robot.mapSync.delete(it) }, onExact = { item, on -> item.shapeId?.let { robot.setMapSyncExact(it, on) } },
         driveControls = { fr.luba.poc.manual.CorrectionDrivePanel(robot, state) })
 }
@@ -146,7 +148,7 @@ fun MapSyncPage(robot: RobotBle, state: RobotUi, onClose: () -> Unit) {
 fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: MapSyncRun, refusal: String?, speedMps: Double,
                    robotPoint: Point?, heading: Double?, trail: List<Point>, onClose: () -> Unit, onStart: (Set<String>) -> Unit,
                    onStop: () -> Unit, onReset: () -> Unit, onDelete: (MapShape) -> Unit = {}, onExact: (SyncItem, Boolean) -> Unit = { _, _ -> },
-                   driveControls: (@Composable () -> Unit)? = null) {
+                   driveControls: (@Composable () -> Unit)? = null, onPause: () -> Unit = {}, onResume: () -> Unit = {}) {
     val colors = MammotionColors
     var confirm by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<MapShape?>(null) }
@@ -166,8 +168,9 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
         }
         SyncMap(map, shown, run, MapSyncScreen.focused, robotPoint, heading, trail, Modifier.fillMaxWidth().height(260.dp).padding(horizontal = 12.dp))
         // Move the robot and try again without leaving the page (2026-12-05, user: tiresome going in and out of screens).
-        // Out of the scrolling column, whose scroll would fight the forward / reverse joystick; hidden while a sync drives.
-        if (driveControls != null && !run.running) Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
+        // Out of the scrolling column, whose scroll would fight the forward / reverse joystick; hidden while a sync drives,
+        // shown again during a pause on the way to an outline (not while recording one: the robot would record the moves).
+        if (driveControls != null && (!run.running || run.paused && run.phase == SyncPhase.TRANSIT)) Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SecondaryPillButton(if (driveOpen) tr("Hide the drive controls", "Masquer les commandes") else tr("Drive the mower", "Piloter le robot"),
                 { driveOpen = !driveOpen }, Modifier.fillMaxWidth().testTag("sync-drive"))
@@ -177,7 +180,7 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp).widthIn(max = 720.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (run.phase != SyncPhase.IDLE) RunPanel(run, onStop = onStop, onReset = onReset)
+            if (run.phase != SyncPhase.IDLE) RunPanel(run, onStop = onStop, onReset = onReset, onPause = onPause, onResume = onResume)
             else MoveWarning()
             // Live front camera, as on manual control: what the robot sees while it drives the outlines (2026-12-04, user request).
             LiveCameraView(Modifier.fillMaxWidth(), large = true)
@@ -303,7 +306,7 @@ private fun MoveWarning() {
 
 /** Phase, message, outline progress and STOP while the sync runs; result and back to the list once it ends. */
 @Composable
-private fun RunPanel(run: MapSyncRun, onStop: () -> Unit, onReset: () -> Unit) {
+private fun RunPanel(run: MapSyncRun, onStop: () -> Unit, onReset: () -> Unit, onPause: () -> Unit = {}, onResume: () -> Unit = {}) {
     val colors = MammotionColors
     val tone = when (run.phase) {
         SyncPhase.DONE -> colors.GreenSoft
@@ -312,9 +315,9 @@ private fun RunPanel(run: MapSyncRun, onStop: () -> Unit, onReset: () -> Unit) {
     }
     LubaCard(containerColor = tone, border = false, modifier = Modifier.testTag("sync-run")) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (run.running) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            if (run.running && !run.paused) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             Column(Modifier.weight(1f)) {
-                Text(run.phase.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(if (run.paused) tr("Paused · ${run.phase.label}", "En pause · ${run.phase.label}") else run.phase.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 run.current?.takeIf { run.running }?.let { Text(it.item.title, style = MaterialTheme.typography.bodySmall, color = colors.TextSecondary) }
             }
             Text("${run.done}/${run.items.count { it.status != ItemStatus.SKIPPED || it.note == null }.coerceAtLeast(run.done)}",
@@ -327,7 +330,11 @@ private fun RunPanel(run: MapSyncRun, onStop: () -> Unit, onReset: () -> Unit) {
                 Text(tr("Outline recorded ${(p * 100).toInt()} %", "Contour enregistré à ${(p * 100).toInt()} %"), style = MaterialTheme.typography.labelSmall, color = colors.TextSecondary)
             }
         }
-        Column(Modifier.padding(top = 10.dp)) {
+        Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (run.paused) SecondaryPillButton(tr("Resume", "Reprendre"), onResume, Modifier.fillMaxWidth().testTag("sync-resume"), icon = Icons.Rounded.PlayArrow)
+            else if (run.running && run.pausable) SecondaryPillButton(tr("Pause", "Pause"), onPause, Modifier.fillMaxWidth().testTag("sync-pause"), icon = Icons.Rounded.Pause)
+            if (run.paused && run.phase == SyncPhase.RECORDING) Text(tr("Recording kept: leave the mower where it stopped, moving it would be recorded.",
+                "Enregistrement conservé : laissez le robot où il s'est arrêté, le déplacer serait enregistré."), style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
             if (run.running) PrimaryPillButton(tr("STOP", "STOP"), onStop, Modifier.fillMaxWidth().testTag("sync-stop"), icon = Icons.Rounded.Stop)
             else SecondaryPillButton(tr("Back to the differences", "Revenir aux différences"), onReset, Modifier.fillMaxWidth())
         }

@@ -2752,3 +2752,10 @@ Version 1.34.10: the flat-ground reference accepts a gateway mounted at any tilt
 - 2026-12-05: "Phone tilted by more than 30°" refused the reference, but the gateway has to be mounted steeper. The
   reference is rotated back to the vertical whatever the holder's angle, so only a phone nearly upside down (beyond
   170°) is refused now. Test: `aSteepHolderIsStraightenedToo`.
+
+Version 1.34.11: Pause / Resume on the sync screen.
+- 2026-12-05, user: a pause/resume button on the sync screen. While moving to an outline or driving it, Pause stops the
+  robot where it is and keeps the recording (the robot stays in its recording state, as through a link failure);
+  Resume drives the rest from where it stopped (refused, naming the distance, if the robot is no longer on the line).
+  Paused on the way to an outline, the drive controls come back; paused while recording they stay hidden, as moving the
+  mower would be recorded. Test: `aPausedOutlineResumesFromWhereTheRobotStopped`.

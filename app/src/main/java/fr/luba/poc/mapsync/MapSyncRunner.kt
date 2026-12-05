@@ -19,6 +19,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -102,7 +103,11 @@ data class MapSyncRun(
     val progress: Double? = null,
     val startedAtMs: Long? = null,
     val finishedAtMs: Long? = null,
+    /** Paused by the user ([MapSyncRunner.pause]): robot stopped, recording kept, waiting for [MapSyncRunner.resume]. */
+    val paused: Boolean = false,
 ) {
+    /** A pause can be asked now: moving to an outline or driving it. */
+    val pausable: Boolean get() = phase == SyncPhase.TRANSIT || phase == SyncPhase.RECORDING
     val running: Boolean get() = phase.active
     val current: SyncRunItem? get() = items.firstOrNull { it.item.key == currentKey }
     val done: Int get() = items.count { it.status == ItemStatus.DONE }
@@ -120,6 +125,8 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     val state: StateFlow<MapSyncRun> = mutable.asStateFlow()
     private var job: Job? = null
     @Volatile private var recording = false
+    /** Pauses asked so far: a drive that ends after one is waited on and resumed, not failed ([pausable]). */
+    @Volatile private var pauses = 0L
     /** Item interrupted by an object the camera saved: planned again round it instead of failing ([interrupted]). */
     private var retryKey: String? = null
 
@@ -134,9 +141,44 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         return true
     }
 
+    /**
+     * User pause (2026-12-05, user: a pause/resume on the sync screen): the robot stops where it is, a recording in
+     * progress is kept (the robot stays in its recording state, as through a link failure), and [resume] drives on from
+     * there. Only while moving to an outline or driving it.
+     */
+    fun pause() {
+        val run = state.value
+        if (!run.running || run.paused || !run.pausable) return
+        pauses++
+        mutable.update { it.copy(paused = true, message = tr("Paused: robot stopped, press Resume to carry on", "En pause : robot arrêté, appuyez sur Reprendre pour continuer")) }
+        port.log("map_sync_pause", tr("Sync paused by the user", "Synchronisation mise en pause par l'utilisateur"), mapOf("phase" to run.phase.name, "key" to run.currentKey))
+        port.stopMotion(tr("Sync paused", "Synchronisation en pause"))
+    }
+
+    fun resume() {
+        val run = state.value
+        if (!run.paused) return
+        port.log("map_sync_resume_user", tr("Sync resumed by the user", "Synchronisation reprise par l'utilisateur"), mapOf("phase" to run.phase.name, "key" to run.currentKey))
+        mutable.update { it.copy(paused = false, message = it.phase.label) }
+    }
+
+    /**
+     * [move] run again after each pause that ended it ([pause]), once resumed; its own failure otherwise. [move] reads
+     * the robot position again on every run.
+     */
+    private suspend fun pausable(move: suspend () -> String?): String? {
+        while (true) {
+            val before = pauses
+            val reason = move() ?: return null
+            if (pauses == before) return reason
+            state.first { !it.paused || !it.running }
+        }
+    }
+
     /** User stop: robot stopped, recording in progress abandoned. */
     fun stop(reason: String = tr("Stopped by the user", "Arrêtée par l'utilisateur")) {
         if (!state.value.running) return
+        mutable.update { it.copy(paused = false) }
         job?.cancel(CancellationException(reason))
         halt(reason)
         finish(SyncPhase.STOPPED, reason)
@@ -385,7 +427,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         val here = port.robotPosition()
         if (here == null || here.distance(trace.first()) > ARRIVED_M) {
             phase(SyncPhase.TRANSIT, item.key)
-            retryRefusedTurn { port.driveTo(MapSyncPlanner.approaches(trace, item.kind, item.outline)) }?.let { interrupted(item, learnt, tr("Move to the start refused or interrupted: $it", "Trajet vers le début refusé ou interrompu : $it")); return null }
+            pausable { retryRefusedTurn { port.driveTo(MapSyncPlanner.approaches(trace, item.kind, item.outline)) } }?.let { interrupted(item, learnt, tr("Move to the start refused or interrupted: $it", "Trajet vers le début refusé ou interrompu : $it")); return null }
         }
         // Join onto the outline before recording, in a straight line at a shallow angle (never facing the boundary).
         val from = port.robotPosition()
@@ -395,7 +437,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 fail(item.key, tr("No safe way to join the outline from here: record it with the Mammotion app",
                     "Aucun raccord sûr vers le contour depuis ici : enregistrez-le avec l'app Mammotion")); return null
             }
-            retryRefusedTurn { port.driveExact(listOf(from, chosen.first())) }?.let { interrupted(item, learnt, tr("Join onto the outline interrupted: $it", "Raccord au contour interrompu : $it")); return null }
+            pausable { retryRefusedTurn { port.driveExact(listOf(port.robotPosition() ?: from, chosen.first())) } }?.let { interrupted(item, learnt, tr("Join onto the outline interrupted: $it", "Raccord au contour interrompu : $it")); return null }
             trace = chosen
         }
         phase(SyncPhase.STARTING, item.key)
@@ -481,10 +523,23 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             val restM = MapSyncPlanner.length(rest)
             var reached = 0.0
             val failures = port.linkFailures()
+            val paused = pauses
             val reason = port.driveTrace(rest, item.kind) { p ->
                 reached = p.coerceIn(0.0, 1.0)
                 mutable.update { it.copy(progress = if (total > 0) ((doneM + reached * restM) / total).coerceIn(0.0, 1.0) else reached) }
             } ?: return null
+            // Paused by the user: the robot kept recording where it stopped; the rest is driven once resumed.
+            if (pauses != paused) {
+                state.first { !it.paused || !it.running }
+                val here = port.robotPosition() ?: return reason
+                val left = MapSyncPlanner.remaining(rest, here, reached * restM) ?: return tr("Robot ${"%.1f".format(MapSyncPlanner.offLine(rest, here))} m off the outline after the pause, not resumed",
+                    "Robot à ${"%.1f".format(MapSyncPlanner.offLine(rest, here))} m du contour après la pause, non repris")
+                doneM = total - MapSyncPlanner.length(left)
+                rest = left
+                port.log("map_sync_resume", tr("Outline resumed after the pause", "Contour repris après la pause"),
+                    mapOf("x" to here.x, "y" to here.y, "leftM" to MapSyncPlanner.length(left)))
+                continue
+            }
             if (port.linkFailures() == failures || resumes >= MAX_RESUMES) return reason
             port.log("map_sync_link_wait", tr("Outline paused by a link failure: waiting for the link", "Contour suspendu par une panne de liaison : attente de la liaison"),
                 mapOf("reason" to reason, "resume" to resumes + 1))

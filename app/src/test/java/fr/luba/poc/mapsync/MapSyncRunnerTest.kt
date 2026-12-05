@@ -69,6 +69,11 @@ class MapSyncRunnerTest {
             calls += "trace"
             progress(0.5)
             failTrace?.let { return it }
+            pauseOnTrace?.let { pause ->
+                // The user pauses half-way: the robot stops on the outline, still recording.
+                pauseOnTrace = null; pause(); val half = trace.take(trace.size / 2 + 1)
+                lastTrace = lastTrace + half; position = half.last(); return "Sync paused"
+            }
             if (stalls > 0) {
                 // Link failure half-way: the robot stops on the outline, still recording.
                 stalls--; links++; val half = trace.take(trace.size / 2 + 1)
@@ -78,6 +83,8 @@ class MapSyncRunnerTest {
             position = trace.last()
             return null
         }
+        /** Called once half-way through a trace drive (the user's pause), which then stops there. */
+        var pauseOnTrace: (() -> Unit)? = null
         /** Trace drives stopped half-way by a link failure. */
         var stalls = 0
         var links = 0L
@@ -138,6 +145,27 @@ class MapSyncRunnerTest {
         assertEquals(listOf("read", "drive", "join", "start:0", "trace", "end:0", "read", "save:0"), robot.calls)
         assertTrue(robot.map.shapes.any { it.id == 900L && it.type == 0 })
         assertTrue(robot.corrections.isEmpty())
+    }
+
+    /** 2026-12-05: Pause stops the robot mid-outline with the recording kept; Resume drives the rest, recorded once. */
+    @Test fun aPausedOutlineResumesFromWhereTheRobotStopped() = runBlocking {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
+        val runner = MapSyncRunner(robot, this, turnRetryWaitMs = 10)
+        robot.pauseOnTrace = { runner.pause() }
+        runner.start(robot.differences().map { it.key }.toSet())
+        withTimeout(5000) { while (!runner.state.value.paused) delay(5) }
+        assertTrue(runner.state.value.running)
+        assertEquals(SyncPhase.RECORDING, runner.state.value.phase)
+        delay(50)
+        // Still waiting: no other drive while paused, the recording not cancelled.
+        assertEquals(1, robot.calls.count { it == "trace" })
+        assertFalse(robot.calls.contains("cancel"))
+        runner.resume()
+        withTimeout(5000) { while (runner.state.value.running) delay(5) }
+        assertEquals(runner.state.value.message, SyncPhase.DONE, runner.state.value.phase)
+        assertEquals(2, robot.calls.count { it == "trace" })
+        assertEquals(1, robot.calls.count { it.startsWith("start:") })
     }
 
     /** 2026-12-05: a turn on the spot the robot refuses (-2804) is tried again, twice at most. */
