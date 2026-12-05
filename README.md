@@ -105,7 +105,7 @@ The app UI is available in English and French: it follows the phone language, or
 ## Added in this fork
 
 Features in this fork that the [original repository](https://github.com/cleborgne-pro/DumbyLuba) (1.19.0) does not
-have, as of 1.33.21. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG.md) from 1.19.1 on.
+have, as of 1.35.0. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG.md) from 1.19.1 on.
 
 **Robot models**
 - **Yuka mini (`Yuka-MN…`) with full control**: routes, mowing and joystick, not read-only.
@@ -151,6 +151,9 @@ have, as of 1.33.21. Bug fixes are not listed here: see the [CHANGELOG](CHANGELO
 - **Recovery after drifting off the route** never backs the robot towards a mapped obstacle. It also keeps steering away
   until the robot is clear of the obstacle's reserve.
 - **Resumes by itself** after the gateway's Bluetooth queue saturates, or after a Wi-Fi cut while a route is being sent.
+- **A late robot position is waited for**: with the blades off, the robot is stopped and up to 12 s are given for a
+  fresh report before the drive gives up (pilot and gateway tracking alike). Blades turning keep the strict limits.
+- **A spin on the spot the robot ignores** is asked again after 3 s, twice, before the turn is given up.
 - **Blades up to speed before moving**: each cutting stretch waits until the blades are confirmed spinning. On the map,
   the trail is drawn differently where the blades were off (transits).
 - **Low-battery return follows the robot**: the gateway re-checks the return reserve as the robot moves, instead of once
@@ -164,7 +167,10 @@ have, as of 1.33.21. Bug fixes are not listed here: see the [CHANGELOG](CHANGELO
   follows the line actually taken.
 - **The exit line is learned** from the robot's own exits, or set by driving it straight off the dock with the
   joystick, and kept across map changes.
-- **"Charging station moved"** (self-check 29) is named as such, with what to do.
+- **"Charging station moved"** (self-check 29) is named as such, with what to do, and only once it lasts more than
+  90 s: the robot reports it for about a minute after every docking.
+- **"Set the station here"** in the Charging station dialog, with the mower docked and charging, instead of setting
+  the station again in the Mammotion app.
 - **Leaving the dock while charging**: if the robot, still charging, ignores the pilot's exit commands, the gateway
   falls back on the firmware's own leave-dock, then the route carries on from where the robot stopped.
 
@@ -184,8 +190,21 @@ have, as of 1.33.21. Bug fixes are not listed here: see the [CHANGELOG](CHANGELO
     it exactly") turns it back to the older trace, half a chassis plus 15 cm inside the edge; the phone remembers the
     zones switched off. An exact outline still bends round the charging station and the saved obstacles, the rest
     staying on the points.
+  - Mower-placed outlines keep their corners; only a corner the robot cannot turn on is curved, inside the zone.
   - The sync map follows the robot while it drives and can be pinch-zoomed, and the sync page shows the live front
     camera.
+  - **Retries before giving up**: a refused turn (-2804), a robot that does not move, or a lost camera image is tried
+    again; then the outline is started elsewhere; and when the robot ignores the gateway's drives, the gateway's
+    Bluetooth link to it is restarted once.
+  - A robot already inside the zone being synced stays inside it on the way to the start (no shortcuts over raised
+    edges).
+  - **Pause / Resume** on the sync page, and a "Drive the mower" joystick deck under the sync map.
+  - **Plants over the edge: drive through them** (switch per zone, off by default): while that zone is recorded the
+    camera stops only for people, animals and vehicles, and obstacles it saved earlier for plants or furniture are
+    left out of that zone's outline.
+  - Starts down to 20 % battery (was 40 %).
+  - An outline recording left running in the robot (after a lost link) is cancelled by itself, instead of blocking the
+    joystick with "Robot not ready".
 - **Drive the mower while correcting the map**: the map correction editor shows the mower live (a dot with a line for
   its heading). A "Drive the mower" button opens a compact joystick deck (same supervision tick and stop rules as the
   Manual control page), and a boundary point dragged within a fingertip of the mower lands exactly on its position:
@@ -202,6 +221,9 @@ have, as of 1.33.21. Bug fixes are not listed here: see the [CHANGELOG](CHANGELO
   - A person, animal, vehicle or furniture close ahead, seen in 2 of 3 frames, stops the robot; so does the image
     being lost while driving. The frame that stopped it is kept on the gateway.
   - A drive waits for the camera stream to settle before moving (its start disturbed the robot's Bluetooth).
+  - An object beside the route ahead does not stop the robot; nor, while a map sync records an outline, does a fixture
+    lying outside that outline. People and animals stop it wherever they are.
+  - **Camera calibration** (Camera page): four marks on the ground tapped in the live view set where detections lie.
   - Never used for the joysticks or the firmware's own mowing; a switch on the gateway screen turns it off.
 - **Black screen when idle** on the gateway phone: after a minute without a touch the whole screen turns black at
   minimum brightness, so it does not light up the garden at night; a touch brings it back. The camera watch keeps
@@ -209,6 +231,8 @@ have, as of 1.33.21. Bug fixes are not listed here: see the [CHANGELOG](CHANGELO
 - **No direct Bluetooth from the pilot unless you ask for it**: an unreachable gateway is retried, and Service →
   Connection has a "Connect over direct Bluetooth" button.
 - **The gateway stays reachable** after a Wi-Fi access point switch and on Android 17.
+- **Gateway battery current** ("81 % +0.39A") on the gateway and on the pilot.
+- **Flat-ground reference** accepts a gateway phone mounted at any tilt.
 - **The gateway keeps its own Wi-Fi log**, with the access point it is on and each roam between access points, and
   records what the robot received at the start of each tracking.
 
@@ -224,9 +248,14 @@ have, as of 1.33.21. Bug fixes are not listed here: see the [CHANGELOG](CHANGELO
 **Controls and alerts**
 - **Mow while driving** on the Manual control page (blades on with the joysticks, under supervision).
 - **Washing spot**: save where the robot is hosed down, then send it there by itself, blades stopped.
+- **Front gate stops**: "Front gate (inside)" and "Outside the gate" are saved the same way (Manual control → Front
+  gate). The robot drives there blades stopped, and on arrival the phone notifies you to open the gate, with sound
+  every time, even outside mowing. Shown as amber markers on the map.
+- **"I am supervising the robot" lasts 5 minutes** after the last joystick input, shared by every manual control screen.
 - **On-screen STOP keeps the link**, so the robot can be resumed at once.
 - **Joystick down to 5 % battery** (was 30 %), to drive the robot home by hand.
-- **Outage notifications** can be turned off, and clear themselves on reconnection.
+- **Outage notifications** can be turned off, and clear themselves on reconnection. RTK loss notifications are a
+  separate setting, off by default.
 
 ## What the official app does not do
 
