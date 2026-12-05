@@ -2939,3 +2939,13 @@ Version 1.34.34: no "Charging station moved" panel for the minute after docking.
   each reset "failing" because 29 stayed until that minute was over. Now 29 is only shown once it lasts more than 90 s
   (`SelfCheck.STATION_MOVED_SETTLE_MS`, `RobotUi.stationMovedSince`), and the panel's button is disabled while a
   station reset is in progress. Test: `StationMovedSettleTest`.
+
+Version 1.35.1: a robot left beside the edge of a narrow zone can start mowing from there.
+- 2026-12-05 23:3x, user: all areas synced, but the app refused to mow one of the new ones: "Link unreachable: Zone
+  6751996490808270160 → Zone 6751996490808270160. No safe local link". The simulation from the base passed; the start
+  from the robot did not. The Yuka mini stood where the sync had left it, 14 cm inside the zone's narrow west tip and
+  facing along the edge: no full spin fits there, and the straight escape ahead only reaches the tip. The escape
+  (`RobotRoute.escapePoint`) may now begin with a partial turn whose sweep stays inside the zone, then go straight to
+  the nearest spot where the robot can spin (here 13.5° right, then 0.5 m), and starts its search at 0.2 m. The centre
+  check of that escape is left to the chassis sweeps, since a centre closer to the edge than half a chassis always
+  fails it. Test: `StartBesideEdgeTest`.
