@@ -24,8 +24,11 @@ import kotlinx.coroutines.delay
  * a refusal, leaving the screen or [stop] sends STOP.
  */
 @Stable
-class ManualDrive internal constructor(private val robot: RobotBle, initialSpeed: Int) {
-    var confirmed by mutableStateOf(false)
+class ManualDrive internal constructor(private val robot: RobotBle, initialSpeed: Int, private val supervision: SupervisionLease = SupervisionLease.shared) {
+    /** Supervision ticked, kept 5 minutes after the last input on every control screen ([SupervisionLease]). */
+    var confirmed: Boolean
+        get() = supervision.active
+        set(value) = supervision.set(value)
     var speed by mutableFloatStateOf(initialSpeed.toFloat())
     var forward by mutableFloatStateOf(0f)
         private set
@@ -43,6 +46,7 @@ class ManualDrive internal constructor(private val robot: RobotBle, initialSpeed
     val speedPercent: Int get() = ManualSpeed.sanitize(speed.toInt())
 
     internal fun sendInput(): Boolean {
+        supervision.renew()
         val command = Joystick.dualCommand(forward, turn, speedPercent)
         return robot.manualInput(command.first, command.second)
     }
@@ -53,6 +57,7 @@ class ManualDrive internal constructor(private val robot: RobotBle, initialSpeed
             rejected = false
             robot.beginManualGesture()
         }
+        if (pressed) supervision.renew()
         if (left) { forward = if (pressed) value else 0f; leftHeld = pressed }
         else { turn = if (pressed) value else 0f; rightHeld = pressed }
         // The other finger stays independent.
@@ -84,6 +89,13 @@ fun rememberManualDrive(robot: RobotBle, state: RobotUi): ManualDrive {
     val context = LocalContext.current
     val prefs = remember(context) { ManualSpeed.preferences(context) }
     val drive = remember(robot) { ManualDrive(robot, ManualSpeed.read(prefs)) }
+    // Unticked on screen when the supervision lapses (no input for 5 minutes).
+    val until = SupervisionLease.shared.until
+    LaunchedEffect(until) {
+        val left = SupervisionLease.shared.remainingMs()
+        if (left > 0) delay(left)
+        SupervisionLease.shared.expireIfLapsed()
+    }
     val enabled = drive.confirmed && state.ready && !state.mowing.active && !state.navTest.running &&
         !state.teach.running && !state.campaign.running && !state.bladeTestActive && !state.mapLoading
     // Published after the composition (no state write while composing); the joysticks recompose with it.

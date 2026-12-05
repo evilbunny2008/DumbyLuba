@@ -2733,3 +2733,9 @@ Version 1.34.7: manual controls on the sync page.
   the sync map opens the compact joysticks of the map correction editor (`CorrectionDrivePanel`: supervision ticked,
   releasing both joysticks stops the robot), out of the scrolling list so its scroll does not fight the joystick. Hidden
   while a sync drives the robot.
+
+Version 1.34.8: "I am supervising the robot" lasts 5 minutes after the last joystick input.
+- 2026-12-05, user: tiresome to tick it again every time. The tick is shared by every manual control screen (manual
+  page, map correction editor, sync page, recording by driving) and kept 5 minutes after the last input, each input
+  renewing it (`SupervisionLease`). Unticking ends it at once; once it lapses the box shows unticked and the joysticks
+  are locked until it is ticked again. Tests: `SupervisionLeaseTest`.
