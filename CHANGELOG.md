@@ -2766,3 +2766,7 @@ Version 1.34.12: a spin on the spot the robot ignores is asked again twice befor
   tracking (gateway `LegRunner` and pilot `RouteOrchestrator`) stops for 0.4 s, logs `route_turn_retry`, and starts the
   spin again from standstill with its ramp. After the third 3 s without rotation the turn is given up as before ("Turn
   blocked"). A spin that turns, or a drive forwards, gets its retries back. Tests in `TurnStartTest`.
+
+Version 1.34.13: the sync with the Mammotion map starts down to 20 % battery.
+- 2026-12-05, user: battery limit for mapping 20 % rather than 40 %. A sync now starts above 20 % (was 40 %) and its
+  drives stop below 15 % (was 35 %).

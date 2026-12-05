@@ -7,8 +7,11 @@ import fr.luba.poc.obstacles.LocalObstacle
 
 /** Recoveries by recomputing the path, per move to a point. */
 internal const val MAX_NAV_RECOVERIES = 3
-/** Minimum battery to start a sync with the Mammotion map (several outlines may be driven in a row). */
-internal const val SYNC_BATTERY_FLOOR = 40
+/**
+ * Minimum battery to start a sync with the Mammotion map (several outlines may be driven in a row); its drives stop 5 %
+ * below. 40 until 2026-12-05 (user: 20 % rather than 40 %; an outline of 30-40 m takes 3-4 min, blades stopped).
+ */
+internal const val SYNC_BATTERY_FLOOR = 20
 /** Back-off after a contact: raw speed (≈ 10 cm/s, like leaving the station) and maximum duration. */
 internal const val BACK_OFF_LINEAR = 100
 /** Maximum number of slide map cells sent to the gateway (≈ 20 bytes each, 16 KB frame). */
