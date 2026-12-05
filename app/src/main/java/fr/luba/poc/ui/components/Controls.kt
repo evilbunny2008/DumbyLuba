@@ -30,11 +30,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.RangeSliderState
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,12 +105,15 @@ fun LubaSlider(
     onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    // Material3 1.5 (Compose BOM 2026.12): a custom thumb and track need the state overload. The value stays owned by
+    // the caller, the state only mirrors it.
+    val state = remember(steps, valueRange) { SliderState(value, steps, valueRange) }
+    SideEffect { if (state.value != value) state.value = value }
     Slider(
-        value = value, onValueChange = onValueChange, modifier = modifier.fillMaxWidth(), enabled = enabled,
-        onValueChangeFinished = onValueChangeFinished, interactionSource = interaction, steps = steps,
+        state = state, onValueChange = onValueChange, modifier = modifier.fillMaxWidth(), enabled = enabled,
+        onValueChangeFinished = onValueChangeFinished, interactionSource = interaction,
         thumb = { LubaThumb(enabled) },
-        track = { state -> LubaTrack(0f, fraction(state.value, state.valueRange), enabled) },
-        valueRange = valueRange,
+        track = { s -> LubaTrack(0f, fraction(s.value, s.trackRange), enabled) },
     )
 }
 
@@ -122,13 +128,17 @@ fun LubaRangeSlider(
     steps: Int = 0,
     enabled: Boolean = true,
 ) {
+    val state = remember(steps, valueRange) { RangeSliderState(value.start, value.endInclusive, steps, valueRange) }
+    SideEffect {
+        if (state.startValue != value.start) state.startValue = value.start
+        if (state.endValue != value.endInclusive) state.endValue = value.endInclusive
+    }
     RangeSlider(
-        value = value, onValueChange = onValueChange, modifier = modifier.fillMaxWidth(), enabled = enabled,
-        valueRange = valueRange, steps = steps,
+        state = state, onValueChange = onValueChange, modifier = modifier.fillMaxWidth(), enabled = enabled,
         startThumb = { LubaThumb(enabled) },
         endThumb = { LubaThumb(enabled) },
         track = { state ->
-            LubaTrack(fraction(state.activeRangeStart, state.valueRange), fraction(state.activeRangeEnd, state.valueRange), enabled)
+            LubaTrack(fraction(state.startValue, state.trackRange), fraction(state.endValue, state.trackRange), enabled)
         },
     )
 }

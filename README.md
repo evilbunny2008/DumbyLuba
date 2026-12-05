@@ -247,8 +247,8 @@ have, as of 1.35.0. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG
 
 **Controls and alerts**
 - **Mow while driving** on the Manual control page: the blades start when the box is ticked and stay on until it is
-  unticked (or STOP, a guard, leaving the page), the joysticks only driving the wheels; under supervision, down to 15 %
-  battery.
+  unticked (or STOP, a guard, leaving the page, 30 s without joystick input), the joysticks only driving the wheels;
+  under supervision, down to 15 % battery.
 - **Washing spot**: save where the robot is hosed down, then send it there by itself, blades stopped.
 - **Front gate stops**: "Front gate (inside)" and "Outside the gate" are saved the same way (Manual control → Front
   gate). The robot drives there blades stopped, and on arrival the phone notifies you to open the gate, with sound

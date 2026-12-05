@@ -2965,3 +2965,10 @@ Version 1.35.3: "Mow while driving" starts the blades at the tick and keeps them
   state, link, another activity) or the supervision lapsing (5 minutes without input) gives the verified blade OFF and
   unticks the box. Ticking needs "I am supervising the robot" ticked; the box can be ticked or unticked while driving.
   Tests in `RobotBleManuelTest`.
+
+Version 1.35.4: with the blades on, "I am supervising the robot" lapses after 30 s without input instead of 5 minutes.
+- 2026-12-06, user: drop the 5-minute limit to 30 s if the blades are spinning. While "Mow while driving" runs, 30 s
+  without a joystick input (a held joystick counts; ticking the box starts the count) stops the blades with the
+  verified OFF, unticks the box and the supervision, and says why (`SupervisionLease.BLADES_DURATION_MS`,
+  `SupervisionLease.idleMs`). Blades off, the 5 minutes are unchanged. Test:
+  `blades on, 30 s without input stops them and unticks the supervision`.

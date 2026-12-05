@@ -123,6 +123,21 @@ class RobotBleManuelTest {
         fr.luba.poc.manual.SupervisionLease.shared.set(false)
     }
 
+    /** 2026-12-06, user: the 5-minute supervision drops to 30 s while the blades turn. */
+    @Test fun `blades on, 30 s without input stops them and unticks the supervision`() {
+        bench.connect()
+        val lease = fr.luba.poc.manual.SupervisionLease.shared
+        lease.set(true)
+        bench.ble.setManualMowing(true)
+        bench.until(3000, "blades on") { bench.sim.bladesOn }
+        bench.advance(20_000)
+        assertTrue("20 s idle: still on", bench.sim.bladesOn)
+        bench.until(15_000, "blades OFF after 30 s idle") { !bench.state.manualMowing }
+        bench.until(6000, "blades OFF confirmed") { !bench.sim.bladesOn && !bench.ble.bladeOffPending }
+        assertFalse(lease.active)
+        assertTrue("${bench.state.manualError}", bench.state.manualError?.contains("30") == true)
+    }
+
     @Test fun `mow while driving needs the supervision ticked`() {
         bench.connect()
         fr.luba.poc.manual.SupervisionLease.shared.set(false)

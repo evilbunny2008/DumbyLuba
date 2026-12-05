@@ -122,7 +122,8 @@ internal class ManualDrive(private val host: RobotBle) {
      * first, discs only once state 20 is observed, renewed every 500 ms. Since 2026-12-06 (user: the blades should spin
      * up as soon as the box is ticked and stay on; tied to the joystick input they hardly ran at all) they belong to
      * the tick box ([mowSession]), not to the joystick gesture: releasing the joysticks only stops the wheels. Unticking,
-     * STOP, any guard, leaving the page or the supervision lapsing gives the verified blade OFF.
+     * STOP, any guard, leaving the page or the supervision lapsing (30 s without input while the blades turn) gives the
+     * verified blade OFF.
      */
     private var manualBladesOn = false
     private var mowJob: Job? = null
@@ -133,6 +134,8 @@ internal class ManualDrive(private val host: RobotBle) {
     fun setManualMowing(on: Boolean) {
         if (on == state.value.manualMowing) return
         if (!on) { stopMowSession(tr("Mow while driving unticked", "Tondre en pilotant décoché")); return }
+        // The tick counts as an input: the 30 s without input with the blades on start from here.
+        fr.luba.poc.manual.SupervisionLease.shared.renew()
         update { it.copy(manualMowing = true) }
         event("manual_mowing", tr("Mow while driving: on", "Tondre en pilotant : activé"))
         try {
@@ -173,6 +176,12 @@ internal class ManualDrive(private val host: RobotBle) {
             while (state.value.manualMowing) {
                 val now = SystemClock.elapsedRealtime(); val t = state.value.telemetry
                 mowGuard(t, now)
+                // Blades turning: the supervision lasts 30 s after the last input instead of 5 minutes.
+                val lease = fr.luba.poc.manual.SupervisionLease.shared
+                if ((lease.idleMs() ?: 0L) > fr.luba.poc.manual.SupervisionLease.BLADES_DURATION_MS) {
+                    lease.set(false)
+                    error(tr("no joystick input for 30 s with the blades on, supervision unticked", "aucune action joystick pendant 30 s lames en marche, supervision décochée"))
+                }
                 check(queue.size <= 4) { tr("BLE queue saturated", "File BLE saturée") }
                 if (now >= modeAt) {
                     val discs = t.robotState == 20

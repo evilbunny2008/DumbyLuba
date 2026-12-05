@@ -3,10 +3,10 @@ package fr.luba.poc.simulation
 import fr.luba.poc.map.*
 import fr.luba.poc.obstacles.*
 import fr.luba.poc.planning.*
+import kotlin.math.atan2
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
-import kotlin.math.atan2
 
 /**
  * 2026-12-05 23:3x: right after the map sync had recorded a new zone, "Start" was refused with "Link unreachable:

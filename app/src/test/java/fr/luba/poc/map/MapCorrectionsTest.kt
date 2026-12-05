@@ -189,7 +189,7 @@ class MapCorrectionsTest {
     }
 
     @Test fun storeWritesAtomicallyAndReadsBack() {
-        val dir = createTempDir("corrections")
+        val dir = kotlin.io.path.createTempDirectory("corrections").toFile()
         try {
             val store = MapCorrectionStore(dir)
             assertTrue(store.load().isEmpty())

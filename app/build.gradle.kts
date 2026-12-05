@@ -26,13 +26,14 @@ val releaseSigning = rootProject.file("keystore.properties").takeIf { it.isFile 
 }
 android {
     namespace = "fr.luba.poc"
-    compileSdk = 37
+    // 37.2: Compose 1.13 (BOM 2026.12.00) requires compiling against API 37.1 or later; targetSdk stays 37.
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
         applicationId = "fr.luba.poc"
         minSdk = 26
         targetSdk = 37
-        versionCode = 358
-        versionName = "1.35.3"
+        versionCode = 359
+        versionName = "1.35.4"
         testInstrumentationRunner = "fr.luba.poc.planning.PlannerDeviceBenchmark"
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -91,7 +92,7 @@ composeCompiler {
 protobuf {
     // Same version as `protobuf` in gradle/libs.versions.toml (protobuf-java); the catalog accessor is not usable in
     // this provider-typed plugin block (script compilation failed on a clean configuration).
-    protoc { artifact = "com.google.protobuf:protoc:3.25.5" }
+    protoc { artifact = "com.google.protobuf:protoc:4.36.2" }
     generateProtoTasks { all().configureEach { builtins { create("java") } } }
 }
 dependencies {

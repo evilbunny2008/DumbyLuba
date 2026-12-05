@@ -26,11 +26,16 @@ class SupervisionLease(private val now: () -> Long = SystemClock::elapsedRealtim
     /** Clears a lapsed lease, so that the tick box shows it unticked. */
     fun expireIfLapsed() { if (until != 0L && now() >= until) until = 0L }
 
+    /** Time since the tick or the last joystick input, null when not running. */
+    fun idleMs(): Long? = if (active) now() - (until - DURATION_MS) else null
+
     /** Time left, 0 when not running. */
     fun remainingMs(): Long = if (active) until - now() else 0L
 
     companion object {
         const val DURATION_MS = 5 * 60_000L
+        /** With the blades turning ("Mow while driving"), the lease lasts this long after the last input (2026-12-06, user). */
+        const val BLADES_DURATION_MS = 30_000L
         /** Shared by every manual control screen. */
         val shared = SupervisionLease()
     }
