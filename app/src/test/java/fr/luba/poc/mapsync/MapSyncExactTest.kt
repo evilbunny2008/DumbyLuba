@@ -108,6 +108,6 @@ class MapSyncExactTest {
         val trace = MapSyncPlanner.exactTrace(wide, obstacles = listOf(chair))
         assertTrue(trace.all { it.distance(Point(3.0, -0.2)) >= clearance - 0.01 })
         // The far side, away from the chair, stays on its points.
-        assertTrue(trace.count { kotlin.math.abs(it.y - 3.0) < 1e-6 && it.x in 0.3..5.7 } >= 2)
+        assertTrue(Point(0.0, 3.0) in trace && Point(6.0, 3.0) in trace)
     }
 }

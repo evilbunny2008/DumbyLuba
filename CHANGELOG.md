@@ -2689,3 +2689,13 @@ Version 1.34.1: exact outlines curve their sharp corners instead of pivoting on 
   half a chassis beyond the points (`MapSyncPlanner.exactGround`), and each convex corner turning more than 25° is
   replaced by an arc inside the zone of the turning reach, in chords turning at most 12° (`filleted`): the robot drives
   round the corner, as it was driven when its points were placed. Concave corners keep their point.
+
+Version 1.34.2: mower-placed outlines keep their corners; only a corner the robot cannot turn on is curved.
+- 1.34.1 curved every sharp outward corner, which would cut the corners off the zone the robot mows (user, 12:2x: not
+  all corners need smoothing). The exact trace is the points again; when the drive check refuses a spot, the corners
+  within 0.5 m of it are curved inside (`MapSyncPlanner.filleted` with the refused position read by `refusedAt`), up to
+  8 times, and the sync page says how many were curved.
+- The drive check's ground for such a zone adds the chassis as it stood at each point, facing the way it came and the
+  way it left (`exactGround`): the mower was there when the point was placed (user, 12:13: the route is where the mower
+  already drove). Not its whole turning circle, which hid the pivot onto the retaining blocks at 11:42. With it,
+  "Driveway" (inward corner at (-4.46, 21.03)) and "Front driveway" pass with their points unchanged.

@@ -344,6 +344,7 @@ object MapSyncPlanner {
         val (x, y) = it.destructured
         Point(x.replace(',', '.').toDouble(), y.replace(',', '.').toDouble())
     }
+
     /** Largest turn between two chords of a curved corner (the tracking pivots above 30°). */
     private const val FILLET_STEP_DEGREES = 12.0
 
