@@ -8,7 +8,6 @@ import fr.luba.poc.obstacles.ObstacleKind
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.math.tan
 
 /**
  * Where a camera stop's object stands on the map, from its box in the robot's front camera frame: the bottom edge of the
@@ -23,12 +22,6 @@ import kotlin.math.tan
 object VisionGround {
     /** Kinds that stay where they are: saved as obstacles when they stop the robot. */
     val FIXED = setOf("bench", "chair", "couch", "potted plant", "vase", "fire hydrant")
-    /** Camera height above the ground (Yuka mini front camera, estimated: not measured yet). */
-    const val CAMERA_HEIGHT_M = 0.15
-    /** Camera lens behind the front bumper (estimated). */
-    const val CAMERA_BEHIND_BUMPER_M = 0.10
-    /** Vertical field of view of the 640×480 stream (4:3, estimated). */
-    const val VERTICAL_FOV_DEG = 75.0
     /** Nearest and farthest distances accepted from the camera (a box touching the horizon is far and unreliable). */
     const val MIN_DISTANCE_M = 0.2
     const val MAX_DISTANCE_M = 2.5
@@ -37,37 +30,25 @@ object VisionGround {
     /** Safety margin of a saved camera obstacle: the distance is an estimate. */
     const val MARGIN_M = 0.2
 
-    /** Focal lengths, in frame heights and in frame widths. */
-    private val fy = 0.5 / tan(Math.toRadians(VERTICAL_FOV_DEG / 2))
-    private val fx = fy * 3.0 / 4.0
 
     data class Spot(val center: Point, val radiusM: Double, val distanceM: Double)
 
     /** Ground distance from the camera to the near (bottom) edge of [detection], or null when too close to the horizon. */
-    fun groundDistance(detection: Detection): Double? {
-        val below = detection.bottom - ObstacleRules.HORIZON
-        if (below <= 0.02) return null
-        return (CAMERA_HEIGHT_M * fy / below).coerceIn(MIN_DISTANCE_M, MAX_DISTANCE_M)
-    }
-
-    /** Metres of ground across the whole frame width at [distanceM] from the camera. */
-    fun metresAcross(distanceM: Double): Double = distanceM / fx
+    fun groundDistance(detection: Detection, geometry: CameraGeometry = CameraGeometry.current): Double? =
+        geometry.distance(detection.bottom.toDouble())?.coerceIn(MIN_DISTANCE_M, MAX_DISTANCE_M)
 
     /**
      * Ground spot of [detection] seen from a robot at [robot] heading [headingDeg] (map convention, degrees anticlockwise
      * from +x), its front bumper [bumperM] ahead of the reference point. Null when the box does not reach below the
      * horizon enough to place it.
      */
-    fun locate(detection: Detection, robot: Point, headingDeg: Double, bumperM: Double): Spot? {
-        val below = detection.bottom - ObstacleRules.HORIZON
-        if (below <= 0.02) return null
-        val ahead = (CAMERA_HEIGHT_M * fy / below).coerceIn(MIN_DISTANCE_M, MAX_DISTANCE_M)
-        // Lateral offsets measured on the ground at that distance; image right is the robot's right.
-        val toMetres = ahead / fx
-        val right = ((detection.left + detection.right) / 2 - 0.5) * toMetres
-        val radius = ((detection.right - detection.left) / 2 * toMetres).coerceIn(MIN_RADIUS_M, MAX_RADIUS_M)
+    fun locate(detection: Detection, robot: Point, headingDeg: Double, bumperM: Double, geometry: CameraGeometry = CameraGeometry.current): Spot? {
+        val ahead = groundDistance(detection, geometry) ?: return null
+        // Lateral offsets measured on the ground at that distance ([CameraGeometry]); image right is the robot's right.
+        val right = geometry.right((detection.left + detection.right) / 2.0, ahead)
+        val radius = ((detection.right - detection.left) / 2.0 * ahead / geometry.fx).coerceIn(MIN_RADIUS_M, MAX_RADIUS_M)
         // The bottom edge is the near side of the object: its centre lies about one radius further.
-        val forward = (bumperM - CAMERA_BEHIND_BUMPER_M).coerceAtLeast(0.0) + ahead + radius
+        val forward = (bumperM - geometry.behindM).coerceAtLeast(0.0) + ahead + radius
         val h = Math.toRadians(headingDeg)
         val center = Point(robot.x + forward * cos(h) + right * sin(h), robot.y + forward * sin(h) - right * cos(h))
         return Spot(center, radius, ahead)

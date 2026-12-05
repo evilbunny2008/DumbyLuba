@@ -2791,8 +2791,26 @@ Version 1.34.16: "Set the station here" also in the Charging station dialog.
   progress and result have their own status (`stationResetStatus`).
 
 Version 1.34.17: the gateway camera no longer stops for an object beside the route.
-- 2026-12-05 15:44, map sync of "Zone": the camera stopped the mower for the parked car on the left of the frame while
-  the route turned right, away from it; user: it had already gone past where it would have collided. The gateway leg
+- 2026-12-05 15:44, map sync of "Zone": the camera stopped the mower for the parked car on the left of the frame; user:
+  it had already gone past where it would have collided. The gateway leg
   (`LegRunner`) publishes its route ahead (2.5 m, `PathAhead`); a stopping object placed on the ground from its box
   (near edge, 0.5 m deep, across its width) that stays half a width + 10 cm away from that route is ignored. No known
-  route or position: every object in the band ahead stops as before. Tests: `PathAheadTest`.
+  route or position: every object in the band ahead stops as before. The 15:44 stop itself still happens: by the
+  camera's (uncalibrated) estimate the car was 7 cm from the mower's side, the route bending left towards it.
+  Tests: `PathAheadTest`.
+
+Version 1.34.18: camera calibration.
+- 2026-12-05, user agreed to measure the camera after the 15:44 car stop: how the front camera sees the ground was
+  estimated (0.15 m high, 0.10 m behind the bumper, 75° vertical field, horizon at 47 %). Camera page → "Camera
+  calibration": four marks on the ground (0.5, 1.0 and 1.5 m straight ahead of the bumper, then 1.0 m ahead and 0.5 m
+  to the right), each tapped in the live view, give the horizon, camera height × focal length, lens position and
+  horizontal focal length (`CameraGeometry.fit`). Saved on the pilot and sent to the gateway after the saved obstacles
+  in the camera watch frame (`#`), used to place camera detections (`VisionGround`, `PathAhead`). Tests:
+  `CameraGeometryTest`.
+
+Version 1.34.19: the sync asks again when the robot does not move on the way to the outline.
+- 2026-12-05 16:15, user: the sync fails after 3 s without retrying. The move to "Driveway" stopped on "Presumed
+  blockage: no translation for 3 s": the robot was asked to drive forward (not turn) and stayed at exactly the same
+  spot in two runs, no bumper contact. Only -2804 refusals and the camera's lost image were tried again. That stop is
+  now tried again too, twice, 3 s apart (`MapSyncRunner.retryRefusedTurn`, `map_sync_stall_retry`). Test:
+  `aRobotThatDoesNotMoveOnTheWayToTheStartIsAskedAgain`.

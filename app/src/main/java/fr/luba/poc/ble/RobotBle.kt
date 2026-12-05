@@ -188,6 +188,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     /** Elapsed time when mowing (attempted or under way) last ended; 0 before any. */
     @Volatile private var mowingEndedAt = 0L
     init {
+        fr.luba.poc.vision.CameraGeometry.load(getApplication())
         viewModelScope.launch {
             state.map { mowingUnderWay(it) }.distinctUntilChanged().collect { if (!it) mowingEndedAt = SystemClock.elapsedRealtime() }
         }

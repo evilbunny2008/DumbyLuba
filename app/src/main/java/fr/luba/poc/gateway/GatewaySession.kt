@@ -1,5 +1,6 @@
 package fr.luba.poc.gateway
 
+import fr.luba.poc.vision.CameraGeometry
 import fr.luba.poc.Clock
 import fr.luba.poc.autonomy.LegFrames
 import fr.luba.poc.ble.RobotLink
@@ -127,8 +128,10 @@ class GatewaySession(
                     GatewayProtocol.VISION -> {
                         visionArmed = frame.payload.firstOrNull() == 1.toByte()
                         // Saved obstacles after the armed byte (pilot 1.33.8 on); an older pilot sends none.
-                        GatewayVision.knownDiscs = if (frame.payload.size > 1)
-                            KnownDiscs.decode(frame.payload.copyOfRange(1, frame.payload.size).toString(Charsets.UTF_8)) else emptyList()
+                        val text = if (frame.payload.size > 1) frame.payload.copyOfRange(1, frame.payload.size).toString(Charsets.UTF_8) else ""
+                        GatewayVision.knownDiscs = KnownDiscs.decode(text.substringBefore('#'))
+                        // Camera geometry measured on the pilot (1.34.18 on), after a '#'; kept as is when absent.
+                        text.substringAfter('#', "").takeIf { it.isNotBlank() }?.let(CameraGeometry::decode)?.let { CameraGeometry.current = it }
                         GatewayVision.pilotArmed(visionArmed)
                     }
                     else -> {

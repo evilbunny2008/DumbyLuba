@@ -1,5 +1,6 @@
 package fr.luba.poc.gateway
 
+import fr.luba.poc.vision.CameraGeometry
 import fr.luba.poc.Clock
 import fr.luba.poc.autonomy.LegFrames
 import fr.luba.poc.autonomy.LegTransport
@@ -110,7 +111,8 @@ class GatewayLink private constructor(private val host: String, private val port
         set(value) { if (field != value) { field = value; if (visionArmed) pushVision() } }
     private fun pushVision() {
         if (!closed && supportsVision) outbox.offer(Frame(GatewayProtocol.VISION,
-            byteArrayOf(if (visionArmed) 1 else 0) + KnownDiscs.encode(visionDiscs).toByteArray(Charsets.UTF_8)))
+            // Camera geometry after a '#' ([CameraGeometry]): the gateway places what it sees with the pilot's calibration.
+            byteArrayOf(if (visionArmed) 1 else 0) + (KnownDiscs.encode(visionDiscs) + "#" + CameraGeometry.current.encode()).toByteArray(Charsets.UTF_8)))
     }
 
     /** Sends the pilot settings; no effect if the gateway does not know them (no unknown frame sent). */

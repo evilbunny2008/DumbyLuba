@@ -10,9 +10,10 @@ import kotlin.math.sin
  * an object on the way from one beside it.
  *
  * 2026-12-05 15:44, map sync of "Zone": the gateway camera stopped the mower for the parked car ("car" 54 %, box from the
- * left edge to 29 % of the width, bottom at 62 %). The mower was driving along the carport, the car on its left and the
- * route turning right, away from it; user: it had already gone past where it would have collided. The fixed band ahead
- * ([ObstacleRules.AHEAD_LEFT]..[ObstacleRules.AHEAD_RIGHT]) does not know where the route goes.
+ * left edge to 29 % of the width, bottom at 62 %); user: it had already gone past where it would have collided. The fixed
+ * band ahead ([ObstacleRules.AHEAD_LEFT]..[ObstacleRules.AHEAD_RIGHT]) does not know where the route goes. That stop
+ * itself is kept: with the camera geometry as estimated ([VisionGround]), the car stood 7 cm from the mower's side on a
+ * route bending left towards it.
  */
 object PathAhead {
     /** Route from the robot onwards, up to [LOOK_M]; empty when no route is known (then every object ahead stops). */
@@ -45,12 +46,13 @@ object PathAhead {
      */
     fun beside(detection: Detection, robot: Point, headingDeg: Double, frontM: Double, halfWidthM: Double, route: List<Point>): Boolean {
         if (route.size < 2) return false
-        val near = VisionGround.groundDistance(detection) ?: return false
+        val geometry = CameraGeometry.current
+        val near = VisionGround.groundDistance(detection, geometry) ?: return false
         val far = near + DEPTH_M
-        val offset = (frontM - VisionGround.CAMERA_BEHIND_BUMPER_M).coerceAtLeast(0.0)
+        val offset = (frontM - geometry.behindM).coerceAtLeast(0.0)
         val h = Math.toRadians(headingDeg)
         fun at(forward: Double, right: Double) = Point(robot.x + forward * cos(h) + right * sin(h), robot.y + forward * sin(h) - right * cos(h))
-        fun lateral(x: Float, distance: Double) = (x - 0.5) * VisionGround.metresAcross(distance)
+        fun lateral(x: Float, distance: Double) = geometry.right(x.toDouble(), distance)
         val quad = listOf(at(offset + near, lateral(detection.left, near)), at(offset + near, lateral(detection.right, near)),
             at(offset + far, lateral(detection.right, far)), at(offset + far, lateral(detection.left, far)))
         val need = halfWidthM + CLEAR_M

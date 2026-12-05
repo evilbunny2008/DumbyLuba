@@ -384,12 +384,24 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     private suspend fun retryRefusedTurn(move: suspend () -> String?): String? {
         var result = move()
         var attempt = 0
+        var stalls = 0
         while (result != null) {
             if (TURN_REFUSED in result && attempt < TURN_RETRIES) {
                 attempt++
                 port.log("map_sync_turn_retry", tr("Turn refused by the robot (-2804): tried again ($attempt/$TURN_RETRIES)",
                     "Virage refusé par le robot (-2804) : nouvel essai ($attempt/$TURN_RETRIES)"), mapOf("attempt" to attempt))
                 delay(turnRetryWaitMs)
+            } else if (NO_TRANSLATION.any { it in result!! } && stalls < STALL_RETRIES) {
+                // 2026-12-05 16:15, user: the move to "Driveway" failed after 3 s. The robot was asked to drive forward
+                // (not a turn) and did not move a millimetre, twice, with no bumper contact; it is stopped and the
+                // move asked again from standstill, like a refused turn.
+                stalls++
+                port.log("map_sync_stall_retry", tr("Robot did not move for 3 s: tried again ($stalls/$STALL_RETRIES)",
+                    "Robot immobile depuis 3 s : nouvel essai ($stalls/$STALL_RETRIES)"), mapOf("attempt" to stalls, "reason" to result))
+                mutable.update { it.copy(message = tr("Robot did not move: trying again in ${turnRetryWaitMs / 1000} s ($stalls/$STALL_RETRIES)",
+                    "Robot immobile : nouvel essai dans ${turnRetryWaitMs / 1000} s ($stalls/$STALL_RETRIES)")) }
+                delay(turnRetryWaitMs)
+                mutable.update { it.copy(message = it.phase.label) }
             } else if (!cameraRetry(result)) break
             result = move()
         }
@@ -629,6 +641,10 @@ private const val LEFTOVER_CANCEL_WAIT_MS = 2_000L
 private const val TURN_REFUSED = "-2804"
 private const val TURN_RETRIES = 2
 private const val TURN_RETRY_WAIT_MS = 3_000L
+/** Gateway/pilot stop when the robot does not translate for 3 s ([fr.luba.poc.diagnostics.MotionProgressGuard]), both languages. */
+private val NO_TRANSLATION = listOf("no translation for", "aucune translation depuis")
+/** Moves to the outline tried again after that stop. */
+private const val STALL_RETRIES = 2
 /** Drives stopped by the gateway camera's lost image tried again, per element, and the wait before each. */
 private const val CAMERA_RETRIES = 3
 private const val CAMERA_RETRY_WAIT_MS = 5_000L

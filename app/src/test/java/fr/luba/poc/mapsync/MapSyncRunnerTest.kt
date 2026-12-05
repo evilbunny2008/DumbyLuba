@@ -54,7 +54,10 @@ class MapSyncRunnerTest {
         var turnRefusals = 0
         /** Moves to the start stopped by the camera's lost image before one goes through. */
         var blindMoves = 0
+        /** Moves to the start where the robot does not translate before one goes through. */
+        var stalledMoves = 0
         override suspend fun driveTo(targets: List<Point>): String? {
+            if (stalledMoves > 0) { stalledMoves--; calls += "drive"; return "Presumed blockage: no translation for 3 s, bumper contact not confirmed" }
             if (blindMoves > 0) { blindMoves--; calls += "drive"; return "Gateway camera: no image for 2.7 s while driving, robot stopped" }
             calls += "drive"
             if (turnRefusals > 0) { turnRefusals--; return "Robot error -2804 · The robot control is delayed due to poor Bluetooth connection" }
@@ -194,6 +197,17 @@ class MapSyncRunnerTest {
         val stubborn = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { turnRefusals = 3 }
         assertEquals(SyncPhase.FAILED, runToEnd(stubborn).phase)
         assertEquals(3, stubborn.calls.count { it == "drive" })
+    }
+
+    /** 2026-12-05 16:15: the robot did not move for 3 s on the way to "Driveway": stopped and asked again, twice at most. */
+    @Test fun aRobotThatDoesNotMoveOnTheWayToTheStartIsAskedAgain() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { stalledMoves = 2 }
+        assertEquals(SyncPhase.DONE, runToEnd(robot).phase)
+        assertEquals(3, robot.calls.count { it == "drive" })
+        val stuck = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { stalledMoves = 3 }
+        assertEquals(SyncPhase.FAILED, runToEnd(stuck).phase)
+        assertEquals(3, stuck.calls.count { it == "drive" })
     }
 
     @Test fun aCorrectedZoneIsRecordedFirstThenTheFormerOneIsDeleted() {

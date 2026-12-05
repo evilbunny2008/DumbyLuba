@@ -21,6 +21,13 @@ import fr.luba.poc.ui.ServicePage
 import fr.luba.poc.ui.components.*
 import fr.luba.poc.ui.theme.Dimens
 import fr.luba.poc.ui.theme.MammotionColors
+import fr.luba.poc.vision.CameraGeometry
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import java.util.Locale
 
 /** Camera used for the obstacle photo (saved setting, shared by the Camera and Obstacles pages). */
 @Composable
@@ -98,9 +105,13 @@ fun CameraPage(robot: RobotBle, state: RobotUi, cloud: CloudViewModel, cloudStat
             "Lecture vidéo seule : aucune commande de mouvement ni de lame. Le flux passe par le cloud Mammotion et Agora : " +
             "le robot doit être en ligne (Wi-Fi ou 4G) et le compte Mammotion connecté (onglet Moi). En 4G, le temps de vidéo est décompté du quota Mammotion."))
         if (!cloudState.connected) SafetyNotice(tr("Mammotion account not connected: connect it in Me → Mammotion account to get the video token.", "Compte Mammotion non connecté : connectez-le dans Moi → Compte Mammotion pour obtenir le jeton vidéo."))
+        var calibrating by rememberSaveable { mutableStateOf(false) }
+        val marks = remember { mutableStateListOf<CameraGeometry.Companion.Mark>() }
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black, MaterialTheme.shapes.medium)) {
             CameraPlayerView(Modifier.fillMaxSize())
+            if (calibrating) CalibrationOverlay(marks)
         }
+        CameraCalibration(calibrating, { calibrating = it; marks.clear() }, marks, controller.target, playing)
         SettingsGroup(title = tr("Stream", "Flux")) {
             KeyValueRow(tr("State", "État"), camera.status)
             KeyValueRow(tr("Player", "Lecteur"), controller.status)
@@ -147,5 +158,80 @@ fun CameraPage(robot: RobotBle, state: RobotUi, cloud: CloudViewModel, cloudStat
             if (!viaRobot) Text(tr("Robot not connected to the app: FPV and network unknown, video commands go through the cloud.", "Robot non connecté à l'application : FPV et réseau inconnus, les commandes vidéo passent par le cloud."),
                 style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
         }
+    }
+}
+
+/** Spots of the camera calibration, in order: metres in front of the front bumper, metres to its right. */
+private val CALIBRATION_SPOTS = listOf(0.5 to 0.0, 1.0 to 0.0, 1.5 to 0.0, 1.0 to 0.5)
+
+/**
+ * Taps on the live view during the calibration ([CameraGeometry.fit]): the stream is 4:3, shown centred in the 16:9 box
+ * (black bands left and right), so a tap is turned into a fraction of the picture itself. Marks already placed are dots.
+ */
+@Composable
+private fun BoxScope.CalibrationOverlay(marks: MutableList<CameraGeometry.Companion.Mark>) {
+    Canvas(Modifier.matchParentSize().pointerInput(Unit) {
+        detectTapGestures { tap ->
+            val spot = CALIBRATION_SPOTS.getOrNull(marks.size) ?: return@detectTapGestures
+            val w = size.width.toFloat(); val h = size.height.toFloat()
+            val picture = minOf(w, h * 4f / 3f); val left = (w - picture) / 2f
+            val x = (tap.x - left) / picture; val y = tap.y / h
+            if (x in 0f..1f && y in 0f..1f) marks += CameraGeometry.Companion.Mark(spot.first, spot.second, x.toDouble(), y.toDouble())
+        }
+    }) {
+        val picture = minOf(size.width, size.height * 4f / 3f); val left = (size.width - picture) / 2f
+        marks.forEach { m ->
+            val at = Offset(left + m.x.toFloat() * picture, m.y.toFloat() * size.height)
+            drawCircle(Color.Black, 9f, at); drawCircle(Color(0xFFFFC107), 6f, at)
+        }
+    }
+}
+
+/**
+ * Camera calibration (2026-12-05, user): marks on the ground at measured spots, tapped in the live view, give how the
+ * front camera sees the ground ([CameraGeometry]); saved on this phone and sent to the gateway with its camera watch.
+ */
+@Composable
+private fun CameraCalibration(active: Boolean, onActive: (Boolean) -> Unit, marks: MutableList<CameraGeometry.Companion.Mark>, target: Int, playing: Boolean) {
+    val context = LocalContext.current
+    var message by remember { mutableStateOf<String?>(null) }
+    var geometry by remember { mutableStateOf(CameraGeometry.current) }
+    SettingsGroup(title = tr("Camera calibration", "Étalonnage de la caméra")) {
+        Text(if (geometry.calibrated) tr("Measured: horizon at %.0f %% of the height, lens %.2f m behind the bumper, %.2f m of ground across the picture at 1 m"
+                .format(Locale.ROOT, geometry.horizon * 100, geometry.behindM, 1.0 / geometry.fx),
+            "Mesuré : horizon à %.0f %% de la hauteur, objectif à %.2f m derrière le pare-chocs, %.2f m de sol sur la largeur de l'image à 1 m"
+                .format(Locale.ROOT, geometry.horizon * 100, geometry.behindM, 1.0 / geometry.fx))
+            else tr("Not measured: the camera places what it sees from estimates, which can be tens of centimetres off sideways.",
+                "Non mesurée : la caméra situe ce qu'elle voit à partir d'estimations, qui peuvent se tromper de plusieurs dizaines de centimètres sur le côté."),
+            style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
+        if (!active) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
+                SecondaryPillButton(tr("Calibrate", "Étalonner"), { message = null; onActive(true) }, Modifier.weight(1f), enabled = playing && target == 1)
+                if (geometry.calibrated) SecondaryPillButton(tr("Back to estimates", "Revenir aux estimations"), {
+                    CameraGeometry.save(context, null); geometry = CameraGeometry.current; message = null }, Modifier.weight(1f))
+            }
+            if (!playing || target != 1) Text(tr("Show the front camera (1) first.", "Affichez d'abord la caméra avant (1)."),
+                style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
+        } else {
+            InfoNote(tr("Mower stopped on flat, level ground. Mark each spot on the ground (a cross of tape or a coin), measuring from the middle of the front bumper, then tap the mark in the picture. One mark at a time: remove the previous one.",
+                "Robot arrêté sur un sol plat et de niveau. Marquez chaque point au sol (une croix de ruban ou une pièce), mesuré depuis le milieu du pare-chocs avant, puis touchez le repère dans l'image. Un repère à la fois : retirez le précédent."))
+            val next = CALIBRATION_SPOTS.getOrNull(marks.size)
+            if (next != null) Text(tr("Mark ${marks.size + 1}/${CALIBRATION_SPOTS.size}: %s m in front of the bumper%s".format(Locale.ROOT, "%.1f".format(Locale.ROOT, next.first),
+                    if (next.second == 0.0) ", straight ahead" else ", %.1f m to the right".format(Locale.ROOT, next.second)),
+                "Repère ${marks.size + 1}/${CALIBRATION_SPOTS.size} : %s m devant le pare-chocs%s".format(Locale.ROOT, "%.1f".format(Locale.ROOT, next.first),
+                    if (next.second == 0.0) ", droit devant" else ", %.1f m à droite".format(Locale.ROOT, next.second))),
+                style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
+                SecondaryPillButton(tr("Undo the last", "Annuler le dernier"), { if (marks.isNotEmpty()) marks.removeAt(marks.size - 1) }, Modifier.weight(1f), enabled = marks.isNotEmpty())
+                SecondaryPillButton(tr("Cancel", "Annuler"), { onActive(false) }, Modifier.weight(1f))
+            }
+            if (next == null) PrimaryPillButton(tr("Save the calibration", "Enregistrer l'étalonnage"), {
+                val (fitted, refusal) = CameraGeometry.fit(marks.toList())
+                if (fitted != null) { CameraGeometry.save(context, fitted); geometry = fitted; onActive(false)
+                    message = tr("Calibration saved: the gateway uses it from the next drive.", "Étalonnage enregistré : la passerelle l'utilise dès le prochain trajet.") }
+                else message = refusal
+            }, Modifier.fillMaxWidth())
+        }
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 }
