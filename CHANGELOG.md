@@ -2682,7 +2682,7 @@ Version 1.33.21: the sync drives every zone's points exactly by default.
   was driven. Every zone is now traced along its points; the phone keeps only the zones switched back to the inset trace
   (`MapSyncExact.loadInset`), and the drive checks of the sync widen those exact zones by the chassis turning reach.
 
-Version 1.33.22: exact outlines curve their sharp corners instead of pivoting on the edge.
+Version 1.34.1: exact outlines curve their sharp corners instead of pivoting on the edge.
 - 2026-12-05 11:42, "Back patio plus Driveway" driven exactly: at the retaining-block corner (-11.2, 2.9) the robot
   pivoted from 343° to 89° on a point of the edge and its chassis corners went up the blocks. 1.33.20 had widened the
   ground of exact zones to the chassis turning reach, which hid that pivot from the drive check. The ground is back to
