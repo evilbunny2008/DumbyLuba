@@ -1,0 +1,59 @@
+package fr.luba.poc.simulation
+
+/**
+ * Automatic resume of a mowing interrupted in the field by a passing fault, not by the robot or the ground: the gateway
+ * camera's image lost for a few seconds, the link with the gateway closed then reopened, a write not confirmed in time,
+ * a robot report late. 2026-12-06, Frontyard: about 30 interruptions in 50 min, two thirds of them such faults (9 lost
+ * camera images, 3 closed links, 3 GATT timeouts, a stale report), each resumed by hand within seconds by tapping
+ * "Resume". The mowing now waits for the link and a still robot, then resumes by itself from its saved progress, as
+ * "Resume" does.
+ *
+ * An obstacle seen by the camera, a contact, a protection, a pause or a STOP by the user are not resumed. Resumes that
+ * keep failing at the same place stop after [MAX_WITHOUT_PROGRESS]: the fault is then not passing.
+ */
+object TransientResume {
+    /** Pause after the interruption before looking at the link: the gateway's stop and the reconnection go first. */
+    const val SETTLE_MS = 5_000L
+    /** Link ready for at least this delay after a reconnection (state and position reports back). */
+    const val LINK_SETTLE_MS = 5_000L
+    /** Robot without moving for this delay before driving it again (a stop that went unconfirmed has taken effect). */
+    const val STILL_MS = 3_000L
+    /** Movement still counted as standing (RTK noise). */
+    const val STILL_M = 0.15
+    /** Last robot report no older than this delay. */
+    const val FRESH_REPORT_MS = 2_000L
+    /** Time given to the link and the robot to come back before the resume is left to the user. */
+    const val WINDOW_MS = 3 * 60_000L
+    /** Start refusals tolerated within one wait (robot state late, link reopened a moment ago…). */
+    const val MAX_ATTEMPTS = 3
+    const val RETRY_MS = 8_000L
+    /** Automatic resumes in a row with less than [PROGRESS_M] of mowing between them. */
+    const val MAX_WITHOUT_PROGRESS = 5
+    const val PROGRESS_M = 2.0
+
+    private val MARKERS = listOf(
+        // Gateway camera: stream gone while driving (pilot text and the gateway tracking's abort text).
+        "Gateway camera: no image", "Caméra de la passerelle : aucune image",
+        "No camera image for", "Aucune image caméra depuis",
+        // Link with the gateway or the robot.
+        "Link closed", "Liaison fermée", "Link lost", "Liaison perdue",
+        "BLE interrupted", "BLE interrompu", "BLE link interrupted", "Liaison BLE interrompue",
+        "gateway Wi-Fi", "Wi-Fi de la passerelle", "Gateway unreachable", "Passerelle injoignable",
+        "GATT timeout", "timeout GATT",
+        // Robot report late.
+        "Robot state stale", "État robot périmé",
+    )
+
+    /** Interruption [reason] (either language) that is a passing fault. */
+    fun transient(reason: String?): Boolean = reason != null && MARKERS.any { reason.contains(it, ignoreCase = true) }
+
+    /**
+     * Automatic resumes in a row without progress after one more, given the mowing done at the previous automatic resume
+     * ([lastDoneM], null: none yet) and now ([doneM]).
+     */
+    fun streak(previous: Int, lastDoneM: Double?, doneM: Double): Int =
+        if (lastDoneM == null || doneM - lastDoneM >= PROGRESS_M) 1 else previous + 1
+
+    /** Another automatic resume is allowed after [streak] in a row without progress. */
+    fun allowed(streak: Int): Boolean = streak <= MAX_WITHOUT_PROGRESS
+}

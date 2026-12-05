@@ -41,6 +41,16 @@ class OffMapLatchTest {
         assertFalse(PointPlanner.beyondMapped(withPassage, Point(25.0, 10.0)))
     }
 
+    @Test fun backInsideIsTheNearestPlaceWellInsideTheZones() {
+        // 2026-12-06: resume refused with self-check 25 beyond the zone; the robot is driven back in instead.
+        val target = requireNotNull(PointPlanner.backInside(map, Point(21.0, 10.0)))
+        assertEquals(20.0 - OffMapLatch.INSIDE_TOLERANCE_M - PointPlanner.BACK_INSIDE_M, target.x, 0.01)
+        assertEquals(10.0, target.y, 0.01)
+        assertFalse(PointPlanner.beyondMapped(map, target))
+        assertNull("already inside", PointPlanner.backInside(map, Point(10.0, 10.0)))
+        assertNull("no position", PointPlanner.backInside(map, null))
+    }
+
     @Test fun noGoZoneCountsAsAnEdgeOfTheTaskArea() {
         val noGo = MapShape(3, 1, listOf(Point(8.0, 8.0), Point(12.0, 8.0), Point(12.0, 12.0), Point(8.0, 12.0)))
         val withNoGo = map.copy(shapes = map.shapes + noGo)

@@ -47,6 +47,7 @@ import fr.luba.poc.gateway.GatewayService
 import fr.luba.poc.gateway.KeepaliveLoss
 import fr.luba.poc.gateway.PhoneWifi
 import fr.luba.poc.vision.KnownDiscs
+import fr.luba.poc.vision.ObstacleRules
 import fr.luba.poc.vision.VisionGround
 import fr.luba.poc.vision.VisionStopWire
 import fr.luba.poc.history.BlackBoxCommand
@@ -1188,7 +1189,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             return
         }
         // STOP button pressed on the robot: no automatic resume after a lift.
-        if (abs(error.code) == 2800) { userStopAt = Clock.now(); routes.cancelLiftResume(tr("STOP button on the robot", "bouton STOP du robot")) }
+        if (abs(error.code) == 2800) { userStopAt = Clock.now(); routes.cancelLiftResume(tr("STOP button on the robot", "bouton STOP du robot")); routes.cancelFieldResume(tr("STOP button on the robot", "bouton STOP du robot")) }
         if (LiftGuard.liftCode(error.code)) {
             val reason = tr("Lift reported by the robot: ${LiftGuard.liftLabel(error.code)} (${error.code})", "Soulèvement signalé par le robot : ${LiftGuard.liftLabel(error.code)} (${error.code})")
             if (liftGuard.moving(SystemClock.elapsedRealtime()) || autonomousRunning() || needsScreen()) liftDetected(reason, "error_code")
@@ -1539,6 +1540,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         if (closing || !state.value.robotRoute.running) return
         userStopAt = Clock.now()
         routes.cancelLiftResume(tr("Paused", "Mise en pause"))
+        routes.cancelFieldResume(tr("Paused", "Mise en pause"))
         taskHistory.paused = true
         requestStop(false, tr("Paused by the user", "Mise en pause par l'utilisateur"), intentional = true)
     }
@@ -1552,6 +1554,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         if (closing || gatt == null || !state.value.ready) { stop(); return }
         userStopAt = Clock.now()
         routes.cancelLiftResume(tr("Manual STOP", "STOP manuel"))
+        routes.cancelFieldResume(tr("Manual STOP", "STOP manuel"))
         alerts.intentionalAlertStop()
         campaign.abortCampaign(tr("Manual STOP", "STOP manuel"))
         requestStop(false, tr("Manual STOP", "STOP manuel"), intentional = true)
@@ -1559,6 +1562,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     fun stop() {
         userStopAt = Clock.now()
         routes.cancelLiftResume(tr("Manual STOP", "STOP manuel"))
+        routes.cancelFieldResume(tr("Manual STOP", "STOP manuel"))
         wantLink = false; reconnectTimer?.cancel(); reconnectTimer = null
         alerts.intentionalAlertStop()
         campaign.abortCampaign(tr("Manual STOP", "STOP manuel"))
@@ -2344,8 +2348,14 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     private fun visionStopped(wire: String) {
         val reason = VisionStopWire.display(wire)
         if (!state.value.let { it.robotRoute.running || it.navTest.running }) return
-        learnVisionObstacle(wire)
+        val obstacle = learnVisionObstacle(wire)
         routes.cancelLiftResume(reason)
+        // Mowing tracked by the gateway: the gateway has stopped the robot and ends its tracking; the route goes round the
+        // object or pauses, instead of ending ([CameraStop]).
+        if (!state.value.navTest.running && routes.noteVisionStop(reason, VisionStopWire.detection(wire)?.label, VisionStopWire.staleStop(reason), obstacle)) {
+            status(reason)
+            return
+        }
         // The drive ends with this reason (a map sync reports it), then the usual stop.
         if (state.value.navTest.running) stopNavTest(reason, userInitiated = true)
         requestStop(false, reason, intentional = true)
@@ -2355,19 +2365,28 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     /** Fixed objects saved from camera stops ([VisionGround]): a map sync recomputes its outline round them. */
     internal var visionObstacles = 0L
 
-    /** Fixed object that stopped the robot, saved as a local obstacle where the camera places it ([VisionGround]). */
-    private fun learnVisionObstacle(wire: String) {
-        val detection = VisionStopWire.detection(wire)?.takeIf { it.label in VisionGround.FIXED } ?: return
+    /**
+     * Object that stopped the robot, placed where the camera sees it ([VisionGround]): fixed kinds are saved as local
+     * obstacles, others (vehicles, bags…) only returned for the mowing in progress to go round ([CameraStop]). Null for
+     * a person, an animal, a lost image, or no fresh position.
+     */
+    private fun learnVisionObstacle(wire: String): LocalObstacle? {
+        val detection = VisionStopWire.detection(wire)?.takeIf { it.label !in ObstacleRules.LIVING } ?: return null
+        val fixed = detection.label in VisionGround.FIXED
         val t = state.value.telemetry
         val x = t.x; val y = t.y; val heading = contactHeading(t.heading)
         val spot = if (x == null || y == null || heading == null || positionPrevious == 0L || SystemClock.elapsedRealtime() - positionPrevious !in 0..2000) null
             else VisionGround.locate(detection, Point(x, y), heading, RobotEnvelope.active.frontM)
-        if (x == null || y == null || spot == null) { event("vision_obstacle_skipped", tr("Camera obstacle not placed: no fresh position or box", "Obstacle caméra non placé : pas de position fraîche ni de cadre"), mapOf("wire" to wire)); return }
-        val obstacle = VisionGround.obstacle(detection, spot, state.value.obstacles, Point(x, y), Clock.now()) { UUID.randomUUID().toString() }
+        if (x == null || y == null || spot == null) { event("vision_obstacle_skipped", tr("Camera obstacle not placed: no fresh position or box", "Obstacle caméra non placé : pas de position fraîche ni de cadre"), mapOf("wire" to wire)); return null }
+        val obstacle = VisionGround.obstacle(detection, spot, if (fixed) state.value.obstacles else emptyList(), Point(x, y), Clock.now()) {
+            if (fixed) UUID.randomUUID().toString() else "mission-vision-${UUID.randomUUID()}" }
+        val fields = mapOf("id" to obstacle.id, "x" to obstacle.x, "y" to obstacle.y, "radiusM" to obstacle.radiusM,
+            "distanceM" to spot.distanceM, "robotX" to x, "robotY" to y, "heading" to heading, "wire" to wire)
+        if (!fixed) { event("vision_obstacle_mission", obstacle.label, fields); return obstacle }
         saveObstacle(obstacle)
         visionObstacles++
-        event("vision_obstacle_saved", obstacle.label, mapOf("id" to obstacle.id, "x" to obstacle.x, "y" to obstacle.y, "radiusM" to obstacle.radiusM,
-            "distanceM" to spot.distanceM, "robotX" to x, "robotY" to y, "heading" to heading, "wire" to wire))
+        event("vision_obstacle_saved", obstacle.label, fields)
+        return obstacle
     }
 
     /** Saves the recorded shape as a local correction and ends the recording. */

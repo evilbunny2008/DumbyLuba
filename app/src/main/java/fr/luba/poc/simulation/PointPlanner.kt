@@ -227,6 +227,27 @@ object PointPlanner {
         return widened.covers(point(p))
     }
 
+    /** How far inside the zones (beyond [OffMapLatch.INSIDE_TOLERANCE_M]) a robot driven back in stops ([backInside]). */
+    const val BACK_INSIDE_M = 0.4
+
+    /**
+     * Nearest point to [p] where the robot stands well inside the zones of [map], clear of its no-go zones: where to
+     * drive a robot that stopped beyond its task area (self-check 25, [OffMapLatch]) before resuming. Null if [p] is
+     * not [beyondMapped], or no such place exists.
+     */
+    fun backInside(map: RobotMap, p: Point?): Point? {
+        if (p == null || !beyondMapped(map, p)) return null
+        return runCatching {
+            val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
+            val noGos = map.shapes.filter { it.kind == ShapeKind.NO_GO && it.points.size >= 3 }
+            fun valid(a: Area) = if (a.isValid) a else a.buffer(0.0)
+            val inside = OffMapLatch.INSIDE_TOLERANCE_M + BACK_INSIDE_M
+            var area = UnaryUnionOp.union(zones.map { valid(polygon(it.points)) }).buffer(-inside)
+            if (noGos.isNotEmpty()) area = area.difference(UnaryUnionOp.union(noGos.map { valid(polygon(it.points)) }).buffer(inside))
+            if (area.isEmpty) null else DistanceOp.nearestPoints(area, point(p))[0].let { Point(it.x, it.y) }
+        }.getOrNull()
+    }
+
     /** True if [p] lies beyond [surface] by more than [toleranceM]. */
     fun beyond(surface: Area, p: Point, toleranceM: Double = 0.1): Boolean =
         runCatching { surface.distance(point(p)) > toleranceM }.getOrDefault(false)

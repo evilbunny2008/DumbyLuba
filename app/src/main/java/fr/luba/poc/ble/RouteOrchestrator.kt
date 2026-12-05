@@ -30,6 +30,7 @@ import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.*
 import fr.luba.poc.mowing.*
 import fr.luba.poc.obstacles.*
+import fr.luba.poc.vision.CameraStop
 import fr.luba.poc.planning.DockClearance
 import fr.luba.poc.planning.ReturnLaneStore
 import fr.luba.poc.planning.RoutePlanning
@@ -318,8 +319,40 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 if (LinkStall.transient(result.text)) { mergeTrail(); throw RouteLegLost(result.index, result.text, stall = true) }
                 error(result.text)
             }
-            LegOutcome.ABORTED -> error(tr("Autonomous tracking interrupted: ${result.text}", "Suivi autonome interrompu : ${result.text}"))
+            LegOutcome.ABORTED -> {
+                // Stopped by the gateway camera ([CameraStop]): its stop event comes just before this outcome.
+                val note = takeVisionNote() ?: run { delay(500); takeVisionNote() }
+                if (note != null) {
+                    mergeTrail()
+                    if (note.obstacle != null && CameraStop.action(note.label, placed = true) == CameraStop.Action.BYPASS)
+                        throw ObstacleEncounter(result.index, null, listOf(note.obstacle), note.reason)
+                    throw RouteLegLost(result.index, note.reason, camera = true, settleMs = CameraStop.settleMs(note.label))
+                }
+                error(tr("Autonomous tracking interrupted: ${result.text}", "Suivi autonome interrompu : ${result.text}"))
+            }
         }
+    }
+
+    /** Camera stop received during a tracking handed to the gateway ([noteVisionStop]). */
+    private class VisionNote(val reason: String, val label: String?, val obstacle: LocalObstacle?, val at: Long)
+    @Volatile private var visionNote: VisionNote? = null
+
+    /**
+     * Camera stop of the gateway during a mowing it tracks: kept for the tracking's outcome, which goes round the object
+     * or pauses ([CameraStop]). False outside such a tracking: the caller stops the route as before.
+     */
+    internal fun noteVisionStop(reason: String, label: String?, stale: Boolean, obstacle: LocalObstacle?): Boolean {
+        if (!remoteLegActive || !state.value.robotRoute.running) return false
+        visionNote = VisionNote(reason, if (stale) null else label, obstacle, SystemClock.elapsedRealtime())
+        event("route_camera_stop", reason, mapOf("label" to label, "stale" to stale, "obstacle" to obstacle?.id,
+            "action" to CameraStop.action(if (stale) null else label, obstacle != null).name))
+        return true
+    }
+
+    private fun takeVisionNote(): VisionNote? {
+        val note = visionNote ?: return null
+        visionNote = null
+        return note.takeIf { SystemClock.elapsedRealtime() - it.at <= CameraStop.NOTE_MAX_AGE_MS }
     }
     private var routeJob: Job? = null
     /**
@@ -350,7 +383,10 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         }
     }
     internal fun cancelRobotRoute(reason: String) {
+        // Recharge cycle: a link lost there is resumed on the base ([DockResume]), not in the field.
+        val wasRecharging = rechargeCycle
         rechargeCycle = false
+        visionNote = null
         taskHistory.historyEnd(reason, completed = false)
         releaseRemoteLeg()
         signalSurveys.flushSurveys()
@@ -360,6 +396,9 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             persistCheckpoint(checkpoint.copy(interruption = reason, updatedAt = Clock.now()), force = true)
             event("mission_checkpoint_interrupted", tr("Mowing interrupted: progress kept for resume", "Tonte interrompue : avancement conservé pour reprise"),
                 mapOf("reason" to reason, "edge" to checkpoint.edge, "progress" to checkpoint.progress))
+            val engine = checkpointEngine
+            if (engine != null && routeIntent == RouteIntent.FOLLOW && !wasRecharging && TransientResume.transient(reason))
+                planFieldResume(engine, reason)
         }
         if (state.value.robotRoute.running) update { it.copy(robotRoute = it.robotRoute.copy(running=false,phase=if(it.robotRoute.phase==RoutePhase.COMPLETE) RoutePhase.COMPLETE else RoutePhase.STOPPED,status=reason)) }
         // Difficulties of the finished route: presumed obstacles and avoided zones for the next routes.
@@ -372,7 +411,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
      * (border, painted zone) prepare without them.
      */
     fun startRobotRoute(engine: MowingSimulation, cutting: Boolean, heightMm: Int, avoidance: MissionAvoidance? = null): Boolean =
-        startRoute(engine,RobotRoute.cuttingAllowed(engine.preview,cutting),heightMm,RouteIntent.FOLLOW,planningAvoidance=avoidance)
+        startOrDriveIn { startRoute(engine,RobotRoute.cuttingAllowed(engine.preview,cutting),heightMm,RouteIntent.FOLLOW,planningAvoidance=avoidance) }
 
     /**
      * Resume of the interrupted mowing: [engine] must be re-prepared from the saved preview.
@@ -381,7 +420,70 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     fun resumeRobotRoute(engine: MowingSimulation, skipTo: MissionResume? = null): Boolean {
         val checkpoint = state.value.missionCheckpoint
         if (checkpoint == null) { update { it.copy(robotRoute = it.robotRoute.copy(status = tr("Start refused: no mowing to resume", "Départ refusé : aucune tonte à reprendre"))) }; return false }
-        return startRoute(engine, checkpoint.cutting, checkpoint.heightMm, RouteIntent.FOLLOW, checkpoint, skipTo)
+        return startOrDriveIn { startRoute(engine, checkpoint.cutting, checkpoint.heightMm, RouteIntent.FOLLOW, checkpoint, skipTo) }
+    }
+
+    private var backInsideJob: Job? = null
+
+    /**
+     * Where to drive the robot before a start: it stopped beyond its task area (self-check 25 with the bumper and lift
+     * clear, [OffMapLatch]), so the robot refuses to work. Null when the robot is inside, or nowhere inside is found.
+     */
+    private fun offMapTarget(): Point? {
+        val t = state.value.telemetry
+        if (t.selfCheck != CollisionLatch.VALUE || t.x == null || t.y == null) return null
+        if (!OffMapLatch.ignored(t.selfCheck, host.guardSensors(t.sensorStatus), beyond = true)) return null
+        return PointPlanner.backInside(state.value.robotMap, Point(t.x, t.y))
+    }
+
+    /**
+     * [start] at once, or, the robot standing beyond its task area, after driving it back inside with blades OFF
+     * ([driveBackInside]). 2026-12-06, user: "instead of showing errors about being outside the area being mowed it
+     * should be auto driven until it is inside again".
+     */
+    private fun startOrDriveIn(start: () -> Boolean): Boolean {
+        val target = offMapTarget() ?: return start()
+        if (backInsideJob?.isActive == true) return false
+        backInsideJob = host.viewModelScope.launch {
+            val failure = driveBackInside(target)
+            if (failure == null) start()
+            else update { it.copy(robotRoute = it.robotRoute.copy(status = tr("Start refused: $failure", "Départ refusé : $failure"))) }
+        }
+        return true
+    }
+
+    /**
+     * Drives the robot, blades OFF, to [target] inside its task area (move to a point, which ignores self-check 25 beyond
+     * the map), then waits for the robot to lift 25. Null once inside and nominal, otherwise why not.
+     */
+    private suspend fun driveBackInside(target: Point): String? {
+        val t = state.value.telemetry
+        event("route_back_inside", tr("Robot beyond its task area: driven back inside before mowing", "Robot hors de sa zone de travail : ramené à l'intérieur avant la tonte"),
+            mapOf("x" to t.x, "y" to t.y, "targetX" to target.x, "targetY" to target.y))
+        host.status(tr("Robot outside the task area: driving it back inside, blades OFF", "Robot hors de la zone de travail : retour à l'intérieur, lames OFF"))
+        host.startPointNavigation(target)
+        if (!state.value.navTest.running) return state.value.navTest.status
+        val began = SystemClock.elapsedRealtime()
+        while (state.value.navTest.running) {
+            if (SystemClock.elapsedRealtime() - began > 180_000L) return tr("drive back inside too long", "retour à l'intérieur trop long")
+            delay(300)
+        }
+        // A finished move clears its saved destination; an interrupted one is not offered for resume.
+        if (state.value.pointResume != null) host.navigation.discardPointResume()
+        val ended = SystemClock.elapsedRealtime()
+        while (SystemClock.elapsedRealtime() - ended < 10_000L) {
+            val live = state.value.telemetry
+            if (SelfCheck.nominal(live.selfCheck) && !PointPlanner.beyondMapped(state.value.robotMap, live.x?.let { x -> live.y?.let { y -> Point(x, y) } })) {
+                event("route_back_inside_done", tr("Robot back inside its task area", "Robot revenu dans sa zone de travail"), mapOf("x" to live.x, "y" to live.y))
+                // Robot state fresh again after the move's own stop.
+                delay(1500)
+                return null
+            }
+            delay(300)
+        }
+        val failure = tr("robot still outside its task area (${state.value.navTest.status})", "robot toujours hors de sa zone de travail (${state.value.navTest.status})")
+        event("route_back_inside_failed", failure)
+        return failure
     }
 
     /** Explicit abandon: the progress is erased, the next mowing starts from the beginning. */
@@ -1787,13 +1889,21 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         }
         var lostLegRecoveries=0
         var linkStallRecoveries=0
+        var cameraPauses=0
         /**
          * Tracking lost by the gateway ([RouteLegLost]): start order lost in a Wi-Fi outage (return at the low
          * threshold on 10-15, 16:15:10) or gateway restarted; robot stopped by it. Same resume as after a trajectory
          * exit, from the real pose and without skipped cutting. Returns the resume edge.
          */
         suspend fun recoverLostLeg(lost: RouteLegLost): Int {
-            if (lost.stall) {
+            if (lost.camera) {
+                check(cameraPauses < CameraStop.MAX_PAUSES) { tr("${lost.message}: ${CameraStop.MAX_PAUSES} camera pauses already done", "${lost.message} : ${CameraStop.MAX_PAUSES} pauses caméra déjà faites") }
+                cameraPauses++
+                event("route_camera_pause",tr("Stopped by the gateway camera: resuming from the robot's real position", "Arrêt par la caméra de la passerelle : reprise depuis la position réelle du robot"),
+                    mapOf("edge" to lost.index,"count" to cameraPauses,"reason" to lost.message,"settleMs" to lost.settleMs))
+                routeStatus(RoutePhase.FOLLOWING,tr("${lost.message} · resuming in ${lost.settleMs / 1000} s", "${lost.message} · reprise dans ${lost.settleMs / 1000} s"))
+                delay(lost.settleMs)
+            } else if (lost.stall) {
                 check(linkStallRecoveries < LinkStall.MAX_RESUMES) { tr("${lost.message}: ${LinkStall.MAX_RESUMES} resumes already done, link too unstable", "${lost.message} : ${LinkStall.MAX_RESUMES} reprises déjà faites, liaison trop instable") }
                 linkStallRecoveries++
                 event("route_link_stall_recovery",tr("Gateway Bluetooth congested, robot stopped: resuming from the robot's real position", "Bluetooth de la passerelle saturé, robot arrêté : reprise depuis la position réelle du robot"),
@@ -2179,6 +2289,105 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     /** Test benches: simulated link treated as the gateway for [DockResume] (resume reserved for the gateway). */
     internal var dockResumeAnyLink = false
     private var dockResumeJob: Job? = null
+
+    private var fieldResumeJob: Job? = null
+    /** Automatic resumes in a row without progress ([TransientResume.streak]) of the mowing [fieldResumeMission]. */
+    private var fieldResumeStreak = 0
+    private var fieldResumeDoneM: Double? = null
+    private var fieldResumeMission = 0L
+
+    /** Automatic resume after a passing fault canceled: pause, STOP by the user (app or robot button), joystick. */
+    internal fun cancelFieldResume(reason: String) {
+        backInsideJob?.cancel(); backInsideJob = null
+        if (fieldResumeJob?.isActive != true) return
+        fieldResumeJob?.cancel(); fieldResumeJob = null
+        update { it.copy(autoResumeStatus = "") }
+        event("field_resume_cancelled", tr("Automatic resume canceled: $reason", "Reprise automatique annulée : $reason"))
+    }
+
+    /**
+     * Mowing interrupted in the field by a passing fault ([TransientResume]): once the link is back and settled, the robot
+     * reporting and still, resume from the saved progress like "Resume". Bounded by [TransientResume.WINDOW_MS] and
+     * [TransientResume.MAX_ATTEMPTS] refusals per interruption, and [TransientResume.MAX_WITHOUT_PROGRESS] resumes in a
+     * row without progress; beyond that the resume is left to the user with an alert.
+     */
+    private fun planFieldResume(engine: MowingSimulation, cause: String) {
+        if (fieldResumeJob?.isActive == true || dockResumeJob?.isActive == true || liftResumeJob?.isActive == true || gatewayUpdating()) return
+        if (userDisconnected) return
+        val checkpoint = state.value.missionCheckpoint ?: return
+        if (checkpoint.startedAt != fieldResumeMission) { fieldResumeMission = checkpoint.startedAt; fieldResumeStreak = 0; fieldResumeDoneM = null }
+        val streak = TransientResume.streak(fieldResumeStreak, fieldResumeDoneM, checkpoint.doneMeters)
+        if (!TransientResume.allowed(streak)) {
+            event("field_resume_refused", tr("No automatic resume: ${TransientResume.MAX_WITHOUT_PROGRESS} resumes in a row without progress", "Pas de reprise automatique : ${TransientResume.MAX_WITHOUT_PROGRESS} reprises de suite sans avancer"),
+                mapOf("cause" to cause, "doneMeters" to checkpoint.doneMeters))
+            alerts.alert(AlertKind.RESUME_FAILED, Severity.WARNING, tr("$cause: the mowing keeps stopping at the same place. Check the robot and the gateway, then resume manually.",
+                "$cause : la tonte s'arrête sans cesse au même endroit. Vérifiez le robot et la passerelle, puis reprenez à la main."))
+            return
+        }
+        fieldResumeStreak = streak; fieldResumeDoneM = checkpoint.doneMeters
+        val mission = checkpoint.startedAt
+        val since = SystemClock.elapsedRealtime()
+        val waiting = tr("$cause · automatic resume once the link is back and the robot is still", "$cause · reprise automatique dès le retour de la liaison, robot immobile")
+        event("field_resume_planned", tr("Passing fault: mowing resumes by itself", "Incident passager : tonte reprise seule"),
+            mapOf("cause" to cause, "streak" to streak, "edge" to checkpoint.edge, "progress" to checkpoint.progress))
+        update { it.copy(autoResumeStatus = waiting) }
+        fieldResumeJob = host.viewModelScope.launch {
+            fun done(text: String) { update { it.copy(autoResumeStatus = "") }; host.status(text) }
+            var attempts = 0
+            var lastRefusal = tr("link or robot not back in time", "liaison ou robot non revenus à temps")
+            var lastRetry = 0L
+            var stillAt: Point? = null
+            var stillSince = 0L
+            delay(TransientResume.SETTLE_MS)
+            while (SystemClock.elapsedRealtime() - since < TransientResume.WINDOW_MS) {
+                delay(500)
+                val now = SystemClock.elapsedRealtime()
+                val s = state.value
+                if (userDisconnected) { event("field_resume_cancelled", tr("Resume canceled: disconnection requested", "Reprise annulée : déconnexion demandée")); done(tr("Automatic resume canceled", "Reprise automatique annulée")); return@launch }
+                if (s.robotRoute.running) { update { it.copy(autoResumeStatus = "") }; return@launch }
+                // The user took the joystick: the robot is theirs, the resume too.
+                if (s.manualActive) { event("field_resume_cancelled", tr("Resume canceled: manual control", "Reprise annulée : commande manuelle")); done(tr("Automatic resume canceled", "Reprise automatique annulée")); return@launch }
+                val current = s.missionCheckpoint
+                if (current == null || current.startedAt != mission) { event("field_resume_cancelled", tr("No mowing to resume (abandoned)", "Aucune tonte à reprendre (abandonnée)")); done(tr("Automatic resume canceled", "Reprise automatique annulée")); return@launch }
+                // Another automatic resume took over (gateway update, lift, dock).
+                if (dockResumeJob?.isActive == true || liftResumeJob?.isActive == true || gatewayUpdating()) { update { it.copy(autoResumeStatus = "") }; return@launch }
+                // Automatic reconnections exhausted: restart the gateway search.
+                if (gatt == null && !closing && s.viaGateway && now - lastRetry >= 5000) { lastRetry = now; host.retryGatewayLink() }
+                val t = s.telemetry
+                val position = if (t.x != null && t.y != null) Point(t.x, t.y) else null
+                val settled = s.ready && gatt != null && !closing && now - readyAt >= TransientResume.LINK_SETTLE_MS && lastTelemetry != 0L &&
+                    now - devicePrevious <= TransientResume.FRESH_REPORT_MS && position != null && !s.mapLoading && current.robotId == s.selected?.address
+                if (!settled) { stillAt = null; lastRefusal = tr("link or robot report not back", "liaison ou rapport du robot non revenus"); continue }
+                if (s.taskStopPending || s.backOffPending || s.unlockPending || bladeOffPending || preparationJob?.isActive == true || queue.size > 4) {
+                    lastRefusal = tr("robot stop still in progress", "arrêt du robot encore en cours"); continue
+                }
+                if (stillAt == null || stillAt.distance(position) > TransientResume.STILL_M) { stillAt = position; stillSince = now; continue }
+                if (now - stillSince < TransientResume.STILL_MS) continue
+                offMapTarget()?.let { target ->
+                    driveBackInside(target)?.let { lastRefusal = it; attempts++; if (attempts >= TransientResume.MAX_ATTEMPTS) break }
+                    stillAt = null; continue
+                }
+                attempts++
+                update { it.copy(autoResumeStatus = "") }
+                if (startRoute(engine, current.cutting, current.heightMm, RouteIntent.FOLLOW, current)) {
+                    alerts.resolve(AlertKind.VISION_STOP, AlertKind.UNEXPECTED_STOP, AlertKind.RESUME_FAILED)
+                    event("field_resume_resumed", tr("Mowing resumed on its own after a passing fault", "Tonte reprise seule après un incident passager"),
+                        mapOf("cause" to cause, "attempt" to attempts, "afterMs" to now - since, "edge" to current.edge, "progress" to current.progress, "streak" to streak))
+                    done(tr("Mowing resumed after: $cause", "Tonte reprise après : $cause"))
+                    return@launch
+                }
+                lastRefusal = state.value.robotRoute.status.removePrefix(tr("Start refused: ", "Départ refusé : "))
+                if (attempts >= TransientResume.MAX_ATTEMPTS) break
+                update { it.copy(autoResumeStatus = waiting) }
+                stillAt = null
+                delay(TransientResume.RETRY_MS)
+            }
+            event("field_resume_failed", tr("Automatic resume impossible after a passing fault", "Reprise automatique impossible après un incident passager"),
+                mapOf("cause" to cause, "attempts" to attempts, "reason" to lastRefusal))
+            done(tr("Automatic resume impossible: $lastRefusal", "Reprise automatique impossible : $lastRefusal"))
+            alerts.alert(AlertKind.RESUME_FAILED, Severity.WARNING, tr("$cause: automatic resume impossible ($lastRefusal). Resume manually.", "$cause : reprise automatique impossible ($lastRefusal). Reprendre à la main."))
+        }
+    }
 
     /**
      * Mowing resume after losing the gateway during the recharge ([DockResume]): link back and stable, robot charging on

@@ -2972,3 +2972,14 @@ Version 1.35.4: with the blades on, "I am supervising the robot" lapses after 30
   verified OFF, unticks the box and the supervision, and says why (`SupervisionLease.BLADES_DURATION_MS`,
   `SupervisionLease.idleMs`). Blades off, the 5 minutes are unchanged. Test:
   `blades on, 30 s without input stops them and unticks the supervision`.
+
+Version 1.36.0: a mowing stopped by a passing fault resumes by itself.
+- 2026-12-06, user: "the mower is mowing out the front and there is a lot of temporary errors it hard fails on, rather
+  than wait and retry". Frontyard, 08:30–09:18: about 30 interruptions, two thirds of them passing faults (9 "Gateway
+  camera: no image for 2.5 s", 2 "No camera image" from the gateway tracking, 3 "Link closed", 3 GATT timeouts, a stale
+  robot report), each resumed by hand within seconds. Such an interruption (`TransientResume.transient`) now waits for
+  the link to be back and settled, the robot reporting and still for 3 s, then resumes from the saved progress like
+  "Resume" (`RouteOrchestrator.planFieldResume`): up to 3 refused starts within 3 minutes, and at most 5 automatic
+  resumes in a row without 2 m of mowing between them, then an alert leaves it to the user. A camera obstacle, contact,
+  protection, pause or STOP is not resumed; STOP, the robot's STOP button, a pause or the joystick cancels the wait.
+  Tests: `TransientResumeTest`.
