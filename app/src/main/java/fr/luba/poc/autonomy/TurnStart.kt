@@ -37,8 +37,15 @@ object TurnStart {
     /** Refusals recovered in one mission. */
     const val MAX_PER_MISSION = 4
 
-    /** A spin on the spot that turned less than [STALL_DEGREES] in [STALL_MS] is blocked ([PivotStall]). */
-    const val STALL_MS = 6_000L
+    /**
+     * A spin on the spot that turned less than [STALL_DEGREES] in [STALL_MS] is stopped and asked again, [STALL_RETRIES]
+     * times, then blocked ([PivotStall]). 2026-12-05, user: rather than waiting 6 s, repeat the request after 3 s, wait
+     * another 3 s, try again, then give up (the robot ignored the spin for 6 s at 13:36:19 and the sync was lost).
+     */
+    const val STALL_MS = 3_000L
+    const val STALL_RETRIES = 2
+    /** Stop held between a stalled spin and the spin asked again: the turn restarts from standstill ([limit] ramp). */
+    const val STALL_PAUSE_MS = 400L
     const val STALL_DEGREES = 10.0
     private val BLOCKED_MARKERS = listOf("Turn blocked", "Rotation bloquée")
 
@@ -47,8 +54,8 @@ object TurnStart {
         (reason.contains(CODE.toString()) || BLOCKED_MARKERS.any { reason.contains(it, ignoreCase = true) })
 
     /** Stop reason of a blocked spin on edge [edge] (numbered from 1). */
-    fun blocked(edge: Int): String = tr("Turn blocked: heading unchanged for ${STALL_MS / 1000} s while spinning on the spot (edge $edge)",
-        "Rotation bloquée : cap inchangé depuis ${STALL_MS / 1000} s en pivot sur place (arête $edge)")
+    fun blocked(edge: Int): String = tr("Turn blocked: no rotation in ${STALL_RETRIES + 1} tries of ${STALL_MS / 1000} s spinning on the spot (edge $edge)",
+        "Rotation bloquée : aucune rotation en ${STALL_RETRIES + 1} essais de ${STALL_MS / 1000} s en pivot sur place (arête $edge)")
 
     /**
      * Rotation set point [angular] [sinceStartMs] after the first motion command of a range: progressive over [RAMP_MS],
@@ -109,16 +116,32 @@ object TurnStart {
  * pivot never counted as "no progress", so the tracking went on forever, silently. Fed with every motion command and
  * the heading measured by the robot.
  */
-class PivotStall(private val windowMs: Long = TurnStart.STALL_MS, private val minDegrees: Double = TurnStart.STALL_DEGREES) {
+class PivotStall(private val windowMs: Long = TurnStart.STALL_MS, private val minDegrees: Double = TurnStart.STALL_DEGREES,
+                 private val retries: Int = TurnStart.STALL_RETRIES) {
+    enum class Verdict { TURNING, RETRY, BLOCKED }
+
     private var since = -1L
     private var startHeading = 0.0
+    private var stalls = 0
 
-    /** True once a spin on the spot ([linear] 0, [angular] not 0) has turned less than [minDegrees] for [windowMs]. */
-    fun update(now: Long, linear: Int, angular: Int, heading: Double?): Boolean {
-        if (linear != 0 || angular == 0 || heading == null || !heading.isFinite()) { since = -1L; return false }
-        if (since < 0 || turned(startHeading, heading) >= minDegrees) { since = now; startHeading = heading; return false }
-        return now - since >= windowMs
+    /**
+     * [Verdict.RETRY] each time a spin on the spot ([linear] 0, [angular] not 0) has turned less than [minDegrees] for
+     * [windowMs], up to [retries] times (the caller stops, then asks the spin again), [Verdict.BLOCKED] the next time.
+     * A rotation of [minDegrees], or a drive forwards, starts again from no stall.
+     */
+    fun update(now: Long, linear: Int, angular: Int, heading: Double?): Verdict {
+        if (linear != 0) stalls = 0
+        if (linear != 0 || angular == 0 || heading == null || !heading.isFinite()) { since = -1L; return Verdict.TURNING }
+        if (since < 0) { since = now; startHeading = heading; return Verdict.TURNING }
+        if (turned(startHeading, heading) >= minDegrees) { since = now; startHeading = heading; stalls = 0; return Verdict.TURNING }
+        if (now - since < windowMs) return Verdict.TURNING
+        if (stalls >= retries) return Verdict.BLOCKED
+        stalls++; since = -1L
+        return Verdict.RETRY
     }
+
+    /** Stalls asked again so far in the current spin. */
+    val retried: Int get() = stalls
 
     private fun turned(a: Double, b: Double): Double = abs(((b - a) % 360 + 540) % 360 - 180)
 }

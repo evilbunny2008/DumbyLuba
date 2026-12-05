@@ -54,14 +54,33 @@ class TurnStartTest {
     @Test fun aSpinThatDoesNotTurnIsReportedAsABlockedTurn() {
         val stall = PivotStall()
         var t = 0L
-        var blocked = false
-        while (t <= TurnStart.STALL_MS + 200) { blocked = stall.update(t, 0, -200, 168.4); if (blocked) break; t += 200 }
-        assertTrue("blocked after ${t} ms", blocked && t >= TurnStart.STALL_MS)
+        val verdicts = mutableListOf<Pair<Long, PivotStall.Verdict>>()
+        while (t <= 20_000L) {
+            val v = stall.update(t, 0, -200, 168.4)
+            if (v != PivotStall.Verdict.TURNING) verdicts += t to v
+            if (v == PivotStall.Verdict.BLOCKED) break
+            t += 200
+        }
+        // 2026-12-05, user: asked again after 3 s, again 3 s later, given up after the third 3 s.
+        assertEquals(listOf(PivotStall.Verdict.RETRY, PivotStall.Verdict.RETRY, PivotStall.Verdict.BLOCKED), verdicts.map { it.second })
+        assertTrue("first retry at ${verdicts[0].first} ms", verdicts[0].first in TurnStart.STALL_MS..TurnStart.STALL_MS + 400)
+        assertTrue("given up at ${verdicts[2].first} ms", verdicts[2].first in 3 * TurnStart.STALL_MS..3 * TurnStart.STALL_MS + 1000)
         assertTrue(TurnStart.refused(TurnStart.blocked(1)))
         // Turning normally, or driving, never trips it; across north too.
         val turning = PivotStall()
-        assertFalse((0..100).any { i -> turning.update(i * 200L, 0, 300, (355.0 + i * 3) % 360) })
+        assertFalse((0..100).any { i -> turning.update(i * 200L, 0, 300, (355.0 + i * 3) % 360) != PivotStall.Verdict.TURNING })
         val driving = PivotStall()
-        assertFalse((0..100).any { i -> driving.update(i * 200L, 120, 0, 90.0) })
+        assertFalse((0..100).any { i -> driving.update(i * 200L, 120, 0, 90.0) != PivotStall.Verdict.TURNING })
+    }
+
+    /** A spin that turns after being asked again starts afresh: a later stall gets its retries again. */
+    @Test fun aSpinThatTurnsAfterARetryGetsItsRetriesBack() {
+        val stall = PivotStall()
+        var t = 0L
+        while (stall.update(t, 0, -200, 90.0) != PivotStall.Verdict.RETRY) t += 200
+        assertEquals(1, stall.retried)
+        t += 200; stall.update(t, 0, -200, 90.0)
+        t += 200; stall.update(t, 0, -200, 70.0)
+        assertEquals(0, stall.retried)
     }
 }

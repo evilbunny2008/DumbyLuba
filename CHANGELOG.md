@@ -2759,3 +2759,10 @@ Version 1.34.11: Pause / Resume on the sync screen.
   Resume drives the rest from where it stopped (refused, naming the distance, if the robot is no longer on the line).
   Paused on the way to an outline, the drive controls come back; paused while recording they stay hidden, as moving the
   mower would be recorded. Test: `aPausedOutlineResumesFromWhereTheRobotStopped`.
+
+Version 1.34.12: a spin on the spot the robot ignores is asked again twice before giving up.
+- 2026-12-05, user: rather than waiting 6 s for a turn on the spot that does not happen, repeat the request after 3 s,
+  wait another 3 s, try again, then give up. `PivotStall` now answers RETRY after 3 s without 10° of rotation: the
+  tracking (gateway `LegRunner` and pilot `RouteOrchestrator`) stops for 0.4 s, logs `route_turn_retry`, and starts the
+  spin again from standstill with its ramp. After the third 3 s without rotation the turn is given up as before ("Turn
+  blocked"). A spin that turns, or a drive forwards, gets its retries back. Tests in `TurnStartTest`.

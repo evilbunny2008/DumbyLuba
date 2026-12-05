@@ -526,7 +526,18 @@ class LegRunner(
                 val linear = command.linear
                 if (motionStart < 0 && (linear != 0 || command.angular != 0)) motionStart = now
                 val angular = TurnStart.limit(command.angular, now - motionStart, spec.gentleStart)
-                check(!pivotStall.update(now, linear, angular, reportedHeading)) { TurnStart.blocked(follower.index + 1) }
+                when (pivotStall.update(now, linear, angular, reportedHeading)) {
+                    PivotStall.Verdict.BLOCKED -> error(TurnStart.blocked(follower.index + 1))
+                    PivotStall.Verdict.RETRY -> {
+                        // Spin ignored for 3 s: stopped, then asked again from standstill (ramp restarted).
+                        env.event("route_turn_retry", tr("No rotation for ${TurnStart.STALL_MS / 1000} s: spin asked again (${pivotStall.retried}/${TurnStart.STALL_RETRIES})",
+                            "Aucune rotation depuis ${TurnStart.STALL_MS / 1000} s : pivot redemandé (${pivotStall.retried}/${TurnStart.STALL_RETRIES})"),
+                            mapOf("edge" to follower.index + 1, "x" to position.x, "y" to position.y, "heading" to reportedHeading))
+                        env.send(commands.movement(0, 0), "ROUTE_TURN_RETRY"); reckoning.sent(now, 0, 0); env.delay(TurnStart.STALL_PAUSE_MS)
+                        motionStart = -1L; progressAt = env.now(); continue
+                    }
+                    PivotStall.Verdict.TURNING -> {}
+                }
                 if (linear == 0) progressAt = now
                 check(now - progressAt < 15000) { tr("No progress for 15 s (edge ${follower.index + 1})", "Absence de progression depuis 15 s (arête ${follower.index + 1})") }
                 check(now - begin < budgetMs) { tr("Range too long: %.0f m not covered in %d s", "Plage trop longue : %.0f m non parcourus en %d s").format(meters, budgetMs / 1000) }
