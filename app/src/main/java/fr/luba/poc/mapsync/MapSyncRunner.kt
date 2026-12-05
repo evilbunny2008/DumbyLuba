@@ -114,7 +114,8 @@ data class MapSyncRun(
  * former element deleted (replacement), corrections removed from the phone. Stops at the first failure: the robot
  * stops, a recording in progress is abandoned, the elements already done stay in the robot.
  */
-class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineScope, private val now: () -> Long = System::currentTimeMillis) {
+class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineScope, private val now: () -> Long = System::currentTimeMillis,
+                    private val turnRetryWaitMs: Long = TURN_RETRY_WAIT_MS) {
     private val mutable = MutableStateFlow(MapSyncRun())
     val state: StateFlow<MapSyncRun> = mutable.asStateFlow()
     private var job: Job? = null
@@ -342,7 +343,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             attempt++
             port.log("map_sync_turn_retry", tr("Turn refused by the robot (-2804): tried again ($attempt/$TURN_RETRIES)",
                 "Virage refusé par le robot (-2804) : nouvel essai ($attempt/$TURN_RETRIES)"), mapOf("attempt" to attempt))
-            delay(TURN_RETRY_WAIT_MS)
+            delay(turnRetryWaitMs)
             result = move()
         }
         return result

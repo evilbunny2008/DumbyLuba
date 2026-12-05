@@ -122,7 +122,7 @@ class MapSyncRunnerTest {
     }
 
     private fun runToEnd(robot: FakeRobot, keys: Set<String>? = null): MapSyncRun = runBlocking {
-        val runner = MapSyncRunner(robot, this)
+        val runner = MapSyncRunner(robot, this, turnRetryWaitMs = 10)
         val chosen = keys ?: robot.differences().map { it.key }.toSet()
         runner.start(chosen)
         withTimeout(5000) { while (runner.state.value.running) delay(5) }

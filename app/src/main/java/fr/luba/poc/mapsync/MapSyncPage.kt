@@ -133,7 +133,8 @@ fun MapSyncPage(robot: RobotBle, state: RobotUi, onClose: () -> Unit) {
         minOf(PathFollower.linearFor(state.trajectorySpeedPercent), MapSyncPlanner.TRACE_LINEAR) * MM_PER_UNIT / 1000.0, robotPoint, state.telemetry.heading,
         state.navTest.trail.map { Point(it.x, it.y) }.takeIf { run.phase == SyncPhase.RECORDING }.orEmpty(),
         onClose, onStart = { robot.mapSync.start(it) }, onStop = { robot.mapSync.stop() }, onReset = { robot.mapSync.reset() },
-        onDelete = { robot.mapSync.delete(it) }, onExact = { item, on -> item.shapeId?.let { robot.setMapSyncExact(it, on) } })
+        onDelete = { robot.mapSync.delete(it) }, onExact = { item, on -> item.shapeId?.let { robot.setMapSyncExact(it, on) } },
+        driveControls = { fr.luba.poc.manual.CorrectionDrivePanel(robot, state) })
 }
 
 /**
@@ -144,10 +145,12 @@ fun MapSyncPage(robot: RobotBle, state: RobotUi, onClose: () -> Unit) {
 @Composable
 fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: MapSyncRun, refusal: String?, speedMps: Double,
                    robotPoint: Point?, heading: Double?, trail: List<Point>, onClose: () -> Unit, onStart: (Set<String>) -> Unit,
-                   onStop: () -> Unit, onReset: () -> Unit, onDelete: (MapShape) -> Unit = {}, onExact: (SyncItem, Boolean) -> Unit = { _, _ -> }) {
+                   onStop: () -> Unit, onReset: () -> Unit, onDelete: (MapShape) -> Unit = {}, onExact: (SyncItem, Boolean) -> Unit = { _, _ -> },
+                   driveControls: (@Composable () -> Unit)? = null) {
     val colors = MammotionColors
     var confirm by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<MapShape?>(null) }
+    var driveOpen by remember { mutableStateOf(false) }
     val shown: List<SyncItem> = if (run.items.isNotEmpty()) run.items.map { it.item } else items.orEmpty()
     val chosen = items.orEmpty().filter { it.possible && it.key !in MapSyncScreen.excluded }
 
@@ -162,6 +165,16 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
             }
         }
         SyncMap(map, shown, run, MapSyncScreen.focused, robotPoint, heading, trail, Modifier.fillMaxWidth().height(260.dp).padding(horizontal = 12.dp))
+        // Move the robot and try again without leaving the page (2026-12-05, user: tiresome going in and out of screens).
+        // Out of the scrolling column, whose scroll would fight the forward / reverse joystick; hidden while a sync drives.
+        if (driveControls != null && !run.running) Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryPillButton(if (driveOpen) tr("Hide the drive controls", "Masquer les commandes") else tr("Drive the mower", "Piloter le robot"),
+                { driveOpen = !driveOpen }, Modifier.fillMaxWidth().testTag("sync-drive"))
+            if (driveOpen) Surface(shape = MaterialTheme.shapes.large, color = colors.Surface, shadowElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { driveControls() }
+            }
+        }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp).widthIn(max = 720.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (run.phase != SyncPhase.IDLE) RunPanel(run, onStop = onStop, onReset = onReset)

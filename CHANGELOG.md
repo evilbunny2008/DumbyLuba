@@ -2727,3 +2727,9 @@ Version 1.34.6: a turn the robot refuses (-2804) on the way to the outline is tr
   refused 50-60 ms after the first command: not the link, not a stall. The command timestamps are not it either (robot
   clock 2.3 s behind the pilot's, near the gateway's). The sync now tries the move to the start and the join again,
   after 3 s, up to twice (`MapSyncRunner.retryRefusedTurn`, test `aRefusedTurnOnTheWayToTheStartIsTriedAgain`).
+
+Version 1.34.7: manual controls on the sync page.
+- 2026-12-05, user: it is tiresome going in and out of screens to move the robot and try again. "Drive the mower" under
+  the sync map opens the compact joysticks of the map correction editor (`CorrectionDrivePanel`: supervision ticked,
+  releasing both joysticks stops the robot), out of the scrolling list so its scroll does not fight the joystick. Hidden
+  while a sync drives the robot.
