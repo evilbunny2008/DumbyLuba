@@ -131,12 +131,20 @@ object RobotRoute {
                 return p
             }
         }
-        if (!physical.supportsPivot(start)) return null
-        for (distance in listOf(0.3,0.5,0.75,1.0,1.5,2.0)) for (step in 0 until 24) {
+        // A full spin where it stands, or else (beside an edge, 2026-12-05 23:3x: robot 14 cm inside the tip of a zone
+        // it had just recorded) only the turn towards the escape, which sweeps part of the circle.
+        val spins = physical.supportsPivot(start)
+        val known = heading != null && heading.isFinite()
+        if (!spins && !known) return null
+        for (distance in listOf(0.2,0.3,0.5,0.75,1.0,1.5,2.0)) for (step in 0 until 24) {
             val direction = step*15.0
             val rad = Math.toRadians(direction)
             val p = Point(start.x+distance*cos(rad),start.y+distance*sin(rad))
-            if (!routes.safe(p,p) || !routes.supportsPivot(p) || !physical.safe(start,p)) continue
+            if (!routes.safe(p,p) || !routes.supportsPivot(p)) continue
+            // A centre closer to the edge than half a chassis fails the centre check whatever the move: the chassis
+            // sweeps of the turn and of the translation decide alone.
+            if (spins && !physical.safe(start,p)) continue
+            if (!spins && physical.motionCollision(RobotPose(start,heading!!),RobotPose(start,direction)) != null) continue
             if (physical.motionCollision(RobotPose(start,direction),RobotPose(p,direction)) != null) continue
             return p
         }
