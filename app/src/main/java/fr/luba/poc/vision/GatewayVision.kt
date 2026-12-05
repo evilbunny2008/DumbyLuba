@@ -139,6 +139,8 @@ object GatewayVision {
     @Volatile var knownDiscs: List<KnownDiscs.Disc> = emptyList()
     /** Detections of furniture already planned round, since the app started (shown on the gateway). */
     @Volatile var plannedSkipped = 0L
+    /** Detections ignored because they stood beside the route ahead ([PathAhead]). */
+    @Volatile var besideSkipped = 0L
         private set
     private val track = MotionTrack()
 
@@ -194,10 +196,19 @@ object GatewayVision {
         if (here != null) track.add(here, now)
         val moving = if (here == null || track.moving(now)) detections else emptyList()
         val discs = knownDiscs
-        val seen = if (discs.isEmpty() || moving.isEmpty()) moving else {
+        val planned = if (discs.isEmpty() || moving.isEmpty()) moving else {
             val h = heading()
             moving.filterNot { ObstacleRules.blocking(it) && KnownDiscs.planned(it, discs, here, h, RobotEnvelope.active.frontM) }
                 .also { if (it.size < moving.size) plannedSkipped += moving.size - it.size }
+        }
+        // Beside the route rather than on it ([PathAhead], 2026-12-05 15:44: the parked car on the left, the route turning
+        // right): not a reason to stop. Without a known route or position, every object in the band ahead stops as before.
+        val route = PathAhead.points
+        val h = heading()
+        val seen = if (here == null || h == null || route.size < 2 || planned.isEmpty()) planned else {
+            val envelope = RobotEnvelope.active
+            planned.filterNot { ObstacleRules.blocking(it) && PathAhead.beside(it, here, h, envelope.frontM, envelope.halfWidthM, route) }
+                .also { if (it.size < planned.size) besideSkipped += planned.size - it.size }
         }
         when (val decision = watch.frame(seen, frameAt, now)) {
             ObstacleWatch.Decision.None -> Unit

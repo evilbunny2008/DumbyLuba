@@ -1,5 +1,6 @@
 package fr.luba.poc.autonomy
 
+import fr.luba.poc.vision.PathAhead
 import fr.luba.poc.diagnostics.HeightSequence
 import fr.luba.poc.diagnostics.MotionProgressGuard
 import fr.luba.poc.diagnostics.NavSafety
@@ -115,6 +116,7 @@ class LegRunner(
     /** Follows the route from [LegSpec.from] to the end; the outcome of a safety stop is a FAILED [LegResult]. */
     suspend fun run(): LegResult {
         require(spec.from in path.indices) { tr("Start edge ${spec.from} outside the route of ${path.size} edges", "Arête de départ ${spec.from} hors du trajet de ${path.size} arêtes") }
+        PathAhead.points = emptyList()
         return try {
             if (spec.dockExit) return exitDock()
             val reached = followAll(spec.from)
@@ -133,6 +135,8 @@ class LegRunner(
         } catch (failure: IllegalArgumentException) {
             // Missing or invalid robot data (position, heading, state absent): same handling as a refused check.
             failed(tr("Invalid robot data: ${failure.message ?: failure.javaClass.simpleName}", "Donnée robot invalide : ${failure.message ?: failure.javaClass.simpleName}"))
+        } finally {
+            PathAhead.points = emptyList()
         }
     }
 
@@ -483,6 +487,8 @@ class LegRunner(
                     PathFollower.angularLimit(speedPercent), reckoning.degreesPerUnit, reckoning.metersPerUnit,
                     RangeArrival.APPROACH_MIN_LINEAR, follower.deviation(position), reckoning.rotationCalibrated)
                 index = follower.index
+                // Route ahead for the gateway camera: an object beside it is no reason to stop ([PathAhead]).
+                PathAhead.points = PathAhead.ahead(position, (follower.index until to).map { path[it].b })
                 if (follower.index != previousIndex) showIndex(follower.index)
                 val edge = path[follower.index]
                 // Return to base: drift tolerated up to 1 m, chassis inside the safe surface and outside the base zone.

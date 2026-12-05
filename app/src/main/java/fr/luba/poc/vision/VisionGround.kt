@@ -43,6 +43,16 @@ object VisionGround {
 
     data class Spot(val center: Point, val radiusM: Double, val distanceM: Double)
 
+    /** Ground distance from the camera to the near (bottom) edge of [detection], or null when too close to the horizon. */
+    fun groundDistance(detection: Detection): Double? {
+        val below = detection.bottom - ObstacleRules.HORIZON
+        if (below <= 0.02) return null
+        return (CAMERA_HEIGHT_M * fy / below).coerceIn(MIN_DISTANCE_M, MAX_DISTANCE_M)
+    }
+
+    /** Metres of ground across the whole frame width at [distanceM] from the camera. */
+    fun metresAcross(distanceM: Double): Double = distanceM / fx
+
     /**
      * Ground spot of [detection] seen from a robot at [robot] heading [headingDeg] (map convention, degrees anticlockwise
      * from +x), its front bumper [bumperM] ahead of the reference point. Null when the box does not reach below the

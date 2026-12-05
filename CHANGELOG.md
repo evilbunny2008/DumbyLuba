@@ -2789,3 +2789,10 @@ Version 1.34.16: "Set the station here" also in the Charging station dialog.
   a minute after docking (14:35:16-14:36:16, 14:52:38-14:53:38), so the protection panel that carried it was gone.
   The map's Charging station dialog now offers "Set the station here" whenever the robot is on its station; its
   progress and result have their own status (`stationResetStatus`).
+
+Version 1.34.17: the gateway camera no longer stops for an object beside the route.
+- 2026-12-05 15:44, map sync of "Zone": the camera stopped the mower for the parked car on the left of the frame while
+  the route turned right, away from it; user: it had already gone past where it would have collided. The gateway leg
+  (`LegRunner`) publishes its route ahead (2.5 m, `PathAhead`); a stopping object placed on the ground from its box
+  (near edge, 0.5 m deep, across its width) that stays half a width + 10 cm away from that route is ignored. No known
+  route or position: every object in the band ahead stops as before. Tests: `PathAheadTest`.
