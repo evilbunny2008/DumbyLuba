@@ -59,42 +59,76 @@ class RobotBleManuelTest {
         bench.ble.stopManual()
     }
 
-    /** 2026-12-01: "Mow while driving" on the manual control page. */
-    @Test fun `mow while driving, blades on only in manual mowing mode, verified OFF on release`() {
+    /**
+     * 2026-12-01: "Mow while driving" on the manual control page. 2026-12-06: the blades start at the tick and stay on
+     * across joystick releases; unticking gives the verified OFF.
+     */
+    @Test fun `mow while driving, blades on from the tick until unticked, verified OFF`() {
         bench.connect()
+        fr.luba.poc.manual.SupervisionLease.shared.set(true)
+        val since = bench.now
         bench.ble.setManualMowing(true)
         assertTrue(bench.state.manualMowing)
-        val since = bench.now
-        bench.ble.beginManualGesture()
-        assertTrue(hold(300, 0, 3000))
-        assertTrue("Blades on while driving: ${bench.labelsSince(since)}", bench.sim.bladesOn)
+        bench.until(3000, "blades on without touching the joysticks") { bench.sim.bladesOn }
         // Manual mowing mode before the discs, never the other way round.
         val labels = bench.labelsSince(since)
         assertTrue(labels.toString(), labels.indexOf("manual") in 0 until labels.indexOf("blades-on"))
+        bench.ble.beginManualGesture()
+        assertTrue(hold(300, 0, 2000))
         assertTrue("The robot moves forward", bench.sim.speed > 0.2)
-        bench.ble.stopManual()
+        bench.ble.stopManual(keepBlades = true)
+        bench.advance(3000)
+        assertEquals("Released: the robot stops", 0.0, bench.sim.speed, 0.005)
+        assertTrue("Released: the blades keep turning", bench.sim.bladesOn)
+        assertTrue(bench.state.manualMowing)
+        // Driving again with the blades still on.
+        bench.ble.beginManualGesture()
+        assertTrue(hold(300, 0, 1000))
+        assertTrue(bench.sim.bladesOn)
+        bench.ble.stopManual(keepBlades = true)
+        bench.ble.setManualMowing(false)
         bench.until(6000, "blades OFF confirmed") { !bench.sim.bladesOn && !bench.ble.bladeOffPending }
-        bench.advance(2000)
-        assertEquals(0.0, bench.sim.speed, 0.005)
-        assertTrue(bench.sim.labelsSince(since).contains("stop"))
+        assertFalse(bench.state.manualMowing)
         assertEquals("Blade OFF confirmed: no STOP for an unconfirmed OFF", null, bench.state.manualError)
         // Unticked: driving again leaves the blades off.
-        bench.ble.setManualMowing(false)
         val again = bench.now
         bench.ble.beginManualGesture()
         assertTrue(hold(300, 0, 2000))
         assertTrue(bench.labelsSince(again).none { it == "blades-on" })
         bench.ble.stopManual()
+        fr.luba.poc.manual.SupervisionLease.shared.set(false)
+    }
+
+    @Test fun `the STOP button ends mow while driving too`() {
+        bench.connect()
+        fr.luba.poc.manual.SupervisionLease.shared.set(true)
+        bench.ble.setManualMowing(true)
+        bench.until(3000, "blades on") { bench.sim.bladesOn }
+        bench.ble.stopManual("Manual stop")
+        bench.until(6000, "blades OFF confirmed") { !bench.sim.bladesOn && !bench.ble.bladeOffPending }
+        assertFalse(bench.state.manualMowing)
+        fr.luba.poc.manual.SupervisionLease.shared.set(false)
     }
 
     @Test fun `mow while driving refused with a low battery`() {
         bench.connect()
-        bench.sim.battery = 25.0
+        fr.luba.poc.manual.SupervisionLease.shared.set(true)
+        bench.sim.battery = 12.0
         bench.advance(1500)
         bench.ble.setManualMowing(true)
-        bench.ble.beginManualGesture()
-        assertFalse(bench.ble.manualInput(300, 0))
-        assertTrue("${bench.state.manualError}", bench.state.manualError?.contains("30") == true)
+        assertFalse(bench.state.manualMowing)
+        assertTrue("${bench.state.manualError}", bench.state.manualError?.contains("15") == true)
+        bench.advance(1500)
+        assertTrue(bench.sim.trace.none { it.second == "blades-on" })
+        fr.luba.poc.manual.SupervisionLease.shared.set(false)
+    }
+
+    @Test fun `mow while driving needs the supervision ticked`() {
+        bench.connect()
+        fr.luba.poc.manual.SupervisionLease.shared.set(false)
+        bench.ble.setManualMowing(true)
+        assertFalse(bench.state.manualMowing)
+        bench.advance(1500)
         assertTrue(bench.sim.trace.none { it.second == "blades-on" })
     }
 

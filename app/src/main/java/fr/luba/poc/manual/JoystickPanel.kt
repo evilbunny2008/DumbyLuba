@@ -39,7 +39,7 @@ fun JoystickPanel(robot: RobotBle, state: RobotUi, belowControls: @Composable ()
     SettingsGroup(title = tr("Preparation", "Préparation")) {
         LubaCheckRow(title = tr("I am supervising the robot", "Je supervise le robot"), checked = drive.confirmed, onCheckedChange = { drive.confirmed = it }, enabled = !drive.held)
         LubaCheckRow(title = tr("Mow while driving (blades on)", "Tondre en pilotant (lames en marche)"), checked = state.manualMowing,
-            onCheckedChange = robot::setManualMowing, enabled = !drive.held && !state.manualActive)
+            onCheckedChange = robot::setManualMowing, enabled = state.manualMowing || drive.confirmed)
         SliderRow(tr("Maximum speed", "Vitesse maximale"), drive.speed, { drive.speed = it }, valueRange = 10f..100f,
             valueLabel = "${drive.speedPercent} % · ≈ ${String.format(I18n.locale, "%.1f", Joystick.estimatedLinearMps(drive.speedPercent))} m/s", enabled = !drive.held)
     }

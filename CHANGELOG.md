@@ -2949,3 +2949,8 @@ Version 1.35.1: a robot left beside the edge of a narrow zone can start mowing f
   the nearest spot where the robot can spin (here 13.5° right, then 0.5 m), and starts its search at 0.2 m. The centre
   check of that escape is left to the chassis sweeps, since a centre closer to the edge than half a chassis always
   fails it. Test: `StartBesideEdgeTest`.
+
+Version 1.35.2: mowing while driving down to 15 % battery.
+- 2026-12-05, user: change the 30 % limit for manual mowing to 15 %. "Mow while driving" (blades on with the joysticks)
+  is now refused, and its blades stopped, at 15 % or below (`ManualDrive.BLADE_BATTERY_FLOOR`, was 30 %). The joystick
+  with blades stopped keeps its 5 % floor; the blade test keeps 30 %.

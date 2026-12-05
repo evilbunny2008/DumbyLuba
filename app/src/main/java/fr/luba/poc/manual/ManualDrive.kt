@@ -62,7 +62,7 @@ class ManualDrive internal constructor(private val robot: RobotBle, initialSpeed
         else { turn = if (pressed) value else 0f; rightHeld = pressed }
         // The other finger stays independent.
         if (!pressed) {
-            if (!leftHeld && !rightHeld) robot.stopManual(tr("Both joysticks released", "Deux joysticks relâchés"))
+            if (!leftHeld && !rightHeld) robot.stopManual(tr("Both joysticks released", "Deux joysticks relâchés"), keepBlades = true)
             else if (!rejected && !sendInput()) rejected = true
         }
     }
@@ -111,8 +111,8 @@ fun rememberManualDrive(robot: RobotBle, state: RobotUi): ManualDrive {
                     if (!drive.sendInput()) { drive.rejected = true; break }
                     delay(100)
                 }
-            } finally { robot.stopManual(tr("Control interrupted / joysticks released", "Pilotage interrompu / joysticks relâchés")) }
-        } else robot.stopManual(tr("Joysticks inactive", "Joysticks inactifs"))
+            } finally { robot.stopManual(tr("Control interrupted / joysticks released", "Pilotage interrompu / joysticks relâchés"), keepBlades = true) }
+        } else robot.stopManual(tr("Joysticks inactive", "Joysticks inactifs"), keepBlades = true)
     }
     // Camera stream requested while a control screen is open (the view can be hidden).
     DisposableEffect(Unit) {

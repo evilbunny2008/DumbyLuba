@@ -72,8 +72,8 @@ internal class ManualDrive(private val host: RobotBle) {
      */
     internal companion object {
         const val JOYSTICK_BATTERY_FLOOR = 5
-        /** Blades on while driving: same floor as the blade test ([BladeController]). */
-        const val BLADE_BATTERY_FLOOR = 30
+        /** Blades on while driving. 30 % (the blade test's floor, [BladeController]) until 2026-12-05 (user: 15 %). */
+        const val BLADE_BATTERY_FLOOR = 15
     }
 
     private var manualJob: Job? = null
@@ -119,16 +119,92 @@ internal class ManualDrive(private val host: RobotBle) {
 
     /**
      * Blades on while driving (2026-12-01, "Mow while driving"): same sequence as the blade test, manual mowing mode
-     * first, discs only once state 20 is observed, renewed every 500 ms; on release or any stop, the verified blade OFF.
+     * first, discs only once state 20 is observed, renewed every 500 ms. Since 2026-12-06 (user: the blades should spin
+     * up as soon as the box is ticked and stay on; tied to the joystick input they hardly ran at all) they belong to
+     * the tick box ([mowSession]), not to the joystick gesture: releasing the joysticks only stops the wheels. Unticking,
+     * STOP, any guard, leaving the page or the supervision lapsing gives the verified blade OFF.
      */
     private var manualBladesOn = false
+    private var mowJob: Job? = null
+    private val mowing get() = mowJob?.isActive == true
     /** Blades on by "Mow while driving": their running state (1) is expected, any other blade state still stops ([NavTest] mowing rule). */
     private fun expectedBlades(sensors: Int?): Int? =
         if (sensors != null && manualBladesOn && (sensors shr 9) and 7 == 1) sensors and (7 shl 9).inv() else sensors
     fun setManualMowing(on: Boolean) {
-        if (on == state.value.manualMowing || (on && state.value.manualActive)) return
-        update { it.copy(manualMowing = on) }
-        event("manual_mowing", if (on) tr("Mow while driving: on", "Tondre en pilotant : activé") else tr("Mow while driving: off", "Tondre en pilotant : désactivé"))
+        if (on == state.value.manualMowing) return
+        if (!on) { stopMowSession(tr("Mow while driving unticked", "Tondre en pilotant décoché")); return }
+        update { it.copy(manualMowing = true) }
+        event("manual_mowing", tr("Mow while driving: on", "Tondre en pilotant : activé"))
+        try {
+            mowGuard(state.value.telemetry, SystemClock.elapsedRealtime())
+        } catch (error: Exception) {
+            val text = tr("Blades refused: ${error.message}", "Lames refusées : ${error.message}")
+            update { it.copy(manualMowing = false, manualStatus = text) }
+            event("manual_mowing", text); manualFault(text); return
+        }
+        mowJob = host.viewModelScope.launch { mowSession() }
+    }
+
+    /** Conditions for the blades to turn, checked at the tick and every 200 ms while they do. */
+    private fun mowGuard(t: Telemetry, now: Long) {
+        val robotName = state.value.selected?.name
+        check(ModelSupport.motionValidated(robotName)) { tr("Mowing while driving needs a validated model", "Tondre en pilotant demande un modèle validé") }
+        check(fr.luba.poc.manual.SupervisionLease.shared.active) { tr("Tick \"I am supervising the robot\" first (it lapses after 5 minutes without input)",
+            "Cochez d'abord « Je supervise le robot » (expire après 5 minutes sans action)") }
+        check(state.value.ready && !closing && log.healthy) { tr("Link unavailable", "Liaison indisponible") }
+        check(!state.value.taskStopPending && !state.value.robotRoute.running && !state.value.mowing.active && !state.value.navTest.running &&
+            !state.value.teach.running && !state.value.borderFrontal.running && !state.value.campaign.running && !state.value.bladeTestActive &&
+            !state.value.mapLoading && heightTarget == null && (!bladeMayBeOn || manualBladesOn) && !bladeOffPending) {
+            tr("Finish the mission or test in progress", "Terminer la mission ou l'essai en cours") }
+        check((t.battery ?: 0) > BLADE_BATTERY_FLOOR) { tr("Battery ≤$BLADE_BATTERY_FLOOR %", "Batterie ≤$BLADE_BATTERY_FLOOR %") }
+        TeachSafety.tickFailure(if (devicePrevious == 0L) null else now - devicePrevious, t.battery, expectedBlades(t.sensorStatus), JOYSTICK_BATTERY_FLOOR)
+            ?.let { error(it) }
+        check(SelfCheck.joystickAllowed(t.selfCheck) || edgeLatchIgnored(t)) { SelfCheck.refusal(t.selfCheck) }
+        check(!TeachSafety.bumperHealthAlert(host.guardSensors(t.sensorStatus))) {
+            BumperRest.refusal(host.guardSensors(t.sensorStatus), ModelSupport.motionValidated(robotName)) }
+        check(t.robotState in listOf(11, 20)) { tr("Robot not ready (state ${t.robotState})", "Robot non prêt (état ${t.robotState})") }
+    }
+
+    /** Blades kept turning while the box stays ticked: manual mowing mode, then the discs once state 20 is seen, every 500 ms. */
+    private suspend fun mowSession() {
+        var modeAt = 0L
+        try {
+            update { it.copy(manualStatus = tr("Blades starting — untick \"Mow while driving\" to stop them", "Démarrage des lames — décochez « Tondre en pilotant » pour les arrêter")) }
+            while (state.value.manualMowing) {
+                val now = SystemClock.elapsedRealtime(); val t = state.value.telemetry
+                mowGuard(t, now)
+                check(queue.size <= 4) { tr("BLE queue saturated", "File BLE saturée") }
+                if (now >= modeAt) {
+                    val discs = t.robotState == 20
+                    if (discs && !manualBladesOn) { manualBladesOn = true; bladeMayBeOn = true
+                        update { it.copy(manualStatus = tr("Blades on — untick \"Mow while driving\" to stop them", "Lames en marche — décochez « Tondre en pilotant » pour les arrêter")) }
+                        event("manual_blades_on", tr("Mow while driving: blades on", "Tondre en pilotant : lames en marche"), mapOf("heightMm" to host.holdHeightMm())) }
+                    host.send(commands.manualMow(1, if (discs) 1 else 0, host.holdHeightMm()), if (discs) "MANUAL_MOW_KEEPALIVE" else "MANUAL_MOW_MODE", periodic = true)
+                    modeAt = now + 500
+                }
+                delay(200)
+            }
+        } catch (cancel: CancellationException) { throw cancel }
+        catch (error: Exception) {
+            val reason = tr("Blades stopped: ${error.message}", "Lames arrêtées : ${error.message}")
+            mowJob = null
+            if (state.value.manualActive) manualInterrupted(reason) else { stopMowSession(reason); manualFault(reason) }
+        }
+    }
+
+    /** Ends "Mow while driving": the verified blade OFF (or the mode left if the discs never started), box unticked. */
+    private fun stopMowSession(reason: String, sendOff: Boolean = true) {
+        val job = mowJob; mowJob = null
+        val ticked = state.value.manualMowing
+        if (job == null && !ticked && !manualBladesOn) return
+        job?.cancel()
+        update { it.copy(manualMowing = false) }
+        val ready = sendOff && state.value.ready && !closing
+        if (manualBladesOn) {
+            manualBladesOn = false
+            if (ready) { host.purgeQueuedCommands(); host.blades.stopManualBlades(tr("$reason — blades OFF", "$reason — lames OFF"), host.holdHeightMm()) }
+        } else if (job != null && ready && !state.value.manualActive) host.send(commands.manualBlades(false, host.holdHeightMm()), "MANUAL_MOW_EXIT_MODE")
+        event("manual_mowing", tr("Mow while driving: off ($reason)", "Tondre en pilotant : désactivé ($reason)"))
     }
 
     fun manualInput(linear: Int, angular: Int): Boolean {
@@ -144,10 +220,6 @@ internal class ManualDrive(private val host: RobotBle) {
                 !state.value.navTest.running && !state.value.teach.running && !state.value.borderFrontal.running && !state.value.campaign.running &&
                 !state.value.bladeTestActive && !state.value.mapLoading && heightTarget == null &&
                 (!bladeMayBeOn || manualBladesOn) && !bladeOffPending) { tr("Finish the mission or test in progress", "Terminer la mission ou l'essai en cours") }
-            if (state.value.manualMowing && !state.value.manualActive) {
-                check(ModelSupport.motionValidated(state.value.selected?.name)) { tr("Mowing while driving needs a validated model", "Tondre en pilotant demande un modèle validé") }
-                check((t.battery ?: 0) > BLADE_BATTERY_FLOOR) { tr("Battery ≤$BLADE_BATTERY_FLOOR %: mowing while driving refused", "Batterie ≤$BLADE_BATTERY_FLOOR % : tonte en pilotant refusée") }
-            }
             val robotName = state.value.selected?.name
             check(ModelTrial.testAllowed(robotName, SystemClock.elapsedRealtime())) { tr("LUBA 2 required (or model trial armed)", "LUBA 2 requis (ou essai du modèle armé)") }
             // 20: manual mode kept by the previous gesture for bumper detection (released a moment ago).
@@ -169,7 +241,7 @@ internal class ManualDrive(private val host: RobotBle) {
             if (manualJob == null) {
                 val trial = !ModelSupport.motionValidated(robotName)
                 update { it.copy(manualActive = true, manualStatus = if (trial) tr("Model trial: low-speed control — release to stop", "Essai du modèle : pilotage lent — relâchez pour arrêter")
-                    else if (state.value.manualMowing) tr("Mowing while driving — release to stop the robot and the blades", "Tonte en pilotant — relâchez pour arrêter le robot et les lames")
+                    else if (mowing) tr("Mowing while driving — release to stop the robot; untick \"Mow while driving\" to stop the blades", "Tonte en pilotant — relâchez pour arrêter le robot ; décochez « Tondre en pilotant » pour arrêter les lames")
                     else tr("Control active — release to stop", "Pilotage actif — relâchez pour arrêter")) }
                 event("manual_start", tr("Joystick control, blades OFF", "Pilotage joystick, lames OFF"), if (trial) mapOf("modelTrial" to true, "robotName" to robotName,
                     "maxLinear" to ModelTrial.MAX_LINEAR, "maxAngular" to ModelTrial.MAX_ANGULAR) else emptyMap())
@@ -205,13 +277,9 @@ internal class ManualDrive(private val host: RobotBle) {
                                 val sent = drivenCommand(manualCommand, currentTelemetry)
                                 host.send(commands.movement(sent.first, sent.second), "MANUAL_JOYSTICK")
                             }
-                            if (manualBladesOn) check((currentTelemetry.battery ?: 0) > BLADE_BATTERY_FLOOR) { tr("Battery ≤$BLADE_BATTERY_FLOOR %: blades stopped", "Batterie ≤$BLADE_BATTERY_FLOOR % : lames arrêtées") }
-                            if (now >= bumperModeAt && currentTelemetry.robotState in listOf(11, 20) && (!bladeMayBeOn || manualBladesOn)) {
-                                // Mow while driving: discs once the manual mowing mode (20) is observed, never before.
-                                val discs = state.value.manualMowing && currentTelemetry.robotState == 20
-                                if (discs && !manualBladesOn) { manualBladesOn = true; bladeMayBeOn = true
-                                    event("manual_blades_on", tr("Mow while driving: blades on", "Tondre en pilotant : lames en marche"), mapOf("heightMm" to host.holdHeightMm())) }
-                                host.send(commands.manualMow(1, if (discs) 1 else 0, host.holdHeightMm()), if (discs) "MANUAL_MOW_KEEPALIVE" else "MANUAL_BUMPER_MODE", periodic = true)
+                            // Mow while driving: the blade session sends the manual mowing mode itself ([mowSession]).
+                            if (!mowing && now >= bumperModeAt && currentTelemetry.robotState in listOf(11, 20) && !bladeMayBeOn) {
+                                host.send(commands.manualMow(1, 0, host.holdHeightMm()), "MANUAL_BUMPER_MODE", periodic = true)
                                 bumperModeAt = now + 500 }
                             if (now >= errorsAt) { host.send(commands.errorQuery(), "MANUAL_ERRORS", periodic = true); errorsAt = now + 500 }
                             delay(200)
@@ -261,19 +329,28 @@ internal class ManualDrive(private val host: RobotBle) {
     /** Joystick drove in manual mode with blades OFF (bumper detection): left on release. */
     private var manualBumperMode = false
 
-    fun stopManual(reason: String = tr("Joystick released", "Joystick relâché"), sendStop: Boolean = true) {
+    /**
+     * Stops the joystick. [keepBlades]: a plain release of the joysticks, the wheels stop and "Mow while driving" keeps
+     * the blades turning; every other stop (STOP button, guard, leaving the page, link) ends the blades too.
+     */
+    fun stopManual(reason: String = tr("Joystick released", "Joystick relâché"), sendStop: Boolean = true, keepBlades: Boolean = false) {
         manualBlocked = true
         val active = state.value.manualActive
         manualJob?.cancel(); manualJob = null; manualCommand = 0 to 0; retracing = false; retracePivoting = false
+        // Blades on: the verified OFF (OFF, zero speed, fresh OFF state awaited, STOP if not confirmed within 5 s). Without
+        // sendStop the caller's STOP already writes the blade OFF ([RobotBle.requestStop], bladeMayBeOn).
+        val bladesKept = keepBlades && mowing
+        if (!bladesKept) stopMowSession(reason, sendStop)
         if (!active) return
-        update { it.copy(manualActive = false, manualStatus = tr("$reason — stop requested", "$reason — arrêt demandé")) }
-        if (manualBladesOn) {
-            // Blades on: the verified OFF (OFF, zero speed, fresh OFF state awaited, STOP if not confirmed within 5 s). Without
-            // sendStop the caller's STOP already writes the blade OFF ([RobotBle.requestStop], bladeMayBeOn).
-            manualBladesOn = false; manualBumperMode = false
-            if (sendStop && state.value.ready && !closing) { host.purgeQueuedCommands(); host.blades.stopManualBlades(tr("$reason — blades OFF", "$reason — lames OFF"), host.holdHeightMm()) }
-            event("manual_stop", reason); return
+        update { it.copy(manualActive = false, manualStatus = if (bladesKept) tr("$reason — robot stopped, blades still on", "$reason — robot arrêté, lames toujours en marche")
+            else tr("$reason — stop requested", "$reason — arrêt demandé")) }
+        if (bladesKept) {
+            // The manual mowing mode stays (the blade session renews it): zero speed only, no STOP that would end it.
+            if (sendStop && state.value.ready && !closing) { host.purgeQueuedCommands(); host.send(commands.movement(0, 0), "MANUAL_RELEASE_BLADES_ON") }
+            manualBumperMode = false
+            event("manual_stop", reason, mapOf("bladesOn" to true)); return
         }
+        if (bladeMayBeOn && bladeOffPending) { manualBumperMode = false; event("manual_stop", reason); return }
         if (sendStop && state.value.ready && !closing) {
             host.purgeQueuedCommands(); host.send(commands.stop(), "MANUAL_STOP")
             // Leaves the manual mode used for bumper detection (blades already OFF).
