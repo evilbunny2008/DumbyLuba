@@ -23,50 +23,47 @@ class MapSyncExactTest {
         assertThrows(IllegalArgumentException::class.java) { MapSyncPlanner.trace(SyncKind.ZONE, channel) }
     }
 
-    /** A smooth outline is driven on its points, closed. */
+    /** Gentle corners (here 18°) are driven through on the points themselves. */
     @Test fun theExactTraceDrivesThePointsClosed() {
         val round = (0 until 20).map { k -> val a = Math.toRadians(18.0 * k); Point(3 * kotlin.math.cos(a), 3 * kotlin.math.sin(a)) }
         val trace = MapSyncPlanner.exactTrace(round + Point(3.0, 0.001))
-        assertEquals(trace.first(), trace.last())
-        assertTrue(trace.all { kotlin.math.abs(kotlin.math.hypot(it.x, it.y) - 3.0) < 0.04 })
+        assertEquals(round + round.first(), trace)
     }
 
-    /** 2026-12-05 11:42: a sharp corner is curved inside the zone, never pivoted on a point of the edge. */
-    @Test fun sharpCornersAreCurvedInsideWithoutPivots() {
-        Geometry.useRobot("Yuka-MNLKJ5Z6")
+    /** 2026-12-05: the points are kept, corners included (user: smoothing every corner costs mowing in the corners). */
+    @Test fun theExactTraceKeepsItsCorners() {
         val square = listOf(Point(0.0, 0.0), Point(5.0, 0.0), Point(5.0, 4.0), Point(0.0, 4.0))
-        val trace = MapSyncPlanner.exactTrace(square)
+        assertEquals(square + square.first(), MapSyncPlanner.exactTrace(square))
+    }
+
+    /** 11:42 and 12:13: only the corner the drive check refused is curved inside, without pivots; the others kept. */
+    @Test fun onlyTheRefusedCornerIsCurvedInside() {
+        Geometry.useRobot("Yuka-MNLKJ5Z6")
+        val square = listOf(Point(0.0, 0.0), Point(5.0, 0.0), Point(5.0, 4.0), Point(0.0, 4.0), Point(0.0, 0.0))
+        val trace = MapSyncPlanner.filleted(square, fr.luba.poc.obstacles.RobotEnvelope.active.turnClearanceM, Point(5.0, 4.0))
         assertEquals(trace.first(), trace.last())
         assertTrue(Point(5.0, 4.0) !in trace)
-        // Inside the points (a few mm of rounding allowed), and no chord turns enough to make the tracking pivot.
+        assertTrue(Point(0.0, 0.0) in trace && Point(5.0, 0.0) in trace && Point(0.0, 4.0) in trace)
         assertTrue(trace.all { it.x in -0.005..5.005 && it.y in -0.005..4.005 })
         val open = trace.dropLast(1)
-        val maxTurn = open.indices.maxOf { i ->
+        val turns = open.indices.map { i ->
             val a = open[(i - 1 + open.size) % open.size]; val b = open[i]; val c = open[(i + 1) % open.size]
             val t = Math.toDegrees(kotlin.math.atan2(b.y - a.y, b.x - a.x) - kotlin.math.atan2(c.y - b.y, c.x - b.x))
-            kotlin.math.abs(((t + 540) % 360) - 180)
+            b to kotlin.math.abs(((t + 540) % 360) - 180)
         }
-        assertTrue("largest turn $maxTurn°", maxTurn < 30.0)
+        assertTrue(turns.filter { (p, _) -> p.distance(Point(5.0, 4.0)) < 1.0 }.all { it.second < 30.0 })
     }
 
-    /**
-     * 12:13, Driveway: an inward corner (and a corner placed as several points a few cm apart) is driven as a bend too,
-     * never more than [MapSyncPlanner.SMOOTH_OUTSIDE_M] outside the points, on ground the chassis covered.
-     */
-    @Test fun inwardCornersAndPointClustersAreBendsJustOutsideThePoints() {
-        val ell = listOf(Point(0.0, 0.0), Point(4.0, 0.0), Point(4.0, 2.0), Point(2.0, 2.0), Point(2.03, 2.05), Point(2.0, 2.12), Point(2.0, 4.0), Point(0.0, 4.0))
-        val trace = MapSyncPlanner.exactTrace(ell)
-        assertTrue(Point(2.0, 2.0) !in trace)
-        val area = org.locationtech.jts.geom.GeometryFactory().let { f -> f.createPolygon((ell + ell.first()).map { org.locationtech.jts.geom.Coordinate(it.x, it.y) }.toTypedArray()) }
-        val worst = trace.maxOf { area.distance(org.locationtech.jts.geom.GeometryFactory().createPoint(org.locationtech.jts.geom.Coordinate(it.x, it.y))) }
-        assertTrue("outside by $worst", worst <= MapSyncPlanner.SMOOTH_OUTSIDE_M + 1e-6)
-        val open = trace.dropLast(1)
-        val maxTurn = open.indices.maxOf { i ->
-            val a = open[(i - 1 + open.size) % open.size]; val b = open[i]; val c = open[(i + 1) % open.size]
-            val t = Math.toDegrees(kotlin.math.atan2(b.y - a.y, b.x - a.x) - kotlin.math.atan2(c.y - b.y, c.x - b.x))
-            kotlin.math.abs(((t + 540) % 360) - 180)
-        }
-        assertTrue("largest turn $maxTurn°", maxTurn < 30.0)
+    @Test fun theRefusedSpotIsReadInBothLanguages() {
+        assertEquals(Point(-4.46, 21.03), MapSyncPlanner.refusedAt("Chassis collision while moving at segment 18 (-4.46 m, 21.03 m)"))
+        assertEquals(Point(1.52, 27.09), MapSyncPlanner.refusedAt("Collision du châssis pendant le virage au segment 63 (1,52 m, 27,09 m)"))
+        assertEquals(null, MapSyncPlanner.refusedAt("Route outside the safe surface"))
+    }
+
+    /** A concave corner stays on its point: curving it would leave the zone. */
+    @Test fun concaveCornersAreKept() {
+        val ell = listOf(Point(0.0, 0.0), Point(4.0, 0.0), Point(4.0, 2.0), Point(2.0, 2.0), Point(2.0, 4.0), Point(0.0, 4.0))
+        assertTrue(Point(2.0, 2.0) in MapSyncPlanner.exactTrace(ell))
     }
 
     @Test fun theGroundOfAMowerPlacedZoneReachesHalfAChassisBeyondItsPoints() {
@@ -74,8 +71,11 @@ class MapSyncExactTest {
         val ground = MapSyncPlanner.exactGround(channel)
         assertTrue(ground.minOf { it.y } < -0.2 && ground.maxOf { it.y } > 0.58)
         assertTrue(ground.minOf { it.x } < -0.2 && ground.maxOf { it.x } > 4.2)
-        // Half a chassis, not its turning reach: a pivot on the edge must stay refused.
-        assertTrue(ground.minOf { it.y } > -0.3)
+        // At each corner the chassis as it stood there (front overhang beyond the point), not its whole turning circle:
+        // a pivot on the edge must stay refused.
+        assertTrue(ground.minOf { it.y } < -0.4)
+        val area = org.locationtech.jts.geom.GeometryFactory().let { f -> f.createPolygon((ground + ground.first()).map { org.locationtech.jts.geom.Coordinate(it.x, it.y) }.toTypedArray()) }
+        assertTrue(!area.contains(org.locationtech.jts.geom.GeometryFactory().createPoint(org.locationtech.jts.geom.Coordinate(-0.3, -0.3))))
     }
 
     @Test fun onlyTheChosenZonesAreWidenedForTheDriveChecks() {
