@@ -136,6 +136,7 @@ internal class RecoveryActions(private val host: RobotBle) {
         val age = if (devicePrevious == 0L) null else SystemClock.elapsedRealtime() - devicePrevious
         val refusal = StopUnlock.refusal(ui.ready && gatt != null && !closing && log.healthy, busy, age,
             ui.telemetry.selfCheck, host.guardSensors(ui.telemetry.sensorStatus))
+        if (ui.telemetry.selfCheck == SelfCheck.STATION_MOVED) { resetChargingStation(busy); return }
         if (refusal != null) {
             update { it.copy(unlockStatus = tr("Unlock refused: $refusal", "Déverrouillage refusé : $refusal")) }
             event("stop_unlock_refused", refusal, mapOf("selfCheck" to ui.telemetry.selfCheck)); return
@@ -167,6 +168,58 @@ internal class RecoveryActions(private val host: RobotBle) {
                 tr("The robot stays locked (self-check ${t.selfCheck ?: "missing"}): it does not accept remote unlocking. ${StopUnlock.physical(t.selfCheck)}.", "Le robot reste verrouillé (self-check ${t.selfCheck ?: "absent"}) : il n'accepte pas le déverrouillage à distance. ${StopUnlock.physical(t.selfCheck)}.")) }
             event("stop_unlock_failed", tr("Self-check still not nominal after ${StopUnlock.TIMEOUT_MS} ms", "Self-check toujours non nominal après ${StopUnlock.TIMEOUT_MS} ms"),
                 mapOf("selfCheck" to t.selfCheck, "writtenConfirmed" to (unlockWrittenAt > 0)))
+        }
+    }
+
+    /**
+     * Self-check 29, charging station found elsewhere than the robot's map records it: the station is set again where the
+     * docked robot stands ([Commands.resetChargingStation]), without going through the Mammotion app (2026-12-05, user).
+     * Only on the station, charging. Successful once a report after the command no longer shows self-check 29; the station
+     * position the robot sends back ([Telemetry.baseX]) is logged before and after.
+     */
+    private fun resetChargingStation(busy: Boolean) {
+        val ui = state.value
+        val t = ui.telemetry
+        val refusal = when {
+            !ui.ready || gatt == null || closing -> tr("connect the robot first", "connectez d'abord le robot")
+            busy -> tr("stop the current activity of the robot first", "arrêtez d'abord l'activité en cours du robot")
+            t.chargeState !in setOf(1, 2) -> tr("put the mower on its charging station, charging, first", "posez d'abord le robot sur sa base, en charge")
+            else -> null
+        }
+        if (refusal != null) {
+            update { it.copy(unlockStatus = tr("Station not set: $refusal", "Base non redéfinie : $refusal")) }
+            event("station_reset_refused", refusal, mapOf("selfCheck" to t.selfCheck, "chargeState" to t.chargeState)); return
+        }
+        val before = mapOf("baseX" to t.baseX, "baseY" to t.baseY, "x" to t.x, "y" to t.y, "heading" to t.heading, "selfCheck" to t.selfCheck)
+        update { it.copy(unlockPending = true, unlockStatus = tr("Charging station being set where the mower stands…", "Base de charge en cours de redéfinition à la position du robot…")) }
+        event("station_reset_start", tr("Charging station set again where the docked robot stands (todev_reset_chg_pile)", "Base de charge redéfinie à la position du robot sur sa base (todev_reset_chg_pile)"), before)
+        host.purgeQueuedCommands()
+        val sentAt = SystemClock.elapsedRealtime()
+        host.send(commands.resetChargingStation(), "RESET_CHG_PILE")
+        host.send(commands.errorQuery(), "RESET_CHG_PILE_ERRORS")
+        val session = connectionId
+        host.viewModelScope.launch {
+            val deadline = sentAt + STATION_RESET_TIMEOUT_MS
+            while (connectionId == session && state.value.ready && !closing && SystemClock.elapsedRealtime() < deadline) {
+                delay(500)
+                val now = state.value.telemetry
+                // A device report received after the command, a second at least, no longer showing 29.
+                if (devicePrevious > sentAt + 1000 && now.selfCheck != null && now.selfCheck != SelfCheck.STATION_MOVED) {
+                    val moved = if (t.baseX != null && t.baseY != null && now.baseX != null && now.baseY != null)
+                        Point(t.baseX, t.baseY).distance(Point(now.baseX, now.baseY)) else null
+                    update { it.copy(unlockPending = false, unlockStatus = tr("Charging station set where the mower stands (self-check ${now.selfCheck})" +
+                        (moved?.let { m -> ", moved ${"%.2f".format(m)} m in the robot's map" } ?: ""),
+                        "Base de charge redéfinie à la position du robot (self-check ${now.selfCheck})" + (moved?.let { m -> ", déplacée de ${"%.2f".format(m)} m dans la carte du robot" } ?: ""))) }
+                    event("station_reset_done", tr("Self-check 29 cleared after setting the station", "Self-check 29 levé après la redéfinition de la base"),
+                        before.mapKeys { "before_${it.key}" } + mapOf("selfCheck" to now.selfCheck, "baseX" to now.baseX, "baseY" to now.baseY, "movedM" to moved))
+                    return@launch
+                }
+            }
+            val now = state.value.telemetry
+            update { it.copy(unlockPending = false, unlockStatus = tr("The robot still reports its station moved (self-check ${now.selfCheck ?: "missing"}): set the charging station again in the Mammotion app.",
+                "Le robot signale toujours sa base déplacée (self-check ${now.selfCheck ?: "absent"}) : redéfinissez la base de charge dans l'app Mammotion.")) }
+            event("station_reset_failed", tr("Self-check 29 still reported ${STATION_RESET_TIMEOUT_MS / 1000} s after the command", "Self-check 29 toujours signalé ${STATION_RESET_TIMEOUT_MS / 1000} s après la commande"),
+                before.mapKeys { "before_${it.key}" } + mapOf("selfCheck" to now.selfCheck, "baseX" to now.baseX, "baseY" to now.baseY))
         }
     }
 
@@ -434,3 +487,6 @@ internal class RecoveryActions(private val host: RobotBle) {
         } catch(e: Exception) { update { it.copy(nativeReturnStatus=tr("Native return refused: ${e.message}", "Retour natif refusé : ${e.message}")) }; return false }
     }
 }
+
+/** Wait for the robot to stop reporting its station moved after [Commands.resetChargingStation]. */
+private const val STATION_RESET_TIMEOUT_MS = 20_000L

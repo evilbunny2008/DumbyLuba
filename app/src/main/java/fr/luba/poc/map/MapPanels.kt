@@ -215,8 +215,8 @@ internal fun RobotProtectionPanel(
             Text(state.unlockStatus.ifBlank { when {
                 stopLock -> tr("The robot's STOP button was used: it refuses any movement.", "Le bouton STOP du robot a été utilisé : il refuse tout déplacement.")
                 collision -> tr("It touched an object and refuses any movement while it stays against it. \"Clear\" backs it off by 30 cm, blades stopped.", "Il a touché un objet et refuse tout déplacement tant qu'il reste contre lui. « Dégager » le fait reculer de 30 cm, lames arrêtées.")
-                stationMoved -> tr("The robot found its charging station somewhere other than where its map records it (self-check 29). Set the charging station position again in the Mammotion app.",
-                    "Le robot a trouvé sa base de charge ailleurs que là où sa carte l'enregistre (self-check 29). Redéfinissez la position de la base de charge dans l'app Mammotion.")
+                stationMoved -> tr("The robot found its charging station somewhere other than where its map records it (self-check 29). With the mower on its station, charging, \"Set the station here\" records it where the mower stands (or set it again in the Mammotion app).",
+                    "Le robot a trouvé sa base de charge ailleurs que là où sa carte l'enregistre (self-check 29). Robot sur sa base, en charge, « Définir la base ici » l'enregistre là où se trouve le robot (ou redéfinissez-la dans l'app Mammotion).")
                 else -> tr("It refuses any movement while its protection stays active.", "Il refuse tout déplacement tant que sa protection reste active.")
             } }, style = MaterialTheme.typography.bodyMedium, color = colors.TextSecondary)
             if (details) InfoNote((if (collision) tr("30 cm straight back-off, blades stopped, then wait for the lock to be released (self-check $selfCheck).", "Recul de 30 cm en ligne droite, lames arrêtées, puis attente de la levée du verrou (self-check $selfCheck).")
@@ -227,7 +227,7 @@ internal fun RobotProtectionPanel(
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
                 if (blockedCheckpoint != null) SecondaryPillButton(tr("Discard", "Abandonner"), onDiscard, Modifier.weight(1f),
                     enabled = !state.unlockPending)
-                PrimaryPillButton(if (state.unlockPending) tr("Unlocking…", "Déverrouillage…") else if (collision) tr("Clear", "Dégager") else tr("Unlock", "Déverrouiller"), onUnlockRobot,
+                PrimaryPillButton(if (state.unlockPending) tr("Unlocking…", "Déverrouillage…") else if (collision) tr("Clear", "Dégager") else if (stationMoved) tr("Set the station here", "Définir la base ici") else tr("Unlock", "Déverrouiller"), onUnlockRobot,
                     Modifier.weight(1f), enabled = !state.unlockPending && !state.navTest.running && !state.robotRoute.running && !state.manualActive)
             }
         }

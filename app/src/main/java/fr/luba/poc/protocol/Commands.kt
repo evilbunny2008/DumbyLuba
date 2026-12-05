@@ -152,6 +152,12 @@ class Commands(private val userAccount: Int = 0, val navReceiver: MsgDevice = Ms
     fun cancelReturnToDock(): ByteArray = nav(MctlNav.newBuilder().setTodevTaskctrl(
         NavTaskCtrl.newBuilder().setType(1).setAction(12).setResult(0)).build())
     fun leaveDock(): ByteArray = nav(MctlNav.newBuilder().setTodevOneTouchLeavePile(1).build())
+    /**
+     * Charging station set again where the docked robot stands (`todev_reset_chg_pile`), for self-check 29 (station found
+     * elsewhere than its map records). Not used by PyMammotion: value 1 as for the leave-dock command, first tried
+     * 2026-12-05 at the user's request (worst case, the station is set again in the Mammotion app).
+     */
+    fun resetChargingStation(): ByteArray = nav(MctlNav.newBuilder().setTodevResetChgPile(1).build())
 
     fun mowPathHashes() = nav(MctlNav.newBuilder().setTodevGethash(NavGetHashList.newBuilder().setPver(1).setSubCmd(3)).build())
     fun mowPaths(hashes: List<Long>, transaction: Long) = nav(MctlNav.newBuilder().setAppRequestCoverPaths(

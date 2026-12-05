@@ -2776,3 +2776,10 @@ Version 1.34.14: a sync drive stopped by the camera's lost image is waited out a
   dock; it should wait and retry 3 times before failing. The sync now waits 5 s and tries the drive again (move to the
   start, join, or the rest of the outline from where the robot stopped, recording kept), up to 3 times per element,
   then fails as before. Logged as `map_sync_camera_retry`. Test: `aLostCameraImageIsWaitedOutAndTriedAgain`.
+
+Version 1.34.15: "Set the station here" for a charging station the robot found moved (self-check 29).
+- 2026-12-05, user: rather than setting the station again in the Mammotion app, this app should do it. The "Charging
+  station moved" panel's button now sends `todev_reset_chg_pile` (value 1; never used by PyMammotion, first tried here),
+  only with the mower on its station and charging. Success once a report after it no longer shows self-check 29; the
+  station position the robot reports is logged before and after (`station_reset_start` / `_done` / `_failed`). If 29
+  stays for 20 s, the panel says to use the Mammotion app.
