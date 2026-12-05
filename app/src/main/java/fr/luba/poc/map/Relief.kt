@@ -111,6 +111,8 @@ data class TiltCalibration(val reference: PhoneGravity, val angle: Double?, val 
         const val MIN_READINGS = 5
         /** Spread tolerated between readings during the capture: beyond it, the robot or the phone is moving. */
         const val MAX_SPREAD = 0.15
+        /** Cosine of the tilt (170°) beyond which the phone is taken as upside down. */
+        const val UPSIDE_DOWN_COS = -0.985
 
         /** Reference from the readings received over a few seconds, or the reason for the refusal. */
         fun capture(readings: List<PhoneGravity>, angle: Double?, at: Long): Pair<TiltCalibration?, String?> {
@@ -119,7 +121,10 @@ data class TiltCalibration(val reference: PhoneGravity, val angle: Double?, val 
             val spread = readings.maxOf { sqrt((it.x - mean.x).let { d -> d * d } + (it.y - mean.y).let { d -> d * d } + (it.z - mean.z).let { d -> d * d }) }
             if (spread > MAX_SPREAD) return null to tr("Unstable readings (%.2f m/s²): robot or phone moving. Try again with the robot stopped.", "Mesures instables (%.2f m/s²) : robot ou téléphone en mouvement. Recommencer robot arrêté.").format(spread)
             if (mean.norm !in 8.8..10.8) return null to tr("Inconsistent reading (%.1f m/s²): try again.", "Mesure incohérente (%.1f m/s²) : recommencer.").format(mean.norm)
-            if (mean.z / mean.norm < 0.866) return null to tr("Phone tilted by more than 30°: lay it flat, screen facing the sky.", "Téléphone incliné de plus de 30° : le poser à plat, écran vers le ciel.")
+            // Any mounting angle: the reference is rotated back to the vertical ([level]), whatever the holder's tilt
+            // (2026-12-05, user: the gateway must be mounted tilted more than 30°). Only a phone nearly upside down is
+            // refused, where that rotation is undefined.
+            if (mean.z / mean.norm < UPSIDE_DOWN_COS) return null to tr("Phone upside down (screen facing the ground): turn it over in its holder.", "Téléphone à l'envers (écran vers le sol) : le retourner dans son support.")
             return TiltCalibration(mean, angle?.let(PhoneTilt::normalize), at) to null
         }
     }

@@ -31,11 +31,23 @@ class TiltCalibrationTest {
         assertEquals(flat, TiltCalibration(flat, null, 0).level(flat))
     }
 
+    /** 2026-12-05: the gateway has to be mounted tilted more than 30°; a steep holder is straightened like a slight one. */
+    @Test fun aSteepHolderIsStraightenedToo() {
+        for (deg in listOf(45.0, 70.0, 100.0)) {
+            val reference = tilt(flat, 1.0, 0.4, deg)
+            val c = requireNotNull(TiltCalibration.capture(List(6) { reference }, 37.0, 1000).first)
+            assertEquals(deg, c.tiltDegrees, 1e-6)
+            val slope = PhoneTilt.gravity(0.08, -0.03, 37.0)
+            val leveled = c.level(tilt(slope, 1.0, 0.4, deg))
+            assertEquals(slope.x, leveled.x, 1e-9); assertEquals(slope.y, leveled.y, 1e-9); assertEquals(slope.z, leveled.z, 1e-9)
+        }
+    }
+
     @Test fun captureRefusesMovementTooFewReadingsAndPhonesThatAreNotFlat() {
         assertNotNull(TiltCalibration.capture(List(4) { flat }, null, 0).second)
         val shaky = List(6) { i -> PhoneGravity(if (i % 2 == 0) 0.3 else -0.3, 0.0, PhoneMount.G) }
         assertTrue(TiltCalibration.capture(shaky, null, 0).second!!.contains("en mouvement"))
-        assertTrue(TiltCalibration.capture(List(6) { tilt(flat, 0.0, 1.0, 40.0) }, null, 0).second!!.contains("30°"))
+        assertTrue(TiltCalibration.capture(List(6) { tilt(flat, 0.0, 1.0, 175.0) }, null, 0).second!!.contains("envers"))
         val ok = TiltCalibration.capture(List(6) { i -> PhoneGravity(0.02 * i, 0.0, PhoneMount.G) }, 400.0, 5)
         assertNull(ok.second); assertEquals(40.0, ok.first!!.angle!!, 1e-9); assertEquals(5L, ok.first!!.at)
     }

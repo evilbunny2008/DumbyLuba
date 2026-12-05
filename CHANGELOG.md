@@ -2739,3 +2739,16 @@ Version 1.34.8: "I am supervising the robot" lasts 5 minutes after the last joys
   page, map correction editor, sync page, recording by driving) and kept 5 minutes after the last input, each input
   renewing it (`SupervisionLease`). Unticking ends it at once; once it lapses the box shows unticked and the joysticks
   are locked until it is ticked again. Tests: `SupervisionLeaseTest`.
+
+Version 1.34.9: mower-placed edges are no longer bent round saved obstacles, and an outline cut in two is refused.
+- 2026-12-05 13:30: with the patio remapped clear of every obstacle (user: the mower should trace it exactly and only
+  learn the obstacles are there), the sync still bent "Back patio plus Driveway" round a camera detection by the
+  retaining blocks; its 0.92 m disc cut the channel and only the larger piece, the north arm (15.8 of 38.9 m), was kept
+  without a word. `exactTrace` bends round the charging station only, and refuses an outline its clearance cuts in two.
+  The camera does not stop for saved furniture and the bumper stays; the drive check still refuses an outline through
+  an obstacle's own disc (radius + margin), naming it. Test: `anOutlineCutInTwoIsRefusedNotTrimmed`.
+
+Version 1.34.10: the flat-ground reference accepts a gateway mounted at any tilt.
+- 2026-12-05: "Phone tilted by more than 30°" refused the reference, but the gateway has to be mounted steeper. The
+  reference is rotated back to the vertical whatever the holder's angle, so only a phone nearly upside down (beyond
+  170°) is refused now. Test: `aSteepHolderIsStraightenedToo`.
