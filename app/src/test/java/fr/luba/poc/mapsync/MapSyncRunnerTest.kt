@@ -52,7 +52,10 @@ class MapSyncRunnerTest {
         override fun recreate(shape: MapShape) = MapSyncPlanner.recreate(shape)
         /** Moves to the start refused by the robot (-2804) before one goes through. */
         var turnRefusals = 0
+        /** Moves to the start stopped by the camera's lost image before one goes through. */
+        var blindMoves = 0
         override suspend fun driveTo(targets: List<Point>): String? {
+            if (blindMoves > 0) { blindMoves--; calls += "drive"; return "Gateway camera: no image for 2.7 s while driving, robot stopped" }
             calls += "drive"
             if (turnRefusals > 0) { turnRefusals--; return "Robot error -2804 · The robot control is delayed due to poor Bluetooth connection" }
             position = targets.first(); return null
@@ -129,7 +132,7 @@ class MapSyncRunnerTest {
     }
 
     private fun runToEnd(robot: FakeRobot, keys: Set<String>? = null): MapSyncRun = runBlocking {
-        val runner = MapSyncRunner(robot, this, turnRetryWaitMs = 10)
+        val runner = MapSyncRunner(robot, this, turnRetryWaitMs = 10, cameraRetryWaitMs = 10)
         val chosen = keys ?: robot.differences().map { it.key }.toSet()
         runner.start(chosen)
         withTimeout(5000) { while (runner.state.value.running) delay(5) }
@@ -166,6 +169,19 @@ class MapSyncRunnerTest {
         assertEquals(runner.state.value.message, SyncPhase.DONE, runner.state.value.phase)
         assertEquals(2, robot.calls.count { it == "trace" })
         assertEquals(1, robot.calls.count { it.startsWith("start:") })
+    }
+
+    /** 2026-12-05 14:41: a move stopped by the camera's lost image is tried again after a wait, 3 times at most. */
+    @Test fun aLostCameraImageIsWaitedOutAndTriedAgain() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { blindMoves = 3 }
+        val run = runToEnd(robot)
+        assertEquals(run.message, SyncPhase.DONE, run.phase)
+        assertEquals(4, robot.calls.count { it == "drive" })
+        val blind = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { blindMoves = 4 }
+        val failed = runToEnd(blind)
+        assertEquals(SyncPhase.FAILED, failed.phase)
+        assertTrue(failed.message, failed.message.contains("no image"))
     }
 
     /** 2026-12-05: a turn on the spot the robot refuses (-2804) is tried again, twice at most. */

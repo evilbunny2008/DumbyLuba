@@ -34,6 +34,10 @@ object VisionStopWire {
         return runCatching { Detection(parts[0], v[0], v[1], v[2], v[3], v[4]) }.getOrNull()
     }
 
+    /** True for a stop text ([display], either language) of a stream that stopped arriving, not of an obstacle. */
+    fun staleStop(text: String?): Boolean = text != null &&
+        (text.contains("Gateway camera: no image") || text.contains("Caméra de la passerelle : aucune image"))
+
     /** Text shown on the pilot. */
     fun display(wire: String): String {
         // The pilot receives gateway event texts with the gateway's prefix.

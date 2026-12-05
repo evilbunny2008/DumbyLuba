@@ -2770,3 +2770,9 @@ Version 1.34.12: a spin on the spot the robot ignores is asked again twice befor
 Version 1.34.13: the sync with the Mammotion map starts down to 20 % battery.
 - 2026-12-05, user: battery limit for mapping 20 % rather than 40 %. A sync now starts above 20 % (was 40 %) and its
   drives stop below 15 % (was 35 %).
+
+Version 1.34.14: a sync drive stopped by the camera's lost image is waited out and tried again, 3 times.
+- 2026-12-05 14:41, user: the move to "Zone" failed on "Gateway camera: no image for 2.7 s" right after leaving the
+  dock; it should wait and retry 3 times before failing. The sync now waits 5 s and tries the drive again (move to the
+  start, join, or the rest of the outline from where the robot stopped, recording kept), up to 3 times per element,
+  then fails as before. Logged as `map_sync_camera_retry`. Test: `aLostCameraImageIsWaitedOutAndTriedAgain`.

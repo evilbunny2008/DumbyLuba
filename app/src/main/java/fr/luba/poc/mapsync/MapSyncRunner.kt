@@ -11,6 +11,7 @@ import fr.luba.poc.map.MapCorrections
 import fr.luba.poc.map.MapShape
 import fr.luba.poc.map.Point
 import fr.luba.poc.map.RobotMap
+import fr.luba.poc.vision.VisionStopWire
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -120,11 +121,13 @@ data class MapSyncRun(
  * stops, a recording in progress is abandoned, the elements already done stay in the robot.
  */
 class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineScope, private val now: () -> Long = System::currentTimeMillis,
-                    private val turnRetryWaitMs: Long = TURN_RETRY_WAIT_MS) {
+                    private val turnRetryWaitMs: Long = TURN_RETRY_WAIT_MS, private val cameraRetryWaitMs: Long = CAMERA_RETRY_WAIT_MS) {
     private val mutable = MutableStateFlow(MapSyncRun())
     val state: StateFlow<MapSyncRun> = mutable.asStateFlow()
     private var job: Job? = null
     @Volatile private var recording = false
+    /** Drives of the current element stopped by the camera's lost image and tried again ([cameraRetry]). */
+    private var cameraRetries = 0
     /** Pauses asked so far: a drive that ends after one is waited on and resumed, not failed ([pausable]). */
     @Volatile private var pauses = 0L
     /** Item interrupted by an object the camera saved: planned again round it instead of failing ([interrupted]). */
@@ -381,19 +384,40 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     private suspend fun retryRefusedTurn(move: suspend () -> String?): String? {
         var result = move()
         var attempt = 0
-        while (result != null && TURN_REFUSED in result && attempt < TURN_RETRIES) {
-            attempt++
-            port.log("map_sync_turn_retry", tr("Turn refused by the robot (-2804): tried again ($attempt/$TURN_RETRIES)",
-                "Virage refusé par le robot (-2804) : nouvel essai ($attempt/$TURN_RETRIES)"), mapOf("attempt" to attempt))
-            delay(turnRetryWaitMs)
+        while (result != null) {
+            if (TURN_REFUSED in result && attempt < TURN_RETRIES) {
+                attempt++
+                port.log("map_sync_turn_retry", tr("Turn refused by the robot (-2804): tried again ($attempt/$TURN_RETRIES)",
+                    "Virage refusé par le robot (-2804) : nouvel essai ($attempt/$TURN_RETRIES)"), mapOf("attempt" to attempt))
+                delay(turnRetryWaitMs)
+            } else if (!cameraRetry(result)) break
             result = move()
         }
         return result
     }
 
+    /**
+     * True after a wait when [reason] is the gateway camera's lost image and the element has retries left
+     * ([CAMERA_RETRIES]): the drive is then tried again. 2026-12-05 14:41, user: the move to "Zone" failed on "no image
+     * for 2.7 s" right after leaving the dock; it should wait and retry 3 times before failing. The robot stood still
+     * (the gateway stopped it), and the stream usually comes back within seconds.
+     */
+    private suspend fun cameraRetry(reason: String?): Boolean {
+        if (!VisionStopWire.staleStop(reason) || cameraRetries >= CAMERA_RETRIES) return false
+        cameraRetries++
+        port.log("map_sync_camera_retry", tr("Camera image lost: waiting, then tried again ($cameraRetries/$CAMERA_RETRIES)",
+            "Image de la caméra perdue : attente, puis nouvel essai ($cameraRetries/$CAMERA_RETRIES)"), mapOf("attempt" to cameraRetries, "reason" to reason))
+        mutable.update { it.copy(message = tr("Camera image lost: trying again in ${cameraRetryWaitMs / 1000} s ($cameraRetries/$CAMERA_RETRIES)",
+            "Image de la caméra perdue : nouvel essai dans ${cameraRetryWaitMs / 1000} s ($cameraRetries/$CAMERA_RETRIES)")) }
+        delay(cameraRetryWaitMs)
+        mutable.update { it.copy(message = it.phase.label) }
+        return true
+    }
+
     /** One element; null after a failure (already reported). */
     private suspend fun sync(item: SyncItem, initial: RobotMap): Synced? {
         mark(item.key, ItemStatus.ACTIVE)
+        cameraRetries = 0
         val learnt = port.obstaclesLearnt()
         var before = initial
         val inside = MapSyncPlanner.insideTaskArea(before, item.kind, item.previous?.id)
@@ -528,15 +552,17 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 reached = p.coerceIn(0.0, 1.0)
                 mutable.update { it.copy(progress = if (total > 0) ((doneM + reached * restM) / total).coerceIn(0.0, 1.0) else reached) }
             } ?: return null
-            // Paused by the user: the robot kept recording where it stopped; the rest is driven once resumed.
-            if (pauses != paused) {
-                state.first { !it.paused || !it.running }
+            // Paused by the user, or stopped by the camera's lost image (tried again after a wait): the robot kept
+            // recording where it stopped; the rest is driven from there.
+            val userPause = pauses != paused
+            if (userPause || cameraRetry(reason)) {
+                if (userPause) state.first { !it.paused || !it.running }
                 val here = port.robotPosition() ?: return reason
                 val left = MapSyncPlanner.remaining(rest, here, reached * restM) ?: return tr("Robot ${"%.1f".format(MapSyncPlanner.offLine(rest, here))} m off the outline after the pause, not resumed",
                     "Robot à ${"%.1f".format(MapSyncPlanner.offLine(rest, here))} m du contour après la pause, non repris")
                 doneM = total - MapSyncPlanner.length(left)
                 rest = left
-                port.log("map_sync_resume", tr("Outline resumed after the pause", "Contour repris après la pause"),
+                port.log("map_sync_resume", tr("Outline resumed after the stop", "Contour repris après l'arrêt"),
                     mapOf("x" to here.x, "y" to here.y, "leftM" to MapSyncPlanner.length(left)))
                 continue
             }
@@ -603,6 +629,9 @@ private const val LEFTOVER_CANCEL_WAIT_MS = 2_000L
 private const val TURN_REFUSED = "-2804"
 private const val TURN_RETRIES = 2
 private const val TURN_RETRY_WAIT_MS = 3_000L
+/** Drives stopped by the gateway camera's lost image tried again, per element, and the wait before each. */
+private const val CAMERA_RETRIES = 3
+private const val CAMERA_RETRY_WAIT_MS = 5_000L
 /** Link failures resumed in one outline before it is abandoned. */
 private const val MAX_RESUMES = 10
 /** Wait for the link (automatic reconnection about 8 s in the field) with the robot still recording. */
