@@ -75,7 +75,7 @@ class MapSyncExactTest {
         // a pivot on the edge must stay refused.
         assertTrue(ground.minOf { it.y } < -0.4)
         val area = org.locationtech.jts.geom.GeometryFactory().let { f -> f.createPolygon((ground + ground.first()).map { org.locationtech.jts.geom.Coordinate(it.x, it.y) }.toTypedArray()) }
-        assertTrue(!area.contains(org.locationtech.jts.geom.GeometryFactory().createPoint(org.locationtech.jts.geom.Coordinate(-0.3, -0.3))))
+        assertTrue(!area.contains(org.locationtech.jts.geom.GeometryFactory().createPoint(org.locationtech.jts.geom.Coordinate(-0.39, -0.39))))
     }
 
     @Test fun onlyTheChosenZonesAreWidenedForTheDriveChecks() {

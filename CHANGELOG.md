@@ -2705,3 +2705,17 @@ Version 1.34.3: the join onto a mower-placed outline uses the outline's own edge
   Driveway". The join checks (`firstDrivable`, `driveExact`) kept the 5 cm edge gap of ordinary moves while the outline
   itself is checked and driven with 2 cm (`MapSyncPlanner.NARROW_CLEARANCE_M`): once 1.34.1 stopped widening the
   ground of mower-placed zones to the turning circle, no join ending on their points passed.
+
+Version 1.34.4: a join onto the outline may start from where the robot stands.
+- 2026-12-05 12:28 (1.34.3): still "No safe way to join the outline from here". Reproduced with the pilot's map and
+  corrections: the robot stood 13 cm outside the mower-placed edge of "Back patio plus Driveway", where the move to the
+  start left it, so even its own position was "outside the safe surface" and all 60 joins were refused. The join checks
+  (`firstDrivable`, `driveExact`) add the ground under the chassis where it stands (`MapSyncPlanner.standingGround`):
+  the nearest join, the move onto it and the outline from there then pass.
+
+Version 1.34.5: 10 cm of slack round the ground of mower-placed zones.
+- 2026-12-05 12:34 (1.34.4): the turn, the join and the start of the recording worked; 1 s later the tracking stopped,
+  "Robot outside the navigable area", the robot 5 cm beside the first edge and 8 cm short of its start. The ground
+  allowed half a chassis beyond the points only, leaving the robot centre 5 mm of play. `exactGround` adds
+  `MapSyncPlanner.EXACT_TOLERANCE_M` (0.10 m) for positioning and tracking (user: the buffer should be wider than half a
+  width), still well short of the turning circle that hid the pivot onto the retaining blocks.

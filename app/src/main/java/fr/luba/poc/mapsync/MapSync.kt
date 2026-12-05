@@ -357,7 +357,7 @@ object MapSyncPlanner {
      * cannot turn on is curved inside instead ([filleted]).
      */
     fun exactGround(points: List<Point>, robot: RobotEnvelope = RobotEnvelope.active): List<Point> {
-        val gap = NARROW_CLEARANCE_M + NARROW_SIMPLIFY_M
+        val gap = NARROW_CLEARANCE_M + NARROW_SIMPLIFY_M + EXACT_TOLERANCE_M
         val edge = BufferOp.bufferOp(valid(polygon(points)), robot.halfWidthM + gap,
             BufferParameters(8, BufferParameters.CAP_ROUND, BufferParameters.JOIN_ROUND, 3.0))
         val ring = points.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
@@ -378,6 +378,31 @@ object MapSyncPlanner {
             ?: return points
         return outer.exteriorRing.coordinates.dropLast(1).map { Point(it.x, it.y) }
     }
+
+    /**
+     * Ground under the robot where it stands ([at], facing [headingDegrees], map angle), grown by the edge gap of the drive
+     * checks, so that a join can start from there (2026-12-05 12:28: the robot stood 13 cm outside the mower-placed edge
+     * of "Back patio plus Driveway" where the move to the start left it, and every join was "outside the safe surface").
+     */
+    fun standingGround(at: Point, headingDegrees: Double, robot: RobotEnvelope = RobotEnvelope.active): List<Point> {
+        val h = Math.toRadians(headingDegrees)
+        val dx = kotlin.math.cos(h); val dy = kotlin.math.sin(h)
+        val corners = listOf(robot.frontM to robot.halfWidthM, robot.frontM to -robot.halfWidthM, -robot.rearM to -robot.halfWidthM, -robot.rearM to robot.halfWidthM)
+            .map { (f, side) -> Coordinate(at.x + dx * f - dy * side, at.y + dy * f + dx * side) }
+        val grown = factory.createPolygon((corners + corners.first()).toTypedArray()).buffer(NARROW_CLEARANCE_M + NARROW_SIMPLIFY_M, 2) as Polygon
+        return grown.exteriorRing.coordinates.dropLast(1).map { Point(it.x, it.y) }
+    }
+
+    /**
+     * Slack round the ground of a mower-placed zone ([exactGround]) for positioning and tracking: 2026-12-05 12:34, the
+     * recording of "Back patio plus Driveway" stopped after 1 s, "Robot outside the navigable area", the robot 5 cm beside
+     * the first edge (user: the buffer should be wider than half a width). Far below the 0.25 m more a pivot on the edge
+     * sweeps (the turning circle hid the pivot onto the retaining blocks, 11:42).
+     */
+    const val EXACT_TOLERANCE_M = 0.10
+
+    /** Shape id of [standingGround] added to a planning map. */
+    const val STANDING_ID = -999_001L
 
     /** [map] with each zone of [exact] widened to the ground its mower-placed points cover ([exactGround]). */
     fun withExactGround(map: RobotMap, exact: Set<Long>, robot: RobotEnvelope = RobotEnvelope.active): RobotMap =
