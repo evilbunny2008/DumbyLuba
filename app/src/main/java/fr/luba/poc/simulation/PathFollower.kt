@@ -30,12 +30,22 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
          */
         /** Under 25°: the stroke ends on the heading measured after it began, the command lag adds a few degrees. */
         /**
-         * Multi-point turns used by the route tracking. Off since 2026-12-06 15:08: on the front gravel the strokes
-         * overshot their 22° (70–90° per stroke, heading known about once a second), swung back and forth round the
-         * target for 30 s, and their own travel tripped the 60 cm pivot slide check; the restarts then left the narrow
-         * strip's safe corridor. To be tested stroke by stroke on the robot before being switched back on.
+         * Turns without pivoting in place, used by the route tracking. 2026-12-06 15:08, back-and-forth strokes on the
+         * front gravel: they overshot their 22° (70–90° per stroke, heading known about once a second) and swung round the
+         * target for 30 s; switched off. 15:55, pivots on the sloping lawn (raised grassed gutter) skidded: 60 cm slides,
+         * 174° against the steering, then a minute stuck turning on the spot. User: "instead of just turning I found the
+         * mower worked better making it go forward and turning at the same time". Now [ROCK_FORWARD_ONLY].
          */
-        const val ROCKING_ENABLED = false
+        const val ROCKING_ENABLED = true
+        /**
+         * The turn is one continuous forward arc of radius [ROLL_RADIUS_M] at [ROLL_LINEAR] (≈ 30°/s, 180° in about 6 s):
+         * both wheels keep rolling forward, nothing reverses, so no swinging back and forth. No room ahead: pivot.
+         */
+        const val ROCK_FORWARD_ONLY = true
+        const val ROLL_RADIUS_M = 0.2
+        const val ROLL_LINEAR = 100
+        /** A forward-arc segment that ends on [STROKE_COMMANDS] without turning counts this many strokes: stuck ≈ 20 s, then pivot. */
+        const val ROLL_STALL_STROKES = 6
         const val STROKE_DEGREES = 22.0
         const val ROCK_RADIUS_M = 0.35
         /** A stroke also ends after this much travel (the robot turning less than expected). */
@@ -481,13 +491,17 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         if (from == null) { strokeHeading = heading; strokeFrom = position }
         else if (abs(wrap(heading - from)) >= STROKE_DEGREES || position.distance(requireNotNull(strokeFrom)) >= STROKE_M ||
             strokeCommands >= STROKE_COMMANDS) {
-            rockDirection = -rockDirection; strokeHeading = heading; strokeFrom = position; strokes++; strokeCommands = 0
+            val stalled = abs(wrap(heading - from)) < STROKE_DEGREES / 2 && strokeCommands >= STROKE_COMMANDS
+            if (!ROCK_FORWARD_ONLY) rockDirection = -rockDirection
+            strokeHeading = heading; strokeFrom = position; strokeCommands = 0
+            strokes += if (ROCK_FORWARD_ONLY && stalled) ROLL_STALL_STROKES else 1
         }
         strokeCommands++
-        val linear = ROCK_LINEAR
-        val rate = Math.toDegrees(linear * metersPerUnit / ROCK_RADIUS_M) / degreesPerUnit
+        val linear = if (ROCK_FORWARD_ONLY) ROLL_LINEAR else ROCK_LINEAR
+        val rate = Math.toDegrees(linear * metersPerUnit / (if (ROCK_FORWARD_ONLY) ROLL_RADIUS_M else ROCK_RADIUS_M)) / degreesPerUnit
         val magnitude = rate.roundToInt().coerceIn(min(MIN_PIVOT, angular), angular)
-        return Command(rockDirection * linear, if (error > 0) magnitude else -magnitude, false, aim, stopDistanceM)
+        val direction = if (ROCK_FORWARD_ONLY) 1 else rockDirection
+        return Command(direction * linear, if (error > 0) magnitude else -magnitude, false, aim, stopDistanceM)
     }
 
     /** Vertex at the end of edge [i] on an arc: one of its edges shorter than [CURVE_ARC_EDGE_M]. */

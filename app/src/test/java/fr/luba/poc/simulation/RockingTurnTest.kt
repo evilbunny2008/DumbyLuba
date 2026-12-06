@@ -47,15 +47,15 @@ class RockingTurnTest {
     private val corner = listOf(SimEdge(Point(0.0, 0.0), Point(2.0, 0.0), true), SimEdge(Point(2.0, 0.0), Point(2.0, 2.0), true))
     private val uTurn = listOf(SimEdge(Point(0.0, 0.0), Point(2.0, 0.0), true), SimEdge(Point(2.0, 0.0), Point(2.0, 0.2), true), SimEdge(Point(2.0, 0.2), Point(0.0, 0.2), true))
 
-    @Test fun `a right-angle corner and a U-turn are driven without any pivot, at most about 25 degrees per stroke`() {
+    /** 2026-12-06 15:55, user: "going forward and turning at the same time" worked better than turning on the spot. */
+    @Test fun `a right-angle corner and a U-turn are driven forward on a tight arc, without pivot or reversing`() {
         for (edges in listOf(corner, uTurn)) {
             val pivot = drive(edges, Point(0.0, 0.0), 0.0, rocking = false)
             assertTrue(pivot.done); assertTrue("the usual follower pivots", pivot.pivots > 0)
             val rock = drive(edges, Point(0.0, 0.0), 0.0, rocking = true)
             assertTrue("reached the end", rock.done)
             assertEquals("no rotation without travel", 0, rock.pivots)
-            assertTrue("backwards strokes used", rock.reverses > 0)
-            assertTrue("at most ~25° per stroke: ${rock.maxStrokeDegrees}", rock.maxStrokeDegrees <= 27.0)
+            assertEquals("forward only: never reverses", 0, rock.reverses)
             assertTrue("stays near the route: ${rock.maxOffLineM}", rock.maxOffLineM < 0.45)
             assertTrue(rock.end.distance(edges.last().b) < 0.15)
         }

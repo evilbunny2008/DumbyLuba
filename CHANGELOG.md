@@ -3099,3 +3099,11 @@ Version 1.39.2: a camera stop during a pause of the mowing only extends the paus
   (congestion pause, camera pause, link coming back: `RouteOrchestrator.settle`), a camera stop is logged
   (`route_camera_stop_paused`) and the pause goes on. Gateway: the lost-image stop only fires while the robot moves
   (its positions of the last 2.5 s, now also read on every tick), not while it waits stopped.
+
+Version 1.39.3: turns on a forward arc instead of on the spot.
+- 2026-12-06 15:55, sloping lawn by the front (grassed-over gutter): pivots skidded downhill (60 cm, three stops), turned
+  174° against the steering, then spent a minute turning on the spot at (15.0, 19.7). User: "instead of just turning I
+  found the mower worked better making it go forward and turning at the same time". The multi-point turn of 1.38.0 is
+  back as one continuous forward arc (`PathFollower.ROCK_FORWARD_ONLY`, radius 0.2 m at 100 units, ≈ 30°/s, 180° in
+  about 6 s) on blades-on ranges: no reversing, so none of the back-and-forth of 15:08. No room ahead (zone edge,
+  obstacle): pivot as before; an arc that does not turn falls back to a pivot after about 20 s. Test: `RockingTurnTest`.
