@@ -3149,3 +3149,8 @@ Version 1.39.5: restart the robot from the app.
   route for the whole area" — the mowing did start at 42 %, but the cutting left out was greyed only before the start.
   While the robot mows, the cutting outside the run (part of the route, done before a resume) stays greyed
   (`MissionOutside`).
+
+## 1.39.7
+- "Route preview" page of a part of the route. User: "I selected 78% to 100%" — the page still drew the whole route. It now
+  greys the cutting left out, marks "Start 78 %" (and the stop below 100 %), and says how many metres of cutting the part
+  holds; time, recharges and distance stay those of the whole route, as the note says.

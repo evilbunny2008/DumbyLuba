@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.obstacles.LocalObstacle
 import fr.luba.poc.simulation.AdaptiveSpeed
+import fr.luba.poc.simulation.MowRange
 import fr.luba.poc.simulation.SpeedReason
 import fr.luba.poc.ui.Format
 import fr.luba.poc.ui.components.LubaProgress
@@ -34,7 +35,9 @@ fun MowingPreview(map: RobotMap, plan: Preview?, obstacles: List<LocalObstacle>,
     /** Metres of the prepared route driven slower ([AdaptiveSpeed]), by reason. */
     slowed: Map<SpeedReason, Double> = emptyMap(),
     /** Start choice in progress: a tap on the map designates it. */
-    onPickStart: ((Point) -> Unit)? = null) {
+    onPickStart: ((Point) -> Unit)? = null,
+    /** Part of the route of the mowing ([MowRange]), null for the whole route: the rest greyed ([RangePreview]). */
+    range: MowRange? = null) {
     val colors = MammotionColors
     // Camera handed to the map and read only when drawing: zooming neither recomposes the map nor rebuilds its
     // thousands of passes; stroke widths, comet and markers keep their on-screen size.
@@ -58,6 +61,8 @@ fun MowingPreview(map: RobotMap, plan: Preview?, obstacles: List<LocalObstacle>,
     val order = remember(zoneIds) { zoneIds.toList() }
     val overlays = remember(requestedStart) { listOfNotNull(requestedStart?.let { MapOverlay(listOf(it), colors.Info, widthDp = 3f, dots = true) }) }
     val firstPass = remember(plan) { plan?.cuttingPaths?.firstOrNull { it.size >= 2 } }
+    // User 2026-12-06: "I selected 78% to 100%" and the preview showed the whole route.
+    val part = remember(plan, range) { if (plan == null || range == null) null else RangePreview.of(plan.cuttingPaths, range) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
         PreviewMetric(Icons.Rounded.Schedule, tr("Total time", "Temps total"), estimate?.let { "≈ ${durationLabel(it.totalSeconds)}" } ?: simplified?.let { "≈ ${durationLabel(it.totalSeconds)}" } ?: "…",
             Modifier.weight(1f), loading = computing)
@@ -86,14 +91,25 @@ fun MowingPreview(map: RobotMap, plan: Preview?, obstacles: List<LocalObstacle>,
         Text(tr("$stage. The buttons will be available once preparation is finished.", "$stage. Les boutons seront disponibles à la fin de la préparation."),
             style = MaterialTheme.typography.labelSmall, color = colors.TextSecondary)
     }
+    part?.let { p ->
+        val cutting = plan?.cuttingPaths.orEmpty().sumOf { path -> path.zipWithNext().sumOf { (a, b) -> a.distance(b) } }
+        val kept = cutting * (p.stopPercent - p.startPercent) / 100.0
+        Text(tr("Part of the route: ${p.startPercent} % to ${p.stopPercent} %, about ${Format.num(kept, 0)} m of the ${Format.num(cutting, 0)} m of cutting (greyed: left out). Time, recharges and distance above are for the whole route.",
+            "Partie du trajet : ${p.startPercent} % à ${p.stopPercent} %, environ ${Format.num(kept, 0)} m sur ${Format.num(cutting, 0)} m de coupe (grisé : laissé de côté). Temps, recharges et distance ci-dessus : trajet entier."),
+            style = MaterialTheme.typography.labelSmall, color = colors.TextSecondary)
+    }
     Text(if (plan?.mode?.isSurvey == true) tr("White: grid and merged boundary · blades stopped", "Blanc : quadrillage et contour fusionné · lames arrêtées") else tr("White: passes and border loops (light edging) · Numbers: zone order", "Blanc : passes et tours de bordure (liseré clair) · Numéros : ordre des zones"),
         style = MaterialTheme.typography.labelSmall, color = colors.TextSecondary)
     Box(Modifier.fillMaxWidth().height(360.dp).clip(MaterialTheme.shapes.large).background(colors.MapBackground)) {
         MapLive(map = map, cuttingZoneIds = zoneIds, zoneOrder = order, cuttingPasses = reveal?.runs ?: plan?.passes.orEmpty(), plannedBands = reveal?.runs ?: plan?.runs.orEmpty(),
             plannedBorders = reveal?.borders ?: plan?.borders.orEmpty(), obstacles = obstacles,
             start = reveal?.tip,
-            routeStart = firstPass?.first(),
-            routeStartAhead = routeStartAhead(firstPass),
+            routeStart = part?.start ?: firstPass?.first(),
+            routeStartAhead = if (part == null) routeStartAhead(firstPass) else null,
+            routeStartLabel = part?.let { tr("Start ${it.startPercent} %", "Départ ${it.startPercent} %") },
+            routeStop = part?.takeIf { it.stopPercent < 100 }?.stop,
+            routeStopLabel = part?.let { tr("Stop ${it.stopPercent} %", "Arrêt ${it.stopPercent} %") },
+            leftOut = if (reveal == null && part != null) part.before + part.after else emptyList(),
             overlays = overlays,
             onTap = onPickStart,
             // Drag, pinch, rotate; compass at the top left (a tap brings north back to the top).

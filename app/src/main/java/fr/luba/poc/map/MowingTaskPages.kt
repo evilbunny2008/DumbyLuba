@@ -34,6 +34,7 @@ import fr.luba.poc.obstacles.LocalObstacle
 import fr.luba.poc.planning.*
 import fr.luba.poc.protocol.CutHeightRange
 import fr.luba.poc.simulation.*
+import fr.luba.poc.simulation.MowRange
 import fr.luba.poc.ui.AUTO_PREPARATION_DELAY_MS
 import fr.luba.poc.ui.Format
 import fr.luba.poc.ui.MowingLiveStats
@@ -163,7 +164,8 @@ internal fun MowingTaskPages(
                 onPickStart = if (sheets.pickingStart && !prep.computing) { p ->
                     if (ZoneStart.zoneAt(planningMap, selected, p) == null) prep.error = tr("Start: tap a point in a chosen zone, outside no-go zones", "Départ : touchez un point d'une zone choisie, hors zone interdite")
                     else { start.startOverride = StartOverride.Chosen(p); onCompute() }
-                } else null)
+                } else null,
+                range = runCatching { MowRange(form.rangeStart.toDouble(), form.rangeStop.toDouble()) }.getOrNull()?.takeUnless { it.whole })
             StartPointGroup(planningMap, start.previewStart, selected.firstOrNull(), zoneStarts.starts, sheets.pickingStart,
                 enabled = !prep.computing && !prep.simBuilding,
                 onPick = { sheets.pickingStart = !sheets.pickingStart; if (prep.error.startsWith(tr("Start", "Départ"))) prep.error = "" },
@@ -520,7 +522,7 @@ private fun RouteRangeGroup(form: MowingTaskForm) {
         }
         LubaRangeSlider(value = form.rangeStart..form.rangeStop, onValueChange = { range ->
             val s = range.start.roundToInt(); val e = range.endInclusive.roundToInt()
-            if (e - s >= fr.luba.poc.simulation.MowRange.MIN_PERCENT) { form.rangeStart = s.toFloat(); form.rangeStop = e.toFloat() }
+            if (e - s >= MowRange.MIN_PERCENT) { form.rangeStart = s.toFloat(); form.rangeStop = e.toFloat() }
         }, valueRange = 0f..100f, steps = 99)
         InfoNote(if (whole) tr("The whole route is mowed. Move the ends to mow only part of it, in % of the cutting distance (for example the rest of a mowing planned again).",
                 "Tout le trajet est tondu. Déplacez les bornes pour n'en tondre qu'une partie, en % de la distance de coupe (par exemple la suite d'une tonte replanifiée).")
