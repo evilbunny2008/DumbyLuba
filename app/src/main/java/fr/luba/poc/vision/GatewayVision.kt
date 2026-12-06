@@ -77,6 +77,9 @@ object GatewayVision {
     /** Frames analysed per second, by thermal level (Android PowerManager THERMAL_STATUS_*). */
     fun intervalMs(thermal: Int): Long = when { thermal >= 3 -> 1000L; thermal >= 2 -> 400L; else -> 200L }
     private const val KEPT_PHOTOS = 30
+    /** Cart model score logged ([cart]); the held-back test had carts at 0.69 and above, cart-free frames 0.59 at most. */
+    const val CART_LOG = 0.6f
+    private const val CART_KEPT = 300
 
     /**
      * The robot's Bluetooth stutters while it brings its camera stream up: both -2804 refusals the pilot ever logged
@@ -267,6 +270,40 @@ object GatewayVision {
         if (darkAsked || darkRun < DARK_FRAMES) return false
         darkAsked = true
         return true
+    }
+
+    /** Frames the cart model ([CartDetector], watch only) scored at least [CART_LOG] during drives. */
+    @Volatile var cartSeen = 0
+        private set
+    @Volatile var cartBest = 0f
+        private set
+    private var cartSavedAt = 0L
+
+    /**
+     * Watch only (2026-12-06): the cart model's best box of a frame, while the watch is armed. Frames scoring at least
+     * [CART_LOG] are saved (one a second at most, the last [CART_KEPT]) with the score, box and robot pose in
+     * `files/vision_cart/cart.csv`, to measure on real mowing how often it fires on the cart and on anything else.
+     * Nothing stops or steers on it.
+     */
+    @Synchronized fun cart(context: Context, detection: Detection?, jpeg: ByteArray, inferenceMs: Long, now: Long = Clock.now()) {
+        if (detection == null || !mutable.value.armed) return
+        if (detection.score > cartBest) cartBest = detection.score
+        if (detection.score < CART_LOG) return
+        cartSeen++
+        if (now - cartSavedAt < 1000L || jpeg.isEmpty()) return
+        cartSavedAt = now
+        val here = position(); val h = heading()
+        val line = String.format(Locale.ROOT, "%d,%.3f,%.3f,%.3f,%.3f,%.3f,%s,%s,%s,%d\n", now, detection.score, detection.left,
+            detection.top, detection.right, detection.bottom, here?.x?.let { "%.2f".format(Locale.ROOT, it) } ?: "",
+            here?.y?.let { "%.2f".format(Locale.ROOT, it) } ?: "", h?.let { "%.0f".format(Locale.ROOT, it) } ?: "", inferenceMs)
+        worker.execute {
+            runCatching {
+                val dir = File(context.getExternalFilesDir(null), "vision_cart").apply { mkdirs() }
+                File(dir, "$now-cart-${"%.2f".format(Locale.ROOT, detection.score)}.jpg").writeBytes(jpeg)
+                File(dir, "cart.csv").appendText(line)
+                dir.listFiles { f -> f.name.endsWith(".jpg") }?.sortedByDescending { it.name }?.drop(CART_KEPT)?.forEach { it.delete() }
+            }
+        }
     }
 
     /** Periodic check: stream gone while the robot is driven. */

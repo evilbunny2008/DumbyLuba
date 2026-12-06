@@ -3064,3 +3064,14 @@ Version 1.38.0: "Seek weeds" route mode, for sparse weeds on gravel: a quick sco
 - "Manual control stopped" pop-up only while "I am supervising the robot" is ticked: a refusal or a stop with nobody at
   the joysticks (robot driven over adb) only updates the status line and the log (user: the pop-ups "don't matter
   unless the mower is actively being moved about").
+
+Version 1.39.0: laundry cart model on the gateway, watch only: it logs what it sees during drives, nothing steers on it yet.
+- 2026-12-06, user: "can't you train the AI model to add this cart as something to be driven around, not stopped". The
+  COCO detector reads the foam-wrapped cart as a bicycle or bench at most 0.41. A one-class model (`CartDetector`,
+  `assets/vision/cart.tflite` + `cart_anchors.bin`, MediaPipe Model Maker MobileNet multi-avg 256 px float) trained on
+  200 frames the robot took of the cart over adb (slab, lawn, pavers, paver edge) and 86 cart-free frames of the yard.
+  Held-back frames: carts scored 0.69 and above, cart-free frames 0.59 at most. Raw outputs decoded on the phone (best
+  anchor, sigmoid, exponential sizes); a model that fails to load or run is dropped and the obstacle watch carries on.
+- Watch only: while the watch is armed, frames scoring 0.6 or more are saved with score, box and robot pose in
+  `files/vision_cart` (`GatewayVision.cart`), counted on the gateway card ("Cart model (watch only)"), to measure on real
+  mowing how often it fires on the cart and on anything else before it may steer. Gateway only. Test: `CartDetectorTest`.

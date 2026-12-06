@@ -73,6 +73,8 @@ fun GatewayVisionHost(robot: RobotBle, cloud: CloudViewModel, cloudState: CloudU
             GatewayVision.failed(tr("Detector not loaded: ${it.message ?: it.javaClass.simpleName}", "Détecteur non chargé : ${it.message ?: it.javaClass.simpleName}"))
             return@LaunchedEffect
         }
+        // The cart model, watch only ([CartDetector]): if it cannot load or run, the obstacle watch carries on without it.
+        var cart = withContext(Dispatchers.Default) { runCatching { CartDetector.create(context) }.getOrNull() }
         // Any failure of the analysis ends the watch with its reason: it must never take the gateway app (and with it
         // the robot's Bluetooth link) down, as on 2026-12-02 19:26 and 19:30.
         try {
@@ -83,7 +85,16 @@ fun GatewayVisionHost(robot: RobotBle, cloud: CloudViewModel, cloudState: CloudU
                 if (shot.jpeg.isEmpty()) continue
                 withContext(Dispatchers.Default) {
                     val bitmap = BitmapFactory.decodeByteArray(shot.jpeg, 0, shot.jpeg.size) ?: return@withContext
-                    val (found, pixels) = try { detector.detect(bitmap) to pixels(bitmap) } finally { bitmap.recycle() }
+                    val armed = GatewayVision.status.value.armed
+                    var cartMs = 0L
+                    val (found, pixels, cartSeen) = try {
+                        val c = if (armed) cart?.let { model ->
+                            runCatching { model.detect(bitmap).also { cartMs = model.lastMs } }
+                                .getOrElse { runCatching { model.close() }; cart = null; null }
+                        } else null
+                        Triple(detector.detect(bitmap), pixels(bitmap), c)
+                    } finally { bitmap.recycle() }
+                    GatewayVision.cart(context, cartSeen, shot.jpeg, cartMs)
                     GatewayVision.frame(context, found, shot.frameAt?.takeIf { it > 0 } ?: Clock.now(), shot.jpeg, detector.lastMs,
                         luma = GatewayVision.meanLuma(pixels.first, step = 7))
                     // "Seek weeds" mowing: green plants on the gravel, placed and sent to the pilot ([WeedScan]).
@@ -95,7 +106,7 @@ fun GatewayVisionHost(robot: RobotBle, cloud: CloudViewModel, cloudState: CloudU
             throw cancel
         } catch (error: Throwable) {
             GatewayVision.failed(tr("Analysis stopped: ${error.message ?: error.javaClass.simpleName}", "Analyse arrêtée : ${error.message ?: error.javaClass.simpleName}"))
-        } finally { runCatching { detector.close() } }
+        } finally { runCatching { detector.close() }; runCatching { cart?.close() } }
     }
 }
 
@@ -123,6 +134,8 @@ fun GatewayVisionCard(cloudConnected: Boolean) {
             if (GatewayVision.plannedSkipped > 0) KeyValueRow(tr("Saved furniture passed", "Meubles connus passés"), "${GatewayVision.plannedSkipped}")
             if (GatewayVision.besideSkipped > 0) KeyValueRow(tr("Objects beside the route", "Objets à côté du trajet"), "${GatewayVision.besideSkipped}")
             if (GatewayVision.plantsSkipped > 0) KeyValueRow(tr("Plants driven through", "Plantes traversées"), "${GatewayVision.plantsSkipped}")
+            if (GatewayVision.cartSeen > 0 || GatewayVision.cartBest > 0f) KeyValueRow(tr("Cart model (watch only)", "Modèle chariot (observation)"),
+                "${GatewayVision.cartSeen} · max ${"%.2f".format(java.util.Locale.ROOT, GatewayVision.cartBest)}")
             if (GatewayVision.outsideSkipped > 0) KeyValueRow(tr("Objects outside the outline being recorded", "Objets hors du contour enregistré"), "${GatewayVision.outsideSkipped}")
         }
         InfoNote(tr("During the pilot's automatic drives (routes, drives to a point, map sync) this phone watches the robot's front camera: a person, animal, vehicle or furniture close ahead, or the image lost while driving, stops the robot. The robot's own sensors still apply.",
