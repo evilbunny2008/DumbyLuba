@@ -3090,3 +3090,12 @@ Version 1.39.1: transit inside the zones being mowed mows; multi-point turns swi
   back-offs and surveys. Tests: `BladeContinuityTest`, `RoutePlanningTest`.
 - "Manual control stopped" after the 30 s blades-on idle still pops up (it unticks the supervision just before);
   `RobotBleManuelTest` covers the unsupervised refusal without pop-up. `AdbDriveReceiver` times from `Clock`.
+
+Version 1.39.2: a camera stop during a pause of the mowing only extends the pause.
+- 2026-12-06 15:40, front gravel: the gateway's Bluetooth queue saturated, the mowing paused 5 s ("resuming in 5 s"),
+  and during that pause the gateway reported "no image for 2.6 s while driving" with the robot standing still. With no
+  gateway leg running, the pilot took it as the end of the drive: mowing interrupted at 37 % with its report, then
+  field-resumed. User: "that should be a pause not a popup/failure". Pilot: while the mowing waits between two legs
+  (congestion pause, camera pause, link coming back: `RouteOrchestrator.settle`), a camera stop is logged
+  (`route_camera_stop_paused`) and the pause goes on. Gateway: the lost-image stop only fires while the robot moves
+  (its positions of the last 2.5 s, now also read on every tick), not while it waits stopped.

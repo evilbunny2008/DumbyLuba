@@ -129,6 +129,12 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     private var remoteLegActive
         get() = host.remoteLegActive
         set(value) { host.remoteLegActive = value }
+    /**
+     * Mowing paused between two legs, robot stopped (gateway Bluetooth congestion, camera pause, link coming back): a
+     * camera stop arriving then only extends the pause ([noteVisionStop]). 2026-12-06 15:40: a lost image reported during
+     * the 5 s congestion pause ended the mowing with its report; the user: "that should be a pause not a popup/failure".
+     */
+    @Volatile private var routeSettling = false
     private var routeBladeGate: RouteBladeGate?
         get() = host.routeBladeGate
         set(value) { host.routeBladeGate = value }
@@ -344,7 +350,13 @@ internal class RouteOrchestrator(private val host: RobotBle) {
      * or pauses ([CameraStop]). False outside such a tracking: the caller stops the route as before.
      */
     internal fun noteVisionStop(reason: String, label: String?, stale: Boolean, obstacle: LocalObstacle?): Boolean {
-        if (!remoteLegActive || !state.value.robotRoute.running) return false
+        if (!state.value.robotRoute.running) return false
+        if (!remoteLegActive) {
+            if (!routeSettling) return false
+            event("route_camera_stop_paused", tr("Camera stop while the mowing is paused: the pause goes on", "Arrêt caméra pendant la pause de la tonte : la pause continue"),
+                mapOf("label" to label, "stale" to stale))
+            return true
+        }
         visionNote = VisionNote(reason, if (stale) null else label, obstacle, SystemClock.elapsedRealtime())
         event("route_camera_stop", reason, mapOf("label" to label, "stale" to stale, "obstacle" to obstacle?.id,
             "action" to CameraStop.action(if (stale) null else label, obstacle != null).name))
@@ -1947,6 +1959,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 "waitedMs" to SystemClock.elapsedRealtime()-began,"count" to protectionPauses))
             return recoverDrift(RouteDrift(pause.index,pause.message ?: tr("Protection cleared", "Protection levée")),protection=true)
         }
+        /** Robot stopped and the mowing waiting before it resumes ([routeSettling]). */
+        suspend fun settle(wait: suspend () -> Unit) { routeSettling=true; try { wait() } finally { routeSettling=false } }
         var lostLegRecoveries=0
         var linkStallRecoveries=0
         var cameraPauses=0
@@ -1962,7 +1976,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 event("route_camera_pause",tr("Stopped by the gateway camera: resuming from the robot's real position", "Arrêt par la caméra de la passerelle : reprise depuis la position réelle du robot"),
                     mapOf("edge" to lost.index,"count" to cameraPauses,"reason" to lost.message,"settleMs" to lost.settleMs))
                 routeStatus(RoutePhase.FOLLOWING,tr("${lost.message} · resuming in ${lost.settleMs / 1000} s", "${lost.message} · reprise dans ${lost.settleMs / 1000} s"))
-                delay(lost.settleMs)
+                settle { delay(lost.settleMs) }
             } else if (lost.stall) {
                 check(linkStallRecoveries < LinkStall.MAX_RESUMES) { tr("${lost.message}: ${LinkStall.MAX_RESUMES} resumes already done, link too unstable", "${lost.message} : ${LinkStall.MAX_RESUMES} reprises déjà faites, liaison trop instable") }
                 linkStallRecoveries++
@@ -1970,7 +1984,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     mapOf("edge" to lost.index,"count" to linkStallRecoveries,"reason" to lost.message,"settleMs" to LinkStall.SETTLE_MS))
                 routeStatus(RoutePhase.FOLLOWING,tr("${lost.message} · robot stopped, resuming in ${LinkStall.SETTLE_MS / 1000} s", "${lost.message} · robot arrêté, reprise dans ${LinkStall.SETTLE_MS / 1000} s"))
                 // The gateway's write queue drains first: resuming at once would hit the same congestion.
-                delay(LinkStall.SETTLE_MS)
+                settle { delay(LinkStall.SETTLE_MS) }
             } else {
                 check(lostLegRecoveries < MAX_LOST_LEG_RECOVERIES) { tr("${lost.message}: $MAX_LOST_LEG_RECOVERIES resumes already done, link too unstable", "${lost.message} : $MAX_LOST_LEG_RECOVERIES reprises déjà faites, liaison trop instable") }
                 lostLegRecoveries++
@@ -1979,9 +1993,11 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             }
             // Robot reports resumed after reconnection: waited for (10 s at most) before the confirmed stop and the link.
             val deadline=SystemClock.elapsedRealtime()+10_000
-            while (gatewayOutageSince!=0L || runCatching { freshState() }.isFailure) {
-                if (SystemClock.elapsedRealtime()>=deadline) break
-                delay(300)
+            settle {
+                while (gatewayOutageSince!=0L || runCatching { freshState() }.isFailure) {
+                    if (SystemClock.elapsedRealtime()>=deadline) break
+                    delay(300)
+                }
             }
             return recoverDrift(RouteDrift(lost.index,lost.message ?: tr("Tracking lost by the gateway", "Suivi perdu par la passerelle")),protection=true)
         }

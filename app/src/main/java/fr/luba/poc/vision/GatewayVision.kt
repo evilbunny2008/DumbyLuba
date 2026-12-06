@@ -311,7 +311,11 @@ object GatewayVision {
         refresh(now)
         val s = mutable.value
         if (!s.armed) return
-        when (val decision = watch.tick(moving = true, now = now)) {
+        // Lost image "while driving": only while the robot moves (positions of the last 2.5 s), not while the mowing pauses
+        // with the robot stopped (2026-12-06 15:40). Unknown position: watched as before.
+        val here = position()
+        if (here != null) track.add(here, now)
+        when (val decision = watch.tick(moving = here == null || track.moving(now), now = now)) {
             ObstacleWatch.Decision.None -> Unit
             is ObstacleWatch.Decision.Stop -> stop(VisionStopWire.stale((now - watch.lastFrameAt) / 1000.0), decision.reason)
         }
