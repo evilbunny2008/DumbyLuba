@@ -384,6 +384,11 @@ class GatewayRobot(
         trace("vision_dark", "camera image too dark: headlamp asked of the pilot", emptyMap())
     }
 
+    /** Weeds seen by the camera ([fr.luba.poc.vision.GatewayVision.weeds]), for the pilot. */
+    fun weedsSeen(wire: String) {
+        synchronized(lock) { pilot }?.event(GatewayProtocol.WEEDS_EVENT, wire)
+    }
+
     fun write(from: GatewayPilot, frame: ByteArray) {
         // A pilot writing during autonomous tracking takes control back: tracking stops (robot stopped) first.
         if (autonomy.running) autonomy.abort(0, "Écriture du pilote pendant le suivi autonome")

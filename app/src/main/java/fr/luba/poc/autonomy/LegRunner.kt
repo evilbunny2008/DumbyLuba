@@ -331,7 +331,7 @@ class LegRunner(
         var motionStart = -1L
         val pivotStall = PivotStall()
         val escapeLatch = FollowObstacleGuard.EscapeLatch()
-        val follower = PathFollower(path, from, to, finalArrivalM).also { it.slide = slideVelocity }
+        val follower = PathFollower(path, from, to, finalArrivalM).also { it.slide = slideVelocity; it.rocking = spec.rocking && blades }
         val returnFrom = ReturnDrift.returnFrom(path, spec.baseApproach)
         // End of range confirmed by a position measured after the stop (except the base approach, followed by docking).
         val arrival = if (atBase) null else RangeArrival(DeadReckoning.ROUTE_COMMAND_DELAY_MS)
@@ -544,20 +544,25 @@ class LegRunner(
                     }
                     PivotStall.Verdict.TURNING -> {}
                 }
-                if (linear == 0) progressAt = now
+                if (linear == 0 || follower.rockingNow) progressAt = now
                 check(now - progressAt < 15000) { tr("No progress for 15 s (edge ${follower.index + 1})", "Absence de progression depuis 15 s (arête ${follower.index + 1})") }
                 check(now - begin < budgetMs) { tr("Range too long: %.0f m not covered in %d s", "Plage trop longue : %.0f m non parcourus en %d s").format(meters, budgetMs / 1000) }
-                check(!motionProgress.blocked(position, view.positionPrevious, now, linear)) { tr("Presumed blockage: no translation for 3 s, bumper contact not confirmed", "Blocage présumé : aucune translation depuis 3 s, contact bumper non confirmé") }
+                // Multi-point turn ([PathFollower.rocking]): back and forth on purpose, watched like a pivot.
+                check(!motionProgress.blocked(position, view.positionPrevious, now, if (follower.rockingNow) 0 else linear)) { tr("Presumed blockage: no translation for 3 s, bumper contact not confirmed", "Blocage présumé : aucune translation depuis 3 s, contact bumper non confirmé") }
                 val rad = Math.toRadians(heading)
                 // Projection in front of the robot: distance travelled before the next position (1 Hz) and the reaction,
                 // bounded by the next stop (corner or end of range).
-                val reach = minOf(maxOf(0.25, linear * reckoning.metersPerUnit * 1.5), command.stopDistanceM)
+                // Backwards stroke of a multi-point turn: the projection is behind the robot.
+                val reach = if (linear < 0) -0.25 else minOf(maxOf(0.25, linear * reckoning.metersPerUnit * 1.5), command.stopDistanceM)
                 val next = if (linear == 0) RobotPose(position, heading + if (angular > 0) 6.0 else -6.0)
                     else RobotPose(Point(position.x + reach * cos(rad), position.y + reach * sin(rad)), heading)
                 // Escape out of an obstacle reserve: same checks, obstacles at their physical radius.
                 val escapeEdge = follower.escaping(position)
                 val escaping = escapeLatch.update(escapeEdge) { obstacleHits(position, next.position, false).isNotEmpty() }
                 val intruding = obstacleHits(position, next.position, escaping)
+                // Stroke of a multi-point turn without room (obstacle, edge of the zone): this turn pivots in place, as before.
+                if (follower.rockingNow && (intruding.isNotEmpty() || (headingTrusted && guard?.motionCollision(RobotPose(position, heading), next) != null))) {
+                    follower.noRoom(); continue }
                 // Obstacle added during the mission (absent from the prepared route): bypass.
                 val added = intruding.filter { !it.planned }
                 if (spec.shown && added.isNotEmpty()) throw LegEncounter(follower.index, null, added, tr("Obstacle added on the route", "Obstacle ajouté sur le trajet"))

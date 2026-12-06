@@ -119,6 +119,11 @@ data class LegSpec(
      * [dockRestHeading]: an older gateway ignores it (sections only), an older pilot does not send it.
      */
     val latchFree: Boolean = false,
+    /**
+     * Turns by strokes instead of pivots in place ([fr.luba.poc.simulation.PathFollower.rocking]) on the blades-on ranges.
+     * Optional trailing field, after [latchFree]: an older gateway ignores it (pivots, as before).
+     */
+    val rocking: Boolean = false,
 ) {
     init {
         // Decoded on the gateway: the messages go back to the pilot in the refusal, in the gateway phone's language.
@@ -176,6 +181,7 @@ data class LegSpec(
             out.writeBoolean(dockRestHeading != null)
             dockRestHeading?.let { out.writeDouble(it) }
             out.writeBoolean(latchFree)
+            out.writeBoolean(rocking)
         }
     }.toByteArray()
 
@@ -203,13 +209,14 @@ data class LegSpec(
                 input.readUnsignedShort(), input.readDouble(), input.readDouble()) else null
             val dockRestHeading = if (input.available() > 0 && input.readBoolean()) input.readDouble() else null
             val latchFree = input.available() > 0 && input.readBoolean()
+            val rocking = input.available() > 0 && input.readBoolean()
             LegSpec(legId, routeId, from, cutting = flags and 1 != 0, shown = flags and 2 != 0, watchBattery = flags and 4 != 0,
                 departure = flags and 8 != 0, lastArrivalM = arrival.takeIf { hasArrival }, heightMm = height, speedPercent = speed,
                 returnPercent = low, baseApproach = if (hasBase) Point(bx, by) else null, guardId = guard, physicalGuardId = physical,
                 calibration = if (hasCalibration) DeadReckoning.Calibration(mpu, dpu) else null, obstacles = obstacles,
                 sampling = flags and 16 != 0, dockExit = flags and 32 != 0, baseZone = baseZone, slideField = slideField,
                 offMapSections = offMap, speedCaps = speedCaps, adaptiveSpeed = adaptiveSpeed, fixedHeight = flags and 64 != 0,
-                gentleStart = flags and 128 != 0, returnCost = returnCost, dockRestHeading = dockRestHeading, latchFree = latchFree)
+                gentleStart = flags and 128 != 0, returnCost = returnCost, dockRestHeading = dockRestHeading, latchFree = latchFree, rocking = rocking)
         }
 
         const val MAX_OFF_MAP_SECTIONS = 8

@@ -15,6 +15,9 @@ class AppNavigationTest {
         nav.openRecord(DevicePage.MAP)
         assertEquals(DevicePage.RECORD, nav.page)
         assertTrue(nav.canGoBack)
+        // Back to where it was opened (the map), then home.
+        nav.back()
+        assertEquals(DevicePage.MAP, nav.page)
         nav.back()
         assertEquals(DevicePage.HOME, nav.page)
         nav.openAccount()
@@ -53,5 +56,19 @@ class AppNavigationTest {
         assertTrue(restored.demoMap)
         assertFalse(restored.openMowing)
         assertTrue(restored.useCloudMap)
+    }
+
+    /** 2026-12-06, user: "pressing the back button on the manual move screen goes back to the initial screen even if it was opened on the map screen". */
+    @Test fun backFromManualControlReturnsWhereItWasOpened() {
+        val nav = AppNavigation()
+        nav.openDevice(DevicePage.MAP)
+        nav.openManual(DevicePage.MAP)
+        // Record by driving opened from there comes back to manual control, which comes back to the map.
+        nav.openRecord(DevicePage.MANUAL)
+        nav.back(); assertEquals(DevicePage.MANUAL, nav.page)
+        nav.back(); assertEquals(DevicePage.MAP, nav.page)
+        nav.back(); assertEquals(DevicePage.HOME, nav.page)
+        nav.openManual(DevicePage.HOME)
+        nav.back(); assertEquals(DevicePage.HOME, nav.page)
     }
 }

@@ -3011,8 +3011,50 @@ Version 1.37.0: in the sweep pattern, resumes, recoveries, bypasses and missed b
   only: the gateway follows the curves it is given. Tests: `DriftRecoveryTest` (sweep rejoin without pivot, portion met
   after its start).
 
-Version 1.37.1: gateway Wi-Fi counted as weak from −80 dBm instead of −70 dBm.
+Version 1.37.1: gateway Wi-Fi counted as weak from −80 dBm instead of −70 dBm; a camera stop whose message was lost in a Wi-Fi cut pauses instead of interrupting.
 - 2026-12-06, user: "-77dBm isn't weak, -80dBm should be considered weak". One limit, `GatewayHealth.WIFI_WEAK_DBM`
   (−80 dBm), for the "gateway Wi-Fi weak" warning, the weak-Wi-Fi hint of outage messages, the Wi-Fi label of the gateway
   tiles (fair down to −79 dBm) and the setup check at the base. The Bluetooth placement check of the gateway phone on the
   robot is unchanged. Tests: `GatewayHealthDisplayTest`, `GatewayHealthStoreTest`, `SetupCheckTest`.
+- 2026-12-06, user: "still getting temporary errors, no camera image for 2.6s in this case, when the mower should pause
+  and see if things recover". 10:14: gateway Wi-Fi cut 10:14:08–11, the camera stream stalled with it, the gateway's
+  camera stop event was lost and only the outcome "No camera image for 2.6 s: stopped until the view is back" arrived: the
+  mowing was interrupted and resumed 8 s later by the field resume. The outcome's own text (lost image, or "Truck ahead
+  (69 %)") is now recognised (`CameraStop.aborted`): pause of 5 s and resume from where the robot stands, inside the
+  route. Test: `CameraStopTest`.
+
+Version 1.38.0: "Seek weeds" route mode, for sparse weeds on gravel: a quick scout while the camera maps them, then a short cut over each one left.
+- 2026-12-06, user: "I'd like a new cutting mode where the mower tries to get tall weeds regardless of the actual route
+  planned, for example out front near the road there is a gravel area and all existing modes are inefficient as the
+  weeds are sparsely spread out". Chosen with the user: scout then visit, blades on throughout, "the cut height for out
+  front is 20mm so anything sticking up basically".
+- Scout: `CoverageMode.SEEK`, planned as Sweep (`TurnStyle.SWEEP`, rolling links) with passes `WeedSeek.SCOUT_SPACING_M`
+  (2.5 m) apart, one perimeter loop, a single height, no coverage minimum; `Preview.plannerLabel` `WeedSeek.SCOUT_LABEL`.
+- Gateway: with `PathAhead.seekWeeds` (new field of the VISION frame), each analysed frame is also searched for green
+  plants on the gravel (`WeedScan`: 64×48 grid, excess green, lawn/hedge-sized blobs dropped), placed on the map from the
+  foot of the blob (`CameraGeometry`) with their height and sight direction, and sent once a second
+  (`GatewayProtocol.WEEDS_EVENT`). Plants do not stop the robot in this mode, as for a zone recorded through plants.
+- Pilot: `WeedSeek.WeedMap` merges the sightings (within 30 cm, closest weighing most), keeps those inside the zone and
+  out of no-go zones, at least the cut height tall and seen twice. At the end of a round (`RouteMission.seekRoundEnd`),
+  weeds the robot's trail went over are marked cut; the others get a straight cut along the line they were seen on (long
+  enough for the camera's distance error, clipped to the safe surface), ordered nearest-first by rolling curve, as a
+  new visit round started from where the robot stands, without going home in between (`RobotRoute.missionEdges` ends
+  seek rounds in the field). Up to 3 visit rounds; then home (`RobotRoute.homeEdges`) and docking.
+- Both phones must be updated (gateway: weed spotting; pilot: the mode). Tests: `WeedScanTest`, `WeedSeekTest`,
+  `RobotBleWeedSeekTest` (bench: scout, 4 weeds reported, 2 driven over, the 2 others visited, home and charging),
+  `MowingTaskSettingsTest`.
+- Manual control: Back returns to the screen it was opened from (map or home) instead of always home
+  (`AppNavigation.manualFrom`, `openManual`, `parent`); the same for recording a zone. Test: `AppNavigationTest`.
+- Adjacent selected zones (within 5 cm of each other) are planned as one area (`ZoneMerge`): passes run across the
+  shared edge instead of each zone being mowed on its own with turns at the common border. Zones with holes, or a
+  merged plan that would only be partly reachable, fall back to zone by zone. Test: `ZoneMergeTest`.
+- Temporary faults resumed on their own (camera, link, transient protections) no longer show the mowing report or a
+  critical notification: the report is held while the field resume runs and dropped once it succeeds; it is only shown
+  (with the alert) if the resume gives up (`RouteOrchestrator.passingFault`, `RobotAlertCenter.linkStop`).
+- No more pivots on the spot while mowing (user: "the mammotion app has a 5 or so point turning mode to avoid pivoting,
+  ideally the mower shouldn't turn more then 25 degrees on the same spot"). On blades-on ranges (`PathFollower.rocking`,
+  `LegSpec.rocking` for the gateway): corners and U-turns are made by short arcs (35 cm radius) alternately backwards
+  and forwards, each turning at most about 22°; a robot more than 25° off its line mid-pass steers back along an arc,
+  even past where it meant to start, and only turns by strokes beyond 60°. A stroke with no room (obstacle, edge of the
+  safe surface) or a robot that does not move after 24 strokes falls back to the pivot as before. Transits to and from
+  the station keep their pivots. Both phones must be updated. Test: `RockingTurnTest`.

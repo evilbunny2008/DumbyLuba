@@ -36,6 +36,12 @@ object PathAhead {
      */
     @Volatile var throughPlants: Boolean = false
 
+    /**
+     * "Seek weeds" mowing ([fr.luba.poc.simulation.WeedSeek]): the gateway reports the green plants it sees
+     * ([WeedScan], [GatewayVision.weeds]) and, as through plants, only people, animals and vehicles stop the robot.
+     */
+    @Volatile var seekWeeds: Boolean = false
+
     /** The route to check: the gateway's own tracking first, else the pilot's. */
     fun route(): List<Point> = points.takeIf { it.size >= 2 } ?: pilotRoute
 

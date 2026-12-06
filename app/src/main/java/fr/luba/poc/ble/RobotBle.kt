@@ -973,10 +973,12 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     private val linkListener = object : RobotLink.Listener {
         override fun onEvent(link: RobotLink, kind: String, text: String, fields: Map<String, Any?>) = dispatch(link) {
             event(kind, text, fields + mapOf("sinceConnectMs" to SystemClock.elapsedRealtime() - connectRequestedAt, "closing" to closing))
-            alerts.gatewayEvent(kind, text)
+            // A camera stop the mowing goes round or pauses for ([CameraStop]) raises no alert.
+            val visionHandled = kind == "gateway_" + GatewayProtocol.VISION_STOP_EVENT && visionStopped(text)
+            if (!visionHandled) alerts.gatewayEvent(kind, text)
             if (kind == "gateway_" + GatewayProtocol.OTA_BEGIN_EVENT) routes.gatewayUpdateAnnounced(text)
-            if (kind == "gateway_" + GatewayProtocol.VISION_STOP_EVENT) visionStopped(text)
             if (kind == "gateway_" + GatewayProtocol.VISION_DARK_EVENT) driveLamp.darkSeen()
+            if (kind == "gateway_" + GatewayProtocol.WEEDS_EVENT) routes.weedsSeen(text)
             // Wi-Fi cut during autonomous tracking: the link is resumed, the robot carries on alone.
             if (kind == "gateway_outage") { gatewayOutageSince = SystemClock.elapsedRealtime(); update { it.copy(gatewayOutage = true) } }
             if (kind == "gateway_resumed") {
@@ -1011,10 +1013,15 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                     // Loss of the gateway (Wi-Fi), not of the robot's Bluetooth: on 2026-10-14, "BLE lost" misled the analysis.
                     val lost = if (link is GatewayLink && GatewayLink.gatewayDisconnected(code)) tr("Gateway lost", "Perte passerelle") else tr("BLE lost", "Perte BLE")
                     taskHistory.taskEvent(TaskEventType.LINK_LOST, "$lost: $reason", mapOf("code" to code))
-                    alerts.alertRouteFailure(tr("$lost: return / resume interrupted", "$lost : retour / reprise interrompu"))
-                    // A mowing route is not resumed after the reconnection: alerted at once. Joystick and supervised moves: only if
+                    // Mowing resumed in the field once the link is back ([TransientResume]): report held back and the alert
+                    // deferred like a joystick drive's, raised only if the link stays lost ([RobotAlertCenter.linkStop]).
+                    val passing = routes.passingFault(tr("Link closed", "Liaison fermée"))
+                    if (passing) taskHistory.holdReport = true
+                    else alerts.alertRouteFailure(tr("$lost: return / resume interrupted", "$lost : retour / reprise interrompu"))
+                    // Any other route is not resumed after the reconnection: alerted at once. Joystick and supervised moves: only if
                     // the link stays lost ([RobotAlertCenter.linkStop]).
-                    if (state.value.robotRoute.running) alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, tr("$lost: physical STOP not guaranteed", "$lost : STOP physique non garanti"))
+                    if (passing) alerts.linkStop(tr("$lost: physical STOP not guaranteed", "$lost : STOP physique non garanti"))
+                    else if (state.value.robotRoute.running) alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, tr("$lost: physical STOP not guaranteed", "$lost : STOP physique non garanti"))
                     else if (state.value.navTest.running || state.value.manualActive) alerts.linkStop(tr("$lost: physical STOP not guaranteed", "$lost : STOP physique non garanti"))
                     campaignFailure = tr("$lost unexpectedly ($code)", "$lost inattendue ($code)")
                     campaignFailure?.let { event("failure", it, mapOf("code" to code, "stopTransmitted" to false)) }
@@ -1757,13 +1764,19 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             }
             return
         }
-        taskHistory.taskEvent(TaskEventType.STOP, reason, mapOf("intentional" to intentional))
+        // Passing fault the mowing resumes from by itself ([TransientResume]): no report nor critical alert unless the
+        // resume fails (2026-12-06, user: "even though it can auto continue on temporary errors the mowing report is still
+        // shown and critical notifications").
+        val passing = !intentional && routes.passingFault(reason)
+        if (passing) taskHistory.holdReport = true
+        val quietStop = quiet || passing
+        taskHistory.taskEvent(TaskEventType.STOP, reason, mapOf("intentional" to intentional, "passing" to passing))
         if (intentional) alerts.intentionalAlertStop()
         // Stop on a terrain difficulty (blockage, wheel slip, lift, deviation…): recorded on the map.
         if (!intentional) DifficultyClassifier.fromReason(reason)?.let { difficulties.recordDifficulty(it, reason) }
         val external = state.value.robotRoute.running
         if (!alertLinkFault) alertCommunicationExpected = false
-        if(!intentional && !quiet && (external || state.value.navTest.running || state.value.manualActive)) {
+        if(!intentional && !quietStop && (external || state.value.navTest.running || state.value.manualActive)) {
             alerts.alertRouteFailure(reason)
             alerts.alertMotionFailure(reason)
             alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, reason)
@@ -2345,21 +2358,23 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
      * The gateway's camera saw an obstacle ahead, or lost the image, during an automatic drive and has already stopped
      * the robot: the drive ends here, like an on-screen STOP (mowing progress kept for the resume).
      */
-    private fun visionStopped(wire: String) {
+    /** Camera stop reported by the gateway; true when the mowing handles it on its own (bypass or pause). */
+    private fun visionStopped(wire: String): Boolean {
         val reason = VisionStopWire.display(wire)
-        if (!state.value.let { it.robotRoute.running || it.navTest.running }) return
+        if (!state.value.let { it.robotRoute.running || it.navTest.running }) return false
         val obstacle = learnVisionObstacle(wire)
         routes.cancelLiftResume(reason)
         // Mowing tracked by the gateway: the gateway has stopped the robot and ends its tracking; the route goes round the
         // object or pauses, instead of ending ([CameraStop]).
         if (!state.value.navTest.running && routes.noteVisionStop(reason, VisionStopWire.detection(wire)?.label, VisionStopWire.staleStop(reason), obstacle)) {
             status(reason)
-            return
+            return true
         }
         // The drive ends with this reason (a map sync reports it), then the usual stop.
         if (state.value.navTest.running) stopNavTest(reason, userInitiated = true)
         requestStop(false, reason, intentional = true)
         status(reason)
+        return false
     }
 
     /** Fixed objects saved from camera stops ([VisionGround]): a map sync recomputes its outline round them. */

@@ -8,6 +8,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -190,10 +191,15 @@ class RobotBleSecuriteTest {
         val afterLoss = bench.labelsSince(lostAt + 1)
         assertTrue("No movement resumed after reconnection: $afterLoss", afterLoss.none { it.startsWith("move") || it == "blades-on" })
         assertTrue(bench.labelsSince(reconnected).none { it == "manual" })
-        bench.awaitReal(5000, "unexpected stop alert") { bench.alerted(AlertKind.UNEXPECTED_STOP) }
         assertEquals(1, bench.state.interruptions)
         bench.until(60_000, "field resume") { bench.state.robotRoute.running }
         assertEquals(1, bench.state.missionCheckpoint?.resumes)
+        // Resumed by itself: neither a critical alert nor a mowing report (2026-12-06, user).
+        bench.advance(15_000)
+        // Alerts are published off the test thread: a moment of real time for one to appear if it was raised.
+        Thread.sleep(1500)
+        assertFalse(bench.alerted(AlertKind.UNEXPECTED_STOP))
+        assertNull(bench.state.mowingReport)
     }
 
     @Test fun `robot unreachable after a loss, reconnection abandoned after five attempts`() {

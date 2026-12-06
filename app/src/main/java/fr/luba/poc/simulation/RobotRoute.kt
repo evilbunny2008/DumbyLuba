@@ -213,6 +213,12 @@ object RobotRoute {
         val arrival = if (edges[index].b == approach) 0.05 else MapNavFollower.ARRIVAL_M
         return if (position.distance(edges[index].b) <= arrival) index + 1 else index
     }
+    /** Return from [start] to the base approach, blades OFF; rolling joins first in the sweep pattern. */
+    fun homeEdges(engine: MowingSimulation, routes: TrajectoryPlanner, start: Point, heading: Double, lanes: ReturnLaneHistory?): List<SimEdge> =
+        returning(engine,routes,start,heading,lanes) { s,h,t,th ->
+            ((if (engine.preview.rollingLinks && th != null) rollingJoin(routes,s,h,t,th) else null) ?: routes.between(s,t,h,th))
+                .zipWithNext().filter { (a,b) -> a.distance(b)>1e-8 }.map { (a,b) -> SimEdge(a,b,false) } }
+
     fun edges(engine: MowingSimulation, start: Point, heading: Double, physical: TrajectoryPlanner? = null): List<SimEdge> =
         missionEdges(engine,start,heading,physical).edges
 
@@ -239,14 +245,15 @@ object RobotRoute {
         val rollingStart = if (rolling) rollingEntry(engine.routes,start,heading,planned) else null
         val mowing = rollingStart?.second ?: planned
         val leaving = rollingStart?.first?.let(::transit) ?: departure(engine.routes,physical,start,heading,mowing.first().a,headingOf(mowing.first()),rolling)
-        val back = returning(engine,engine.routes,mowing.last().b,headingOf(mowing.last()),lanes) { s,h,t,th ->
-            transit((if (rolling && th != null) rollingJoin(engine.routes,s,h,t,th) else null) ?: engine.routes.between(s,t,h,th)) }
+        // Seek weeds ([WeedSeek]): ends in the field, where the next visit round or the way home is decided ([homeEdges]).
+        val seek = WeedSeek.isSeek(engine.preview)
+        val back = if (seek) emptyList() else homeEdges(engine,engine.routes,mowing.last().b,headingOf(mowing.last()),lanes)
         val rest = mowing + back
         // Link already validated (optional escape included); the rest with the margins, from the end of the link.
         val joined = leaving.filterNot { it.escape }
         val from = joined.firstOrNull()?.a ?: rest.first().a
         val fromHeading = leaving.lastOrNull { it.escape }?.let(::headingOf) ?: heading
-        engine.routes.requirePath(listOf(from)+(joined+rest).map { it.b },fromHeading,dockHeading)
+        engine.routes.requirePath(listOf(from)+(joined+rest).map { it.b },fromHeading,if (seek) null else dockHeading)
         requireOutsideBaseZone(engine.routes, leaving + rest)
         return MissionEdges(leaving + rest, leaving.size, leaving.size + mowing.size, engineFrom, reordered?.second)
     }

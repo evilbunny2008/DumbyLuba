@@ -83,8 +83,12 @@ fun GatewayVisionHost(robot: RobotBle, cloud: CloudViewModel, cloudState: CloudU
                 if (shot.jpeg.isEmpty()) continue
                 withContext(Dispatchers.Default) {
                     val bitmap = BitmapFactory.decodeByteArray(shot.jpeg, 0, shot.jpeg.size) ?: return@withContext
-                    val (found, luma) = try { detector.detect(bitmap) to luma(bitmap) } finally { bitmap.recycle() }
-                    GatewayVision.frame(context, found, shot.frameAt?.takeIf { it > 0 } ?: Clock.now(), shot.jpeg, detector.lastMs, luma = luma)
+                    val (found, pixels) = try { detector.detect(bitmap) to pixels(bitmap) } finally { bitmap.recycle() }
+                    GatewayVision.frame(context, found, shot.frameAt?.takeIf { it > 0 } ?: Clock.now(), shot.jpeg, detector.lastMs,
+                        luma = GatewayVision.meanLuma(pixels.first, step = 7))
+                    // "Seek weeds" mowing: green plants on the gravel, placed and sent to the pilot ([WeedScan]).
+                    if (PathAhead.seekWeeds) GatewayVision.weeds(WeedScan.blobs(pixels.first, pixels.second, pixels.first.size / pixels.second,
+                        CameraGeometry.current.horizon))
                 }
             }
         } catch (cancel: CancellationException) {
@@ -95,11 +99,11 @@ fun GatewayVisionHost(robot: RobotBle, cloud: CloudViewModel, cloudState: CloudU
     }
 }
 
-/** Mean brightness of [bitmap] ([GatewayVision.meanLuma]), one pixel in 7. */
-private fun luma(bitmap: android.graphics.Bitmap): Int {
+/** ARGB pixels of [bitmap] and its width. */
+private fun pixels(bitmap: android.graphics.Bitmap): Pair<IntArray, Int> {
     val pixels = IntArray(bitmap.width * bitmap.height)
     bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-    return GatewayVision.meanLuma(pixels, step = 7)
+    return pixels to bitmap.width
 }
 
 /** Gateway home card: switch, account requirement and the watch's state. */

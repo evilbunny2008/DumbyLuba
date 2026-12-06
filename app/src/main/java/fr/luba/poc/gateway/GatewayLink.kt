@@ -117,6 +117,9 @@ class GatewayLink private constructor(private val host: String, private val port
     /** Zone being recorded through plants ([fr.luba.poc.vision.PathAhead.throughPlants]); re-sent on change while armed. */
     @Volatile var visionThroughPlants: Boolean = false
         set(value) { if (field != value) { field = value; if (visionArmed) pushVision() } }
+    /** "Seek weeds" mowing ([fr.luba.poc.vision.PathAhead.seekWeeds]); re-sent on change while armed. */
+    @Volatile var visionSeekWeeds: Boolean = false
+        set(value) { if (field != value) { field = value; if (visionArmed) pushVision() } }
     /** Route ahead of a drive the pilot tracks ([fr.luba.poc.vision.PathAhead.pilotRoute]); at most every [GatewayChannel.ROUTE_PUSH_MS]. */
     @Volatile private var routeAhead: List<fr.luba.poc.map.Point> = emptyList()
     private var routePushedAt = 0L
@@ -138,7 +141,7 @@ class GatewayLink private constructor(private val host: String, private val port
             // Then the route ahead and the outline being recorded ([fr.luba.poc.vision.PathAhead], 1.34.27 on).
             byteArrayOf(if (visionArmed) 1 else 0) + (KnownDiscs.encode(visionDiscs) + "#" + CameraGeometry.current.encode() + "#" +
                 fr.luba.poc.vision.PathAhead.encode(routeAhead) + "#" + fr.luba.poc.vision.PathAhead.encode(visionOutline) +
-                "#" + (if (visionThroughPlants) "P" else "")).toByteArray(Charsets.UTF_8)))
+                "#" + (if (visionThroughPlants) "P" else "") + "#" + (if (visionSeekWeeds) "W" else "")).toByteArray(Charsets.UTF_8)))
     }
 
     /** Sends the pilot settings; no effect if the gateway does not know them (no unknown frame sent). */

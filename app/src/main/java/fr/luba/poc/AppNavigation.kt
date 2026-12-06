@@ -39,12 +39,16 @@ internal class AppNavigation(
     accountPage: Boolean = false,
     serviceTab: String = "",
     demoMap: Boolean = false,
+    manualFrom: DevicePage = DevicePage.HOME,
 ) {
     var tab by mutableStateOf(tab)
     var page by mutableStateOf(page)
 
     /** Page the "record by driving" page returns to (map or manual control). */
     var recordFrom by mutableStateOf(recordFrom)
+
+    /** Page the manual control page returns to (home or map). 2026-12-06, user: back from it went home even when opened on the map. */
+    var manualFrom by mutableStateOf(manualFrom)
 
     /** Mammotion account page pushed over the Me tab. */
     var accountPage by mutableStateOf(accountPage)
@@ -76,6 +80,16 @@ internal class AppNavigation(
     /** Record by driving, coming back to [from] when it closes. */
     fun openRecord(from: DevicePage) { recordFrom = from; page = DevicePage.RECORD }
 
+    /** Manual control, coming back to [from] when it closes. */
+    fun openManual(from: DevicePage) { manualFrom = from; page = DevicePage.MANUAL }
+
+    /** Page a pushed Device page returns to: where it was opened from. */
+    fun parent(of: DevicePage): DevicePage = when (of) {
+        DevicePage.MANUAL -> manualFrom.takeIf { it != DevicePage.MANUAL && it != DevicePage.RECORD } ?: DevicePage.HOME
+        DevicePage.RECORD -> recordFrom.takeIf { it != DevicePage.RECORD } ?: DevicePage.HOME
+        else -> DevicePage.HOME
+    }
+
     /** A page sits over the tab bar, which is then hidden. */
     fun pushed(localOnly: Boolean): Boolean = (tab == Tab.Appareil && page != DevicePage.HOME) ||
         (tab == Tab.Moi && accountPage && !localOnly) || (tab == Tab.Service && serviceTab.isNotEmpty())
@@ -85,7 +99,7 @@ internal class AppNavigation(
 
     fun back() {
         when {
-            tab == Tab.Appareil -> page = DevicePage.HOME
+            tab == Tab.Appareil -> page = parent(page)
             tab == Tab.Moi && accountPage -> accountPage = false
             else -> tab = Tab.Appareil
         }
@@ -93,10 +107,10 @@ internal class AppNavigation(
 
     companion object {
         val Saver = listSaver<AppNavigation, Any>(
-            save = { listOf(it.tab.name, it.page.name, it.recordFrom.name, it.accountPage, it.serviceTab, it.demoMap) },
+            save = { listOf(it.tab.name, it.page.name, it.recordFrom.name, it.accountPage, it.serviceTab, it.demoMap, it.manualFrom.name) },
             restore = {
                 AppNavigation(Tab.valueOf(it[0] as String), DevicePage.valueOf(it[1] as String), DevicePage.valueOf(it[2] as String),
-                    it[3] as Boolean, it[4] as String, it[5] as Boolean)
+                    it[3] as Boolean, it[4] as String, it[5] as Boolean, (it.getOrNull(6) as? String)?.let(DevicePage::valueOf) ?: DevicePage.HOME)
             },
         )
     }

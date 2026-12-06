@@ -350,7 +350,8 @@ internal class RobotAlertCenter(private val host: RobotBle) {
             "Arrêt sur panne de liaison : alerte seulement si la liaison n'est pas revenue en ${LINK_GRACE_MS / 1000} s"), mapOf("reason" to reason))
         linkStopCheck = host.viewModelScope.launch {
             delay(LINK_GRACE_MS)
-            if (!state.value.ready) alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, reason)
+            // A mowing waiting for its automatic resume ([fr.luba.poc.simulation.TransientResume]) alerts only if that fails.
+            if (!state.value.ready && state.value.autoResumeStatus.isBlank()) alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, reason)
         }
     }
     private var linkStopCheck: Job? = null

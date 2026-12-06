@@ -22,6 +22,33 @@ import kotlin.math.*
 class PathFollower(private val edges: List<SimEdge>, private val start: Int, private val end: Int, private val finalArrivalM: Double) {
     companion object {
         const val CORNER_DEGREES = 30.0
+        /**
+         * Multi-point turn ([rocking]) instead of a pivot in place (2026-12-06, user: "the mammotion app has a 5 or so point
+         * turning mode to avoid pivoting, ideally the mower shouldn't turn more then 25 degrees on the same spot"): short
+         * arcs of radius [ROCK_RADIUS_M], alternately backwards and forwards (backwards first: over ground just driven),
+         * each turning at most [STROKE_DEGREES], the rotation always the same way. Never a rotation without travel.
+         */
+        /** Under 25°: the stroke ends on the heading measured after it began, the command lag adds a few degrees. */
+        const val STROKE_DEGREES = 22.0
+        const val ROCK_RADIUS_M = 0.35
+        /** A stroke also ends after this much travel (the robot turning less than expected). */
+        const val STROKE_M = 0.25
+        /**
+         * …or after this many commands (≈ 5 s at 5 Hz): a robot stuck mid-stroke still uses up [MAX_STROKES], then pivots and
+         * meets the usual blockage checks (relaxed during strokes, [rockingNow]).
+         */
+        const val STROKE_COMMANDS = 25
+        /** Turn finished within this angle of the line; the steering takes the rest. */
+        const val ROCK_EXIT_DEGREES = 10.0
+        /** Strokes before falling back to a pivot in place (rotation refused or slipping): 180° takes about 9. */
+        const val MAX_STROKES = 24
+        /** Speed of the strokes, raw units. */
+        const val ROCK_LINEAR = 60
+        /**
+         * Off the line by more than [PIVOT_ENTER_DEGREES] away from a corner (start of a leg, mid-pass), with [rocking]: the
+         * robot steers back along an arc, even past where it meant to start, and turns by strokes only beyond this.
+         */
+        const val ROCK_MIDPASS_DEGREES = 60.0
         const val ARRIVAL_M = 0.15
         const val PIVOT_ENTER_DEGREES = 25.0
         const val PIVOT_EXIT_DEGREES = 6.0
@@ -218,8 +245,18 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
     var index = start
         private set
     private var turning = false
-    /** In-place pivot commanded by the last command ([PivotSlide]: slide tolerated during and after). */
+    /** In-place pivot or multi-point turn commanded by the last command ([PivotSlide]: slide tolerated during and after). */
     val pivoting: Boolean get() = turning
+
+    /** Turns by strokes instead of pivots in place ([STROKE_DEGREES]): mowing legs. */
+    var rocking = false
+    private var rockDirection = -1
+    private var strokeHeading: Double? = null
+    private var strokeFrom: Point? = null
+    private var strokes = 0
+    private var strokeCommands = 0
+    /** Multi-point turn in progress: the robot moves back and forth on purpose (no blockage, no pivot stall). */
+    val rockingNow: Boolean get() = turning && rocking && strokes < MAX_STROKES
 
     /**
      * Robot standing still: faces the first edge in place (within [PIVOT_EXIT_DEGREES]) before moving forward, instead of
@@ -314,7 +351,7 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
                 else if (corner(index)) atEnd
                 else passed || position.distance(edge.b) <= ARRIVAL_M
             if (!reached) { overshoot = last && atEnd; break }
-            if (last) { turning = false; return Command(0, 0, true, edge.b, 0.0) }
+            if (last) { endTurn(); return Command(0, 0, true, edge.b, 0.0) }
             index++
         }
         val edge = edges[index]
@@ -380,9 +417,14 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         val error = wrap(desired - heading)
         val misaligned = abs(wrap(reference - heading))
         val lateralM = lateral(position, edges[near])
-        val enter = if (curved && abs(lateralM) < CURVE_PIVOT_LATERAL_M) CURVE_PIVOT_DEGREES else PIVOT_ENTER_DEGREES
-        if (turning) { if (abs(error) <= PIVOT_EXIT_DEGREES) turning = false }
-        else if (misaligned > enter || abs(error) > PIVOT_LATERAL_DEGREES) turning = true
+        // Rocking: at a corner the turn is made by strokes; elsewhere an arc back to the line up to [ROCK_MIDPASS_DEGREES].
+        val atCorner = stopJustReached(position)
+        val enter = if (rocking && !atCorner) max(ROCK_MIDPASS_DEGREES, if (curved) CURVE_PIVOT_DEGREES else 0.0)
+            else if (curved && abs(lateralM) < CURVE_PIVOT_LATERAL_M) CURVE_PIVOT_DEGREES else PIVOT_ENTER_DEGREES
+        val lateralEnter = if (rocking && !atCorner) ROCK_MIDPASS_DEGREES else PIVOT_LATERAL_DEGREES
+        if (turning) { if (abs(error) <= (if (rocking && strokes < MAX_STROKES) ROCK_EXIT_DEGREES else PIVOT_EXIT_DEGREES)) endTurn() }
+        else if (misaligned > enter || abs(error) > lateralEnter) turning = true
+        if (turning && rocking && strokes < MAX_STROKES) return stroke(position, heading, error, angular, degreesPerUnit, metersPerUnit, aim, min(stop, horizon))
         if (turning) {
             val magnitude = (abs(error) * PIVOT_GAIN / degreesPerUnit).roundToInt().coerceIn(min(MIN_PIVOT, angular), angular)
             return Command(0, if (error > 0) magnitude else -magnitude, false, aim, min(stop, horizon))
@@ -415,6 +457,30 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         val bound = (CURVE_STEER_LIMIT * angular).roundToInt()
         val steer = ((error * STEER_GAIN + feedForward) / degreesPerUnit).roundToInt().coerceIn(-bound, bound)
         return Command(forward, steer, false, aim, min(stop, horizon))
+    }
+
+    /** No room for the stroke just commanded (obstacle, edge of the safe surface): this turn pivots in place, as before. */
+    fun noRoom() { if (turning && rocking) strokes = MAX_STROKES }
+
+    private fun endTurn() { turning = false; strokeHeading = null; strokeFrom = null; strokes = 0; strokeCommands = 0; rockDirection = -1 }
+
+    /**
+     * One command of a multi-point turn ([rocking]): an arc of radius [ROCK_RADIUS_M] turning towards [error], backwards
+     * or forwards; the direction changes once the stroke has turned [STROKE_DEGREES] or travelled [STROKE_M].
+     */
+    private fun stroke(position: Point, heading: Double, error: Double, angular: Int, degreesPerUnit: Double, metersPerUnit: Double,
+                       aim: Point, stopDistanceM: Double): Command {
+        val from = strokeHeading
+        if (from == null) { strokeHeading = heading; strokeFrom = position }
+        else if (abs(wrap(heading - from)) >= STROKE_DEGREES || position.distance(requireNotNull(strokeFrom)) >= STROKE_M ||
+            strokeCommands >= STROKE_COMMANDS) {
+            rockDirection = -rockDirection; strokeHeading = heading; strokeFrom = position; strokes++; strokeCommands = 0
+        }
+        strokeCommands++
+        val linear = ROCK_LINEAR
+        val rate = Math.toDegrees(linear * metersPerUnit / ROCK_RADIUS_M) / degreesPerUnit
+        val magnitude = rate.roundToInt().coerceIn(min(MIN_PIVOT, angular), angular)
+        return Command(rockDirection * linear, if (error > 0) magnitude else -magnitude, false, aim, stopDistanceM)
     }
 
     /** Vertex at the end of edge [i] on an arc: one of its edges shorter than [CURVE_ARC_EDGE_M]. */

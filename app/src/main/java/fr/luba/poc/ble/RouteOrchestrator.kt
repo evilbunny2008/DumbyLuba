@@ -389,6 +389,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         val wasRecharging = rechargeCycle
         rechargeCycle = false
         visionNote = null
+        (gatt as? GatewayLink)?.visionSeekWeeds = false
         taskHistory.historyEnd(reason, completed = false)
         releaseRemoteLeg()
         signalSurveys.flushSurveys()
@@ -719,6 +720,12 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     mapOf("task" to checkpoint.task.name, "edge" to checkpoint.edge, "progress" to checkpoint.progress, "resumes" to checkpoint.resumes,
                         "fingerprint" to engineFingerprint, "skippedMeters" to skippedNow, "skippedTotalMeters" to checkpoint.skippedMeters))
             }
+            // Seek weeds ([WeedSeek]): a new scout starts an empty weed map, visit rounds and resumes keep it; the gateway reports what it sees.
+            val seek = intent == RouteIntent.FOLLOW && WeedSeek.isSeek(engine.preview)
+            if (seek && (weeds == null || WeedSeek.round(engine.preview) == 0 && saved == null)) weeds = WeedSeek.WeedMap(
+                engine.map.shapes.filter { it.kind == ShapeKind.ZONE && it.id in engine.preview.zoneIds }.map { it.points },
+                engine.map.shapes.filter { it.kind == ShapeKind.NO_GO }.map { it.points }, heightMm / 1000.0)
+            (gatt as? GatewayLink)?.visionSeekWeeds = seek
             host.send(host.reportsCommand(false,periodMs=200),"ROUTE_REPORTS")
             routeIntent = intent
             workWindowEnding = false
@@ -726,6 +733,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 try {
                     RouteMission(engine, cutting, intent, saved, heightMm, recharge, lowWatch, returnReserve, returnDetour, reserveWatch,
                         reserveWatchAt, t, initiallyDocked, physicalRoutes, resume, ::dockFitted, edges).run()
+                    seekNext?.let { next -> seekNext = null; startSeekVisits(next, cutting, heightMm) }
                 } catch (cancel: CancellationException) { throw cancel }
                 catch (end: WorkWindowEnded) {
                     val reason=alerts.stopReason()
@@ -929,7 +937,9 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val budgetMs = 120_000L + (meters/0.05*1000).toLong()
             val motionProgress=MotionProgressGuard()
             // Slip map re-read on every range: pivots already measured during the mission are used right away.
-            val follower=PathFollower(path,from,to,finalArrivalM).also { it.slide = difficulties.slideVelocity(); routeReckoning.slide = it.slide }
+            // Mowing ranges turn by strokes rather than pivots in place ([PathFollower.rocking]); the transits to and from the
+            // station keep their pivots (strokes drifted into the base safety zone).
+            val follower=PathFollower(path,from,to,finalArrivalM).also { it.slide = difficulties.slideVelocity(); routeReckoning.slide = it.slide; it.rocking = blades }
             // First motion command of the range: rotation started progressively from standstill ([TurnStart]).
             var motionStart=-1L
             val pivotStall=PivotStall()
@@ -1105,14 +1115,16 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     }
                     PivotStall.Verdict.TURNING -> {}
                 }
-                if (linear == 0) progressAt=now
+                if (linear == 0 || follower.rockingNow) progressAt=now
                 if (now-progressAt >= 15000) throw RouteBlocked(follower.index,tr("No progress for 15 s (edge ${follower.index+1})", "Absence de progression depuis 15 s (arête ${follower.index+1})"))
                 check(now-begin < budgetMs) { tr("Range too long: %.0f m not covered in %d s", "Plage trop longue : %.0f m non parcourus en %d s").format(meters,budgetMs/1000) }
-                if (motionProgress.blocked(position,positionPrevious,now,linear)) throw RouteBlocked(follower.index,tr("Presumed blockage: no translation for 3 s, bumper contact not confirmed", "Blocage présumé : aucune translation depuis 3 s, contact bumper non confirmé"))
+                // Multi-point turn ([PathFollower.rocking]): back and forth on purpose, watched like a pivot.
+                if (motionProgress.blocked(position,positionPrevious,now,if (follower.rockingNow) 0 else linear)) throw RouteBlocked(follower.index,tr("Presumed blockage: no translation for 3 s, bumper contact not confirmed", "Blocage présumé : aucune translation depuis 3 s, contact bumper non confirmé"))
                 val rad = Math.toRadians(heading)
                 // Projection ahead of the robot: distance covered before the next position (1 Hz)
                 // and the reaction, bounded by the next stop (corner or end of range).
-                val reach = minOf(maxOf(0.25,linear*routeReckoning.metersPerUnit*1.5),command.stopDistanceM)
+                // Backwards stroke of a multi-point turn: the projection is behind the robot.
+                val reach = if (linear < 0) -0.25 else minOf(maxOf(0.25,linear*routeReckoning.metersPerUnit*1.5),command.stopDistanceM)
                 val next = if (linear == 0) RobotPose(position,heading+if (angular>0) 6.0 else -6.0)
                     else RobotPose(Point(position.x+reach*cos(rad),position.y+reach*sin(rad)),heading)
                 // Clearance out of an obstacle's reserve: same checks, obstacles at their physical radius.
@@ -1124,6 +1136,9 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         obstacle.radiusM,obstacle.exclusionRadiusM,obstacle.id in plannedObstacles,escaping)
                 }
                 val intruding = hits(escapeLatch.update(escapeEdge) { hits(false).isNotEmpty() })
+                // Stroke of a multi-point turn without room (obstacle, edge of the zone): this turn pivots in place, as before.
+                if (follower.rockingNow && (intruding.isNotEmpty() || (headingTrusted && missionRoutes.motionCollision(RobotPose(position,heading),next)!=null))) {
+                    follower.noRoom(); continue }
                 // Obstacle added during the mission (absent from the prepared route): bypass.
                 val added = intruding.filter { it.id !in plannedObstacles }
                 if (shown && added.isNotEmpty()) throw ObstacleEncounter(follower.index, null, added, tr("Obstacle added on the route", "Obstacle ajouté sur le trajet"))
@@ -1189,7 +1204,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         calibration.saved(), knownObstacles(), sampling = shown && signalSurveys.surveyContours.isNotEmpty(), baseZone = routeBaseZone,
                         slideField = difficulties.slideFor(path), speedCaps = speedCaps.of(path).take(LegSpec.MAX_SPEED_CAPS),
                         fixedHeight = ModelSupport.fixedCutHeight(state.value.selected?.name), gentleStart = gentleStartNext,
-                        returnCost = if (watchBattery) returnCost() else null).fitted {
+                        returnCost = if (watchBattery) returnCost() else null, rocking = true).fitted {
                         event("gateway_speed_caps_dropped", tr("Speed limits too large for the gateway: set speed everywhere", "Limites de vitesse trop volumineuses pour la passerelle : vitesse réglée partout")) }
                     // Obstacle list too long for one frame: tracked from here rather than a send that would cut the link.
                     if (spec.encode().size > LegFrames.MAX_PAYLOAD) {
@@ -1528,6 +1543,40 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             routeCheckpoint=next.copy(updatedAt=Clock.now()).also { persistCheckpoint(it,force=true) }
             update { it.copy(robotRoute=it.robotRoute.withPlan(routeEdges)) }
             return true
+        }
+        /**
+         * End of a seek round ([WeedSeek]): weeds driven over are marked cut; if some are left (and rounds remain), the next
+         * visit round is prepared from here and started once this route ends (true). Otherwise the robot is driven back
+         * in front of the base (false: docking follows).
+         */
+        suspend fun seekRoundEnd(): Boolean {
+            // Blades OFF and robot stopped first: the state checks refuse running blades outside a cutting leg.
+            bladesOff()
+            val live=freshState()
+            val here=Point(requireNotNull(live.x),requireNotNull(live.y)); val heading=requireNotNull(live.heading)
+            val found=weeds
+            found?.markCut(state.value.robotRoute.trail,ModelSupport.cutWidthM(state.value.selected?.name)/2)
+            val round=WeedSeek.round(engine.preview)+1
+            val pending=found?.pending().orEmpty()
+            val routesNow=missionRoutes
+            val next=if (round>WeedSeek.MAX_ROUNDS || pending.isEmpty()) null else withContext(Dispatchers.Default) { runCatching {
+                val cuts=WeedSeek.order(pending,here,heading) { a,b -> routesNow.safe(a,b) }
+                if (cuts.isEmpty()) null else MowingSimulation(engine.routes,engine.base,WeedSeek.visitPreview(cuts,engine.preview,round),engine.map,engine.config)
+            }.onFailure { error -> event("weed_seek_plan_failed",tr("Seek weeds: visits impossible to prepare", "Chasse aux mauvaises herbes : visites impossibles à préparer"),mapOf("reason" to error.message)) }.getOrNull() }
+            event("weed_seek_round_end",tr("Seek weeds: ${found?.all?.size ?: 0} weed(s) seen, ${pending.size} not cut yet", "Chasse aux mauvaises herbes : ${found?.all?.size ?: 0} herbe(s) vue(s), ${pending.size} pas encore coupée(s)"),
+                mapOf("round" to round-1,"seen" to (found?.all?.size ?: 0),"pending" to pending.size,"visits" to (next?.preview?.runs?.size ?: 0),
+                    "spots" to found?.all?.map { s -> mapOf("x" to s.at.x,"y" to s.at.y,"heightM" to s.heightM,"sightings" to s.sightings,"cut" to s.cut) }))
+            if (next!=null) {
+                finishCheckpoint(tr("Seek round finished", "Tour de chasse terminé"))
+                taskHistory.historyEnd(tr("Seek round finished · ${next.preview.runs.size} weed(s) to visit", "Tour de chasse terminé · ${next.preview.runs.size} herbe(s) à visiter"), completed = true)
+                seekNext=next
+                return true
+            }
+            val status=tr("Seek weeds finished · return to base · blades OFF", "Chasse aux mauvaises herbes terminée · retour à la base · lames OFF")
+            routeStatus(RoutePhase.RETURNING,status)
+            val home=withContext(Dispatchers.Default) { runCatching { RobotRoute.homeEdges(engine,routesNow,here,heading,returnLanes) }.getOrNull() }
+            if (!home.isNullOrEmpty()) followStation(home,RoutePhase.RETURNING,status)
+            return false
         }
         /** Return from [start] to the approach point once nothing is left to mow ([next]): the stripes are finished on the first progress. */
         suspend fun homeRoute(next: MissionCheckpoint, start: Point, heading: Double): Boolean {
@@ -2083,6 +2132,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     // Keep the index and the remaining part of the segment, never redo the mowing from the start.
                 }
             }
+            // Seek weeds: the next visit round from here, or the way home ([WeedSeek]).
+            if (intent==RouteIntent.FOLLOW && WeedSeek.isSeek(engine.preview) && seekRoundEnd()) return
             finishCheckpoint(tr("Mowing finished: all edges covered", "Tonte terminée : toutes les arêtes parcourues"))
             routeStatus(RoutePhase.RETURNING,tr("End of the route · final docking", "Fin du trajet · accostage final"))
             dock()
@@ -2294,6 +2345,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     internal var dockResumeAnyLink = false
     private var dockResumeJob: Job? = null
 
+    private companion object { const val SEEK_START_WINDOW_MS = 60_000L }
     private var fieldResumeJob: Job? = null
     /** Automatic resumes in a row without progress ([TransientResume.streak]) of the mowing [fieldResumeMission]. */
     private var fieldResumeStreak = 0
@@ -2301,10 +2353,52 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     private var fieldResumeMission = 0L
 
     /** Automatic resume after a passing fault canceled: pause, STOP by the user (app or robot button), joystick. */
+    /** Weeds of the current "Seek weeds" mowing ([WeedSeek]); kept from the scout to the visit rounds. */
+    internal var weeds: WeedSeek.WeedMap? = null
+    /** Visit round prepared at the end of a seek round, started once its route has ended ([startSeekVisits]). */
+    private var seekNext: MowingSimulation? = null
+    private var seekJob: Job? = null
+
+    /** Weeds reported by the gateway's camera ([fr.luba.poc.gateway.GatewayProtocol.WEEDS_EVENT]). */
+    internal fun weedsSeen(wire: String) {
+        if (!state.value.robotRoute.running) return
+        weeds?.add(fr.luba.poc.vision.WeedScan.decode(wire))
+    }
+
+    /** Next visit round from where the robot stands: the finished round's route is stopped, then [next] is started. */
+    private fun startSeekVisits(next: MowingSimulation, cutting: Boolean, heightMm: Int) {
+        val count = next.preview.runs.size
+        host.requestStop(false, tr("Seek weeds: $count weed(s) to cut", "Chasse aux mauvaises herbes : $count à couper"), intentional = true)
+        seekJob?.cancel()
+        seekJob = host.viewModelScope.launch {
+            val since = SystemClock.elapsedRealtime()
+            var attempts = 0
+            while (SystemClock.elapsedRealtime() - since < SEEK_START_WINDOW_MS) {
+                delay(1000)
+                val s = state.value
+                if (userDisconnected || s.manualActive || s.robotRoute.running) return@launch
+                if (!s.ready || s.taskStopPending || s.backOffPending || bladeOffPending || queue.size > 4) continue
+                if (startRoute(next, cutting, heightMm, RouteIntent.FOLLOW)) {
+                    event("weed_seek_visits", tr("Seek weeds: visiting $count weed(s)", "Chasse aux mauvaises herbes : visite de $count herbe(s)"),
+                        mapOf("round" to WeedSeek.round(next.preview), "weeds" to count, "attempt" to attempts + 1))
+                    return@launch
+                }
+                if (++attempts >= 3) break
+                delay(3000)
+            }
+            val reason = state.value.robotRoute.status
+            event("weed_seek_visits_failed", tr("Seek weeds: visits not started", "Chasse aux mauvaises herbes : visites non lancées"), mapOf("reason" to reason))
+            alerts.alert(AlertKind.RESUME_FAILED, Severity.WARNING, tr("Seek weeds: the weed visits did not start ($reason). Start them again or send the robot home.",
+                "Chasse aux mauvaises herbes : les visites n'ont pas démarré ($reason). Relancez-les ou renvoyez le robot à la base."))
+        }
+    }
+
     internal fun cancelFieldResume(reason: String) {
         backInsideJob?.cancel(); backInsideJob = null
+        seekJob?.cancel(); seekJob = null; seekNext = null
         if (fieldResumeJob?.isActive != true) return
         fieldResumeJob?.cancel(); fieldResumeJob = null
+        host.taskHistory.releaseHeldReport()
         update { it.copy(autoResumeStatus = "") }
         event("field_resume_cancelled", tr("Automatic resume canceled: $reason", "Reprise automatique annulée : $reason"))
     }
@@ -2315,13 +2409,24 @@ internal class RouteOrchestrator(private val host: RobotBle) {
      * [TransientResume.MAX_ATTEMPTS] refusals per interruption, and [TransientResume.MAX_WITHOUT_PROGRESS] resumes in a
      * row without progress; beyond that the resume is left to the user with an alert.
      */
+    /** A stop for [reason] now would be resumed in the field by itself ([planFieldResume]): no report nor critical alert yet. */
+    internal fun passingFault(reason: String): Boolean {
+        if (!state.value.robotRoute.running || routeIntent != RouteIntent.FOLLOW || rechargeCycle || userDisconnected) return false
+        if (routeCheckpoint == null || checkpointEngine == null || !TransientResume.transient(reason)) return false
+        if (fieldResumeJob?.isActive == true || dockResumeJob?.isActive == true || liftResumeJob?.isActive == true || gatewayUpdating()) return false
+        val checkpoint = state.value.missionCheckpoint ?: return false
+        val streak = if (checkpoint.startedAt != fieldResumeMission) 1 else TransientResume.streak(fieldResumeStreak, fieldResumeDoneM, checkpoint.doneMeters)
+        return TransientResume.allowed(streak)
+    }
+
     private fun planFieldResume(engine: MowingSimulation, cause: String) {
         if (fieldResumeJob?.isActive == true || dockResumeJob?.isActive == true || liftResumeJob?.isActive == true || gatewayUpdating()) return
-        if (userDisconnected) return
-        val checkpoint = state.value.missionCheckpoint ?: return
+        if (userDisconnected) { host.taskHistory.releaseHeldReport(); return }
+        val checkpoint = state.value.missionCheckpoint ?: run { host.taskHistory.releaseHeldReport(); return }
         if (checkpoint.startedAt != fieldResumeMission) { fieldResumeMission = checkpoint.startedAt; fieldResumeStreak = 0; fieldResumeDoneM = null }
         val streak = TransientResume.streak(fieldResumeStreak, fieldResumeDoneM, checkpoint.doneMeters)
         if (!TransientResume.allowed(streak)) {
+            host.taskHistory.releaseHeldReport()
             event("field_resume_refused", tr("No automatic resume: ${TransientResume.MAX_WITHOUT_PROGRESS} resumes in a row without progress", "Pas de reprise automatique : ${TransientResume.MAX_WITHOUT_PROGRESS} reprises de suite sans avancer"),
                 mapOf("cause" to cause, "doneMeters" to checkpoint.doneMeters))
             alerts.alert(AlertKind.RESUME_FAILED, Severity.WARNING, tr("$cause: the mowing keeps stopping at the same place. Check the robot and the gateway, then resume manually.",
@@ -2336,7 +2441,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             mapOf("cause" to cause, "streak" to streak, "edge" to checkpoint.edge, "progress" to checkpoint.progress))
         update { it.copy(autoResumeStatus = waiting) }
         fieldResumeJob = host.viewModelScope.launch {
-            fun done(text: String) { update { it.copy(autoResumeStatus = "") }; host.status(text) }
+            // Report held back by the stop ([passingFault]): shown once the resume is cancelled or fails, dropped when it resumes.
+            fun done(text: String) { update { it.copy(autoResumeStatus = "") }; host.taskHistory.releaseHeldReport(); host.status(text) }
             var attempts = 0
             var lastRefusal = tr("link or robot not back in time", "liaison ou robot non revenus à temps")
             var lastRetry = 0L
@@ -2349,13 +2455,13 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 val now = SystemClock.elapsedRealtime()
                 val s = state.value
                 if (userDisconnected) { event("field_resume_cancelled", tr("Resume canceled: disconnection requested", "Reprise annulée : déconnexion demandée")); done(tr("Automatic resume canceled", "Reprise automatique annulée")); return@launch }
-                if (s.robotRoute.running) { update { it.copy(autoResumeStatus = "") }; return@launch }
+                if (s.robotRoute.running) { host.taskHistory.dropHeldReport(); update { it.copy(autoResumeStatus = "") }; return@launch }
                 // The user took the joystick: the robot is theirs, the resume too.
                 if (s.manualActive) { event("field_resume_cancelled", tr("Resume canceled: manual control", "Reprise annulée : commande manuelle")); done(tr("Automatic resume canceled", "Reprise automatique annulée")); return@launch }
                 val current = s.missionCheckpoint
                 if (current == null || current.startedAt != mission) { event("field_resume_cancelled", tr("No mowing to resume (abandoned)", "Aucune tonte à reprendre (abandonnée)")); done(tr("Automatic resume canceled", "Reprise automatique annulée")); return@launch }
                 // Another automatic resume took over (gateway update, lift, dock).
-                if (dockResumeJob?.isActive == true || liftResumeJob?.isActive == true || gatewayUpdating()) { update { it.copy(autoResumeStatus = "") }; return@launch }
+                if (dockResumeJob?.isActive == true || liftResumeJob?.isActive == true || gatewayUpdating()) { host.taskHistory.releaseHeldReport(); update { it.copy(autoResumeStatus = "") }; return@launch }
                 // Automatic reconnections exhausted: restart the gateway search.
                 if (gatt == null && !closing && s.viaGateway && now - lastRetry >= 5000) { lastRetry = now; host.retryGatewayLink() }
                 val t = s.telemetry
@@ -2382,6 +2488,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 attempts++
                 update { it.copy(autoResumeStatus = "") }
                 if (startRoute(engine, current.cutting, current.heightMm, RouteIntent.FOLLOW, current)) {
+                    host.taskHistory.dropHeldReport()
                     alerts.resolve(AlertKind.VISION_STOP, AlertKind.UNEXPECTED_STOP, AlertKind.RESUME_FAILED)
                     event("field_resume_resumed", tr("Mowing resumed on its own after a passing fault", "Tonte reprise seule après un incident passager"),
                         mapOf("cause" to cause, "attempt" to attempts, "afterMs" to now - since, "edge" to current.edge, "progress" to current.progress, "streak" to streak))

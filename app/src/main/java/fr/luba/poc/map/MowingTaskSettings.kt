@@ -83,7 +83,7 @@ data class MowingTaskSettings(
         /** 4 until 1.28.1: the sweep pattern wants 7–9 outer loops (the band its turns use). */
         const val MAX_PASSES = 10
         /** Offered mowing modes; survey routes are not remembered as a mowing mode. */
-        val MOWING_MODES = setOf(CoverageMode.LINES, CoverageMode.OPTIMIZED, CoverageMode.CHECKERBOARD, CoverageMode.ZAMBONI, CoverageMode.SPIRAL, CoverageMode.SWEEP)
+        val MOWING_MODES = setOf(CoverageMode.LINES, CoverageMode.OPTIMIZED, CoverageMode.CHECKERBOARD, CoverageMode.ZAMBONI, CoverageMode.SPIRAL, CoverageMode.SWEEP, CoverageMode.SEEK)
     }
 }
 

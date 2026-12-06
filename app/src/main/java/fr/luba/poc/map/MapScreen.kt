@@ -438,13 +438,15 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
             .put("demo", mapView.demo).put("baseX", mapBase?.point?.x).put("baseY", mapBase?.point?.y)
             .put("baseHeading", mapBase?.entryHeadingDegrees).put("startSource", startRequest.source.name).toString()
         Log.i("PathPreparationTiming", JSONObject(prep.preparationTimingInputs).put("event", "BEGIN").toString())
-        val planSpacing = if (form.mode == CoverageMode.SURVEY_GRID) form.signalGridSpacing.toDouble() else form.spacing.toDouble()
+        // Seek weeds: a sweep scout with wide passes and one perimeter loop, at a single height ([WeedSeek]).
+        val seek = form.mode == CoverageMode.SEEK
+        val planSpacing = if (form.mode == CoverageMode.SURVEY_GRID) form.signalGridSpacing.toDouble() else if (seek) WeedSeek.SCOUT_SPACING_M else form.spacing.toDouble()
         val planMargin = form.margin.toDouble()
         // Sweep: a zigzag planned with the sweep pattern ([TurnStyle.SWEEP]).
-        val planMode = if (form.mode == CoverageMode.SWEEP) CoverageMode.LINES else form.mode
-        val planBorders = form.borders
-        val planBorderPasses = form.borderPasses
-        val planNoGoPasses = form.noGoPasses
+        val planMode = if (form.mode == CoverageMode.SWEEP || seek) CoverageMode.LINES else form.mode
+        val planBorders = form.borders || seek
+        val planBorderPasses = if (seek) WeedSeek.SCOUT_LOOPS else form.borderPasses
+        val planNoGoPasses = if (seek) 0 else form.noGoPasses
         val planBase = mapBase?.point
         val planMapBase = mapBase
         // Start nearest to the robot (fresh BLE position); base if it is charging or unknown.
@@ -454,14 +456,15 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
         val planAccesses = accesses.map { it.toList() }
         val planBordersFirst = form.bordersFirst
         val planNearbyNoGo = form.nearbyNoGo
-        val planHeights = if (form.mode.isSurvey) emptyList() else passHeights
+        val planHeights = if (form.mode.isSurvey || seek) emptyList() else passHeights
         val planOrientationMemory = if (form.orientation == OrientationMode.EACH_SESSION && planMode.usesOrientation) state.zoneOrientations else emptyMap()
         prep.progress = Triple(0, zones.size, tr("Preparing the zones", "Préparation des zones"))
         prep.error = ""
         preview = null
         prep.estimate = null; prep.estimateError = ""; prep.planningReport=null
         val requestConfig=PlanningConfig(spacingM=planSpacing.coerceAtLeast(0.05),marginM=planMargin,cutWidthM=form.cutWidth.toDouble(),
-            minimumCoverage=minimumCoverage.toDouble(),speedMps=form.mowingSpeed.toDouble(),borders=planBorders,
+            // Seek weeds: the scout passes are far apart on purpose, their coverage is not a criterion.
+            minimumCoverage=if (seek) 0.0 else minimumCoverage.toDouble(),speedMps=form.mowingSpeed.toDouble(),borders=planBorders,
             borderPasses=planBorderPasses,noGoPasses=planNoGoPasses,bordersFirst=planBordersFirst,nearbyNoGo=planNearbyNoGo,
             boundary=if(mapView.demo) BoundaryMeaning.PHYSICAL else BoundaryMeaning.RECORDED_TRACE,
             outerOffsetM=if(planMode.isSurvey) SurveyOffsetSetting.meters else OuterOffsetSetting.meters,
@@ -469,7 +472,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
             // Zamboni always weighs duration and wear, Spiral has no U-turns between its rings (their toggle is disabled):
             // the configuration says so too (the zigzag of the Spiral pockets and fallback zones takes the fast U-turns).
             turnStyle=if(planMode.isSurvey || planMode==CoverageMode.SPIRAL) TurnStyle.FAST else if(planMode==CoverageMode.ZAMBONI) TurnStyle.LAWN
-                else if(form.mode==CoverageMode.SWEEP) TurnStyle.SWEEP else if(form.turnStyle==TurnStyle.SWEEP) TurnStyle.LAWN else form.turnStyle,
+                else if(form.mode==CoverageMode.SWEEP || seek) TurnStyle.SWEEP else if(form.turnStyle==TurnStyle.SWEEP) TurnStyle.LAWN else form.turnStyle,
             orientation=if(planMode.usesOrientation) form.orientation else OrientationMode.AUTOMATIC,manualAngleDeg=foldAngle(form.manualAngle),
             spiralDirection=if(planMode==CoverageMode.SPIRAL) form.spiralDirection else SpiralDirection.FROM_EDGE,zamboniBlocks=if(planMode==CoverageMode.ZAMBONI) form.zamboniBlocks else ZamboniBlocks.LARGE)
         prep.begin(calculationInputs) { scope.launch {
@@ -500,6 +503,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
                     }
                     // Height passes: same route repeated, every other pass in reverse.
                     CutPasses.expand(planned.preview, planHeights).let { p -> if (requestConfig.turnStyle==TurnStyle.SWEEP) p.copy(rollingLinks=true) else p }
+                        .let { p -> if (seek) p.copy(plannerLabel=WeedSeek.SCOUT_LABEL) else p }
                 }
                 if (currentPlanningInputs!=calculationInputs || currentPlanningMap!=calculationMap || currentPlanningObstacles!=calculationObstacles || currentPlanningSelection!=zones.map { it.id }) throw CancellationException("planning inputs changed")
                 preview = result

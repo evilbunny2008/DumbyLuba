@@ -1,0 +1,74 @@
+package fr.luba.poc.planning
+
+import fr.luba.poc.i18n.tr
+import fr.luba.poc.map.MapShape
+import fr.luba.poc.map.Point
+import fr.luba.poc.map.Preview
+import fr.luba.poc.map.ShapeKind
+import fr.luba.poc.map.kind
+import org.locationtech.jts.geom.Coordinate
+import org.locationtech.jts.geom.GeometryFactory
+import org.locationtech.jts.geom.Polygon
+import org.locationtech.jts.operation.union.UnaryUnionOp
+
+/**
+ * Selected zones that touch or overlap are planned as one area (2026-12-06, user: "when there is adjacent areas selected
+ * to be mowed they should be treated as a single area where possible so they can be mowed more efficiently"): the passes
+ * run straight across the shared edge instead of each zone getting its own passes, turns and border loops.
+ *
+ * Zones closer than [TOUCH_M] join; a group whose union has a hole (zones round an unmapped gap) stays apart. The plan is
+ * made on the joined outlines ([merge]) and handed back with the zones' own ids ([restore]); the caller falls back to
+ * zone by zone when the joined plan is not validated.
+ */
+internal object ZoneMerge {
+    /** Zones at most this far apart count as adjacent (recorded outlines of a shared edge rarely coincide exactly). */
+    const val TOUCH_M = 0.05
+
+    /** [request] on the joined outlines; [groups]: joined zone id → the selected zone ids it stands for. */
+    data class Merged(val request: PlanningRequest, val groups: Map<Long, List<Long>>)
+
+    private val factory = GeometryFactory()
+    private fun polygon(points: List<Point>): Polygon = factory.createPolygon((points + points.first()).map { Coordinate(it.x, it.y) }.toTypedArray())
+
+    fun merge(request: PlanningRequest): Merged? {
+        val zones = request.zoneIds.mapNotNull { id -> request.map.shapes.singleOrNull { it.id == id && it.kind == ShapeKind.ZONE } }
+        if (zones.size < 2 || zones.size != request.zoneIds.size) return null
+        val polygons = zones.map { z -> runCatching { polygon(z.points).takeIf { it.isValid } }.getOrNull() ?: return null }
+        // Groups of zones linked by adjacency (union–find).
+        val parent = IntArray(zones.size) { it }
+        fun root(i: Int): Int { var r = i; while (parent[r] != r) r = parent[r]; return r }
+        for (i in zones.indices) for (j in i + 1 until zones.size) if (polygons[i].distance(polygons[j]) <= TOUCH_M) parent[root(j)] = root(i)
+        val groups = zones.indices.groupBy(::root).values.filter { it.size >= 2 }
+        if (groups.isEmpty()) return null
+        val usedIds = request.map.shapes.map { it.id }.toSet()
+        var nextId = -1L
+        val joined = LinkedHashMap<Long, List<Long>>()
+        val replaced = HashMap<Long, Long>()
+        val shapes = ArrayList<MapShape>()
+        for (group in groups) {
+            val union = UnaryUnionOp.union(group.map { polygons[it].buffer(TOUCH_M / 2, 4) }).buffer(-TOUCH_M / 2, 4)
+            val outline = (union as? Polygon)?.takeIf { it.isValid && it.numInteriorRing == 0 } ?: continue
+            while (nextId in usedIds) nextId--
+            val id = nextId--
+            val members = group.map { zones[it].id }
+            joined[id] = members
+            members.forEach { replaced[it] = id }
+            shapes += MapShape(id, zones[group.first()].type, outline.exteriorRing.coordinates.dropLast(1).map { Point(it.x, it.y) },
+                group.joinToString(" + ") { zones[it].name.trim() }.ifBlank { tr("Joined zones", "Zones réunies") })
+        }
+        if (joined.isEmpty()) return null
+        val map = request.map.copy(shapes = request.map.shapes.filterNot { it.id in replaced } + shapes)
+        val zoneIds = request.zoneIds.map { replaced[it] ?: it }.distinct()
+        return Merged(request.copy(map = map, zoneIds = zoneIds, navigationMap = request.navigationMap ?: request.map,
+            orientationMemory = request.orientationMemory.filterKeys { it !in replaced }), joined)
+    }
+
+    /** [preview] planned on the joined outlines, with the selected zones' ids back ([Preview.zoneIds], [Preview.zoneAngles]). */
+    fun restore(preview: Preview, merged: Merged, zoneIds: List<Long>): Preview {
+        val angleOf = preview.zoneIds.zip(preview.zoneAngles).toMap()
+        val groupOf = merged.groups.flatMap { (id, members) -> members.map { it to id } }.toMap()
+        return preview.copy(zoneIds = zoneIds,
+            zoneAngles = if (preview.zoneAngles.size == preview.zoneIds.size) zoneIds.map { angleOf[groupOf[it] ?: it] ?: preview.angle } else preview.zoneAngles,
+            pathZoneIds = emptyList())
+    }
+}

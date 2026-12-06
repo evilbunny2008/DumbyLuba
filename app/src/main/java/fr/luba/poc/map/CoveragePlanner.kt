@@ -30,7 +30,13 @@ enum class CoverageMode(private val en: String, private val fr: String) {
      * passes, spiral outer loops, orientation by pivot count). A choice of the interface only: the planner never sees
      * it. Appended: persisted by name.
      */
-    SWEEP("Sweep", "Balayage");
+    SWEEP("Sweep", "Balayage"),
+    /**
+     * Seek weeds ([fr.luba.poc.simulation.WeedSeek]): a scout planned as [SWEEP] with passes
+     * [fr.luba.poc.simulation.WeedSeek.SCOUT_SPACING_M] apart, then visits of the weeds the camera found. A choice of the
+     * interface only, like [SWEEP]. Appended: persisted by name.
+     */
+    SEEK("Seek weeds", "Chasse aux herbes");
     /** Display label in the interface language. */
     val label: String get() = tr(en, fr)
     val isSurvey: Boolean get() = this == TOUR || this == SURVEY_GRID

@@ -109,6 +109,10 @@ internal fun MowingTaskPages(
                             if (form.borderPasses < SWEEP_LOOPS) form.borderPasses = SWEEP_LOOPS
                         }, Modifier.weight(1f))
                     }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
+                        ChoiceTile(Icons.Rounded.Grass, tr("Seek weeds", "Chasse aux herbes"), form.mode == CoverageMode.SEEK, { form.mode = CoverageMode.SEEK }, Modifier.weight(1f))
+                        Spacer(Modifier.weight(2f))
+                    }
                 }
                 RouteModeOptions(form)
                 if (form.mode.isSurvey) {
@@ -172,7 +176,7 @@ internal fun MowingTaskPages(
             SettingsGroup(title = tr("Route", "Trajet")) {
                 KeyValueRow("Zones", zoneLine)
                 KeyValueRow(tr("Settings", "Réglages"), if (form.mode.isSurvey) "${form.mode.label}${if (form.mode == CoverageMode.SURVEY_GRID) tr(" · grid ${form.signalGridSpacing.toInt()} m", " · maille ${form.signalGridSpacing.toInt()} m") else ""} · ${tr("blades stopped", "lames arrêtées")} · ${Format.num(form.mowingSpeed.toDouble(), 2)} m/s"
-                    else "${when (form.mode) { CoverageMode.CHECKERBOARD -> tr("Checkerboard", "Damier"); CoverageMode.OPTIMIZED -> tr("Optimized", "Optimisé"); CoverageMode.ZAMBONI -> tr("Zamboni (experimental)", "Zamboni (expérimental)"); CoverageMode.SPIRAL -> spiralSummary(form.spiralDirection); CoverageMode.SWEEP -> tr("Sweep", "Balayage"); else -> "Zigzag" }}${if (ModelSupport.fixedCutHeight(state.selected?.name)) "" else " · " + (preview?.cutHeights?.takeIf { it.size > 1 }?.let { "${it.size} passes " + CutPasses.label(it) } ?: "$cuttingHeight mm")} · ${(form.spacing * 100).roundToInt()} cm · ${Format.num(form.mowingSpeed.toDouble(), 2)} m/s")
+                    else "${when (form.mode) { CoverageMode.CHECKERBOARD -> tr("Checkerboard", "Damier"); CoverageMode.OPTIMIZED -> tr("Optimized", "Optimisé"); CoverageMode.ZAMBONI -> tr("Zamboni (experimental)", "Zamboni (expérimental)"); CoverageMode.SPIRAL -> spiralSummary(form.spiralDirection); CoverageMode.SWEEP -> tr("Sweep", "Balayage"); CoverageMode.SEEK -> tr("Seek weeds", "Chasse aux herbes"); else -> "Zigzag" }}${if (ModelSupport.fixedCutHeight(state.selected?.name)) "" else " · " + (preview?.cutHeights?.takeIf { it.size > 1 }?.let { "${it.size} passes " + CutPasses.label(it) } ?: "$cuttingHeight mm")} · ${(form.spacing * 100).roundToInt()} cm · ${Format.num(form.mowingSpeed.toDouble(), 2)} m/s")
                 preview?.let { p -> directionLine(planningMap, p, form.spacing.toDouble())?.let { KeyValueRow(tr("Direction", "Direction"), it) } }
                 preview?.let { p -> zoneModeWarnings(planningMap, p).forEach { StatusNote(it, tone = NoteTone.WARNING) } }
                 if (form.mode == CoverageMode.SWEEP || form.turnStyle == TurnStyle.LAWN && (form.mode == CoverageMode.LINES || form.mode == CoverageMode.OPTIMIZED)) preview?.let { p ->
@@ -315,7 +319,7 @@ private fun MowingSettingsGroups(form: MowingTaskForm, sheets: MapSheets, planni
             // rings). The saved choice is kept for the other modes.
             val zamboni = form.mode == CoverageMode.ZAMBONI
             val spiral = form.mode == CoverageMode.SPIRAL
-            val sweep = form.mode == CoverageMode.SWEEP
+            val sweep = form.mode == CoverageMode.SWEEP || form.mode == CoverageMode.SEEK
             ToggleRow(TurnStyle.LAWN.label, zamboni || sweep || !spiral && form.turnStyle.rolling, { form.turnStyle = if (it) TurnStyle.LAWN else TurnStyle.FAST },
                 subtitle = if (zamboni) zamboniLawnNote() else if (spiral) spiralLawnNote()
                     else if (sweep) tr("Always on with Sweep.", "Toujours actif avec Balayage.")
@@ -376,6 +380,13 @@ private fun RouteModeOptions(form: MowingTaskForm) {
             "The turns use the band of the perimeter loops (7–9 recommended); the direction with the fewest pivots is chosen.",
             "Longues passes reliées par des virages en roulant, tours de bordure en une seule spirale : le moins de pivots sur place possible. " +
             "Les virages utilisent la bande des tours du périmètre (7 à 9 conseillés) ; la direction avec le moins de pivots est choisie."))
+    if (form.mode == CoverageMode.SEEK)
+        InfoNote(tr("For sparse weeds on gravel: the mower scouts with sweep passes ${Format.num(WeedSeek.SCOUT_SPACING_M, 1)} m apart and one perimeter loop, blades on, " +
+            "while the gateway camera maps every green plant sticking up. It then drives a short cut over each weed it has not yet gone over, nearest first, " +
+            "and goes home once none are left. Needs the gateway with its camera watch on.",
+            "Pour des herbes éparses sur du gravier : le robot repère le terrain en passes de balayage espacées de ${Format.num(WeedSeek.SCOUT_SPACING_M, 1)} m et un tour du périmètre, lames en marche, " +
+            "pendant que la caméra de la passerelle repère chaque plante verte qui dépasse. Il passe ensuite sur chaque herbe pas encore coupée, la plus proche d'abord, " +
+            "et rentre quand il n'en reste plus. Nécessite la passerelle avec sa surveillance caméra active."))
     if (form.mode == CoverageMode.OPTIMIZED)
         InfoNote(tr("Zigzag fitted to the shape: each part takes the direction needing the fewest U-turns.", "Zigzag adapté à la forme : chaque partie prend la direction qui demande le moins de demi-tours."))
     if (form.mode == CoverageMode.ZAMBONI) {

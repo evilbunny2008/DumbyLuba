@@ -164,7 +164,7 @@ private fun DevicePages(
             onFetch = { nav.useCloudMap = false; robot.fetchMap() },
             onAccount = { nav.openAccount() },
             onOpenRobot = { nav.openService(if (state.ready) "" else "Robot") },
-            onOpenManual = { nav.openDevice(DevicePage.MANUAL) },
+            onOpenManual = { nav.tab = Tab.Appareil; nav.openManual(DevicePage.HOME) },
             onAlerts = onShowAlerts,
             alertsBadge = alertsBadge,
             // Account following this robot, or no known BLE robot: the API is authoritative.
@@ -178,7 +178,7 @@ private fun DevicePages(
                         SetupTarget.SETUP_CHECK -> nav.openService(ServicePage.SETUP.key)
                         SetupTarget.MAP -> nav.openDevice(DevicePage.MAP)
                         SetupTarget.COMMAND_CUTOFF -> nav.openService(ServicePage.WATCHDOG.key)
-                        SetupTarget.MANUAL -> nav.openDevice(DevicePage.MANUAL)
+                        SetupTarget.MANUAL -> { nav.tab = Tab.Appareil; nav.openManual(DevicePage.HOME) }
                         SetupTarget.NAVIGATION -> nav.openService(ServicePage.NAVIGATION.key)
                     } },
                     onHide = { SetupProgress.hideChecklist(context) })
@@ -197,7 +197,7 @@ private fun DevicePages(
             onOpenRobot = { nav.openService("Robot") },
             onOpenAccount = { nav.openAccount() },
             onBack = { nav.page = DevicePage.HOME },
-            onOpenManual = { nav.page = DevicePage.MANUAL },
+            onOpenManual = { nav.openManual(DevicePage.MAP) },
             onOpenDrivenRecord = { nav.openRecord(DevicePage.MAP) },
             cloud = displayCloud,
             apiPosition = cloudState.telemetry.takeIf { matchingCloudRobot },
@@ -243,9 +243,9 @@ private fun DevicePages(
             // Sync with the Mammotion app, opened from the Map sheet (same reason).
             MapSyncHost(robot, state)
         }
-        DevicePage.MANUAL -> ManualPage(robot, state, back = { nav.page = DevicePage.HOME },
+        DevicePage.MANUAL -> ManualPage(robot, state, back = { nav.page = nav.parent(DevicePage.MANUAL) },
             onOpenRecord = { nav.openRecord(DevicePage.MANUAL) })
-        DevicePage.RECORD -> DrivenRecordPage(robot, state, back = { nav.page = nav.recordFrom })
+        DevicePage.RECORD -> DrivenRecordPage(robot, state, back = { nav.page = nav.parent(DevicePage.RECORD) })
     }
 }
 

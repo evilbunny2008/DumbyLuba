@@ -124,6 +124,28 @@ object GatewayVision {
         return if (n == 0) 0 else (sum / n).toInt()
     }
 
+    /** Sends the pilot the weeds seen ([WeedScan.encode]), gateway side. */
+    @Volatile var weedReporter: ((String) -> Unit)? = null
+    /** Weeds are sent at most this often, those of the frames in between together. */
+    const val WEED_BATCH_MS = 1_000L
+    private const val WEED_BATCH_MAX = 40
+    private val weedBatch = ArrayList<WeedScan.Weed>()
+    private var weedSentAt = 0L
+
+    /**
+     * Green [blobs] of a frame ([WeedScan.blobs]) during a "Seek weeds" mowing ([PathAhead.seekWeeds]): placed on the map
+     * from the robot's pose and sent in batches. Nothing without a fresh pose.
+     */
+    @Synchronized fun weeds(blobs: List<WeedScan.Blob>, now: Long = Clock.now()) {
+        if (!mutable.value.armed || !PathAhead.seekWeeds) { weedBatch.clear(); return }
+        val here = position(); val h = heading()
+        if (here != null && h != null) blobs.mapNotNullTo(weedBatch) { WeedScan.locate(it, here, h, RobotEnvelope.active.frontM) }
+        if (weedBatch.isEmpty() || now - weedSentAt < WEED_BATCH_MS) return
+        val text = WeedScan.encode(weedBatch.takeLast(WEED_BATCH_MAX))
+        weedBatch.clear(); weedSentAt = now
+        weedReporter?.let { report -> worker.execute { runCatching { report(text) } } }
+    }
+
     /** Asks the pilot for the headlamp (gateway side), once per drive. */
     @Volatile var darkReporter: (() -> Unit)? = null
     private var darkRun = 0
@@ -227,7 +249,7 @@ object GatewayVision {
         }
         // Zone recorded through plants (user, 2026-12-05: weeping plants on Frontyard's edge): only people, animals and
         // vehicles stop it; the model reads foliage as pots, chairs and benches.
-        val kept = if (!PathAhead.throughPlants) outlineKept else outlineKept.filter { !ObstacleRules.blocking(it) || it.label in ObstacleRules.ALWAYS_STOP }
+        val kept = if (!PathAhead.throughPlants && !PathAhead.seekWeeds) outlineKept else outlineKept.filter { !ObstacleRules.blocking(it) || it.label in ObstacleRules.ALWAYS_STOP }
             .also { if (it.size < outlineKept.size) plantsSkipped += outlineKept.size - it.size }
         when (val decision = watch.frame(kept, frameAt, now)) {
             ObstacleWatch.Decision.None -> Unit

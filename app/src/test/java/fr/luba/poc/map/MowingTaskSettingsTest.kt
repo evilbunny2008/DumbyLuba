@@ -78,7 +78,7 @@ class MowingTaskSettingsTest {
         assertEquals(180, CoverageMode.ZAMBONI.orientationPeriod)
         // Appended at the end (Spiral after it): the names and positions of the older modes are unchanged.
         assertEquals(listOf(CoverageMode.LINES, CoverageMode.CHECKERBOARD, CoverageMode.TOUR, CoverageMode.SURVEY_GRID, CoverageMode.OPTIMIZED,
-            CoverageMode.ZAMBONI, CoverageMode.SPIRAL, CoverageMode.SWEEP), CoverageMode.entries)
+            CoverageMode.ZAMBONI, CoverageMode.SPIRAL, CoverageMode.SWEEP, CoverageMode.SEEK), CoverageMode.entries)
         assertEquals("Zamboni", CoverageMode.ZAMBONI.label)
     }
 
@@ -92,7 +92,7 @@ class MowingTaskSettingsTest {
         assertEquals("SPIRAL", context.getSharedPreferences("mowing_task", 0).getString("mode", null))
         assertFalse(CoverageMode.SPIRAL.usesOrientation)
         assertFalse(CoverageMode.SPIRAL.isSurvey)
-        assertEquals(CoverageMode.entries[CoverageMode.entries.size - 2], CoverageMode.SPIRAL)
+        assertEquals(CoverageMode.entries[CoverageMode.entries.indexOf(CoverageMode.SWEEP) - 1], CoverageMode.SPIRAL)
         assertEquals("Spirale", CoverageMode.SPIRAL.label)
         assertTrue(orientationUnusedNote().contains("Spirale"))
     }
@@ -107,7 +107,19 @@ class MowingTaskSettingsTest {
         assertEquals("SWEEP", context.getSharedPreferences("mowing_task", 0).getString("mode", null))
         assertTrue(CoverageMode.SWEEP.usesOrientation)
         assertFalse(CoverageMode.SWEEP.isSurvey)
-        assertEquals(CoverageMode.entries.last(), CoverageMode.SWEEP)
+        assertEquals(CoverageMode.entries[CoverageMode.entries.size - 2], CoverageMode.SWEEP)
+    }
+
+    /** 1.38.0: Seek weeds ([fr.luba.poc.simulation.WeedSeek]), appended after Sweep and kept by name. */
+    @Test fun seekWeedsIsAMowingModeKeptByName() {
+        val store = MowingTaskStore(context)
+        val chosen = MowingTaskSettings(mode = CoverageMode.SEEK)
+        assertEquals(chosen, chosen.sanitized())
+        store.write(chosen)
+        assertEquals(chosen, MowingTaskStore(context).read())
+        assertEquals("SEEK", context.getSharedPreferences("mowing_task", 0).getString("mode", null))
+        assertFalse(CoverageMode.SEEK.isSurvey)
+        assertEquals(CoverageMode.entries.last(), CoverageMode.SEEK)
     }
 
     @Test fun spiralDirectionIsKeptByNameAndDefaultsToTheEdge() {

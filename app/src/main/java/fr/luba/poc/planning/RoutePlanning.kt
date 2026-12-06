@@ -36,6 +36,19 @@ object RoutePlanning {
         checkpoint: () -> Unit = {}, progress: (Int,Int,String) -> Unit = { _,_,_ -> }): CoveragePlan {
         progress(0,1,tr("Computing passes and local links", "Calcul des passes et raccords locaux"))
         val request=withBorderStrategy(request)
+        // Adjacent selected zones planned as one area ([ZoneMerge]); zone by zone if that plan is not validated.
+        ZoneMerge.merge(request)?.let { merged ->
+            val joined=runCatching { validated(merged.request,mode,checkpoint) }.getOrNull()
+            if (joined!=null && !joined.preview.localOnly) {
+                progress(1,1,tr("Route computed", "Trajet calculé"))
+                return joined.copy(preview=ZoneMerge.restore(joined.preview,merged,request.zoneIds))
+            }
+        }
+        return validated(request,mode,checkpoint).also { progress(1,1,tr("Route computed", "Trajet calculé")) }
+    }
+
+    /** Plan of [request] (border strategy applied), published only if the whole mission is validated ([coverage]). */
+    private fun validated(request: PlanningRequest, mode: CoverageMode, checkpoint: () -> Unit): CoveragePlan {
         val result=calculate(request,mode,checkpoint)
         val preview=requireNotNull(result.selected.preview) { result.selected.diagnostics.joinToString(" ; ") }
         // Only the production facade publishes a usable plan: the model must
@@ -43,7 +56,6 @@ object RoutePlanning {
         // The simulation preparation and the BLE controller still check the
         // segments, actual headings, fresh map, blades and battery reserve.
         val ready=result.selected.valid && result.selected.metrics?.geometricViolations==0
-        progress(1,1,tr("Route computed", "Trajet calculé"))
         // Internal links already computed: the preparation revalidates them instead of searching again.
         // plannerLabel is persisted (MissionCheckpoint) and compared: kept untranslated.
         val mission=result.selected.mission
