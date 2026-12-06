@@ -3058,3 +3058,9 @@ Version 1.38.0: "Seek weeds" route mode, for sparse weeds on gravel: a quick sco
   even past where it meant to start, and only turns by strokes beyond 60°. A stroke with no room (obstacle, edge of the
   safe surface) or a robot that does not move after 24 strokes falls back to the pivot as before. Transits to and from
   the station keep their pivots. Both phones must be updated. Test: `RockingTurnTest`.
+- Driving and photos from a computer over adb (`diagnostics/AdbDriveReceiver`, `DUMP` permission so only the adb shell
+  can send it): joystick pulses of at most 1.5 s through the on-screen joystick's guards, then STOP; camera frames saved
+  with the robot pose (`files/captures`). For gathering pictures of an object to teach the camera.
+- "Manual control stopped" pop-up only while "I am supervising the robot" is ticked: a refusal or a stop with nobody at
+  the joysticks (robot driven over adb) only updates the status line and the log (user: the pop-ups "don't matter
+  unless the mower is actively being moved about").

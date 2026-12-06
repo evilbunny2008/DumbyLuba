@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION")
 package fr.luba.poc.ble
 
+import fr.luba.poc.manual.SupervisionLease
 import android.annotation.SuppressLint
 import android.bluetooth.*
 import android.bluetooth.le.*
@@ -306,7 +307,7 @@ internal class ManualDrive(private val host: RobotBle) {
             }
             stopManual(tr("Control refused: ${error.message}", "Pilotage refusé : ${error.message}"))
             val text = tr("Control refused: ${error.message}", "Pilotage refusé : ${error.message}")
-            update { it.copy(manualStatus = text, manualError = if (blocked) it.manualError else it.manualError ?: text) }
+            update { it.copy(manualStatus = text, manualError = if (blocked || !supervised()) it.manualError else it.manualError ?: text) }
             return false
         }
     }
@@ -332,7 +333,14 @@ internal class ManualDrive(private val host: RobotBle) {
     }
 
     /** Joystick stopped by a fault: pop-up over the joysticks, the status note below them being out of sight (2026-12-01). */
-    fun manualFault(reason: String) = update { it.copy(manualError = it.manualError ?: reason) }
+    fun manualFault(reason: String) { if (supervised()) update { it.copy(manualError = it.manualError ?: reason) } }
+
+    /**
+     * Someone is at the joysticks ("I am supervising the robot" ticked, [SupervisionLease]). Otherwise a refusal or a stop
+     * is no pop-up, only the status line and the log (2026-12-06, user: the pop-ups "don't matter unless the mower is
+     * actively being moved about"; the robot was driven over adb, [fr.luba.poc.diagnostics.AdbDriveReceiver]).
+     */
+    private fun supervised(): Boolean = SupervisionLease.shared.active
     fun acknowledgeManualError() = update { it.copy(manualError = null) }
 
     /** Joystick drove in manual mode with blades OFF (bumper detection): left on release. */
