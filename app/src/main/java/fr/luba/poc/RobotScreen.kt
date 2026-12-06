@@ -62,6 +62,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import fr.luba.poc.ui.GateWaitDialog
 import androidx.lifecycle.repeatOnLifecycle
 import fr.luba.poc.alerts.LocalNotifications
 import fr.luba.poc.alerts.NotificationUi
@@ -123,6 +124,8 @@ internal fun RobotScreen(
         ManualContactSheet(state.manualContactId, state.difficulties, state.obstaclePhoto.photos, state.obstacles,
             actions = { action -> MapExtraLayers.actions?.invoke(action) }, onClose = robot::closeManualContact)
     }
+    // Mission waiting at the front gate: the prompt opens over any screen.
+    GateWaitDialog(shell.gateWaiting, robot::gateOpened)
     LaunchedEffect(mapOpenToken) { if (mapOpenToken > 0) nav.openDevice(DevicePage.MAP) }
     val role = rememberGatewayRole()
     LaunchedEffect(startAt) {

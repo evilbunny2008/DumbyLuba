@@ -17,7 +17,14 @@ object ReturnDrift {
     /** Base safety zone: station and radius of the forbidden disc outside the docking corridor. */
     data class BaseZone(val station: Point, val radiusM: Double) {
         init { require(station.x.isFinite() && station.y.isFinite() && radiusM.isFinite() && radiusM > 0) { tr("Invalid base zone", "Zone de la base invalide") } }
+        /**
+         * No room for a forward-arc turn ([PathFollower.ROCK_FORWARD_ONLY]) this close to the zone: it pivots in place, so
+         * a slide stays out of the zone (bench of 2026-12-06: the arc of the first U-turn by the base slid 34 cm into it).
+         */
+        fun tooCloseToTurn(position: Point): Boolean = position.distance(station) < radiusM + ARC_CLEARANCE_M
     }
+    /** Clearance kept from the base zone by forward-arc turns: about the arc's diameter plus the slide tolerance. */
+    const val ARC_CLEARANCE_M = 0.6
 
     /**
      * First edge of the return to base in [path]: those following the last cutting pass, if the route ends at the

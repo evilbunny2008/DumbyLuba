@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.graphics.drawable.Icon
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -138,6 +139,7 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
                 else Notification.BigTextStyle().bigText(body))
             .apply { if (picture != null) setLargeIcon(picture) }
             .setWhen(alert.at).setShowWhen(true).setContentIntent(open).setAutoCancel(true)
+            .apply { if (alert.kind in AlertKind.ALWAYS_POSTED) addAction(gateOpenAction(tag)) }
             .setGroup(group)
             // OnlyAlertOnce is not enough after the user dismissed the notification.
             .setGroupAlertBehavior(if(decision.audible) Notification.GROUP_ALERT_CHILDREN else Notification.GROUP_ALERT_SUMMARY)
@@ -156,6 +158,12 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
                 .setGroup(group).setGroupSummary(true).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
                 .setOnlyAlertOnce(true).setContentIntent(open).setAutoCancel(true).build())
         }.onFailure { mutable.value = mutable.value.copy(problem = tr("Android display failed: ${it.javaClass.simpleName}", "Affichage Android impossible : ${it.javaClass.simpleName}")) }
+    }
+    /** "Gate open" button: the mission waiting at the gate goes on ([GateOpenReceiver]). */
+    private fun gateOpenAction(tag: String): Notification.Action {
+        val intent = Intent(context, GateOpenReceiver::class.java).setAction(GateOpenReceiver.ACTION).putExtra(GateOpenReceiver.EXTRA_TAG, tag)
+        val pending = PendingIntent.getBroadcast(context, tag.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_robot_alert), tr("Gate open", "Portail ouvert"), pending).build()
     }
     /** Attached image downscaled (at most [PICTURE_MAX_SIDE] px), null if the file no longer exists or is unreadable. */
     private fun loadPicture(path: String): Bitmap? = runCatching {

@@ -3107,3 +3107,16 @@ Version 1.39.3: turns on a forward arc instead of on the spot.
   back as one continuous forward arc (`PathFollower.ROCK_FORWARD_ONLY`, radius 0.2 m at 100 units, ≈ 30°/s, 180° in
   about 6 s) on blades-on ranges: no reversing, so none of the back-and-forth of 15:08. No room ahead (zone edge,
   obstacle): pivot as before; an arc that does not turn falls back to a pivot after about 20 s. Test: `RockingTurnTest`.
+
+Version 1.39.4: the mission stops at the front gate and waits for it to be opened; no arc turns by the base.
+- User: "if the mower needs to go beyond that location it should pause the mower there until notified the gate is open,
+  and vice versa with the outside location". A route going through the gate (it passes one gate stop within 1 m, then
+  reaches the other directly: `GateCrossing`) is followed up to the point nearest the first stop (its edge cut there,
+  indices unchanged), blades OFF, then waits: notification with a "Gate open" button (`GateOpenReceiver`) and a prompt
+  over any screen (`GateWaitDialog`). Tapping either drives on along the same edge; STOP or pause end the wait. Going
+  out it waits at the inside stop (room for the gate to open), coming back at the outside stop. Applies to the mowing,
+  recharge returns and resumes (`RouteOrchestrator.followAll`); a move to a point does not stop at the gate yet.
+  Test: `GateCrossingTest`.
+- 1.39.3 bench: the forward arc of the first U-turn by the base slid 34 cm into the base safety zone and stopped the
+  route. Arc turns within 0.6 m of that zone pivot in place instead (`ReturnDrift.BaseZone.tooCloseToTurn`), on the
+  pilot and the gateway.

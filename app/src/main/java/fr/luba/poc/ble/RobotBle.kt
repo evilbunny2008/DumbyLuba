@@ -452,6 +452,28 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 else tr("Outside the gate: open it to let the robot back in", "Devant le portail : l'ouvrir pour laisser rentrer le robot"))
         }
     }
+    /**
+     * Mission held in front of the gate ([GateCrossing]): notification to open it, then waits until
+     * [gateOpened] (the notification's button or the app's dialog). Cancelled with the route (STOP, pause).
+     */
+    internal suspend fun awaitGateOpen(side: GateSide) {
+        val inside = side == GateSide.INSIDE
+        update { it.copy(gateWaiting = side) }
+        event("gate_wait", tr("Waiting at the ${side.label.lowercase()} for the gate to open", "Attente ${side.label.lowercase()} de l'ouverture du portail"), mapOf("side" to side.key))
+        alerts.alert(if (inside) AlertKind.GATE_OUT else AlertKind.GATE_IN, Severity.WARNING,
+            if (inside) tr("At the front gate: open it to let the robot out, then tap Gate open", "Au portail : l'ouvrir pour laisser sortir le robot, puis appuyer sur Portail ouvert")
+            else tr("Outside the gate: open it to let the robot back in, then tap Gate open", "Devant le portail : l'ouvrir pour laisser rentrer le robot, puis appuyer sur Portail ouvert"))
+        val began = Clock.elapsed()
+        try { state.first { it.gateWaiting == null } }
+        finally { if (state.value.gateWaiting != null) update { it.copy(gateWaiting = null) } }
+        event("gate_opened", tr("Gate open: the robot goes on", "Portail ouvert : le robot repart"), mapOf("side" to side.key, "waitedMs" to Clock.elapsed() - began))
+    }
+
+    /** The user opened the gate the mission is waiting at ([awaitGateOpen]); nothing when none is waited for. */
+    fun gateOpened() {
+        if (state.value.gateWaiting != null) update { it.copy(gateWaiting = null) }
+    }
+
     fun discardPointResume() = navigation.discardPointResume()
     fun stopNavTest(reason: String = tr("Release / manual stop", "Relâchement / arrêt manuel"), userInitiated: Boolean = false) = navigation.stopNavTest(reason, userInitiated)
     /** Last non-zero motion setpoint confirmed as written (0: none since the stop). */

@@ -1,6 +1,7 @@
 package fr.luba.poc.ble
 
 import androidx.compose.runtime.Immutable
+import fr.luba.poc.map.GateSide
 import fr.luba.poc.mowing.MowPhase
 
 /**
@@ -32,6 +33,8 @@ data class RobotShellUi(
     val manualContactId: String? = null,
     /** No Mammotion map known for the connected robot (read over Bluetooth once per connection). */
     val mammotionMapEmpty: Boolean = true,
+    /** Mission stopped at the gate, waiting for it to be opened: the prompt opens over any screen. */
+    val gateWaiting: GateSide? = null,
 ) {
     /** Activity that moves or may move the robot or spin the blades. */
     val robotActive: Boolean
@@ -56,6 +59,7 @@ data class RobotShellUi(
             campaignRunning = ui.campaign.running,
             manualContactId = ui.manualContactId,
             mammotionMapEmpty = ui.mammotionMap.shapes.isEmpty(),
+            gateWaiting = ui.gateWaiting,
         )
     }
 }

@@ -1154,7 +1154,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 }
                 val intruding = hits(escapeLatch.update(escapeEdge) { hits(false).isNotEmpty() })
                 // Stroke of a multi-point turn without room (obstacle, edge of the zone): this turn pivots in place, as before.
-                if (follower.rockingNow && (intruding.isNotEmpty() || (headingTrusted && missionRoutes.motionCollision(RobotPose(position,heading),next)!=null))) {
+                if (follower.rockingNow && (intruding.isNotEmpty() || routeBaseZone?.tooCloseToTurn(position)==true ||
+                        (headingTrusted && missionRoutes.motionCollision(RobotPose(position,heading),next)!=null))) {
                     follower.noRoom(); continue }
                 // Obstacle added during the mission (absent from the prepared route): bypass.
                 val added = intruding.filter { it.id !in plannedObstacles }
@@ -1241,10 +1242,44 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 }
             }
         }
+        /** Side whose gate was opened last ([GateCrossing.next] skips it while the robot is still there). */
+        var gateReleased: GateSide? = null
+        /**
+         * [followHeights] stopping in front of the gate on a route going through it ([GateCrossing]): the route is followed
+         * up to the hold (its edge cut there, indices unchanged), blades OFF, the mission waits for the gate to be opened
+         * ([RobotBle.awaitGateOpen]), then goes on along the same edge.
+         */
+        suspend fun followAll(path: List<SimEdge>, from: Int = 0, shown: Boolean = false, watchBattery: Boolean = false,
+                              departure: Boolean = false, lastArrivalM: Double? = null): Int {
+            var index = from
+            var leaving = departure
+            while (true) {
+                val live = state.value
+                val robot = live.telemetry.x?.let { x -> live.telemetry.y?.let { y -> Point(x, y) } }
+                val hold = GateCrossing.next(path, index, robot, live.gateInside, live.gateOutside, gateReleased)
+                    ?: return followHeights(path, index, shown, watchBattery, leaving, lastArrivalM)
+                val cut = path[hold.edge].copy(b = hold.at)
+                val segment = path.subList(0, hold.edge) + if (cut.meters >= GateCrossing.SAME_POINT_M) listOf(cut) else emptyList()
+                event("route_gate_ahead", tr("Gate ahead: the robot stops at the ${hold.side.label.lowercase()}", "Portail en vue : le robot s'arrête ${hold.side.label.lowercase()}"),
+                    mapOf("side" to hold.side.key, "edge" to hold.edge, "x" to hold.at.x, "y" to hold.at.y))
+                if (index < segment.size) {
+                    val reached = followHeights(segment, index, shown, watchBattery, leaving)
+                    if (reached < segment.size) return reached
+                }
+                leaving = false
+                bladesOff()
+                routeStatus(RoutePhase.FOLLOWING, if (hold.side == GateSide.INSIDE) tr("At the front gate: open it, then tap Gate open", "Au portail : l'ouvrir, puis appuyer sur Portail ouvert")
+                    else tr("Outside the gate: open it, then tap Gate open", "Devant le portail : l'ouvrir, puis appuyer sur Portail ouvert"))
+                host.awaitGateOpen(hold.side)
+                gateReleased = hold.side
+                index = hold.resumeIndex(path)
+                if (index >= path.size) return path.size
+            }
+        }
         /** Height passes: tracking split at every height change ([SimEdge.heightMm]); the next range stops,
          * sets the new height and waits for it before cutting ([HeightSequence]).
          * Edge without a height (transit, bypass): height of the previous range. */
-        suspend fun followAll(path: List<SimEdge>, from: Int = 0, shown: Boolean = false, watchBattery: Boolean = false,
+        suspend fun followHeights(path: List<SimEdge>, from: Int = 0, shown: Boolean = false, watchBattery: Boolean = false,
                               departure: Boolean = false, lastArrivalM: Double? = null): Int {
             var index = from
             while (index < path.size) {

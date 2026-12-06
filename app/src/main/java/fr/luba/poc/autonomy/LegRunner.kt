@@ -561,7 +561,8 @@ class LegRunner(
                 val escaping = escapeLatch.update(escapeEdge) { obstacleHits(position, next.position, false).isNotEmpty() }
                 val intruding = obstacleHits(position, next.position, escaping)
                 // Stroke of a multi-point turn without room (obstacle, edge of the zone): this turn pivots in place, as before.
-                if (follower.rockingNow && (intruding.isNotEmpty() || (headingTrusted && guard?.motionCollision(RobotPose(position, heading), next) != null))) {
+                if (follower.rockingNow && (intruding.isNotEmpty() || spec.baseZone?.tooCloseToTurn(position) == true ||
+                        (headingTrusted && guard?.motionCollision(RobotPose(position, heading), next) != null))) {
                     follower.noRoom(); continue }
                 // Obstacle added during the mission (absent from the prepared route): bypass.
                 val added = intruding.filter { !it.planned }

@@ -13,6 +13,7 @@ import fr.luba.poc.history.MowingRecord
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.CorrectedMap
 import fr.luba.poc.map.DrivenTrace
+import fr.luba.poc.map.GateSide
 import fr.luba.poc.map.LastKnownPosition
 import fr.luba.poc.map.MapCorrection
 import fr.luba.poc.map.MapCorrections
@@ -113,6 +114,8 @@ data class RobotUi(
     /** Front gate stops of the selected robot ([fr.luba.poc.map.GateSpot]); null when not saved. */
     val gateInside: Point? = null,
     val gateOutside: Point? = null,
+    /** Side of the gate a mission is stopped at, waiting for it to be opened ([RobotBle.awaitGateOpen]); null otherwise. */
+    val gateWaiting: GateSide? = null,
     /** Map shown and used everywhere: the Mammotion map corrected by the local overlay ([mapCorrections]). */
     val robotMap: RobotMap = RobotMap(), val mapLoading: Boolean = false,
     /**
