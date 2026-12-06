@@ -186,7 +186,7 @@ class DriftRecoveryTest {
     }
 
     @Test fun sweepPatternRejoinsThePassWithoutAnyPivot() {
-        // 2026-12-06, user: "in sweep mode the mower most definitely shouldn't be pivoting at all". Robot 60 cm north of
+        // 2026-12-06, user: no pivots in sweep mode. Robot 60 cm north of
         // the pass y = 1, heading 40° off it: the rolling join meets the pass further on instead of pivoting twice.
         val position = Point(4.0, 1.6); val heading = 40.0
         val plan = DriftRecovery.plan(routes, routes, edges, null, 0, position, heading, emptyList(), rolling = true)

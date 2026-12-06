@@ -64,7 +64,7 @@ class StartBesideEdgeTest {
     private val heading = 133.538
 
     @Test fun `a robot beside the edge of a narrow tip turns part way then escapes`() {
-        Geometry.useRobot("Yuka-MNLKJ5Z6")
+        Geometry.useRobot("Yuka-MNDEMO01")
         val map = RobotMap(listOf(MapShape(6751996490808270160L, 0, zone, "")), true, "BLE")
         val physical = RoutePlanning.physical(map, emptyList())
         val routes = RoutePlanning.navigation(map, RobotEnvelope.active.halfWidthM + 0.05, emptyList(), emptyList(), recordedBoundary = true)

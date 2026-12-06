@@ -159,8 +159,8 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
 
     /**
      * Report of a mowing interrupted by a fault, held [REPORT_GRACE_MS]: dropped if the mowing runs again by then,
-     * left to an automatic resume still waiting ([holdReport]), shown otherwise. User 2026-12-07: "still getting mowing
-     * reports, that indicate the mow has failed, but the mower was just paused and waiting to retry, which is did"
+     * left to an automatic resume still waiting ([holdReport]), shown otherwise. User 2026-12-07: reports said failed
+     * when the mowing had only paused and resumed
      * (09:34:08 "Back-off blocked for 3 s", running again 8 s later).
      */
     private fun graceReport(final: MowingRecord) {

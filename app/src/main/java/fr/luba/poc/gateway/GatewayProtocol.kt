@@ -289,8 +289,8 @@ data class GatewayHealth(val batteryPercent: Int = -1, val charging: Boolean = f
     companion object {
         /**
          * Gateway Wi-Fi at or below this level: weak (warning, status hint, setup check, signal label). −70 dBm until
-         * 2026-12-06 (−72 dBm on the Redmi A1 gave latency peaks > 600 ms); user: "-77dBm isn't weak, -80dBm should be
-         * considered weak".
+         * 2026-12-06 (−72 dBm on the Redmi A1 gave latency peaks > 600 ms); user: weak should start at −80 dBm, not
+         * −77.
          */
         const val WIFI_WEAK_DBM = -80
         const val CURRENT_UNKNOWN = Int.MIN_VALUE

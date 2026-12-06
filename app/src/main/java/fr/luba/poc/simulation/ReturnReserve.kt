@@ -40,7 +40,7 @@ object ReturnReserve {
      * Autonomy of the drive back, blades stopped, as a multiple of the mowing autonomy the estimate measures (blades
      * running). 2026-12-07 10:15:41: return decided at 18 % from the front lawn (≈ 8 points priced for the drive back + 10
      * of reserve, low threshold 15 %); the battery read 18 % for the whole five-minute drive and docking, after dropping a
-     * point every 12 s with the blades on. User: "the estimate is VERY wrong, it didn't even use 1%". Measured more than
+     * point every 12 s with the blades on. User: the drive back used under 1 %. Measured more than
      * ten times; 4 keeps a margin.
      */
     const val TRANSIT_AUTONOMY_FACTOR = 4.0

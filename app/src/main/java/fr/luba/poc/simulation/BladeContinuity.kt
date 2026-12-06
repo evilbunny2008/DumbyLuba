@@ -9,8 +9,8 @@ import org.locationtech.jts.geom.prep.PreparedGeometryFactory
 import org.locationtech.jts.operation.union.CascadedPolygonUnion
 
 /**
- * Blades running in transit inside the area being mowed (2026-12-06, user: "when it's in the area being mowed even in
- * transit it should mow"): a link (border → zigzag, pass → pass, zone → adjacent zone, start → first pass, and the
+ * Blades running in transit inside the area being mowed (2026-12-06, user: transit inside the area being mowed should
+ * mow): a link (border → zigzag, pass → pass, zone → adjacent zone, start → first pass, and the
  * links of a recovery or an obstacle repair during the mowing) keeps the blades running if it stays entirely inside the
  * zones being mowed. The blades stop to cross ground outside them, near the base ([base]: inside its safety circle) and
  * for escape moves.

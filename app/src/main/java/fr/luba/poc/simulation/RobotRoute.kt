@@ -125,8 +125,8 @@ object RobotRoute {
 
     /**
      * Sweep pattern: link from [start] on [heading] to [target] on [targetHeading] driven as a rolling curve
-     * ([RollingLink]), safe for the chassis and outside the base zone, or null. 2026-12-06, user: "in sweep mode the
-     * mower most definitely shouldn't be pivoting at all as a pivot anywhere should be an absolute last resort".
+     * ([RollingLink]), safe for the chassis and outside the base zone, or null. 2026-12-06, user: in sweep mode a
+     * pivot should be the last resort.
      */
     fun rollingJoin(routes: TrajectoryPlanner, start: Point, heading: Double, target: Point, targetHeading: Double): List<Point>? {
         if (!heading.isFinite() || !targetHeading.isFinite() || start.distance(target) < 0.02) return null

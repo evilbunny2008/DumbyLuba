@@ -1816,7 +1816,7 @@ summary and of parent pages (Manual control, Obstacles) in a `SaveableStateHolde
 shown; a page left by back or otherwise starts from the top the next time it is opened.
 
 Version 1.25.2 (207): **Gateway reachable again on Android 17**. On 2026-11-30 the pilot's "Find and test" failed with
-"192.168.2.57 unreachable (timed out) and gateway not found on the Wi-Fi" while the gateway answered from a PC on the
+"192.168.1.50 unreachable (timed out) and gateway not found on the Wi-Fi" while the gateway answered from a PC on the
 same Wi-Fi (challenge received in 0.6 s). Since the app targets API 37, Android 17 blocks connections to the local
 network and its mDNS search without `ACCESS_LOCAL_NETWORK`, and a blocked TCP connection fails as a timeout.
 - `ACCESS_LOCAL_NETWORK` declared, and asked with the Bluetooth permissions on Android 17+ (`localNetworkPermissions`):

@@ -58,7 +58,7 @@ class AppNavigationTest {
         assertTrue(restored.useCloudMap)
     }
 
-    /** 2026-12-06, user: "pressing the back button on the manual move screen goes back to the initial screen even if it was opened on the map screen". */
+    /** 2026-12-06, user: Back from manual control went home even when it was opened from the map. */
     @Test fun backFromManualControlReturnsWhereItWasOpened() {
         val nav = AppNavigation()
         nav.openDevice(DevicePage.MAP)

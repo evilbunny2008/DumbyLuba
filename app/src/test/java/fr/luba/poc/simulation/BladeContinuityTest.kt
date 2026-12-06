@@ -33,7 +33,7 @@ class BladeContinuityTest {
     }
 
     @Test fun startInsideTheZoneMowsButNotNearTheBase() {
-        // User, 2026-12-06: "when it's in the area being mowed even in transit it should mow".
+        // User, 2026-12-06: transit inside the area being mowed should mow.
         val mission = listOf(link(3.0 to 3.0, 1.0 to 5.0), cut(1.0 to 5.0, 9.0 to 5.0))
         assertEquals(listOf(true, true), BladeContinuity.legs(mission, listOf(a)))
         assertEquals(listOf(false, true), BladeContinuity.legs(mission, listOf(a), Point(2.5, 2.5) to 1.0))

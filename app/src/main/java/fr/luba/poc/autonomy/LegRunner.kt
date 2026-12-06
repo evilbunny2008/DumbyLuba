@@ -64,8 +64,8 @@ class LegRunner(
      * Chassis swept along the route over [reach] metres ahead of the robot's foot on its edge, shifted by the robot's
      * current offset from it (segments and the turns between them): clear on [guard]. A projection straight on along the
      * heading leaves a narrow surface where the route bends to cross into the next zone: 2026-12-07 08:32–08:35, on the
-     * way to the front yard, four stops with the robot 3 to 18 cm off its line, each followed by a back-off. User: "it was
-     * pausing before it crossed the borders of areas on the way to mowing an area".
+     * way to the front yard, four stops with the robot 3 to 18 cm off its line, each followed by a back-off. User:
+     * pauses before crossing area borders on the way to the area being mowed.
      */
     private fun alongRouteClear(guard: EnvelopeGuard, position: Point, reach: Double, start: Int): Boolean {
         if (start !in path.indices) return false
@@ -596,8 +596,8 @@ class LegRunner(
                 val reach = if (linear < 0) -0.25 else minOf(maxOf(0.25, linear * reckoning.metersPerUnit * 1.5), command.stopDistanceM)
                 // Forward: along the arc the steering commands, not straight on along the current heading. 2026-12-07
                 // 09:43–09:44 on the way to the gate at (4, 23), weaving: the straight projection left the corridor while
-                // the robot was already turning back, and each such stop meant a back-off (user: "the app also seems to
-                // pause while approaching another area to transit, even though there is a route line already plotted").
+                // the robot was already turning back, and each such stop meant a back-off (user: pauses when nearing
+                // another area in transit, although a suitable route was already plotted).
                 val turn = if (linear > 0) (angular * reckoning.degreesPerUnit * reach / (linear * reckoning.metersPerUnit))
                     .coerceIn(-PROJECTION_TURN_MAX_DEGREES, PROJECTION_TURN_MAX_DEGREES) else 0.0
                 // Checked as a straight move along the chord of that arc, chassis along the chord (the envelope models

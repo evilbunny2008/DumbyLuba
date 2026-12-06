@@ -11,9 +11,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * "Seek weeds" mowing (user, 2026-12-06: "a new cutting mode where the mower tries to get tall weeds regardless of the
- * actual route planned, for example out front near the road there is a gravel area and all existing modes are
- * inefficient as the weeds are sparsely spread out"). Chosen with the user: scout, then visit; blades on throughout;
+ * "Seek weeds" mowing (user, 2026-12-06: a mode going after sparse tall weeds on the front gravel, whatever the
+ * planned route). Chosen with the user: scout, then visit; blades on throughout;
  * "anything sticking up" counts.
  *
  * 1. Scout ([SCOUT_LABEL]): Sweep passes [SCOUT_SPACING_M] apart, blades on, while the gateway's camera reports the green

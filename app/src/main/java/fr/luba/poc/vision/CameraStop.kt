@@ -3,7 +3,7 @@ package fr.luba.poc.vision
 /**
  * What a mowing does when the gateway camera stops the robot during a tracking handed to the gateway. Until 2026-12-06
  * every camera stop ended the mowing (Frontyard, 08:30–09:18: 10 vehicles and 11 lost images, each resumed by hand).
- * User: "obstacle detection shouldn't fail either, but move around the obstacle where possible".
+ * User: go round a camera obstacle where possible instead of ending the mowing.
  *
  * - An object the camera can place on the ground: a mission obstacle there, bypassed like a contact (the segment is
  *   deferred to the end of the mowing when no bypass fits). Fixed kinds ([VisionGround.FIXED]) are also saved, as before.

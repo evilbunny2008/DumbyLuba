@@ -19,7 +19,7 @@ class MapSyncExactTest {
     private val channel = listOf(Point(0.0, 0.0), Point(4.0, 0.0), Point(4.0, 0.38), Point(0.0, 0.38))
 
     @Test fun theInsetTraceRefusesTheMowerPlacedChannel() {
-        Geometry.useRobot("Yuka-MNLKJ5Z6")
+        Geometry.useRobot("Yuka-MNDEMO01")
         assertThrows(IllegalArgumentException::class.java) { MapSyncPlanner.trace(SyncKind.ZONE, channel) }
     }
 
@@ -38,7 +38,7 @@ class MapSyncExactTest {
 
     /** 11:42 and 12:13: only the corner the drive check refused is curved inside, without pivots; the others kept. */
     @Test fun onlyTheRefusedCornerIsCurvedInside() {
-        Geometry.useRobot("Yuka-MNLKJ5Z6")
+        Geometry.useRobot("Yuka-MNDEMO01")
         val square = listOf(Point(0.0, 0.0), Point(5.0, 0.0), Point(5.0, 4.0), Point(0.0, 4.0), Point(0.0, 0.0))
         val trace = MapSyncPlanner.filleted(square, fr.luba.poc.obstacles.RobotEnvelope.active.turnClearanceM, Point(5.0, 4.0))
         assertEquals(trace.first(), trace.last())
@@ -67,7 +67,7 @@ class MapSyncExactTest {
     }
 
     @Test fun theGroundOfAMowerPlacedZoneReachesHalfAChassisBeyondItsPoints() {
-        Geometry.useRobot("Yuka-MNLKJ5Z6")
+        Geometry.useRobot("Yuka-MNDEMO01")
         val ground = MapSyncPlanner.exactGround(channel)
         assertTrue(ground.minOf { it.y } < -0.2 && ground.maxOf { it.y } > 0.58)
         assertTrue(ground.minOf { it.x } < -0.2 && ground.maxOf { it.x } > 4.2)

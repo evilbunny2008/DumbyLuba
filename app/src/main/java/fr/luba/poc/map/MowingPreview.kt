@@ -61,7 +61,7 @@ fun MowingPreview(map: RobotMap, plan: Preview?, obstacles: List<LocalObstacle>,
     val order = remember(zoneIds) { zoneIds.toList() }
     val overlays = remember(requestedStart) { listOfNotNull(requestedStart?.let { MapOverlay(listOf(it), colors.Info, widthDp = 3f, dots = true) }) }
     val firstPass = remember(plan) { plan?.cuttingPaths?.firstOrNull { it.size >= 2 } }
-    // User 2026-12-06: "I selected 78% to 100%" and the preview showed the whole route.
+    // User 2026-12-06: 78–100 % selected and the preview showed the whole route.
     val part = remember(plan, range) { if (plan == null || range == null) null else RangePreview.of(plan.cuttingPaths, range) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
         PreviewMetric(Icons.Rounded.Schedule, tr("Total time", "Temps total"), estimate?.let { "≈ ${durationLabel(it.totalSeconds)}" } ?: simplified?.let { "≈ ${durationLabel(it.totalSeconds)}" } ?: "…",

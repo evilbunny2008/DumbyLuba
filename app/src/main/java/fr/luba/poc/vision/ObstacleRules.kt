@@ -139,8 +139,8 @@ class ObstacleWatch(private val staleMs: Long = STALE_MS, private val holdMs: Lo
         const val CONFIRM_WINDOW = 3
         /**
          * Driving blind this long stops the robot. 2.5 s until 1.39.11: six stops in 30 minutes on 2026-12-07, each for a
-         * stream that came back within seconds. User: "keep getting errors about the image feed, it just needs to wait
-         * longer or retry more before hard failing". 4 s ≈ 1.9 m at full speed; the bumper still stops it on contact.
+         * stream that came back within seconds. User: wait longer or retry more on a lost image before failing. 4 s ≈
+         * 1.9 m at full speed; the bumper still stops it on contact.
          */
         const val STALE_MS = 4000L
         const val HOLD_MS = 5000L

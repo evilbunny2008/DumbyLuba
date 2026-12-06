@@ -119,8 +119,8 @@ internal class RobotAlertCenter(private val host: RobotBle) {
     /**
      * A stop during a mowing that resumes by itself ([TransientResume], camera pauses) is not worth a critical
      * notification: held [STOP_ALERT_HOLD_MS], longer while an automatic resume is waiting, then dropped if the mowing
-     * runs again, posted otherwise. User 2026-12-06: "the app is still triggering critical failure notifications when
-     * it's paused and succeeds when it retries" (23:21:30 camera feed lost 99.6 s, resumed on its own 9 s later).
+     * runs again, posted otherwise. User 2026-12-06: critical notifications for pauses that then resumed (23:21:30
+     * camera feed lost 99.6 s, resumed on its own 9 s later).
      */
     private fun holdDuringResume(kind: AlertKind, severity: Severity, detail: String, photo: String?): Boolean {
         val s = state.value

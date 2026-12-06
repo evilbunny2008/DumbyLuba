@@ -288,8 +288,8 @@ object RoutePlanning {
      */
     /**
      * Resume refused by a check on today's map (2026-12-06: "Chassis collision during the turn at segment 1", the same on
-     * every try, after a map correction saved since the mowing started). User: "wouldn't that be a better error message
-     * text than the current one?" — the way out (a new mowing of the part left) instead of the check alone.
+     * every try, after a map correction saved since the mowing started). User: suggested that wording — the way out (a
+     * new mowing of the part left) instead of the check alone.
      */
     internal fun stalePlan(checkpoint: MissionCheckpoint, detail: String?): String {
         val from = (checkpoint.progress * 100).toInt().coerceIn(0, 99)

@@ -40,7 +40,7 @@ class RobotModelTest {
         listOf("Yuka-DEMO01", "Yuka-YM123", "Yuka-VP123", "Ezy-VT123", "Ezy-LD123")
             .forEach { assertEquals(it, RobotModel.YUKA, RobotModel.detect(it)) }
         // Yuka mini: its own entry, with the project's illustration (no Mammotion photo).
-        assertEquals(RobotModel.YUKA_MINI, RobotModel.detect("Yuka-MNLKJ5Z6"))
+        assertEquals(RobotModel.YUKA_MINI, RobotModel.detect("Yuka-MNDEMO01"))
         assertTrue(RobotModel.YUKA_MINI.named && RobotModel.YUKA_MINI.headlamp)
         assertEquals(RobotModel.YUKA, RobotModel.detect(null, "a1BqmEWMRbX"))
         assertFalse(RobotModel.YUKA.named)

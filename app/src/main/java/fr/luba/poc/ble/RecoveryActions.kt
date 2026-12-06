@@ -172,7 +172,8 @@ internal class RecoveryActions(private val host: RobotBle) {
     }
 
     /**
-     * Robot restart ([Commands.restartRobot]), from Service → Maintenance (2026-12-06, user: "add a restart button").
+     * Robot restart ([Commands.restartRobot]), from Service → Maintenance (2026-12-06, user: asked for a restart
+     * button).
      * Only connected and idle: the link drops while the robot reboots and comes back by the usual reconnection.
      * Returns the refusal, null once the command is sent.
      */

@@ -23,8 +23,8 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
     companion object {
         const val CORNER_DEGREES = 30.0
         /**
-         * Multi-point turn ([rocking]) instead of a pivot in place (2026-12-06, user: "the mammotion app has a 5 or so point
-         * turning mode to avoid pivoting, ideally the mower shouldn't turn more then 25 degrees on the same spot"): short
+         * Multi-point turn ([rocking]) instead of a pivot in place (2026-12-06, user: the Mammotion app turns in about
+         * five points; no more than 25° on the spot): short
          * arcs of radius [ROCK_RADIUS_M], alternately backwards and forwards (backwards first: over ground just driven),
          * each turning at most [STROKE_DEGREES], the rotation always the same way. Never a rotation without travel.
          */
@@ -33,8 +33,8 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
          * Turns without pivoting in place, used by the route tracking. 2026-12-06 15:08, back-and-forth strokes on the
          * front gravel: they overshot their 22° (70–90° per stroke, heading known about once a second) and swung round the
          * target for 30 s; switched off. 15:55, pivots on the sloping lawn (raised grassed gutter) skidded: 60 cm slides,
-         * 174° against the steering, then a minute stuck turning on the spot. User: "instead of just turning I found the
-         * mower worked better making it go forward and turning at the same time". Now [ROCK_FORWARD_ONLY].
+         * 174° against the steering, then a minute stuck turning on the spot. User: driving forward while turning
+         * worked better than turning on the spot. Now [ROCK_FORWARD_ONLY].
          * 19:00–19:23, legs stalled from the start (robot error -2804, no rotation, no translation), pivots as well as
          * arcs: the robot itself was stuck, a power cycle fixed it with the arc still on. Kept on.
          */
@@ -81,9 +81,8 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         /**
          * Heading correction while moving forward on a straight line (s⁻¹), at most [STRAIGHT_MAX_RATE]. 1.5 s⁻¹ (the curve
          * gain) with the heading reported about once a second weaved: 2026-12-07 09:10 on the front lawn, heading swinging
-         * 112°–167° on a straight pass, turn reversing every 1.5–2 s, 44 % of the driving above 20°/s. User: "the
-         * mower needs to not make such aggressive turns to return to the centre line when there is drift, especially if
-         * the slope is going to exacerbate the turn, the current mow makes it look like a drunk driver".
+         * 112°–167° on a straight pass, turn reversing every 1.5–2 s, 44 % of the driving above 20°/s. User:
+         * corrections back to the line too aggressive, worse on slopes (weaving).
          */
         const val STRAIGHT_STEER_GAIN = 0.9
         /** Turn rate bound on a straight line (°/s): a drift is taken back gently, the slope trim does the rest. */

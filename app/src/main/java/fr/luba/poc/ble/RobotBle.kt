@@ -1790,8 +1790,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             return
         }
         // Passing fault the mowing resumes from by itself ([TransientResume]): no report nor critical alert unless the
-        // resume fails (2026-12-06, user: "even though it can auto continue on temporary errors the mowing report is still
-        // shown and critical notifications").
+        // resume fails (2026-12-06, user: the report and critical notifications still showed although the mowing went
+        // on by itself).
         val passing = !intentional && routes.passingFault(reason)
         if (passing) taskHistory.holdReport = true
         val quietStop = quiet || passing

@@ -12,8 +12,8 @@ import org.locationtech.jts.geom.Polygon
 import org.locationtech.jts.operation.union.UnaryUnionOp
 
 /**
- * Selected zones that touch or overlap are planned as one area (2026-12-06, user: "when there is adjacent areas selected
- * to be mowed they should be treated as a single area where possible so they can be mowed more efficiently"): the passes
+ * Selected zones that touch or overlap are planned as one area (2026-12-06, user: adjacent selected areas should be
+ * mowed as one where possible): the passes
  * run straight across the shared edge instead of each zone getting its own passes, turns and border loops.
  *
  * Zones closer than [TOUCH_M] join; a group whose union has a hole (zones round an unmapped gap) stays apart. The plan is

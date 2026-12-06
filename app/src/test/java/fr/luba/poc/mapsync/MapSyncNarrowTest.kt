@@ -29,7 +29,7 @@ class MapSyncNarrowTest {
 
     /** "Back patio plus Driveway": 0.52 m where its arms meet, the 0.413 m Yuka mini drives it in two passes. */
     @Test fun theYukaMiniDrivesThroughTheNarrowPartOfThePatio() {
-        Geometry.useRobot("Yuka-MNLKJ5Z6")
+        Geometry.useRobot("Yuka-MNDEMO01")
         val map = map()
         val patio = map.shapes.first { it.id == 6291860916197913968L }
         val trace = MapSyncPlanner.trace(SyncKind.ZONE, patio.points)
@@ -45,7 +45,7 @@ class MapSyncNarrowTest {
 
     /** The patio reaches 0.7 m in front of the dock: its outline bends round it instead of being refused. */
     @Test fun thePatioOutlineBendsRoundTheDock() {
-        Geometry.useRobot("Yuka-MNLKJ5Z6")
+        Geometry.useRobot("Yuka-MNDEMO01")
         val map = map()
         val patio = map.shapes.first { it.id == 6291860916197913968L }
         val dock = Point(-1.0852, -1.8876)
@@ -56,7 +56,7 @@ class MapSyncNarrowTest {
 
     /** A zone recorded by driving is retraced where it was driven: half a chassis + 2.5 cm in, not + 15 cm. */
     @Test fun aDrivenZoneIsRetracedWhereItWasDriven() {
-        Geometry.useRobot("Yuka-MNLKJ5Z6")
+        Geometry.useRobot("Yuka-MNDEMO01")
         val square = listOf(Point(0.0, 0.0), Point(6.0, 0.0), Point(6.0, 6.0), Point(0.0, 6.0))
         val driven = MapSyncPlanner.trace(SyncKind.ZONE, square, driven = true)
         val edited = MapSyncPlanner.trace(SyncKind.ZONE, square)
@@ -68,7 +68,7 @@ class MapSyncNarrowTest {
 
     /** Two lawns joined by a strip: 0.52 m lets the Yuka mini through, 0.45 m is narrower than it plus its 2 × 2 cm. */
     @Test fun aStripSlightlyWiderThanTheRobotIsJoinedANarrowerOneIsRefused() {
-        Geometry.useRobot("Yuka-MNLKJ5Z6")
+        Geometry.useRobot("Yuka-MNDEMO01")
         fun dumbbell(strip: Double): List<Point> {
             val h = strip / 2
             return listOf(Point(0.0, -2.0), Point(4.0, -2.0), Point(4.0, -h), Point(7.0, -h), Point(7.0, -2.0), Point(11.0, -2.0),

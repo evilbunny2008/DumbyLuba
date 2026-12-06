@@ -66,7 +66,7 @@ class LegRunnerTest {
         assertTrue("first move ${firstMove - bladesAt} ms after the blades", firstMove - bladesAt < fr.luba.poc.simulation.BladeSpinUp.SPIN_UP_MS + 3000)
         assertTrue("flag carried to the gateway", LegSpec.decode(spec().copy(fixedHeight = true).encode()).fixedHeight)
         assertTrue("absent by default", !LegSpec.decode(spec().encode()).fixedHeight)
-        assertTrue(fr.luba.poc.protocol.ModelSupport.fixedCutHeight("Yuka-MNLKJ5Z6"))
+        assertTrue(fr.luba.poc.protocol.ModelSupport.fixedCutHeight("Yuka-MNDEMO01"))
         assertTrue(!fr.luba.poc.protocol.ModelSupport.fixedCutHeight("Luba-VSABC123"))
     }
 

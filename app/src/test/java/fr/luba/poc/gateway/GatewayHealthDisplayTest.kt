@@ -24,7 +24,7 @@ class GatewayHealthDisplayTest {
         assertEquals(SignalQuality.EXCELLENT, SignalQuality.of(-50))
         assertEquals(SignalQuality.GOOD, SignalQuality.of(-63))
         assertEquals(SignalQuality.FAIR, SignalQuality.of(-69))
-        // 2026-12-06, user: "-77dBm isn't weak, -80dBm should be considered weak".
+        // 2026-12-06, user: weak should start at −80 dBm.
         assertEquals(SignalQuality.FAIR, SignalQuality.of(-77))
         assertTrue(GatewayHealth(wifiRssiDbm = -77).warnings().none { "Wi-Fi" in it })
         // −80 dBm: the same value raises the "Wi-Fi weak" warning.

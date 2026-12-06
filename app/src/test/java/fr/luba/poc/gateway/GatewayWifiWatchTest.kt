@@ -11,7 +11,7 @@ import org.junit.Test
  * [GatewayWifiWatch] decides what goes into the gateway's own [GatewayLog].
  */
 class GatewayWifiWatchTest {
-    private val up = GatewayWifiSample(wifi = true, ipv4 = "192.168.2.57", rssiDbm = -53, linkMbps = 65, frequencyMhz = 2437,
+    private val up = GatewayWifiSample(wifi = true, ipv4 = "192.168.1.50", rssiDbm = -53, linkMbps = 65, frequencyMhz = 2437,
         screenOn = false, deviceIdle = false, listening = true, pilot = true, routerReachable = true)
 
     /** Detail in either language (the JVM tests may run in French). */

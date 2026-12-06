@@ -9,8 +9,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Multi-point turns instead of pivots in place ([PathFollower.rocking], 2026-12-06, user: "ideally the mower shouldn't
- * turn more then 25 degrees on the same spot").
+ * Multi-point turns instead of pivots in place ([PathFollower.rocking], 2026-12-06, user: no more than 25° on the
+ * spot).
  */
 class RockingTurnTest {
     private val mpu = DeadReckoning.DEFAULT_METERS_PER_UNIT
@@ -47,7 +47,7 @@ class RockingTurnTest {
     private val corner = listOf(SimEdge(Point(0.0, 0.0), Point(2.0, 0.0), true), SimEdge(Point(2.0, 0.0), Point(2.0, 2.0), true))
     private val uTurn = listOf(SimEdge(Point(0.0, 0.0), Point(2.0, 0.0), true), SimEdge(Point(2.0, 0.0), Point(2.0, 0.2), true), SimEdge(Point(2.0, 0.2), Point(0.0, 0.2), true))
 
-    /** 2026-12-06 15:55, user: "going forward and turning at the same time" worked better than turning on the spot. */
+    /** 2026-12-06 15:55, user: forward while turning worked better than turning on the spot. */
     @Test fun `a right-angle corner and a U-turn are driven forward on a tight arc, without pivot or reversing`() {
         for (edges in listOf(corner, uTurn)) {
             val pivot = drive(edges, Point(0.0, 0.0), 0.0, rocking = false)

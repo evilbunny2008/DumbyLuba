@@ -27,7 +27,7 @@ class TrackingToleranceTest {
     }
 
     @Test fun `Yuka mini accepts 11 cm at the dock exit, stops beyond 15 cm`() {
-        TrackingTolerance.use("Yuka-MNLKJ5Z6")
+        TrackingTolerance.use("Yuka-MNDEMO01")
         assertTrue(exitAt(0.11).isSuccess)
         assertEquals("Deviation from the exit corridor >15 cm (16 cm)", exitAt(0.16).exceptionOrNull()?.message)
     }
@@ -36,7 +36,7 @@ class TrackingToleranceTest {
         val p = Point(0.0, 0.0)
         TrackingTolerance.use("Luba-VSABCDEF")
         assertEquals("Route deviation >30 cm (35 cm, edge 3)", ReturnDrift.failure(0.35, 2, false, p, null) { true })
-        TrackingTolerance.use("Yuka-MNLKJ5Z6")
+        TrackingTolerance.use("Yuka-MNDEMO01")
         assertNull(ReturnDrift.failure(0.35, 2, false, p, null) { true })
         assertEquals("Route deviation >45 cm (46 cm, edge 3)", ReturnDrift.failure(0.46, 2, false, p, null) { true })
     }

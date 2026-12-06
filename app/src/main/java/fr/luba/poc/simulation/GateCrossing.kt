@@ -10,8 +10,8 @@ data class GateHold(val edge: Int, val at: Point, val side: GateSide) {
 }
 
 /**
- * Route going through the front gate (user, 2026-12-06): "if the mower needs to go beyond that location it should pause
- * the mower there until notified the gate is open, and vice versa with the outside location". The inside stop leaves
+ * Route going through the front gate (user, 2026-12-06): pause at a gate stop until the gate is reported open, both
+ * ways. The inside stop leaves
  * room for the gate to open towards it.
  *
  * A route goes through the gate when it passes the stop of one side ([NEAR_M]) and then reaches the stop of the other

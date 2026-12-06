@@ -132,7 +132,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     /**
      * Mowing paused between two legs, robot stopped (gateway Bluetooth congestion, camera pause, link coming back): a
      * camera stop arriving then only extends the pause ([noteVisionStop]). 2026-12-06 15:40: a lost image reported during
-     * the 5 s congestion pause ended the mowing with its report; the user: "that should be a pause not a popup/failure".
+     * the 5 s congestion pause ended the mowing with its report; the user: should be a pause, not a pop-up and failure.
      */
     @Volatile private var routeSettling = false
     private var routeBladeGate: RouteBladeGate?
@@ -456,8 +456,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
 
     /**
      * [start] at once, or, the robot standing beyond its task area, after driving it back inside with blades OFF
-     * ([driveBackInside]). 2026-12-06, user: "instead of showing errors about being outside the area being mowed it
-     * should be auto driven until it is inside again".
+     * ([driveBackInside]). 2026-12-06, user: drive the robot back inside automatically instead of showing errors.
      */
     /**
      * Straight reverse to where the robot can turn ([DriftRecovery.reverseEscape]): first with the usual chassis checks,
@@ -2062,8 +2061,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         suspend fun recoverLostLeg(lost: RouteLegLost): Int {
             if (lost.camera) {
                 // Lost image ([CameraStop.staleWaitMs]): its own budget, longer waits while it stays lost, given up only after
-                // [CameraStop.MAX_STALE_STREAK] in a row without progress. User 2026-12-07: "keep getting errors about the image
-                // feed, it just needs to wait longer or retry more before hard failing".
+                // [CameraStop.MAX_STALE_STREAK] in a row without progress. User 2026-12-07: wait longer or retry more
+                // on a lost image before failing.
                 val settleMs = if (lost.stale) {
                     val here = state.value.telemetry.let { t -> t.x?.let { x -> t.y?.let { y -> Point(x, y) } } }
                     staleStreak = if (here != null && staleAt?.let { here.distance(it) >= CameraStop.STALE_PROGRESS_M } != false) 1 else staleStreak + 1

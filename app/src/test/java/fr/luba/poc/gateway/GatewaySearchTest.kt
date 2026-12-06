@@ -15,10 +15,10 @@ class GatewaySearchTest {
 
     /** 2026-12-02 11:10–11:13: "Find and test" while piloting through the gateway was held 8 s then refused. */
     @Test fun aTestOfTheGatewayInUseOpensNoSecondSession() {
-        val saved = GatewayConfig(GatewayRole.CLIENT, "192.168.2.57", 8766, pilotCode = "123456")
-        assertTrue(GatewaySearch.inUse(linkIdle = false, saved, saved.copy(host = " 192.168.2.57 ")))
+        val saved = GatewayConfig(GatewayRole.CLIENT, "192.168.1.50", 8766, pilotCode = "123456")
+        assertTrue(GatewaySearch.inUse(linkIdle = false, saved, saved.copy(host = " 192.168.1.50 ")))
         assertFalse("no link open", GatewaySearch.inUse(linkIdle = true, saved, saved))
-        assertFalse("another gateway", GatewaySearch.inUse(linkIdle = false, saved, saved.copy(host = "192.168.2.130")))
+        assertFalse("another gateway", GatewaySearch.inUse(linkIdle = false, saved, saved.copy(host = "192.168.1.130")))
         assertFalse("another code", GatewaySearch.inUse(linkIdle = false, saved, saved.copy(pilotCode = "654321")))
         assertFalse("direct Bluetooth", GatewaySearch.inUse(linkIdle = false, saved.copy(role = GatewayRole.OFF), saved))
     }

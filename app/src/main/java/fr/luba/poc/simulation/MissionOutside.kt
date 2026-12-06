@@ -4,8 +4,8 @@ import fr.luba.poc.map.Point
 
 /**
  * Cutting left out of the run in progress: the parts of the prepared route outside the portions still to cover
- * ([SmartResume.spans]), greyed on the map while the robot mows. User 2026-12-06: "I told the mower to do 42% to 100% of
- * the current area and it still shows the route for the whole area" — the range was greyed only before the start.
+ * ([SmartResume.spans]), greyed on the map while the robot mows. User 2026-12-06: a 42–100 % mowing still showed the
+ * whole route — the range was greyed only before the start.
  */
 object MissionOutside {
     fun of(edges: List<SimEdge>, spans: List<MissionSpan>): List<List<Point>> {
