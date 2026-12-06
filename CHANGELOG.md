@@ -2913,18 +2913,18 @@ Version 1.34.30: a zone can be recorded through plants.
   `map_sync_plants`; counted on the gateway's Camera page). Bumper contacts and the robot's own sensors still stop it.
 
 Version 1.34.31: the sync page's per-zone switches stay visible after a sync attempt.
-- 2026-12-05, user: "where's that setting?". The "drive it exactly" and "drive through plants" switches were hidden on
-  every card showing the result of the last sync run (failed or done) until the page was reset; they now show whenever
-  no sync is running.
+- 2026-12-05, user: the setting could not be found. The "drive it exactly" and "drive through plants" switches were
+  hidden on every card showing the result of the last sync run (failed or done) until the page was reset; they now show
+  whenever no sync is running.
 
 Version 1.34.32: the "drive through plants" switch also ignores plants the camera already saved as obstacles.
-- 2026-12-05, user: "I can't sync that section until the plants are ignored, so doing it that way is a catch 22". At
-  20:16 (1.34.29, before the switch) the camera stopped the Frontyard recording at the weeping plants and saved them
-  as an obstacle at (5.3, 15.3); the sync bent the outline round it and refused it ("Route outside the safe surface"),
-  and every later plan did the same, switch or not. For a zone with the switch on, obstacles learnt only from camera
-  stops on plants or furniture (`MapSyncPlants.cameraFixture`) are now left out of its outline, of its drivability
-  check and of the recorded drive's plan; obstacles from people, animals or vehicles, and those measured or placed by
-  hand, are kept. Other zones and the mowing still go round them. Test: `MapSyncPlantsTest`.
+- 2026-12-05, user: that section could not be synced until the plants were ignored, a catch-22. At 20:16 (1.34.29,
+  before the switch) the camera stopped the Frontyard recording at the weeping plants and saved them as an obstacle at
+  (5.3, 15.3); the sync bent the outline round it and refused it ("Route outside the safe surface"), and every later
+  plan did the same, switch or not. For a zone with the switch on, obstacles learnt only from camera stops on plants or
+  furniture (`MapSyncPlants.cameraFixture`) are now left out of its outline, of its drivability check and of the
+  recorded drive's plan; obstacles from people, animals or vehicles, and those measured or placed by hand, are kept.
+  Other zones and the mowing still go round them. Test: `MapSyncPlantsTest`.
 
 Version 1.34.33: the sync list is checked again when a zone's "drive through plants" switch changes.
 - 2026-12-05 20:27, user (screenshot): Frontyard still showed "The robot cannot drive this outline: Route outside the
@@ -2933,12 +2933,12 @@ Version 1.34.33: the sync list is checked again when a zone's "drive through pla
   with that obstacle left out, Frontyard's outline has no refusal.
 
 Version 1.34.34: no "Charging station moved" panel for the minute after docking.
-- 2026-12-05 20:36, user: after sending the mower to recharge, "the dock has moved" popups showed and one would not
-  dismiss after pressing its button. The robot reports self-check 29 for about a minute after each docking and clears
-  it by itself (12:57:58 → 12:58:59, 20:36:26 → 20:37:26); the panel's "Set the station here" was pressed 7 times,
-  each reset "failing" because 29 stayed until that minute was over. Now 29 is only shown once it lasts more than 90 s
-  (`SelfCheck.STATION_MOVED_SETTLE_MS`, `RobotUi.stationMovedSince`), and the panel's button is disabled while a
-  station reset is in progress. Test: `StationMovedSettleTest`.
+- 2026-12-05 20:36, user: after sending the mower to recharge, "Charging station moved" pop-ups showed and one would not
+  dismiss after pressing its button. The robot reports self-check 29 for about a minute after each docking and clears it
+  by itself (12:57:58 → 12:58:59, 20:36:26 → 20:37:26); the panel's "Set the station here" was pressed 7 times, each
+  reset "failing" because 29 stayed until that minute was over. Now 29 is only shown once it lasts more than 90 s
+  (`SelfCheck.STATION_MOVED_SETTLE_MS`, `RobotUi.stationMovedSince`), and the panel's button is disabled while a station
+  reset is in progress. Test: `StationMovedSettleTest`.
 
 Version 1.35.1: a robot left beside the edge of a narrow zone can start mowing from there.
 - 2026-12-05 23:3x, user: all areas synced, but the app refused to mow one of the new ones: "Link unreachable: Zone
@@ -2974,60 +2974,56 @@ Version 1.35.4: with the blades on, "I am supervising the robot" lapses after 30
   `blades on, 30 s without input stops them and unticks the supervision`.
 
 Version 1.36.0: a mowing stopped by a passing fault resumes by itself, goes round what the camera sees, and is driven back into its task area.
-- 2026-12-06, user: "the mower is mowing out the front and there is a lot of temporary errors it hard fails on, rather
-  than wait and retry". Frontyard, 08:30–09:18: about 30 interruptions, two thirds of them passing faults (9 "Gateway
-  camera: no image for 2.5 s", 2 "No camera image" from the gateway tracking, 3 "Link closed", 3 GATT timeouts, a stale
-  robot report), each resumed by hand within seconds. Such an interruption (`TransientResume.transient`) now waits for
-  the link to be back and settled, the robot reporting and still for 3 s, then resumes from the saved progress like
-  "Resume" (`RouteOrchestrator.planFieldResume`): up to 3 refused starts within 3 minutes, and at most 5 automatic
-  resumes in a row without 2 m of mowing between them, then an alert leaves it to the user. A camera obstacle, contact,
-  protection, pause or STOP is not resumed; STOP, the robot's STOP button, a pause or the joystick cancels the wait.
-  Tests: `TransientResumeTest`.
-  Bench tests changed accordingly: `RobotBleDockResumeTest` and `RobotBleSecuriteTest` (reconnection itself still resumes
-  nothing; the field resume does, after the settle).
-- 2026-12-06, user: "obstacle detection shouldn't fail either, but move around the obstacle where possible". A camera
-  stop during a tracking handed to the gateway no longer ends the mowing (`RouteOrchestrator.noteVisionStop`,
+- 2026-12-06, user: many passing faults out the front ended the mowing instead of it waiting and retrying. Frontyard,
+  08:30–09:18: about 30 interruptions, two thirds of them passing faults (9 "Gateway camera: no image for 2.5 s", 2 "No
+  camera image" from the gateway tracking, 3 "Link closed", 3 GATT timeouts, a stale robot report), each resumed by hand
+  within seconds. Such an interruption (`TransientResume.transient`) now waits for the link to be back and settled, the
+  robot reporting and still for 3 s, then resumes from the saved progress like "Resume"
+  (`RouteOrchestrator.planFieldResume`): up to 3 refused starts within 3 minutes, and at most 5 automatic resumes in a
+  row without 2 m of mowing between them, then an alert leaves it to the user. A camera obstacle, contact, protection,
+  pause or STOP is not resumed; STOP, the robot's STOP button, a pause or the joystick cancels the wait. Tests:
+  `TransientResumeTest`. Bench tests changed accordingly: `RobotBleDockResumeTest` and `RobotBleSecuriteTest`
+  (reconnection itself still resumes nothing; the field resume does, after the settle).
+- 2026-12-06, user: a camera obstacle should not end the mowing either; the mower should go round it where possible. A
+  camera stop during a tracking handed to the gateway no longer ends the mowing (`RouteOrchestrator.noteVisionStop`,
   `CameraStop`): an object the camera places on the ground becomes a mission obstacle bypassed like a contact (segment
   deferred to the end when no bypass fits; fixed kinds still saved as before); a person or animal waits 10 s, an object
   it cannot place or a lost image 5 s, then the route resumes from where the robot stands, at most 12 times per mowing.
   Tests: `CameraStopTest`.
-- 2026-12-06, user: "instead of showing errors about being outside the area being mowed it should be auto driven until
-  it is inside again". A start or resume with the robot beyond its zones (self-check 25, bumper and lift clear) first
-  drives it, blades OFF, to the nearest place 40 cm inside its zones and clear of no-go zones (`PointPlanner.backInside`,
+- 2026-12-06, user: a robot outside the area being mowed should be driven back inside automatically instead of showing
+  errors. A start or resume with the robot beyond its zones (self-check 25, bumper and lift clear) first drives it,
+  blades OFF, to the nearest place 40 cm inside its zones and clear of no-go zones (`PointPlanner.backInside`,
   `RouteOrchestrator.startOrDriveIn`), waits for the robot to lift 25, then starts. A robot still held in manual mode
   after a dropped link gets blades OFF (leaving manual mode) before the automatic resume. Test: `OffMapLatchTest`.
 
 Version 1.37.0: in the sweep pattern, resumes, recoveries, bypasses and missed bits are joined by rolling curves instead of pivots.
-- 2026-12-06, user: "there needs to be more efficient handling of missed bits as it pivots a lot before deciding to
-  continue. in sweep mode the mower most definitely shouldn't be pivoting at all as a pivot anywhere should be an
-  absolute last resort, approximate start locations would be perfectly fine rather than pivots". Frontyard, 09:30–09:40:
-  8 to 19 pivots a minute in one spot, each recovery link starting and ending with a pivot. With the sweep pattern
-  (`Preview.rollingLinks`), every join built during the mowing tries a rolling curve (`RollingLink`) from the robot's
-  heading first, pivots in place staying the fallback: the resume and start link (`RobotRoute.missionEdges`), meeting
-  the first pass at its start or up to 1.5 m along it (`RobotRoute.rollingEntry`); the links between deferred portions
-  (`RobotRoute.spanRoute`) the same way; the return link; trajectory-exit and border-contact recoveries
-  (`DriftRecovery.plan`), where an entry up to 2.5 m further on competes and each pivot costs 30 s
-  (`DriftRecovery.ROLLING_WINDOW_M`, `ROLLING_PIVOT_S`); and obstacle bypass links (`ObstacleBypass.repair`). Pilot
-  only: the gateway follows the curves it is given. Tests: `DriftRecoveryTest` (sweep rejoin without pivot, portion met
-  after its start).
+- 2026-12-06, user: missed bits took many pivots before the mowing went on; in sweep mode a pivot should be the last
+  resort, approximate start points being fine. Frontyard, 09:30–09:40: 8 to 19 pivots a minute in one spot, each
+  recovery link starting and ending with a pivot. With the sweep pattern (`Preview.rollingLinks`), every join built
+  during the mowing tries a rolling curve (`RollingLink`) from the robot's heading first, pivots in place staying the
+  fallback: the resume and start link (`RobotRoute.missionEdges`), meeting the first pass at its start or up to 1.5 m
+  along it (`RobotRoute.rollingEntry`); the links between deferred portions (`RobotRoute.spanRoute`) the same way; the
+  return link; trajectory-exit and border-contact recoveries (`DriftRecovery.plan`), where an entry up to 2.5 m further
+  on competes and each pivot costs 30 s (`DriftRecovery.ROLLING_WINDOW_M`, `ROLLING_PIVOT_S`); and obstacle bypass links
+  (`ObstacleBypass.repair`). Pilot only: the gateway follows the curves it is given. Tests: `DriftRecoveryTest` (sweep
+  rejoin without pivot, portion met after its start).
 
 Version 1.37.1: gateway Wi-Fi counted as weak from −80 dBm instead of −70 dBm; a camera stop whose message was lost in a Wi-Fi cut pauses instead of interrupting.
-- 2026-12-06, user: "-77dBm isn't weak, -80dBm should be considered weak". One limit, `GatewayHealth.WIFI_WEAK_DBM`
-  (−80 dBm), for the "gateway Wi-Fi weak" warning, the weak-Wi-Fi hint of outage messages, the Wi-Fi label of the gateway
-  tiles (fair down to −79 dBm) and the setup check at the base. The Bluetooth placement check of the gateway phone on the
-  robot is unchanged. Tests: `GatewayHealthDisplayTest`, `GatewayHealthStoreTest`, `SetupCheckTest`.
-- 2026-12-06, user: "still getting temporary errors, no camera image for 2.6s in this case, when the mower should pause
-  and see if things recover". 10:14: gateway Wi-Fi cut 10:14:08–11, the camera stream stalled with it, the gateway's
-  camera stop event was lost and only the outcome "No camera image for 2.6 s: stopped until the view is back" arrived: the
-  mowing was interrupted and resumed 8 s later by the field resume. The outcome's own text (lost image, or "Truck ahead
-  (69 %)") is now recognised (`CameraStop.aborted`): pause of 5 s and resume from where the robot stands, inside the
-  route. Test: `CameraStopTest`.
+- 2026-12-06, user: −77 dBm is not weak; weak should start at −80 dBm. One limit, `GatewayHealth.WIFI_WEAK_DBM` (−80
+  dBm), for the "gateway Wi-Fi weak" warning, the weak-Wi-Fi hint of outage messages, the Wi-Fi label of the gateway
+  tiles (fair down to −79 dBm) and the setup check at the base. The Bluetooth placement check of the gateway phone on
+  the robot is unchanged. Tests: `GatewayHealthDisplayTest`, `GatewayHealthStoreTest`, `SetupCheckTest`.
+- 2026-12-06, user: a 2.6 s camera image loss still interrupted the mowing; it should pause and see whether things
+  recover. 10:14: gateway Wi-Fi cut 10:14:08–11, the camera stream stalled with it, the gateway's camera stop event was
+  lost and only the outcome "No camera image for 2.6 s: stopped until the view is back" arrived: the mowing was
+  interrupted and resumed 8 s later by the field resume. The outcome's own text (lost image, or "Truck ahead (69 %)") is
+  now recognised (`CameraStop.aborted`): pause of 5 s and resume from where the robot stands, inside the route. Test:
+  `CameraStopTest`.
 
 Version 1.38.0: "Seek weeds" route mode, for sparse weeds on gravel: a quick scout while the camera maps them, then a short cut over each one left.
-- 2026-12-06, user: "I'd like a new cutting mode where the mower tries to get tall weeds regardless of the actual route
-  planned, for example out front near the road there is a gravel area and all existing modes are inefficient as the
-  weeds are sparsely spread out". Chosen with the user: scout then visit, blades on throughout, "the cut height for out
-  front is 20mm so anything sticking up basically".
+- 2026-12-06, user: asked for a mode that goes after tall, sparse weeds regardless of the planned route, for the gravel
+  area out the front where every existing mode is inefficient. Chosen with the user: scout then visit, blades on
+  throughout, 20 mm cut height out the front, so anything sticking up counts.
 - Scout: `CoverageMode.SEEK`, planned as Sweep (`TurnStyle.SWEEP`, rolling links) with passes `WeedSeek.SCOUT_SPACING_M`
   (2.5 m) apart, one perimeter loop, a single height, no coverage minimum; `Preview.plannerLabel` `WeedSeek.SCOUT_LABEL`.
 - Gateway: with `PathAhead.seekWeeds` (new field of the VISION frame), each analysed frame is also searched for green
@@ -3051,23 +3047,23 @@ Version 1.38.0: "Seek weeds" route mode, for sparse weeds on gravel: a quick sco
 - Temporary faults resumed on their own (camera, link, transient protections) no longer show the mowing report or a
   critical notification: the report is held while the field resume runs and dropped once it succeeds; it is only shown
   (with the alert) if the resume gives up (`RouteOrchestrator.passingFault`, `RobotAlertCenter.linkStop`).
-- No more pivots on the spot while mowing (user: "the mammotion app has a 5 or so point turning mode to avoid pivoting,
-  ideally the mower shouldn't turn more then 25 degrees on the same spot"). On blades-on ranges (`PathFollower.rocking`,
-  `LegSpec.rocking` for the gateway): corners and U-turns are made by short arcs (35 cm radius) alternately backwards
-  and forwards, each turning at most about 22°; a robot more than 25° off its line mid-pass steers back along an arc,
-  even past where it meant to start, and only turns by strokes beyond 60°. A stroke with no room (obstacle, edge of the
-  safe surface) or a robot that does not move after 24 strokes falls back to the pivot as before. Transits to and from
-  the station keep their pivots. Both phones must be updated. Test: `RockingTurnTest`.
+- No more pivots on the spot while mowing (user: the Mammotion app turns in about five points to avoid pivoting; the
+  mower should not turn more than 25° on the spot). On blades-on ranges (`PathFollower.rocking`, `LegSpec.rocking` for
+  the gateway): corners and U-turns are made by short arcs (35 cm radius) alternately backwards and forwards, each
+  turning at most about 22°; a robot more than 25° off its line mid-pass steers back along an arc, even past where it
+  meant to start, and only turns by strokes beyond 60°. A stroke with no room (obstacle, edge of the safe surface) or a
+  robot that does not move after 24 strokes falls back to the pivot as before. Transits to and from the station keep
+  their pivots. Both phones must be updated. Test: `RockingTurnTest`.
 - Driving and photos from a computer over adb (`diagnostics/AdbDriveReceiver`, `DUMP` permission so only the adb shell
   can send it): joystick pulses of at most 1.5 s through the on-screen joystick's guards, then STOP; camera frames saved
   with the robot pose (`files/captures`). For gathering pictures of an object to teach the camera.
 - "Manual control stopped" pop-up only while "I am supervising the robot" is ticked: a refusal or a stop with nobody at
-  the joysticks (robot driven over adb) only updates the status line and the log (user: the pop-ups "don't matter
-  unless the mower is actively being moved about").
+  the joysticks (robot driven over adb) only updates the status line and the log (user: the pop-ups only matter while
+  someone is driving the mower).
 
 Version 1.39.0: laundry cart model on the gateway, watch only: it logs what it sees during drives, nothing steers on it yet.
-- 2026-12-06, user: "can't you train the AI model to add this cart as something to be driven around, not stopped". The
-  COCO detector reads the foam-wrapped cart as a bicycle or bench at most 0.41. A one-class model (`CartDetector`,
+- 2026-12-06, user: asked for the cart to be learnt as something to drive round rather than stop for. The COCO detector
+  reads the foam-wrapped cart as a bicycle or bench at most 0.41. A one-class model (`CartDetector`,
   `assets/vision/cart.tflite` + `cart_anchors.bin`, MediaPipe Model Maker MobileNet multi-avg 256 px float) trained on
   200 frames the robot took of the cart over adb (slab, lawn, pavers, paver edge) and 86 cart-free frames of the yard.
   Held-back frames: carts scored 0.69 and above, cart-free frames 0.59 at most. Raw outputs decoded on the phone (best
@@ -3077,17 +3073,17 @@ Version 1.39.0: laundry cart model on the gateway, watch only: it logs what it s
   mowing how often it fires on the cart and on anything else before it may steer. Gateway only. Test: `CartDetectorTest`.
 
 Version 1.39.1: transit inside the zones being mowed mows; multi-point turns switched off after a loop on the front gravel.
-- 2026-12-06 15:07, "Seek weeds" on the front gravel, user: "it seems stuck in a loop as it's pivoting backward and
-  forward". The multi-point turn of 1.38.0 overshot each 22° stroke (70–90°, heading known about once a second) and
-  swung round its target for 30 s; the strokes' own travel then tripped the 60 cm pivot slide check, and each restart
-  left the narrow strip's safe corridor within seconds. Rocking off (`PathFollower.ROCKING_ENABLED`, pivots as before
-  1.38.0) until the strokes are measured on the robot.
-- 2026-12-06, user: "when it's in the area being mowed even in transit it should mow". `BladeContinuity`: any transit
-  lying entirely inside the zones being mowed keeps the blades running: start → first pass, pass → pass, between
-  touching zones, and the links built during the mowing (trajectory exit recovery, obstacle repair, resume:
-  `BladeContinuity.links`, applied to every route the orchestrator follows). A run partly outside stays off as a whole;
-  off near the base (safety circle, or the approach distance + 0.5 m: `MowingSimulation.bladeBase`), for escapes,
-  back-offs and surveys. Tests: `BladeContinuityTest`, `RoutePlanningTest`.
+- 2026-12-06 15:07, "Seek weeds" on the front gravel, user: it looked stuck in a loop, pivoting back and forth. The
+  multi-point turn of 1.38.0 overshot each 22° stroke (70–90°, heading known about once a second) and swung round its
+  target for 30 s; the strokes' own travel then tripped the 60 cm pivot slide check, and each restart left the narrow
+  strip's safe corridor within seconds. Rocking off (`PathFollower.ROCKING_ENABLED`, pivots as before 1.38.0) until the
+  strokes are measured on the robot.
+- 2026-12-06, user: transit inside the area being mowed should mow. `BladeContinuity`: any transit lying entirely inside
+  the zones being mowed keeps the blades running: start → first pass, pass → pass, between touching zones, and the links
+  built during the mowing (trajectory exit recovery, obstacle repair, resume: `BladeContinuity.links`, applied to every
+  route the orchestrator follows). A run partly outside stays off as a whole; off near the base (safety circle, or the
+  approach distance + 0.5 m: `MowingSimulation.bladeBase`), for escapes, back-offs and surveys. Tests:
+  `BladeContinuityTest`, `RoutePlanningTest`.
 - "Manual control stopped" after the 30 s blades-on idle still pops up (it unticks the supervision just before);
   `RobotBleManuelTest` covers the unsupervised refusal without pop-up. `AdbDriveReceiver` times from `Clock`.
 
@@ -3095,28 +3091,28 @@ Version 1.39.2: a camera stop during a pause of the mowing only extends the paus
 - 2026-12-06 15:40, front gravel: the gateway's Bluetooth queue saturated, the mowing paused 5 s ("resuming in 5 s"),
   and during that pause the gateway reported "no image for 2.6 s while driving" with the robot standing still. With no
   gateway leg running, the pilot took it as the end of the drive: mowing interrupted at 37 % with its report, then
-  field-resumed. User: "that should be a pause not a popup/failure". Pilot: while the mowing waits between two legs
-  (congestion pause, camera pause, link coming back: `RouteOrchestrator.settle`), a camera stop is logged
-  (`route_camera_stop_paused`) and the pause goes on. Gateway: the lost-image stop only fires while the robot moves
-  (its positions of the last 2.5 s, now also read on every tick), not while it waits stopped.
+  field-resumed. User: that should have been a pause, not a pop-up and failure. Pilot: while the mowing waits between
+  two legs (congestion pause, camera pause, link coming back: `RouteOrchestrator.settle`), a camera stop is logged
+  (`route_camera_stop_paused`) and the pause goes on. Gateway: the lost-image stop only fires while the robot moves (its
+  positions of the last 2.5 s, now also read on every tick), not while it waits stopped.
 
 Version 1.39.3: turns on a forward arc instead of on the spot.
-- 2026-12-06 15:55, sloping lawn by the front (grassed-over gutter): pivots skidded downhill (60 cm, three stops), turned
-  174° against the steering, then spent a minute turning on the spot at (15.0, 19.7). User: "instead of just turning I
-  found the mower worked better making it go forward and turning at the same time". The multi-point turn of 1.38.0 is
-  back as one continuous forward arc (`PathFollower.ROCK_FORWARD_ONLY`, radius 0.2 m at 100 units, ≈ 30°/s, 180° in
-  about 6 s) on blades-on ranges: no reversing, so none of the back-and-forth of 15:08. No room ahead (zone edge,
-  obstacle): pivot as before; an arc that does not turn falls back to a pivot after about 20 s. Test: `RockingTurnTest`.
+- 2026-12-06 15:55, sloping lawn by the front (grassed-over gutter): pivots skidded downhill (60 cm, three stops),
+  turned 174° against the steering, then spent a minute turning on the spot at (15.0, 19.7). User: the mower worked
+  better driving forward while turning than turning on the spot. The multi-point turn of 1.38.0 is back as one
+  continuous forward arc (`PathFollower.ROCK_FORWARD_ONLY`, radius 0.2 m at 100 units, ≈ 30°/s, 180° in about 6 s) on
+  blades-on ranges: no reversing, so none of the back-and-forth of 15:08. No room ahead (zone edge, obstacle): pivot as
+  before; an arc that does not turn falls back to a pivot after about 20 s. Test: `RockingTurnTest`.
 
 Version 1.39.4: the mission stops at the front gate and waits for it to be opened; no arc turns by the base.
-- User: "if the mower needs to go beyond that location it should pause the mower there until notified the gate is open,
-  and vice versa with the outside location". A route going through the gate (it passes one gate stop within 1 m, then
-  reaches the other directly: `GateCrossing`) is followed up to the point nearest the first stop (its edge cut there,
-  indices unchanged), blades OFF, then waits: notification with a "Gate open" button (`GateOpenReceiver`) and a prompt
-  over any screen (`GateWaitDialog`). Tapping either drives on along the same edge; STOP or pause end the wait. Going
-  out it waits at the inside stop (room for the gate to open), coming back at the outside stop. Applies to the mowing,
-  recharge returns and resumes (`RouteOrchestrator.followAll`); a move to a point does not stop at the gate yet.
-  Test: `GateCrossingTest`.
+- User: a route going beyond the gate stop should pause there until the gate is reported open, and the same at the
+  outside stop. A route going through the gate (it passes one gate stop within 1 m, then reaches the other directly:
+  `GateCrossing`) is followed up to the point nearest the first stop (its edge cut there, indices unchanged), blades
+  OFF, then waits: notification with a "Gate open" button (`GateOpenReceiver`) and a prompt over any screen
+  (`GateWaitDialog`). Tapping either drives on along the same edge; STOP or pause end the wait. Going out it waits at
+  the inside stop (room for the gate to open), coming back at the outside stop. Applies to the mowing, recharge returns
+  and resumes (`RouteOrchestrator.followAll`); a move to a point does not stop at the gate yet. Test:
+  `GateCrossingTest`.
 - 1.39.3 bench: the forward arc of the first U-turn by the base slid 34 cm into the base safety zone and stopped the
   route. Arc turns within 0.6 m of that zone pivot in place instead (`ReturnDrift.BaseZone.tooCloseToTurn`), on the
   pilot and the gateway.
@@ -3124,17 +3120,17 @@ Version 1.39.4: the mission stops at the front gate and waits for it to be opene
 Version 1.39.5: restart the robot from the app.
 - 2026-12-06 19:00–19:23, out the front: every route leg stalled from the start (robot error -2804, category MOTOR,
   "control delayed due to poor Bluetooth"; "no rotation in 3 tries"; "no translation for 3 s", whose back-offs and
-  presumed obstacles the user saw as "backing off for no reason"), pivots as well as forward arcs, while the joystick
-  still drove it. Restarting both apps did not help; turning the robot off and on did. Gate event text: "stops
-  inside/outside the gate".
+  presumed obstacles the user saw as back-offs for no reason), pivots as well as forward arcs, while the joystick still
+  drove it. Restarting both apps did not help; turning the robot off and on did. Gate event text: "stops inside/outside
+  the gate".
 - "Restart the robot" in Service → Maintenance (user, 2026-12-06): sends `MctlSys.todev_reset_system = 1` after a
   confirmation (`Commands.restartRobot`, `RecoveryActions.restartRobot`), only connected and idle. Never the factory
   reset field next to it.
-- Gateway tracking on a slow Bluetooth link. User: "what if the BT commands were slowed down to a similar rate as the
-  joysticks?" — the joystick only sends a move when the write queue is empty, while route legs queued a blade or bumper
-  keepalive and an error query on top of a move every 200 ms; with the gateway on 2.4 GHz Wi-Fi out the front, those
-  frames piled up ahead of the moves ("write queue saturated", robot error -2804, about 4 moves written in 3 s). Now,
-  while frames are still waiting (`LegEnv.pendingWrites`), keepalives and error queries wait up to 600 ms
+- Gateway tracking on a slow Bluetooth link. User: suggested slowing the Bluetooth commands to the joystick's rate — the
+  joystick only sends a move when the write queue is empty, while route legs queued a blade or bumper keepalive and an
+  error query on top of a move every 200 ms; with the gateway on 2.4 GHz Wi-Fi out the front, those frames piled up
+  ahead of the moves ("write queue saturated", robot error -2804, about 4 moves written in 3 s). Now, while frames are
+  still waiting (`LegEnv.pendingWrites`), keepalives and error queries wait up to 600 ms
   (`LegRunner.LINK_BACKLOG_LATE_MS`) so the latest move goes first (moves already replace each other in the queue). The
   leg failure report adds `movesSent` and `deferredFrames`.
 
@@ -3145,92 +3141,87 @@ Version 1.39.6: gateway route legs carry the pilot's time; the live map greys th
   2 s alone) and the robot keeps the pilot's time; setting the gateway's clock to the pilot's got the robot moving at once.
   The pilot now puts its clock in its pings (8 bytes; an older pilot's empty ping still works) and the gateway stamps the
   commands it builds with it (`PilotClock`, `Clock.commandNow`, the fastest ping of the last 10 s).
-- Live map of a part of the route. User: "I told the mower to do 42% to 100% of the current area and it still shows the
-  route for the whole area" — the mowing did start at 42 %, but the cutting left out was greyed only before the start.
-  While the robot mows, the cutting outside the run (part of the route, done before a resume) stays greyed
-  (`MissionOutside`).
+- Live map of a part of the route. User: a 42–100 % mowing still showed the whole area's route — the mowing did start at
+  42 %, but the cutting left out was greyed only before the start. While the robot mows, the cutting outside the run
+  (part of the route, done before a resume) stays greyed (`MissionOutside`).
 
 Version 1.39.7: the Route preview page shows the part of the route chosen.
-- "Route preview" page of a part of the route. User: "I selected 78% to 100%" — the page still drew the whole route. It now
-  greys the cutting left out, marks "Start 78 %" (and the stop below 100 %), and says how many metres of cutting the part
-  holds; time, recharges and distance stay those of the whole route, as the note says.
+- "Route preview" page of a part of the route. User: 78–100 % was selected — the page still drew the whole route. It now
+  greys the cutting left out, marks "Start 78 %" (and the stop below 100 %), and says how many metres of cutting the
+  part holds; time, recharges and distance stay those of the whole route, as the note says.
 
 Version 1.39.8: a resume refused by today's map says what to do.
 - Resume refused by today's map. 2026-12-06: after a map correction saved since the 77–100 % mowing started, every
   resume failed with "Chassis collision during the turn at segment 1 (-0.99 m, 33.81 m)" and nothing more. User:
-  "wouldn't that be a better error message text than the current one?" — the error now says the route planned at the
-  start no longer fits the current map, that resuming fails every time, and to start a new mowing of the same zones
-  with "Part of the route" from the progress reached (97 % here) to 100 % (`RoutePlanning.stalePlan`); the check's own
-  text stays in brackets.
+  suggested that wording for the error — the error now says the route planned at the start no longer fits the current
+  map, that resuming fails every time, and to start a new mowing of the same zones with "Part of the route" from the
+  progress reached (97 % here) to 100 % (`RoutePlanning.stalePlan`); the check's own text stays in brackets.
 
 Version 1.39.9: a start or resume with the chassis outside the zone backs it in first.
 - Start or resume with the chassis sticking out of the zone. 2026-12-06 at 22:25: after a trajectory exit near (-0.9,
   16.8), the recovery back-off was cut short by a gateway Wi-Fi drop and the route stopped on a stale position; every
   resume was then refused ("Link unreachable … No safe local link") until the user drove the robot 1 m into the zone.
-  User: "instead of the app moving the mower itself I had hard errors until I manually drove it into the area". A
-  mowing started away from the base now backs the robot into the safe surface first (along its trail, otherwise
-  straight behind, checked on the map — the same back-off as a recovery during the route) and plans from there
-  (`DriftRecovery.startBackOff`, event `route_start_back_off`).
+  User: hard errors until the mower was driven back in by hand, instead of the app doing it. A mowing started away from
+  the base now backs the robot into the safe surface first (along its trail, otherwise straight behind, checked on the
+  map — the same back-off as a recovery during the route) and plans from there (`DriftRecovery.startBackOff`, event
+  `route_start_back_off`).
 
 Version 1.39.10: straight back-off when there is no room to turn at the edge; no stop notification when the mowing resumes by itself.
 - No room to turn at the edge. 2026-12-06 at 23:24:42 the robot coasted 0.5 m on towards the edge of Back yard, nose
   out, chassis still inside but no room to pivot: the recovery and every resume failed ("Link unreachable: Back yard →
-  Back yard") until the user drove it back in. User: "the mower keeps going outside the area it's mowing and that ends
-  in hard failures until I manually move it back in the area". The escape only drove ahead or pivoted; the recovery
-  during the route and a start or resume away from the base now back straight off (heading unchanged, chassis checked)
-  to the nearest point where the robot may turn, up to 2 m, and plan from there (`DriftRecovery.reverseEscape`, event
-  `route_reverse_escape`).
-- Stop notifications while the mowing resumes by itself. User: "the app is still triggering critical failure
-  notifications when it's paused and succeeds when it retries" (23:21:30: camera feed lost for 99.6 s, critical
-  notification, mowing resumed on its own 9 s later). "Stopped by the gateway camera" and "Unexpected stop" raised
-  during a mowing are held 20 s, longer while an automatic resume is waiting, then dropped if the mowing runs again
-  (event `alert_dropped`) and posted otherwise.
+  Back yard") until the user drove it back in. User: the mower kept leaving the area being mowed, ending in hard
+  failures until moved back by hand. The escape only drove ahead or pivoted; the recovery during the route and a start
+  or resume away from the base now back straight off (heading unchanged, chassis checked) to the nearest point where the
+  robot may turn, up to 2 m, and plan from there (`DriftRecovery.reverseEscape`, event `route_reverse_escape`).
+- Stop notifications while the mowing resumes by itself. User: critical notifications still came for pauses that then
+  resumed successfully (23:21:30: camera feed lost for 99.6 s, critical notification, mowing resumed on its own 9 s
+  later). "Stopped by the gateway camera" and "Unexpected stop" raised during a mowing are held 20 s, longer while an
+  automatic resume is waiting, then dropped if the mowing runs again (event `alert_dropped`) and posted otherwise.
 
 Version 1.39.11: gentler steering on straight passes; envelope check along the commanded arc; back-off over a zone edge; longer camera waits.
 - 2026-12-07 09:02–09:32, front lawn: on straight passes the heading swung 112°–167°, the turn reversing every 1.5–2 s
-  (195 reversals, 44 % of the driving above 20°/s). User: "the mower needs to not make such aggressive turns to return
-  to the centre line when there is drift, especially if the slope is going to exacerbate the turn, the current mow
-  makes it look like a drunk driver". The straight-line correction (1.5 s⁻¹, up to ≈ 25°/s) against a heading reported
-  about once a second weaved with a 3.5–4 s period. On a straight line ahead (no bend within the curve window or just
-  behind, the next corner over 0.5 m away, robot within 20° of the line): gain 0.9 s⁻¹
+  (195 reversals, 44 % of the driving above 20°/s). User: the turns back to the line after a drift were too aggressive,
+  worse on slopes, and the mowing looked like a drunk driver. The straight-line correction (1.5 s⁻¹, up to ≈ 25°/s)
+  against a heading reported about once a second weaved with a 3.5–4 s period. On a straight line ahead (no bend within
+  the curve window or just behind, the next corner over 0.5 m away, robot within 20° of the line): gain 0.9 s⁻¹
   (`PathFollower.STRAIGHT_STEER_GAIN`), at most 15°/s (`STRAIGHT_MAX_RATE`), the line rejoined over 1 m or 2.5 s of
   travel, and a slope trim (`SLOPE_TRIM_M`, at most 12°, reset after each turn) that holds the heading uphill of a
   steady sideways slip. Bends, curves, starts off the line and turn exits keep the full correction. The ESP32 firmware
   follower mirrors it (`gw_follow`), parity vectors updated in both tests. Pilot and gateway: update both phones.
-- Pauses at every area border. User: "the pause seems to happen at the border of every area as it gets to it". None of
-  the 50 gateway legs of 09:02–09:44 ended normally: 45 stopped on "Robot envelope outside the safe corridor" or the
-  deviation limit with the robot about 10 cm off its line. The gateway projects the chassis 1.5 s of travel ahead
-  (≈ 0.7 m) along its current heading; weaving 10–20° off the line near a border, that projection crossed the
-  zone's 15 cm physical tolerance while the steering was already turning back. The projection now follows the arc the
-  steering commands (at most 30°: `LegRunner.PROJECTION_TURN_MAX_DEGREES`).
-- Back-off over a zone edge. 2026-12-07 08:55–08:58, front yard at (14.5, 17.4): the chassis slid over the zone's
-  edge; every recovery and resume failed ("Back-off impossible: chassis outside the zone along the whole trail",
-  "Link unreachable") until the user moved the robot. User: "backing up sometimes puts the mower outside the current
-  area then when the mower is told to resume there are hard errors about being outside the area". When the usual
-  straight reverse to a turning spot fails, it is tried with the chassis allowed 30 cm beyond the zones
-  (`RoutePlanning.edgeTolerant`, no-go zones and obstacles unchanged), during the mowing and at a start or resume.
-- Lost camera image. User: "keep getting errors about the image feed, it just needs to wait longer or retry more
-  before hard failing". The gateway stops after 4 s without an image while driving (was 2.5 s: six stops in 30
-  minutes, each image back within seconds). Lost-image pauses have their own budget: waits of 5, 10, 20 then 30 s,
-  given up after 8 in a row without 2 m of driving (`CameraStop.staleWaitMs`, `MAX_STALE_STREAK`), instead of counting
-  towards the 12 camera pauses of a mowing; the status says "Camera image lost: paused, resuming in N s". A lost image
-  reported between two legs (recovery being planned) no longer ends the mowing (09:24:02).
-- Mowing reports of pauses that resumed. User: "still getting mowing reports, that indicate the mow has failed, but the
-  mower was just paused and waiting to retry, which is did" (09:34:08 "Back-off blocked for 3 s", running again 8 s
-  later). The report of a mowing interrupted by a fault (not STOP or pause) is held 20 s: dropped if the mowing runs
-  again by then (event `mowing_report_dropped`), left to an automatic resume still waiting, shown otherwise.
+- Pauses at every area border. User: the pause happened at the border of every area. None of the 50 gateway legs of
+  09:02–09:44 ended normally: 45 stopped on "Robot envelope outside the safe corridor" or the deviation limit with the
+  robot about 10 cm off its line. The gateway projects the chassis 1.5 s of travel ahead (≈ 0.7 m) along its current
+  heading; weaving 10–20° off the line near a border, that projection crossed the zone's 15 cm physical tolerance while
+  the steering was already turning back. The projection now follows the arc the steering commands (at most 30°:
+  `LegRunner.PROJECTION_TURN_MAX_DEGREES`).
+- Back-off over a zone edge. 2026-12-07 08:55–08:58, front yard at (14.5, 17.4): the chassis slid over the zone's edge;
+  every recovery and resume failed ("Back-off impossible: chassis outside the zone along the whole trail", "Link
+  unreachable") until the user moved the robot. User: a back-off sometimes left the mower outside the area, and resuming
+  then failed with errors about being outside it. When the usual straight reverse to a turning spot fails, it is tried
+  with the chassis allowed 30 cm beyond the zones (`RoutePlanning.edgeTolerant`, no-go zones and obstacles unchanged),
+  during the mowing and at a start or resume.
+- Lost camera image. User: image-feed errors should wait longer or retry more before failing. The gateway stops after 4
+  s without an image while driving (was 2.5 s: six stops in 30 minutes, each image back within seconds). Lost-image
+  pauses have their own budget: waits of 5, 10, 20 then 30 s, given up after 8 in a row without 2 m of driving
+  (`CameraStop.staleWaitMs`, `MAX_STALE_STREAK`), instead of counting towards the 12 camera pauses of a mowing; the
+  status says "Camera image lost: paused, resuming in N s". A lost image reported between two legs (recovery being
+  planned) no longer ends the mowing (09:24:02).
+- Mowing reports of pauses that resumed. User: mowing reports said the mowing had failed when it had only paused and
+  then resumed by itself (09:34:08 "Back-off blocked for 3 s", running again 8 s later). The report of a mowing
+  interrupted by a fault (not STOP or pause) is held 20 s: dropped if the mowing runs again by then (event
+  `mowing_report_dropped`), left to an automatic resume still waiting, shown otherwise.
 
 Version 1.39.12: no stop before a zone border on the way to the area to mow.
-- User: "the pause at every border wasn't during mowing, it was pausing before it crossed the borders of areas on the
-  way to mowing an area". 2026-12-07 08:32–08:35, transit from the base to the front yard: stops on "Robot envelope
-  outside the safe corridor" with the robot 3 to 18 cm off its line, each followed by a back-off. The gateway projects
-  the chassis about 0.7 m straight ahead along its heading; where the route bends to cross into the next zone or
-  through a narrow neck, that straight projection left the surface although the route did not. The check now also
-  sweeps the chassis along the route itself over the same distance, shifted by the robot's current offset
-  (`LegRunner.alongRouteClear`); the leg stops only when both projections leave the surface or the chassis already
-  stands outside it. Gateway only.
+- User: the pauses were not during mowing but on the way to an area, before crossing each area's border. 2026-12-07
+  08:32–08:35, transit from the base to the front yard: stops on "Robot envelope outside the safe corridor" with the
+  robot 3 to 18 cm off its line, each followed by a back-off. The gateway projects the chassis about 0.7 m straight
+  ahead along its heading; where the route bends to cross into the next zone or through a narrow neck, that straight
+  projection left the surface although the route did not. The check now also sweeps the chassis along the route itself
+  over the same distance, shifted by the robot's current offset (`LegRunner.alongRouteClear`); the leg stops only when
+  both projections leave the surface or the chassis already stands outside it. Gateway only.
 - Return to recharge priced at the blades-off drain. 2026-12-07 10:15:41: the mowing headed home at 18 % from the front
   lawn (low threshold 15 %): about 8 points priced for the drive back plus the 10 % reserve. The battery read 18 % for
-  the whole five-minute drive and docking, after dropping a point every 12 s with the blades on. User: "the estimate is
-  VERY wrong, it didn't even use 1%". The drive back was priced at the mowing drain (blades running); it now counts 4
-  times that autonomy (`ReturnReserve.TRANSIT_AUTONOMY_FACTOR`), in the mowing and in the simulation. Pilot and gateway.
+  the whole five-minute drive and docking, after dropping a point every 12 s with the blades on. User: the estimate was
+  far too high: the drive back used under 1 %. The drive back was priced at the mowing drain (blades running); it now
+  counts 4 times that autonomy (`ReturnReserve.TRANSIT_AUTONOMY_FACTOR`), in the mowing and in the simulation. Pilot and
+  gateway.
