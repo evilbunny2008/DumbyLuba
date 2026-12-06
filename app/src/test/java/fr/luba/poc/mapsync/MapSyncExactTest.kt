@@ -88,7 +88,7 @@ class MapSyncExactTest {
         assertEquals(other, widened.shapes.first { it.id == 8L })
     }
 
-    /** The patio's east end is 0.65 m from the charging station: the exact trace still bends round it. */
+    /** The area B's east end is 0.65 m from the charging station: the exact trace still bends round it. */
     @Test fun theExactTraceBendsRoundTheStation() {
         val station = Point(4.3, 0.2)
         val trace = MapSyncPlanner.exactTrace(channel, station, 1.2)
@@ -100,7 +100,7 @@ class MapSyncExactTest {
 
     /**
      * 13:30: a keep-clear disc across the channel of a mower-placed zone made it two pieces, and only the larger one
-     * (the patio's north arm) was kept, without a word. Now refused, naming the cause.
+     * (area B's north arm) was kept, without a word. Now refused, naming the cause.
      */
     @Test fun anOutlineCutInTwoIsRefusedNotTrimmed() {
         val long = listOf(Point(0.0, 0.0), Point(8.0, 0.0), Point(8.0, 0.4), Point(0.0, 0.4))

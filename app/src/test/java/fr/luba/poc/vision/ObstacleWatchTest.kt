@@ -65,7 +65,7 @@ class ObstacleWatchTest {
     }
 
     @Test fun aPatternFlatOnTheGroundIsNotFurniture() {
-        // 2026-12-03 08:28: the veranda's shadow stripes on the patio bricks, path clear.
+        // 2026-12-03 08:28: the roof's shadow stripes on area B bricks, path clear.
         assertFalse(ObstacleRules.blocking(Detection("bench", 0.52f, 0.49f, 0.38f, 1.0f, 0.97f)))
         // 2026-12-02 21:54: a real bench close ahead, at night.
         assertTrue(ObstacleRules.blocking(Detection("bench", 0.65f, 0.0f, 0.09f, 0.43f, 0.60f)))

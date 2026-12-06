@@ -64,7 +64,7 @@ class LegRunner(
      * Chassis swept along the route over [reach] metres ahead of the robot's foot on its edge, shifted by the robot's
      * current offset from it (segments and the turns between them): clear on [guard]. A projection straight on along the
      * heading leaves a narrow surface where the route bends to cross into the next zone: 2026-12-07 08:32–08:35, on the
-     * way to the front yard, four stops with the robot 3 to 18 cm off its line, each followed by a back-off. User:
+     * way to area A, four stops with the robot 3 to 18 cm off its line, each followed by a back-off. User:
      * pauses before crossing area borders on the way to the area being mowed.
      */
     private fun alongRouteClear(guard: EnvelopeGuard, position: Point, reach: Double, start: Int): Boolean {

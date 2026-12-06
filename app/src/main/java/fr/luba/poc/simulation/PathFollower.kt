@@ -31,7 +31,7 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         /** Under 25°: the stroke ends on the heading measured after it began, the command lag adds a few degrees. */
         /**
          * Turns without pivoting in place, used by the route tracking. 2026-12-06 15:08, back-and-forth strokes on the
-         * front gravel: they overshot their 22° (70–90° per stroke, heading known about once a second) and swung round the
+         * gravel area: they overshot their 22° (70–90° per stroke, heading known about once a second) and swung round the
          * target for 30 s; switched off. 15:55, pivots on the sloping lawn (raised grassed gutter) skidded: 60 cm slides,
          * 174° against the steering, then a minute stuck turning on the spot. User: driving forward while turning
          * worked better than turning on the spot. Now [ROCK_FORWARD_ONLY].
@@ -80,7 +80,7 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         const val STEER_GAIN = 1.5
         /**
          * Heading correction while moving forward on a straight line (s⁻¹), at most [STRAIGHT_MAX_RATE]. 1.5 s⁻¹ (the curve
-         * gain) with the heading reported about once a second weaved: 2026-12-07 09:10 on the front lawn, heading swinging
+         * gain) with the heading reported about once a second weaved: 2026-12-07 09:10 on area A, heading swinging
          * 112°–167° on a straight pass, turn reversing every 1.5–2 s, 44 % of the driving above 20°/s. User:
          * corrections back to the line too aggressive, worse on slopes (weaving).
          */

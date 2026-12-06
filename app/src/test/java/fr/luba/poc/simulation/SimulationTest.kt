@@ -520,7 +520,7 @@ class SimulationTest {
         assertTrue(s.battery >= FinishPolicy.ARRIVAL_FLOOR_PERCENT)
     }
 
-    @Test fun `the drive back from the front lawn stays at the low threshold`() {
+    @Test fun `the drive back from area A stays at the low threshold`() {
         // 2026-12-07 10:15:41: 26 m from the approach point, path 1.67 times the straight line, 47 min of mowing autonomy
         // measured that session: priced ≈ 8 points (return at 18 %) while the drive back used under one.
         val cost = requireNotNull(ReturnCost.of(15, 95, 10, 47.0, 0.48, 1.67, 1.5))

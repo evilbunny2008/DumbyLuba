@@ -223,7 +223,7 @@ class MapSyncRunnerTest {
         assertEquals(12, never.calls.count { it == "drive" })
     }
 
-    /** 2026-12-05 16:15: the robot did not move for 3 s on the way to "Driveway": stopped and asked again, twice at most. */
+    /** 2026-12-05 16:15: the robot did not move for 3 s on the way to "Area C": stopped and asked again, twice at most. */
     @Test fun aRobotThatDoesNotMoveOnTheWayToTheStartIsAskedAgain() {
         val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
         val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { stalledMoves = 2 }

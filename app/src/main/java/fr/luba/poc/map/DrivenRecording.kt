@@ -231,7 +231,7 @@ object DrivenRecording {
             .filter { it.second >= MIN_OVERLAP_M2 }.sortedByDescending { it.second }
         // New zone: the whole driven outline, overlapping the existing zones where it was driven over them. It used to be
         // the outline minus the existing zones, which dropped the overlap the robot navigates through between zones
-        // (2026-12-02, "DL zone 1" saved edge to edge with Back yard, Back patio and Big shed). Refused only when the
+        // (2026-12-02, "DL zone 1" saved edge to edge with Area D, Area B and Area E). Refused only when the
         // outline adds nothing to the existing zones.
         val rest = if (zones.isEmpty()) polygon else OverlayNGRobust.overlay(polygon, union(zoneGeometries.values), OverlayNG.DIFFERENCE)
         var separate: List<Point>? = null

@@ -27,10 +27,10 @@ class ReturnReserveTest {
     }
 
     /**
-     * 2026-12-01, Back yard: the last leg handed to the gateway started 30.1 m from the approach point with a 43 min
+     * 2026-12-01, Area D: the last leg handed to the gateway started 30.1 m from the approach point with a 43 min
      * runtime measured so far, giving 19 %, kept until the battery reached it 21.5 m out, where the same model gives 17 %.
      */
-    @Test fun thresholdOfTheBackYardReturnDependsOnWhereTheRobotIs() {
+    @Test fun thresholdOfTheAreaDReturnDependsOnWhereTheRobotIs() {
         val approach = Point(-2.531, -1.229)
         val cost = requireNotNull(ReturnCost.of(15, 90, 10, autonomyMinutes = 43.4, speedMps = 0.3, detour = 1.066, approachM = 0.5))
         assertEquals(19, cost.threshold(Point(-25.9, -20.3), approach))

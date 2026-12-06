@@ -2,7 +2,7 @@ package fr.luba.poc.vision
 
 /**
  * What a mowing does when the gateway camera stops the robot during a tracking handed to the gateway. Until 2026-12-06
- * every camera stop ended the mowing (Frontyard, 08:30–09:18: 10 vehicles and 11 lost images, each resumed by hand).
+ * every camera stop ended the mowing (Area A, 08:30–09:18: 10 vehicles and 11 lost images, each resumed by hand).
  * User: go round a camera obstacle where possible instead of ending the mowing.
  *
  * - An object the camera can place on the ground: a mission obstacle there, bypassed like a contact (the segment is

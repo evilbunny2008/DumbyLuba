@@ -106,7 +106,7 @@ internal class ManualDrive(private val host: RobotBle) {
     /**
      * Self-check 25 ignored for a blade-OFF move to a point (sync with the Mammotion app included), bumper and lift clear,
      * wherever the robot stands ([fr.luba.poc.protocol.OffMapLatch.joystickIgnored]). 2026-12-02: the sync of a zone
-     * recorded beyond the robot's zones stopped on 25 0.12 m outside Big shed, before its planned section beyond the map.
+     * recorded beyond the robot's zones stopped on 25 0.12 m outside Area E, before its planned section beyond the map.
      */
     internal fun offMapLatchIgnored(t: Telemetry): Boolean = OffMapLatch.joystickIgnored(t.selfCheck, host.guardSensors(t.sensorStatus))
 

@@ -115,7 +115,7 @@ data class LegSpec(
      * Blade-OFF move to a point (sync with the Mammotion app included): self-check 25 without contact ignored wherever the
      * robot stands, bumper and lift clear ([fr.luba.poc.protocol.OffMapLatch.joystickIgnored]), not only on
      * [offMapSections]. 2026-12-02: a zone recorded beyond the robot's zones could not be synced, the robot raising 25
-     * 0.12 m outside Big shed, before the planned section beyond the map. Optional trailing field, after
+     * 0.12 m outside Area E, before the planned section beyond the map. Optional trailing field, after
      * [dockRestHeading]: an older gateway ignores it (sections only), an older pilot does not send it.
      */
     val latchFree: Boolean = false,

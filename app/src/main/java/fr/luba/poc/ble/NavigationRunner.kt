@@ -251,13 +251,13 @@ internal class NavigationRunner(private val host: RobotBle) {
     /**
      * [unrecorded]: a local zone that is not in the robot yet and is left out of the planning of a move to a point (map
      * sync: the zone about to be recorded, whose outline the move ends on). 2026-12-05 17:02: the move to the start of
-     * "Driveway" was refused ("Unreachable link: Frontyard → beyond the map") once a correction gave the pending zone a
-     * spike overlapping Frontyard too thin to drive through; without it, the same move plans (3.6 m).
+     * "Area C" was refused ("Unreachable link: Area A → beyond the map") once a correction gave the pending zone a
+     * spike overlapping Area A too thin to drive through; without it, the same move plans (3.6 m).
      */
     /**
      * [within]: the outline of the zone being synced, when the robot is already inside it: the move to a point is
      * planned on that zone alone (no-go zones and obstacles kept), so it never leaves it for a shortcut. 2026-12-05
-     * 18:35, user: the robot inside "Driveway" was taken across its edge (the raised pavers) to reach the start.
+     * 18:35, user: the robot inside "Area C" was taken across its edge (the raised pavers) to reach the start.
      */
     internal fun startMapNavigation(requested: NavConfig, target: Point? = null, preset: MapNavPlan? = null, unrecorded: Long? = null,
                                     within: List<Point>? = null) {
@@ -613,7 +613,8 @@ internal class NavigationRunner(private val host: RobotBle) {
                 var nextErrorQuery = started
                 val motionProgress=MotionProgressGuard()
                 // Reports paused (gateway Bluetooth, robot camera starting): robot stopped and reports waited for up to
-                // [ReportStall.MAX_HOLD_MS], blades OFF only (2026-12-05 19:58: Frontyard recording abandoned on a 3 s old position).
+                // [ReportStall.MAX_HOLD_MS], blades OFF only (2026-12-05 19:58: Area A recording abandoned on a 3 s old
+                // position).
                 val reportStall = ReportStall()
                 var stallWaitSent = 0L
                 fun showPoint() = update { it.copy(navTest = it.navTest.copy(segmentIndex = index,

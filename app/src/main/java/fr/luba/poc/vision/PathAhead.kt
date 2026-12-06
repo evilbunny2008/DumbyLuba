@@ -109,7 +109,7 @@ object PathAhead {
      * True when [detection] lies entirely outside [outline] (the zone being recorded): no part of its ground
      * quadrilateral, sampled every 5 cm, inside it. False when it cannot be placed or there is no outline.
      *
-     * 2026-12-05 19:33, Frontyard recording: the water meter box (read as a "suitcase", 69 %) beside the outline's
+     * 2026-12-05 19:33, Area A recording: the utility box (read as a "suitcase", 69 %) beside the outline's
      * north-east corner stopped the mower; the user had drawn the outline round it.
      */
     fun outside(detection: Detection, robot: Point, headingDeg: Double, frontM: Double, outline: List<Point>): Boolean {

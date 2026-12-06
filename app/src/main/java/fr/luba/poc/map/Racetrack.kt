@@ -8,7 +8,7 @@ import kotlin.math.abs
  * directions alternating. Unlike [TurnOrder] (one in several up, the next ones down), there is no narrow step between
  * the groups that only a pivot could take.
  *
- * Back yard, 2026-12-01 (12 cm spacing, 9 outer loops): 46 pivots instead of 55 over the whole route.
+ * Area D, 2026-12-01 (12 cm spacing, 9 outer loops): 46 pivots instead of 55 over the whole route.
  *
  * Depth-first search, the pass with the fewest onward options first (Warnsdorff), the nearest one on a tie; a search
  * that gives up keeps the longest greedy chain and starts another one (a run break, joined by a link). Null when the

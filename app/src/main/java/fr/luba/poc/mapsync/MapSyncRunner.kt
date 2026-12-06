@@ -388,7 +388,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
 
     /**
      * Outline of the zone being synced when the robot stands inside it: the move to its start stays inside it instead
-     * of a shortcut outside (2026-12-05 18:35, user: across the raised pavers along "Driveway"). Null otherwise.
+     * of a shortcut outside (2026-12-05 18:35, user: across the raised pavers along "Area C"). Null otherwise.
      */
     private fun within(item: SyncItem): List<Point>? {
         if (item.kind != SyncKind.ZONE || item.outline.size < 3) return null
@@ -420,7 +420,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                     "Virage refusé par le robot (-2804) : nouvel essai ($attempt/$TURN_RETRIES)"), mapOf("attempt" to attempt))
                 delay(turnRetryWaitMs)
             } else if (NO_TRANSLATION.any { it in result!! } && stalls < STALL_RETRIES) {
-                // 2026-12-05 16:15, user: the move to "Driveway" failed after 3 s. The robot was asked to drive forward
+                // 2026-12-05 16:15, user: the move to "Area C" failed after 3 s. The robot was asked to drive forward
                 // (not a turn) and did not move a millimetre, twice, with no bumper contact; it is stopped and the
                 // move asked again from standstill, like a refused turn.
                 stalls++
@@ -468,8 +468,8 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 "Le contour n'a aucun point hors des zones existantes du robot pour démarrer : le robot refuse une nouvelle zone commencée à l'intérieur. Prolongez-le au-delà, ou enregistrez-la avec l'app Mammotion"))
             return null
         }
-        // The firmware also refuses a start inside the zone being replaced (-1122, 2026-12-02 16:44: "Back patio plus
-        // Driveway" made smaller, its whole new outline inside the old one). Started outside it when the outline leaves
+        // The firmware also refuses a start inside the zone being replaced (-1122, 2026-12-02 16:44: "Area B" made
+        // smaller, its whole new outline inside the old one). Started outside it when the outline leaves
         // it, otherwise the old zone is deleted first, its corrected outline kept on the phone as a zone until recorded.
         var deletedFirst: DeletedFirst? = null
         val previous = item.previous

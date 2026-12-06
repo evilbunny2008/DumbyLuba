@@ -61,7 +61,7 @@ centre drives the points themselves. Each zone in the list has a switch, "Edge p
 the phone remembers only the zones switched off, which use the inset trace described below. An exact outline still
 bends round the charging station and the saved obstacles (an arc of each keep-out disc replaces the part inside it,
 the rest stays on the points); no width check applies, and the drive checks see the zone as its points plus the
-chassis turning reach. Background: a patio channel the mower fits through, with points placed on the mower, came out
+chassis turning reach. Background: a narrow channel the mower fits through, with points placed on the mower, came out
 0.36-0.40 m wide once the inset was taken off both sides, and the sync refused it as "narrower than the robot".
 
 **Outline driven by the robot centre (switch off).** A Mammotion boundary describes the outer side of the chassis

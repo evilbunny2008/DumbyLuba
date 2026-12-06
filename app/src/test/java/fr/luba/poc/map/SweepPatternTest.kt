@@ -66,8 +66,8 @@ class SweepPatternTest {
 
     private fun org.locationtech.jts.geom.Geometry.exteriorRing() = (this as org.locationtech.jts.geom.Polygon).exteriorRing
 
-    /** Back yard outline, 12 cm spacing, 9 outer loops: the sweep pattern pivots far less than Lawn friendly. */
-    @Test fun backYardSweepsWithFewerPivots() {
+    /** Area D outline, 12 cm spacing, 9 outer loops: the sweep pattern pivots far less than Lawn friendly. */
+    @Test fun areaDSweepsWithFewerPivots() {
         Geometry.useRobot("Yuka-MNTEST")
         val yard = LawnTurnToleranceTest.BACK_YARD.toList().chunked(2) { Point(it[0], it[1]) }
         fun plan(style: TurnStyle) = CoveragePlanner.plan(yard, emptyList(), 0.12, 0.6, CoverageMode.LINES, true, 9, 0,

@@ -62,7 +62,7 @@ object CoveragePlanner {
      * Lawn friendly: the one-in-several order of a cell is kept up to this times the cost of its zigzag. It used to have
      * to be cheaper; on 2026-12-01 with the Yuka mini (19 cm cut, 12 cm spacing) the grass a rolling U-turn leaves at
      * the pass ends made it 1.27 times the zigzag in an open zone, and the style chosen did nothing. 2 since the same
-     * day: a narrow zone with a ragged border (Back yard, oblique U-turns) came to 1.6 to 1.8 times, its extra cost being
+     * day: a narrow zone with a ragged border (Area D, oblique U-turns) came to 1.6 to 1.8 times, its extra cost being
      * transits between pieces, driven without cutting, which the user prefers to pivots on the grass.
      */
     const val LAWN_COST_TOLERANCE = 2.0
@@ -84,7 +84,7 @@ object CoveragePlanner {
      * Pass ends and loops kept out of a local obstacle: [disc] (radius, margin and turning clearance included) plus the
      * 2 cm chord reserve. A disc smaller than [clearance] + 5 cm used to be inflated to the 5 cm hole plus the whole
      * boundary [clearance] (2026-11-29: a 5 cm clothes line pole kept the passes at 67 cm instead of 50 cm, 0.5 m²
-     * unmowed around it and Backdoor "not validated"); larger discs keep the same reserve as before.
+     * unmowed around it and Area G "not validated"); larger discs keep the same reserve as before.
      */
     private fun obstacleReserve(disc: ObstacleDisc, clearance: Double): JtsGeometry {
         val inner = min(clearance, disc.radiusM - 0.05)

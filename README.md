@@ -261,7 +261,7 @@ have, as of 1.39.10. Bug fixes are not listed here: see the [CHANGELOG](CHANGELO
   dropped every command more than about a second behind the pilot's time (-2804 "control delayed").
 - **Slow Bluetooth link**: while frames are waiting to be written, keepalives and error queries wait so the latest move
   goes first, as the joystick does.
-- **Laundry cart model** (watch only): a second detector trained on the robot's own frames logs what it takes for the
+- **Cart model** (watch only): a second detector trained on the robot's own frames logs what it takes for the
   cart during drives, to measure it before anything steers on it.
 - **The gateway keeps its own Wi-Fi log**, with the access point it is on and each roam between access points, and
   records what the robot received at the start of each tracking.

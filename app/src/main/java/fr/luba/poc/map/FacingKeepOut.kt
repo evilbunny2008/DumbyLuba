@@ -44,7 +44,7 @@ object FacingKeepOut {
     /**
      * The cones of [apply] in map coordinates, for rows at [angleDeg] (counter-clockwise from the x axis): grass left
      * unmowed on purpose, taken out of the coverage target ([fr.luba.poc.planning.MissionEvaluator]). 2026-12-01: the
-     * 0.66 m² left in front of the clothes line pole brought the Backdoor zone to 94.6 % and the route was refused.
+     * 0.66 m² left in front of the clothes line pole brought the Area G zone to 94.6 % and the route was refused.
      */
     fun cones(obstacles: List<ObstacleDisc>, angleDeg: Double, clearanceM: Double): JtsGeometry? {
         if (clearanceM <= 0.0 || obstacles.isEmpty()) return null

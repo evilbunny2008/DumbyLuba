@@ -8,7 +8,7 @@ import kotlin.math.sin
 
 /**
  * Green plants standing on gravel, seen by the robot's front camera, for the "Seek weeds" mode
- * ([fr.luba.poc.simulation.WeedSeek]). User, 2026-12-06: a mode for sparse tall weeds on the front gravel; "the cut
+ * ([fr.luba.poc.simulation.WeedSeek]). User, 2026-12-06: a mode for sparse tall weeds on the gravel area; "the cut
  * height for out front is 20mm so anything sticking up basically".
  *
  * The frame is reduced to a [COLS]×[ROWS] grid; a cell is green when its excess green `2G − R − B` reaches [MIN_EXG]

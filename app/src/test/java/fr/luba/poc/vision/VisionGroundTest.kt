@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VisionGroundTest {
-    /** 2026-12-03 08:37: the chair that stopped the join onto the patio outline. */
+    /** 2026-12-03 08:37: the chair that stopped the join onto area B outline. */
     private val chair = Detection("chair", 0.50f, 0.75f, 0.01f, 1.00f, 0.67f)
 
     @Test fun theStopWireCarriesTheBoxAndOlderWiresStillDisplay() {

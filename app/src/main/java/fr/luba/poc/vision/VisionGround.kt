@@ -78,7 +78,7 @@ object VisionGround {
 /**
  * Saved obstacles the pilot's plans go round, handed to the gateway's camera watch ([GatewayVision.knownDiscs]).
  *
- * 2026-12-03 18:54: the camera saved the patio chair, the outline of "Back patio plus Driveway" was planned again round
+ * 2026-12-03 18:54: the camera saved area B chair, the outline of "Area B" was planned again round
  * it, and the retry stopped again for the same chair beside the path: the camera's band ahead (±0.35 m at 0.57 m) is
  * wider than the plan's clearance. Furniture ([VisionGround.FIXED]) that the camera places on one of these discs is
  * already planned round and no longer stops the robot; anything new, moved or living still does, and the bumper stays.

@@ -12,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiftResumeTest {
-    /** 2026-11-29, Frontyard: resumes at 1795942358 and 1795942501 stopped by tilts dated 11 s and 25 s earlier. */
+    /** 2026-11-29, Area A: resumes at 1795942358 and 1795942501 stopped by tilts dated 11 s and 25 s earlier. */
     @Test fun liftDatedBeforeTheStartIsStaleUnlessTheRobotIsStillLifted() {
         val startMs = 1_795_942_355_000L
         assertTrue(LiftResume.stale(1_795_942_347L, startMs, selfCheck = 10))

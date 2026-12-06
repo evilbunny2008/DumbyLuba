@@ -239,7 +239,7 @@ object RoutePlanning {
     /**
      * [physical] with every zone grown by [toleranceM] (no-go zones and obstacles unchanged): the straight back-off of a
      * robot that slid or drifted over the edge of its zone ([fr.luba.poc.simulation.DriftRecovery.reverseEscape]), through
-     * the strip it has just driven. 2026-12-07 08:55–08:58, front yard at (14.5, 17.4): chassis over the edge, every
+     * the strip it has just driven. 2026-12-07 08:55–08:58, area A at (14.5, 17.4): chassis over the edge, every
      * recovery refused ("chassis outside the zone along the whole trail", "Link unreachable") until the user moved it.
      */
     fun edgeTolerant(map: RobotMap,obstacles: List<LocalObstacle>,toleranceM: Double = EDGE_ESCAPE_TOLERANCE_M): TrajectoryPlanner {

@@ -242,7 +242,7 @@ object GatewayVision {
                 .also { if (it.size < planned.size) besideSkipped += planned.size - it.size }
         }
         // Map sync recording: the outline was drawn round what is in the way, so an object entirely outside it does not
-        // stop the recording (2026-12-05 19:33, the water meter box beside Frontyard's corner). People and animals move:
+        // stop the recording (2026-12-05 19:33, the utility box beside Area A's corner). People and animals move:
         // they stop it wherever they are.
         val outline = PathAhead.outline
         val outlineKept = if (here == null || h == null || outline.size < 3 || seen.isEmpty()) seen else {
@@ -250,7 +250,7 @@ object GatewayVision {
             seen.filterNot { ObstacleRules.blocking(it) && it.label !in ObstacleRules.LIVING && PathAhead.outside(it, here, h, envelope.frontM, outline) }
                 .also { if (it.size < seen.size) outsideSkipped += seen.size - it.size }
         }
-        // Zone recorded through plants (user, 2026-12-05: weeping plants on Frontyard's edge): only people, animals and
+        // Zone recorded through plants (user, 2026-12-05: weeping plants on Area A's edge): only people, animals and
         // vehicles stop it; the model reads foliage as pots, chairs and benches.
         val kept = if (!PathAhead.throughPlants && !PathAhead.seekWeeds) outlineKept else outlineKept.filter { !ObstacleRules.blocking(it) || it.label in ObstacleRules.ALWAYS_STOP }
             .also { if (it.size < outlineKept.size) plantsSkipped += outlineKept.size - it.size }

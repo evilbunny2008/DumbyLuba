@@ -87,7 +87,7 @@ class MapSyncTest {
         assertTrue(trace.zipWithNext().any { (a, b) -> a.distance(b) > 10.0 })
     }
 
-    /** 2026-12-03: an outdoor chair on the edge of "Back patio plus Driveway": the outline bends round it, not through it. */
+    /** 2026-12-03: an outdoor chair on the edge of "Area B": the outline bends round it, not through it. */
     @Test fun aZoneOutlineBendsRoundALocalObstacleOnItsEdge() {
         val outline = rect(0.0, 0.0, 8.0, 6.0)
         val chair = LocalObstacle("chair", ObstacleKind.OTHER, 8.0, 3.0, 0.3, 0.2)

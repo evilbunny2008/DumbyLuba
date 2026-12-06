@@ -33,7 +33,7 @@ class PathFollower {
   static constexpr double STEER_GAIN = 1.5;
   static constexpr double CONVERGE_M = 0.8;
   static constexpr double CONVERGE_S = 2.0;
-  // Straight line, gentle steering (PathFollower.kt 1.39.11, weave on the front lawn 2026-12-07): gain, rate bound (°/s),
+  // Straight line, gentle steering (PathFollower.kt 1.39.11, weave on area A 2026-12-07): gain, rate bound (°/s),
   // convergence, the conditions of a straight line and the slope trim.
   static constexpr double STRAIGHT_STEER_GAIN = 0.9;
   static constexpr double STRAIGHT_MAX_RATE = 15.0;

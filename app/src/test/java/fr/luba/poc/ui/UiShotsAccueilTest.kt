@@ -185,7 +185,7 @@ class UiShotsAccueilTest {
     private fun ago(minutes: Long) = shotNow - minutes * 60_000
     private val shotEntries = listOf(
         fr.luba.poc.alerts.AlertEntry(fr.luba.poc.alerts.AlertKind.MOWING_REPORT, fr.luba.poc.alerts.Severity.INFO, ago(12), "Luba-VS-DEMO",
-            tr("Front lawn mowed in 1 h 42 (estimated 1 h 35), one recharge", "Pelouse avant tondue en 1 h 42 (estimé 1 h 35), une recharge"), state = "Charge", battery = 34, position = "x=0,14 m, y=1,29 m"),
+            tr("Area A mowed in 1 h 42 (estimated 1 h 35), one recharge", "Zone A tondue en 1 h 42 (estimé 1 h 35), une recharge"), state = "Charge", battery = 34, position = "x=0,14 m, y=1,29 m"),
         fr.luba.poc.alerts.AlertEntry(fr.luba.poc.alerts.AlertKind.OBSTACLE, fr.luba.poc.alerts.Severity.WARNING, ago(95), "Luba-VS-DEMO",
             tr("Bumper contact at x=8.2 m, y=4.1 m; bypassed", "Contact pare-chocs à x=8,2 m, y=4,1 m ; contourné"), 3, tr("Mowing", "Tonte"), 61, tr("x=8.20 m, y=4.10 m", "x=8,20 m, y=4,10 m")),
         fr.luba.poc.alerts.AlertEntry(fr.luba.poc.alerts.AlertKind.RAIN, fr.luba.poc.alerts.Severity.WARNING, ago(160), "Luba-VS-DEMO",

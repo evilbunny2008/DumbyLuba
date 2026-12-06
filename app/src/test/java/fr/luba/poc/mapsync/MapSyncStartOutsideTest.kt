@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 2026-12-02 11:46: "DL zone 1", recorded by driving over the edge of its neighbours, was started inside "Big shed" and
+ * 2026-12-02 11:46: "DL zone 1", recorded by driving over the edge of its neighbours, was started inside "Area E" and
  * the robot refused it (error -1122, "a new perimeter cannot be added inside the task area").
  */
 class MapSyncStartOutsideTest {
@@ -24,7 +24,7 @@ class MapSyncStartOutsideTest {
 
     @Test fun aNewZoneOverlappingItsNeighboursStartsOutsideThem() {
         val inside = MapSyncPlanner.insideTaskArea(map, SyncKind.ZONE)
-        assertTrue("where it started on 2026-12-02: inside Big shed", inside(robot))
+        assertTrue("where it started on 2026-12-02: inside Area E", inside(robot))
         val trace = MapSyncPlanner.trace(SyncKind.ZONE, outline)
         val started = MapSyncPlanner.startNear(trace, true, robot, inside)
         assertFalse("start ${started.first()}", inside(started.first()))

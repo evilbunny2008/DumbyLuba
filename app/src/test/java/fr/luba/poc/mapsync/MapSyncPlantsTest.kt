@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 2026-12-05 20:16, user: the camera saved Frontyard's weeping plants as an obstacle, every later plan bent the outline
+ * 2026-12-05 20:16, user: the camera saved Area A's weeping plants as an obstacle, every later plan bent the outline
  * round it and was refused, so the "drive through plants" switch could never be used: a catch-22.
  */
 class MapSyncPlantsTest {
@@ -33,10 +33,10 @@ class MapSyncPlantsTest {
     @Test fun aZoneRecordedThroughPlantsIsPlannedWithoutThem() {
         val lawn = MapShape(101L, 0, listOf(Point(0.0, 0.0), Point(30.0, 0.0), Point(30.0, 30.0), Point(0.0, 30.0)), "Lawn")
         val map = RobotMap(listOf(lawn), true, "BLE")
-        val zone = AddedZone(1, 0L, "DL zone", "Frontyard", listOf(Point(3.0, 13.0), Point(5.3, 13.0), Point(5.3, 17.0), Point(3.0, 17.0)))
+        val zone = AddedZone(1, 0L, "DL zone", "Area A", listOf(Point(3.0, 13.0), Point(5.3, 13.0), Point(5.3, 17.0), Point(3.0, 17.0)))
         val corrections = listOf(zone)
         val corrected = MapCorrections.apply(map, corrections)
-        val id = corrected.map.shapes.first { it.name == "Frontyard" }.id
+        val id = corrected.map.shapes.first { it.name == "Area A" }.id
         val seen = mutableListOf<String>()
         fun run(plants: Set<Long>) = MapSyncPlanner.differences(map, corrected, corrections, obstacles = listOf(obstacle("potted plant")),
             check = { seen += "all"; null }, plantCheck = { seen += "plants"; null }, plants = plants).single()

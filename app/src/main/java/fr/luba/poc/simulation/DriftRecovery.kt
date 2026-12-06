@@ -170,8 +170,8 @@ object DriftRecovery {
     /**
      * Straight reverse, heading unchanged, to the nearest point where the robot may pivot with the margins ([routes]),
      * the chassis clear all the way ([physical]); null when none. The escape of [fr.luba.poc.simulation.RobotRoute.escapePoint]
-     * only drives ahead or pivots first: 2026-12-06 at 23:24:42 the robot coasted 0.5 m on over the edge of Back yard, nose
-     * out, no room to pivot, and both the recovery and every resume failed ("Link unreachable: Back yard → Back yard")
+     * only drives ahead or pivots first: 2026-12-06 at 23:24:42 the robot coasted 0.5 m on over the edge of Area D, nose
+     * out, no room to pivot, and both the recovery and every resume failed ("Link unreachable: Area D → Area D")
      * until the user drove it back in; the mower kept leaving the area and failing until moved back by hand.
      */
     fun reverseEscape(routes: TrajectoryPlanner, physical: TrajectoryPlanner, position: Point, headingDegrees: Double): Point? {

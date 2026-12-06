@@ -119,7 +119,7 @@ object MapSyncPlanner {
     /**
      * Rotation ceiling while an outline is recorded. The pilot's speed setting at 100 % gave the protocol maximum (450,
      * ≈ 50 °/s): at bends the chassis swung and its casters threw it off the line (2026-12-03, 20 cm off at a bend
-     * of "Back patio plus Driveway", footprint outside the zone; user: travel as slowly as possible along outlines).
+     * of "Area B", footprint outside the zone; user: travel as slowly as possible along outlines).
      * [MapSyncSweepTest] at 100 % speed, forward 180, 100 draws: 450 → 18 failures, 210 → 11, 150 → 5, 100 → 4 (none
      * while recording), 70 → 10, 50 → 48 (bends no longer followed). Forward speed stays at [TRACE_LINEAR]: 100 or 130
      * gave 35-39 failures (heading measured from 1 Hz positions).
@@ -145,7 +145,7 @@ object MapSyncPlanner {
     /**
      * Gap kept between each side of the robot and the zone edge in a narrow part, checked again by the drive of the
      * outline ([fr.luba.poc.simulation.PointPlanner.tracePlan] edgeM; 5 cm for the moves). A zone edge recorded with the
-     * Mammotion app is where the chassis side went, not an obstacle: "Back patio plus Driveway" is 0.52 m wide where its
+     * Mammotion app is where the chassis side went, not an obstacle: "Area B" is 0.52 m wide where its
      * arms meet, two passes of the 0.413 m Yuka mini about 7 cm apart.
      */
     const val NARROW_CLEARANCE_M = 0.02
@@ -283,11 +283,11 @@ object MapSyncPlanner {
             return open + open.first()
         }
         val ring = closed(points)
-        // Still bent round the charging station like any outline (2026-12-05: the patio's east end is 0.65 m from it), the
+        // Still bent round the charging station like any outline (2026-12-05: area B's east end is 0.65 m from it), the
         // rest kept on the points: an arc of its disc replaces the part inside it, no rounding that would close a channel
-        // only as wide as the mower. Not round the saved obstacles any more (13:30, user: the patio was mapped with a wide
+        // only as wide as the mower. Not round the saved obstacles any more (13:30, user: area B was mapped with a wide
         // buffer away from all obstacles, the mower should trace it exactly and only learn they are there): the 0.92 m disc
-        // of a camera detection by the retaining blocks cut its channel, and the patio was about to be recorded as its
+        // of a camera detection by the retaining blocks cut its channel, and area B was about to be recorded as its
         // north arm alone. The camera does not stop for saved furniture ([fr.luba.poc.vision.KnownDiscs]); the bumper stays.
         val near = station?.takeIf { distanceTo(ring, it) < stationClearanceM } ?: return ring
         val disc = factory.createPoint(Coordinate(near.x, near.y)).buffer(stationClearanceM + STATION_BEND_MARGIN_M, 16)
@@ -366,7 +366,7 @@ object MapSyncPlanner {
      * Ground a mower-placed zone ([exactTrace]) really covers, plus the edge gap of the drive check; used instead of the
      * points by the drive checks. Its points are the robot centre: the chassis reached half a width either side of the
      * edge, and at each point it stood facing the way it came and the way it left (2026-12-05 12:13, user: the route is
-     * where the mower already drove; the front overhang at an inward corner of "Driveway" was refused). Not the whole
+     * where the mower already drove; the front overhang at an inward corner of "Area C" was refused). Not the whole
      * turning circle: that hid a pivot on the edge which put the mower up the retaining blocks (11:42); a corner the robot
      * cannot turn on is curved inside instead ([filleted]).
      */
@@ -396,7 +396,7 @@ object MapSyncPlanner {
     /**
      * Ground under the robot where it stands ([at], facing [headingDegrees], map angle), grown by the edge gap of the drive
      * checks, so that a join can start from there (2026-12-05 12:28: the robot stood 13 cm outside the mower-placed edge
-     * of "Back patio plus Driveway" where the move to the start left it, and every join was "outside the safe surface").
+     * of "Area B" where the move to the start left it, and every join was "outside the safe surface").
      */
     fun standingGround(at: Point, headingDegrees: Double, robot: RobotEnvelope = RobotEnvelope.active): List<Point> {
         val h = Math.toRadians(headingDegrees)
@@ -409,7 +409,7 @@ object MapSyncPlanner {
 
     /**
      * Slack round the ground of a mower-placed zone ([exactGround]) for positioning and tracking: 2026-12-05 12:34, the
-     * recording of "Back patio plus Driveway" stopped after 1 s, "Robot outside the navigable area", the robot 5 cm beside
+     * recording of "Area B" stopped after 1 s, "Robot outside the navigable area", the robot 5 cm beside
      * the first edge (user: the buffer should be wider than half a width). Far below the 0.25 m more a pivot on the edge
      * sweeps (the turning circle hid the pivot onto the retaining blocks, 11:42).
      */
@@ -433,9 +433,9 @@ object MapSyncPlanner {
      * [station]: a zone outline is bent around it, [stationClearanceM] from it (corners rounded), instead of refused.
      * [driven]: zone recorded by driving the robot ([fr.luba.poc.map.AddedZone], outline = outer side of the chassis):
      * retraced where it was driven, [NARROW_CLEARANCE_M] inside and corners rounded to [MIN_ROUNDING_M], not
-     * [TRACE_MARGIN_M] inside with the pivot radius (2026-12-02 "Back driveway": the robot went inside where it was driven).
+     * [TRACE_MARGIN_M] inside with the pivot radius (2026-12-02 "Area C": the robot went inside where it was driven).
      * [obstacles]: a zone outline is bent round each of them like round the station, [obstacleClearanceM] from its centre
-     * (2026-12-03: an outdoor chair on the edge of "Back patio plus Driveway", seen by the camera).
+     * (2026-12-03: an outdoor chair on the edge of "Area B", seen by the camera).
      */
     fun trace(kind: SyncKind, outline: List<Point>, robot: RobotEnvelope = RobotEnvelope.active, station: Point? = null,
               stationClearanceM: Double = STATION_CLEARANCE_M, driven: Boolean = false, obstacles: List<LocalObstacle> = emptyList()): List<Point> {
@@ -463,7 +463,7 @@ object MapSyncPlanner {
             ROUNDINGS.filter { it in MIN_ROUNDING_M..pivot }.let { listOf(pivot) + it }.distinct().sortedDescending()
                 .asSequence().map(::rounded).firstOrNull { it.area >= tightest.area - ROUNDING_LOSS_M2 } ?: tightest
         }
-        // Kept off the charging station: 2026-12-02 "Back patio plus Driveway" reaches 0.7 m in front of it, its outline
+        // Kept off the charging station: 2026-12-02 "Area B" reaches 0.7 m in front of it, its outline
         // passed 1.0 m from it and was refused. The bite is rounded (opening) so the robot curves round it.
         fun disc(at: Point, r: Double) = factory.createPoint(Coordinate(at.x, at.y)).buffer(r, 16)
         // Only obstacles that reach the outline: the rounding of the bite would otherwise reshape it everywhere.
@@ -502,7 +502,7 @@ object MapSyncPlanner {
      * (exclusion radius: its own margin is the gap left beside it), the chassis turning reach (where the outline curves
      * round it the front corners swing out: 2026-12-03, half the width only was refused as a chassis collision by
      * [fr.luba.poc.simulation.PointPlanner.tracePlan]; again 2026-12-04 with half the width plus 5 cm, "segment 75" just
-     * before the bend round the pot of "Back patio plus Driveway"), the edge gap, plus what bending and simplifying may cut.
+     * before the bend round the pot of "Area B"), the edge gap, plus what bending and simplifying may cut.
      */
     fun obstacleClearanceM(obstacle: LocalObstacle, robot: RobotEnvelope = RobotEnvelope.active): Double =
         obstacle.exclusionRadiusM + robot.turnClearanceM + NARROW_CLEARANCE_M + STATION_BEND_MARGIN_M + SIMPLIFY_M
@@ -511,7 +511,7 @@ object MapSyncPlanner {
      * [pieces] of an outline split by narrow parts, joined into one through them: each join is the part of the zone where
      * the robot centre keeps [NARROW_CLEARANCE_M] between its sides and the edge, within [BRIDGE_REACH_M] of the shortest
      * way through it between two pieces ([gapPath]). The outline then goes through the narrow part along one side and back along the other, a few
-     * centimetres apart. 2026-12-02: "Back patio plus Driveway", recorded with the Mammotion app, is 0.61 m wide where its
+     * centimetres apart. 2026-12-02: "Area B", recorded with the Mammotion app, is 0.61 m wide where its
      * north arm meets its east arm; the Yuka mini is 0.413 m wide. Null when a piece cannot be reached.
      */
     private fun bridged(area: JtsGeometry, pieces: List<Polygon>, robot: RobotEnvelope): Polygon? {
@@ -631,7 +631,7 @@ object MapSyncPlanner {
     /**
      * Cost of joining [loop] at [i] from [from] facing [heading]: the distance, nearest first as before, except a point
      * nearer than [JOIN_SHORT_M] that needs a pivot of more than [JOIN_SHORT_TURN] to face, put after the others.
-     * 2026-12-02 20:05, "Back patio plus Driveway" on the sloping gravel: the nearest point, 27 cm away at 90° from the
+     * 2026-12-02 20:05, "Area B" on the sloping gravel: the nearest point, 27 cm away at 90° from the
      * robot's heading, took 7 pivots that each slid it about 10 cm downhill, chasing the point until the 60 cm
      * pivot-slide limit stopped the sync. (1.32.37 ranked every point by its turns, which on the bench chose a join that
      * left the safe corridor.)
@@ -681,7 +681,7 @@ object MapSyncPlanner {
      * when there is one; the start needing the least turning from the robot's heading first, then the nearest. Null for
      * a passage or when no other start remains.
      *
-     * 2026-12-05 17:24, user: the move to "Driveway" failed again (the robot would not spin to face the start); if it
+     * 2026-12-05 17:24, user: the move to "Area C" failed again (the robot would not spin to face the start); if it
      * fails, the start should be moved somewhere else to see whether it goes.
      */
     fun otherStart(trace: List<Point>, closed: Boolean, from: Point?, headingDeg: Double?, inside: (Point) -> Boolean, tried: List<Point>): List<Point>? {
@@ -702,7 +702,7 @@ object MapSyncPlanner {
     /**
      * For a zone: true for a point where the robot may not start recording it, inside the robot's existing zones or
      * less than [START_OUTSIDE_M] from them. The firmware refuses a new perimeter started inside the task area (error
-     * -1122, 2026-12-02 11:46: "DL zone 1", recorded overlapping its neighbours, started inside "Big shed"); a zone may
+     * -1122, 2026-12-02 11:46: "DL zone 1", recorded overlapping its neighbours, started inside "Area E"); a zone may
      * overlap the others when its recording starts outside them. [replaced]: the element a corrected zone replaces (deleted
      * once the new one is recorded), not counted. Other kinds: never.
      */

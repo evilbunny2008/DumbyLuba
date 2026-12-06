@@ -42,8 +42,8 @@ class PathAheadTest {
         assertTrue(long.last().distance(Point(PathAhead.LOOK_M, 0.0)) < 1e-9)
     }
 
-    /** Frontyard outline traced at 2026-12-05 19:33 (138 points, from the pilot log). */
-    private val frontyard = listOf(
+    /** Area A outline traced at 2026-12-05 19:33 (138 points, from the pilot log). */
+    private val areaA = listOf(
         -2.40 to 17.81, -2.61 to 17.95, -2.82 to 18.08, -2.95 to 18.19, -3.09 to 18.30, -3.22 to 18.40, -3.11 to 18.62, -3.01 to 18.84,
         -2.90 to 19.06, -2.79 to 19.27, -2.68 to 19.49, -2.57 to 19.71, -2.46 to 19.93, -2.36 to 20.14, -2.25 to 20.36, -2.07 to 20.26,
         -1.90 to 20.16, -1.72 to 20.05, -1.55 to 19.95, -1.37 to 19.85, -1.25 to 19.80, -1.12 to 19.75, -0.95 to 19.86, -0.78 to 19.98,
@@ -63,18 +63,18 @@ class PathAheadTest {
         -0.52 to 16.57, -0.73 to 16.71, -0.94 to 16.85, -1.15 to 16.99, -1.36 to 17.12, -1.56 to 17.26, -1.77 to 17.40, -1.98 to 17.53,
         -2.19 to 17.67, -2.40 to 17.81
     ).map { (x, y) -> Point(x, y) }
-    /** The water meter box at 19:33:50, read as a "suitcase" 69 %, close on the right. */
+    /** The utility box at 19:33:50, read as a "suitcase" 69 %, close on the right. */
     private val meter = Detection("suitcase", 0.69f, 0.55f, 0.03f, 1.00f, 0.80f)
 
     /** 2026-12-05 19:33, user: the outline was drawn round the meter box; the camera stopped the recording at it. */
-    @Test fun theWaterMeterBoxBesideFrontyardsCornerLiesOutsideTheOutline() {
+    @Test fun theUtilityBoxBesideAreaAsCornerLiesOutsideTheOutline() {
         for ((here, h) in listOf(Point(-2.395, 19.968) to 67.65, Point(-2.30, 20.12) to 66.0, Point(-2.155, 20.342) to 64.87))
-            assertTrue("$here", PathAhead.outside(meter, here, h, 0.345, frontyard))
+            assertTrue("$here", PathAhead.outside(meter, here, h, 0.345, areaA))
     }
 
     @Test fun anObjectAheadInsideTheOutlineIsNotOutsideIt() {
         // Mid-zone, heading east: the box ahead lies inside the zone.
-        assertFalse(PathAhead.outside(meter, Point(2.5, 15.8), 0.0, 0.345, frontyard))
+        assertFalse(PathAhead.outside(meter, Point(2.5, 15.8), 0.0, 0.345, areaA))
         assertFalse("no outline", PathAhead.outside(meter, Point(-2.395, 19.968), 67.65, 0.345, emptyList()))
     }
 

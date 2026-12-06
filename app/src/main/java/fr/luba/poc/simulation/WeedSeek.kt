@@ -11,7 +11,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * "Seek weeds" mowing (user, 2026-12-06: a mode going after sparse tall weeds on the front gravel, whatever the
+ * "Seek weeds" mowing (user, 2026-12-06: a mode going after sparse tall weeds on the gravel area, whatever the
  * planned route). Chosen with the user: scout, then visit; blades on throughout;
  * "anything sticking up" counts.
  *

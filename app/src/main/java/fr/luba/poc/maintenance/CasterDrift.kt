@@ -7,7 +7,7 @@ import kotlin.math.sign
 /**
  * Robot turning against its steering: a sign that the front casters are clogged or dry and drag to one side.
  *
- * Yuka mini, 2026-12-04 09:34:48–52, recording an outline next to the back patio: for 3 s the app commanded a full turn
+ * Yuka mini, 2026-12-04 09:34:48–52, recording an outline next to the area B: for 3 s the app commanded a full turn
  * to the left (angular +48 to +80, then a pivot at +100) while the heading went down from 291° to 250°, turning right at
  * about 8°/s; the recording was abandoned on a 46 cm deviation. The front casters were clogged: hosed out and lubricated,
  * per the user.

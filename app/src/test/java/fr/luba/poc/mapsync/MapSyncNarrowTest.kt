@@ -20,19 +20,19 @@ class MapSyncNarrowTest {
     @After fun reset() = Geometry.useRobot(null)
 
     private fun map(): RobotMap {
-        val json = JSONObject(requireNotNull(javaClass.getResourceAsStream("/mapsync-narrow-patio.json")).bufferedReader().use { it.readText() })
+        val json = JSONObject(requireNotNull(javaClass.getResourceAsStream("/mapsync-narrow-zones.json")).bufferedReader().use { it.readText() })
         val array = json.getJSONArray("shapes")
         return RobotMap((0 until array.length()).map { i -> val s = array.getJSONObject(i); val p = s.getJSONArray("points")
             MapShape(s.getString("id").toLong(), s.getInt("type"), (0 until p.length()).map { Point(p.getJSONArray(it).getDouble(0), p.getJSONArray(it).getDouble(1)) }, s.getString("name")) },
             true, "BLE")
     }
 
-    /** "Back patio plus Driveway": 0.52 m where its arms meet, the 0.413 m Yuka mini drives it in two passes. */
-    @Test fun theYukaMiniDrivesThroughTheNarrowPartOfThePatio() {
+    /** "Area B": 0.52 m where its arms meet, the 0.413 m Yuka mini drives it in two passes. */
+    @Test fun theYukaMiniDrivesThroughTheNarrowPartOfAreaB() {
         Geometry.useRobot("Yuka-MNDEMO01")
         val map = map()
-        val patio = map.shapes.first { it.id == 6291860916197913968L }
-        val trace = MapSyncPlanner.trace(SyncKind.ZONE, patio.points)
+        val areaB = map.shapes.first { it.id == 6291860916197913968L }
+        val trace = MapSyncPlanner.trace(SyncKind.ZONE, areaB.points)
         assertEquals(trace.first(), trace.last())
         // Both arms of the zone, west of the narrow part and east of it, are on the outline.
         assertTrue(trace.any { it.x < -11.5 && it.y > 10.0 })
@@ -43,13 +43,13 @@ class MapSyncNarrowTest {
         PointPlanner.tracePlan(map, trace, emptyList(), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M)
     }
 
-    /** The patio reaches 0.7 m in front of the dock: its outline bends round it instead of being refused. */
-    @Test fun thePatioOutlineBendsRoundTheDock() {
+    /** The area B reaches 0.7 m in front of the dock: its outline bends round it instead of being refused. */
+    @Test fun theAreaBOutlineBendsRoundTheDock() {
         Geometry.useRobot("Yuka-MNDEMO01")
         val map = map()
-        val patio = map.shapes.first { it.id == 6291860916197913968L }
+        val areaB = map.shapes.first { it.id == 6291860916197913968L }
         val dock = Point(-1.0852, -1.8876)
-        val trace = MapSyncPlanner.trace(SyncKind.ZONE, patio.points, station = dock, stationClearanceM = 1.17)
+        val trace = MapSyncPlanner.trace(SyncKind.ZONE, areaB.points, station = dock, stationClearanceM = 1.17)
         assertTrue(trace.zipWithNext().all { (a, b) -> Geometry.distance(dock, a, b) >= 1.17 })
         PointPlanner.tracePlan(map, trace, emptyList(), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M)
     }

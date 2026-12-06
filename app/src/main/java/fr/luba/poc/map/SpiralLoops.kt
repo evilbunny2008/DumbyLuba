@@ -7,7 +7,7 @@ import org.locationtech.jts.geom.GeometryFactory
 /**
  * Outer loops driven as one spiral ([TurnStyle.SWEEP]): each lap closes, then keeps going for [DRIFT_M] while easing
  * inwards onto the next ring, which it then follows from there. Separate rings are joined by the simulation with a
- * pivot, a sideways step of one spacing and another pivot (back yard, 2026-12-01: 16 of the 29 blades-off pivots with
+ * pivot, a sideways step of one spacing and another pivot (area D, 2026-12-01: 16 of the 29 blades-off pivots with
  * 9 loops).
  *
  * The drift follows the outer ring's own shape, blended towards the nearest point of the inner one (no corner is cut,

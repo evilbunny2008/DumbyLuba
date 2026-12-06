@@ -3,7 +3,7 @@ package fr.luba.poc.simulation
 /**
  * Automatic resume of a mowing interrupted in the field by a passing fault, not by the robot or the ground: the gateway
  * camera's image lost for a few seconds, the link with the gateway closed then reopened, a write not confirmed in time,
- * a robot report late. 2026-12-06, Frontyard: about 30 interruptions in 50 min, two thirds of them such faults (9 lost
+ * a robot report late. 2026-12-06, Area A: about 30 interruptions in 50 min, two thirds of them such faults (9 lost
  * camera images, 3 closed links, 3 GATT timeouts, a stale report), each resumed by hand within seconds by tapping
  * "Resume". The mowing now waits for the link and a still robot, then resumes by itself from its saved progress, as
  * "Resume" does.

@@ -20,7 +20,7 @@ data class Detection(val label: String, val score: Float, val left: Float, val t
  *
  * Something [TALL] standing close must also rise above the horizon ([HORIZON]) by at least [UPRIGHT] of how far it
  * drops below it: seen from a camera this low, a bench or a person whose base is near reaches high in the frame.
- * 2026-12-03 08:28, the veranda's striped shadow on the patio bricks was a "bench" (52 %) from 38 % to 97 % of the
+ * 2026-12-03 08:28, the roof's striped shadow on area B bricks was a "bench" (52 %) from 38 % to 97 % of the
  * height, flat on the ground, and stopped a map sync with the path clear; the real bench of 2026-12-02 21:54 (65 %)
  * went from 60 % up to 9 %.
  */

@@ -19,7 +19,7 @@ import java.io.File
 import java.util.Locale
 
 /**
- * Drive and photograph from a computer over adb (2026-12-06: gathering pictures of the laundry cart from every side to
+ * Drive and photograph from a computer over adb (2026-12-06: gathering pictures of the garden cart from every side to
  * teach the camera to drive round it). Declared with the `DUMP` permission: only the adb shell (and the system) can send
  * it, never another app on the phone.
  *

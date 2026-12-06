@@ -9,7 +9,7 @@ import java.nio.ByteOrder
 import kotlin.math.exp
 
 /**
- * The laundry cart (2026-12-06): a one-class detector trained on the PC (MediaPipe Model Maker, MobileNet multi-avg,
+ * The garden cart (2026-12-06): a one-class detector trained on the PC (MediaPipe Model Maker, MobileNet multi-avg,
  * 256×256 float) from 200 frames of the cart taken by the robot on the slab, lawn, pavers and paver edge, plus cart-free
  * frames of the yard. The user wants it driven round, not stopped for; it "moves about depending where it was left".
  *

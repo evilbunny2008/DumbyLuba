@@ -13,7 +13,7 @@ class CasterDriftTest {
      * steered left (angular +48…+80, then a pivot at +100) while it turned right from 291° to 250°: clogged casters.
      */
     @Test
-    fun theMorningPatioDriftIsAnEpisodeToTheRight() {
+    fun theMorningAreaBDriftIsAnEpisodeToTheRight() {
         val d = CasterDrift.Detector()
         val samples = listOf(
             47582L to (118 to 20) to 291.2, 48045L to (117 to 48) to 291.2, 48199L to (118 to 33) to 291.2, 48537L to (118 to 27) to 291.2,

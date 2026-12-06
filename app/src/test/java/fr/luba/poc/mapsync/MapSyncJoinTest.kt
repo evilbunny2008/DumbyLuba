@@ -8,7 +8,7 @@ import kotlin.math.abs
 import kotlin.math.atan2
 
 /**
- * 2026-12-02 20:05: the join onto "Back patio plus Driveway" went to the nearest outline point, 27 cm away at 90° from
+ * 2026-12-02 20:05: the join onto "Area B" went to the nearest outline point, 27 cm away at 90° from
  * the robot's heading, on sloping gravel; 7 pivots each slid it about 10 cm downhill and the sync stopped.
  */
 class MapSyncJoinTest {

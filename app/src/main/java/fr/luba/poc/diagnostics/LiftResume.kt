@@ -7,7 +7,7 @@ import fr.luba.poc.map.Point
  * Lifts that should not, or no longer, stop a mowing.
  *
  * Stale lifts: the robot publishes its error history with its own date (Unix seconds). On 2026-11-29 (Yuka Mini 600,
- * Frontyard) four tilts (-1004) arrived right after a resume, robot still, dated 2 to 25 s earlier: they happened
+ * Area A) four tilts (-1004) arrived right after a resume, robot still, dated 2 to 25 s earlier: they happened
  * while the robot was stopped (unlocked by hand on its buttons) and each one stopped the fresh resume. A lift dated
  * before the tracking started, with the robot not reporting itself lifted now, is logged and ignored.
  *

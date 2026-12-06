@@ -1732,7 +1732,7 @@ camera button, below the top bar) squeezed the drawn window while its bounds wer
 is now measured at its own width and overflows those margins on the side opposite its anchor corner, so it can be moved
 and enlarged up to every edge of the screen.
 
-Version 1.21.0 (196): **Stale lifts ignored, optional resume after a brief lift**. A Yuka Mini 600 mowing the Frontyard
+Version 1.21.0 (196): **Stale lifts ignored, optional resume after a brief lift**. A Yuka Mini 600 mowing the Area A
 was stopped over and over by its lift and tilt sensors, and each resume waited for the user. Two causes. First, the
 robot publishes its error history with its own date: tilts (-1004) that happened while it was stopped (unlocked by hand
 on its buttons) arrived 2 to 25 s later and stopped the fresh resume, robot still. A lift dated before the tracking
@@ -1770,15 +1770,15 @@ started and says to start a new mowing (its plan goes around it) or remove the o
 
 Version 1.23.3 (201): **A small point obstacle no longer makes the route "not validated"**. The robot keeps radius +
 margin + turning clearance from an obstacle, but the coverage target only removed the obstacle itself: the ring the
-blades can never reach counted as unmowed. A 5 cm clothes line pole took Backdoor (21 m²) from 98.8 % to 93.8 %, under
-the 95 % threshold. That ring is now left out of the target, like the inset of the no-go zones (Backdoor with the pole:
+blades can never reach counted as unmowed. A 5 cm clothes line pole took Area G (21 m²) from 98.8 % to 93.8 %, under
+the 95 % threshold. That ring is now left out of the target, like the inset of the no-go zones (Area G with the pole:
 96.4 %, validated). Test: `PointObstacleCoverageTest`.
 
 Version 1.23.4 (202): **Passes come up to a thin obstacle's avoided area**. The pass generator applied the zone's 0.6 m
 boundary margin to a local obstacle smaller than it: a 5 cm clothes line pole without margin kept the passes 67 cm away
-instead of its avoided area (radius + turning clearance, 48 cm), leaving 0.5 m² unmowed around it, and Backdoor stayed
+instead of its avoided area (radius + turning clearance, 48 cm), leaving 0.5 m² unmowed around it, and Area G stayed
 "not validated" (93.8 %) even after the pole's margin was set to 0. The reserve is now the obstacle's avoided area plus
-2 cm; larger obstacles keep the same reserve as before. Backdoor with the pole: 97.5 %, validated. Test:
+2 cm; larger obstacles keep the same reserve as before. Area G with the pole: 97.5 %, validated. Test:
 `PointObstacleCoverageTest.passesComeUpToTheAvoidedAreaOfAThinPole`.
 
 Version 1.23.5 (203): **On-screen STOP keeps the link**. STOP on the pilot was the full stop that also closed the link to
@@ -1945,7 +1945,7 @@ obstacle), on the gateway and the pilot, and the recovery never backs off toward
 escape ahead is used instead). Tests: `EscapeNearPoleTest`.
 
 Version 1.25.17 (222): **The turn clearance in front of obstacles no longer blocks the route**. The grass it leaves unmowed on
-purpose (0.66 m² in front of the clothes line pole in the Backdoor zone on 2026-12-01) counted as a residue: 94.6 %
+purpose (0.66 m² in front of the clothes line pole in the Area G zone on 2026-12-01) counted as a residue: 94.6 %
 coverage, "Route not validated", Start disabled. It is now left out of the coverage target, like the ring around
 obstacles. Tests: `PointObstacleCoverageTest.turnClearanceInFrontOfAPoleStillValidates`.
 
@@ -2025,9 +2025,9 @@ robot connects or an area is selected, a narrower one is kept. The LUBA 2 is unc
 
 Version 1.25.30 (235): **Lawn friendly U-turns used again with the Yuka mini; refused lift resumes no longer show a
 mowing report**. With the 19 cm cut of 1.25.29, the grass a rolling U-turn leaves at the pass ends made the one-in-six
-pass order cost 1.27 times the zigzag in an open zone (Big shed), and the planner, which kept it only when cheaper,
+pass order cost 1.27 times the zigzag in an open zone (Area E), and the planner, which kept it only when cheaper,
 pivoted everywhere although "Lawn friendly" was chosen. The rolling order of a cell is now kept up to 1.5 times the
-zigzag (`CoveragePlanner.LAWN_COST_TOLERANCE`); narrow zones with ragged edges (Back yard: 2.2 times, the route split
+zigzag (`CoveragePlanner.LAWN_COST_TOLERANCE`); narrow zones with ragged edges (Area D: 2.2 times, the route split
 into 16 pieces instead of 2) still pivot. The route preview shows "Rolling U-turns: n of m sections", or why none
 fit. Lifts: a lift within 1.5 m of a spot resumed earlier was refused as "lifted again at the same place" for the rest
 of the mowing, so the next pass beside it (13:32, six minutes later) was left to the user three times; a spot now stops
@@ -2038,10 +2038,10 @@ from the app) gives its one notification and no mowing report nor lift alerts. M
 joysticks was out of sight unless the page was scrolled. A release or a finger held after a stop is not a fault and
 pops nothing. Tests: `LawnTurnToleranceTest`, `LiftResumeTest`, `RobotBleLiftResumeTest`, `RobotBleManuelTest`.
 
-Version 1.25.31 (236): **Lawn friendly U-turns in narrow zones with ragged borders**. Back yard still pivoted: its pass
+Version 1.25.31 (236): **Lawn friendly U-turns in narrow zones with ragged borders**. Area D still pivoted: its pass
 ends are staggered 0.8 to 4.5 m along a slanted border, and every rolling U was refused because it could not sweep the
 pass part it shortened. Lawn friendly now allows the oblique U-turns of the Zamboni mode (`TurnOptimizer.OBLIQUE_UNSWEPT_M`,
-at most 30 cm left in the acute corner), and keeps the rolling order up to twice the zigzag cost (was 1.5): Back yard gets
+at most 30 cm left in the acute corner), and keeps the rolling order up to twice the zigzag cost (was 1.5): Area D gets
 rolling U-turns in its 3 eligible sections, at the price of 29 pieces instead of 15 (transits without cutting) and about
 10 m more on 695 m. The "Rolling U-turns" line of the route preview also shows in the Optimised mode, which uses the same
 order. Tests: `LawnTurnToleranceTest`.
@@ -2083,7 +2083,7 @@ channel change is still logged as before. Tests: `GatewayWifiWatchTest`.
 
 Version 1.26.1 (242): **Low-battery return threshold follows the robot; docking hand-off tolerates a pivot slide.**
 The return reserve threshold handed to the gateway was computed once at the start of each leg: on 2026-12-01 the robot
-left the Back yard at 19 % with a 15 % low threshold, because the last leg started 30 m from the base (19 %) and the
+left the Area D at 19 % with a 15 % low threshold, because the last leg started 30 m from the base (19 %) and the
 battery reached it 21 m out, where the same model gives 17 %. The pilot now sends the return cost model with the leg
 (`ReturnCost`, optional trailing field of `LegSpec`) and the gateway re-evaluates the threshold from the robot's
 position; an older gateway keeps the frozen value. Docking: the final pivot to the docking heading slid the robot 20.0 cm
@@ -2112,7 +2112,7 @@ Version 1.28.0 (245): **Sweep pattern: as few pivots as possible.** The Yuka min
 "Sweep pattern" option under "Lawn friendly" keeps every Lawn friendly turn and adds: the passes of each section in
 racetrack order (every U-turn 0.7–2.4 m wide, so it rolls; no narrow step between groups of passes), the outer loops
 driven as one spiral (each lap eases inwards onto the next over 1.5 m instead of pivot, sideways step, pivot), and the
-orientation chosen by pivot count. The route summary shows the pivots of the mowing and its runs. Back yard (12 cm,
+orientation chosen by pivot count. The route summary shows the pivots of the mowing and its runs. Area D (12 cm,
 9 outer loops), whole simulated route: 5 pivots instead of 55 with Lawn friendly, none while mowing, 1049 m instead of
 958 m; the orientation went from 60° to 30° by itself. Outer loops are recommended: they are the band the turns use.
 Tests: `SweepPatternTest`.
@@ -2167,7 +2167,7 @@ curves (`RollingLink`: Dubins paths from the end of one run, on its heading, to 
 a radius of 0.8 to 0.35 m, checked against the chassis envelope). The usual link with pivots is kept only when no curve
 fits. Racetrack chains now start from where the previous one stopped, so passes too close for a rolling U still alternate
 direction: before, neighbouring passes all ran the same way and were joined by a diagonal back with two 178° pivots.
-U-turns may also give up up to 1.5 m of pass end where the outer loops have already mowed it. Back yard, 8 loops: 52
+U-turns may also give up up to 1.5 m of pass end where the outer loops have already mowed it. Area D, 8 loops: 52
 pivots down to 14. Needs a re-plan. Tests: `RollingLinkTest`, `SweepPatternTest.brokenChainsStillAlternateSoNeighboursJoinWithAU`.
 
 Version 1.30.1 (254): **Docking retried after "Recharge has failed".** On 2026-12-01 at 21:16 the robot's own docking,
@@ -2213,8 +2213,8 @@ Version 1.32.4 (260): **Record by driving: tap a note to see the map under it.**
 to record the chosen kind, robot position unknown, no RTK FIX, paused, outline closed, refusals) hid part of the map. A
 tap now hides a note; it shows again if it goes away and comes back later (RTK lost again, a new refusal).
 
-Version 1.32.5 (261): **Self-check 25 without contact no longer blocks the joystick.** 2026-12-02, 09:59 to 10:16, Back
-driveway where the lawn turns to gravel: the robot raised self-check 25 ("outside the task area") again and again inside
+Version 1.32.5 (261): **Self-check 25 without contact no longer blocks the joystick.** 2026-12-02, 09:59 to 10:16, Area
+C where the lawn turns to gravel: the robot raised self-check 25 ("outside the task area") again and again inside
 the mapped zone, with no contact code, no robot error and the bumper clear. The app took it for a collision: false
 obstacle saved on the map, joystick refused, "Unlock" backing off 30 cm without clearing it; moving the robot by hand
 then STOP and Start did not clear it either. The joystick (blades OFF) now ignores 25 wherever the robot stands as long
@@ -2224,7 +2224,7 @@ joystick through the bumper bits. Moves to a point and mowing keep their rule. T
 
 Version 1.32.6 (262): **Blade-OFF moves to a point and the sync drive no longer stop on self-check 25 without contact.**
 2026-12-02, 10:26 and 10:31: the sync of "DL zone 1", recorded by driving beyond the robot's zones (its map no longer
-has Back driveway), drove from the patio along Big shed and stopped 0.12 m outside it on 25 ("outside the task area"),
+has Area C), drove from area B along Area E and stopped 0.12 m outside it on 25 ("outside the task area"),
 before reaching the planned section beyond the map where 25 was allowed; the next attempts were then refused as a
 "collision lock". The robot raises 25 as soon as it leaves its zones, which a zone beyond them cannot avoid. Moves to a
 point with blades OFF (sync approach and outline trace included) now ignore 25 wherever the robot stands while the
@@ -2275,7 +2275,7 @@ the empty "Gateways on this Wi-Fi" list explains that the announcement may not c
 
 Version 1.32.12 (268): **A zone recorded by driving keeps its overlap with the existing zones.** The new DumbyLuba
 zone was the driven outline minus the existing zones, so a zone driven over the edge of its neighbours was saved edge
-to edge with them (2026-12-02, "DL zone 1" against Back yard, Back patio plus Driveway and Big shed), and the map sync,
+to edge with them (2026-12-02, "DL zone 1" against Area D, Area B and Area E), and the map sync,
 which keeps the robot's outer side half a chassis plus 15 cm inside the outline, recorded it smaller still. Overlapping
 zones navigate better between each other than narrow passages: the new zone is now the whole driven outline (outer side
 of the chassis), overlap included; it is refused only when it adds nothing to the existing zones
@@ -2293,7 +2293,7 @@ as a collision (ignored by the joystick since 1.32.5) now press the bumper, and 
 
 Version 1.32.14 (270): **A new zone starts recording outside the existing zones.** 2026-12-02 11:46, sync of "DL zone 1"
 (recorded by driving, overlapping its neighbours since 1.32.12): the robot was sent to start on a straight stretch inside
-"Big shed" and refused with error -1122, "A new perimeter cannot be added inside the task area". The firmware accepts a
+"Area E" and refused with error -1122, "A new perimeter cannot be added inside the task area". The firmware accepts a
 zone that overlaps the others only when its recording starts outside them. The start of a zone and the join onto it now
 go first to points of the outline at least 0.35 m outside every existing zone of the robot (the element a corrected zone
 replaces excepted), then to straight stretches, nearest first (`MapSyncPlanner.insideTaskArea`, `START_OUTSIDE_M`); an
@@ -2373,15 +2373,15 @@ Version 1.32.24 (280): **Yuka mini size, narrow parts synced, docked heading, er
 - **Robot size of the connected model** (`RobotEnvelope.active`, set with `Geometry.useRobot` on the pilot and on
   connection in the gateway): the Yuka mini is 413 mm wide (data sheet 525 × 413 × 281 mm), not the LUBA 2's 513 mm. Its
   length is padded to 670 mm, 410 mm ahead of the position point, as where that point sits along the body is not measured.
-  Every envelope check, plan and outline uses it; the robot drawing keeps its look. `SweepPatternTest`: the back yard
+  Every envelope check, plan and outline uses it; the robot drawing keeps its look. `SweepPatternTest`: area D
   sweep may now form two spirals (its innermost rings reach a narrow part).
 - **Narrow parts synced like a recording by hand**: a zone outline split by a part only slightly wider than the robot is
   joined through it, in along one side and back along the other, along the shortest way through the part, its junctions
   rounded to 0.3 m (`MapSyncPlanner.bridged`, `gapPath`). The robot keeps 2 cm between its sides and the zone edges there
   (`NARROW_CLEARANCE_M`; a zone edge recorded in the Mammotion app is where the chassis side went), and the outline drive
-  and its check use that 2 cm instead of the 5 cm of the moves (`PointPlanner.tracePlan` edgeM). "Back patio plus
-  Driveway" (0.52 m where its arms meet) is now offered. Map sync sweep: 18 failures in 100 (19 before).
-  `MapSyncNarrowTest` (the real patio map, a dumbbell).
+  and its check use that 2 cm instead of the 5 cm of the moves (`PointPlanner.tracePlan` edgeM). "Area B" (0.52 m where
+  its arms meet) is now offered. Map sync sweep: 18 failures in 100 (19 before).
+  `MapSyncNarrowTest` (the real area B map, a dumbbell).
 - **Robot drawn along its dock**: on the dock the Yuka mini publishes a stored 173.5° whatever way the dock faces; docked
   near the base it is drawn along the learned exit line (`DockedHeading`). `DockedHeadingTest`.
 - **Error -1101** ("no channel between the charging area and a task area"): a warning, no longer a stop. 13:06 it came
@@ -2390,14 +2390,14 @@ Version 1.32.24 (280): **Yuka mini size, narrow parts synced, docked heading, er
 Version 1.32.25 (281): **Zone outlines bent round the charging station.**
 - A zone outline that would pass closer to the station than the sync keeps (its safety zone plus 15 cm, 1.17 m for the
   Yuka mini) now bends round it, its corners rounded to 0.3 m, instead of the zone being refused ("record it with the
-  Mammotion app"). 2026-12-02 "Back patio plus Driveway" reaches 0.7 m in front of the dock: its outline passed 1.0 m
-  from it. `MapSyncNarrowTest.thePatioOutlineBendsRoundTheDock`.
+  Mammotion app"). 2026-12-02 "Area B" reaches 0.7 m in front of the dock: its outline passed 1.0 m
+  from it. `MapSyncNarrowTest.theAreaBOutlineBendsRoundTheDock`.
 
 Version 1.32.26 (282): **Zones recorded by driving synced where they were driven.**
 - A DumbyLuba zone recorded by driving (its outline is the outer side of the chassis) is now driven again for the
   Mammotion map 2.5 cm inside it, its corners rounded to 0.2 m: the robot centre retraces the driven path. It was
-  driven 15 cm further in with the pivot radius at the corners, like a zone edited on the phone: 2026-12-02 "Back
-  driveway" (42.0 m²) became a 32.4 m² Mammotion zone. `MapSyncNarrowTest.aDrivenZoneIsRetracedWhereItWasDriven`.
+  driven 15 cm further in with the pivot radius at the corners, like a zone edited on the phone: 2026-12-02 "Area C"
+  (42.0 m²) became a 32.4 m² Mammotion zone. `MapSyncNarrowTest.aDrivenZoneIsRetracedWhereItWasDriven`.
 
 Version 1.32.27 (283): **Dock exit line learned from a joystick drive off the dock.**
 - Driving the robot straight off its dock with the joystick (positions within 8 cm of a straight line over the first
@@ -2417,14 +2417,14 @@ Version 1.32.29 (285): **"Charging station moved" named on the map.**
 
 Version 1.32.30 (286): **A zone made smaller is replaced by deleting the old one first.**
 - The firmware refuses a recording started inside the zone being replaced, not only inside the other zones (2026-12-02
-  16:44, -1122: "Back patio plus Driveway" made smaller, its whole new outline inside the old one). The recording now
+  16:44, -1122: "Area B" made smaller, its whole new outline inside the old one). The recording now
   starts outside the old zone when the outline leaves it; otherwise the old zone is deleted first, its corrected
   outline kept on the phone as a zone drawn there (`AddedZone.driven = false`, retraced 15 cm inside like an edited
   zone) until the new one is recorded, so a failed recording leaves it to create on the next sync.
   `MapSyncRunnerTest`: zone made smaller, failure after the deletion; the replace tests grow their zone by 1 m.
 
 Version 1.32.31 (287): **Deleting a zone first only once shown, what goes with it kept on the phone.**
-- 2026-12-02 16:54-16:57: 1.32.30 deleted "Back patio plus Driveway", "Front driveway" and "Driveway" before
+- 2026-12-02 16:54-16:57: 1.32.30 deleted "Area B", "Area F" and "Area C" before
   recordings that then failed (link lost, -2804, -2801, stopped by the user), and seven passages went with them.
 - A zone is only deleted before its recording when the sync listed it (`SyncItem.deletesFirst`, shown as a warning on
   the item and in red in the start dialog, with what lies inside it); a run where the robot map changed since fails
@@ -2467,20 +2467,20 @@ Version 1.32.34 (290): **Camera watch: no "stale" stop at the start of a drive.*
   `ObstacleWatchTest`.
 
 Version 1.32.35 (291): **Outline resumed after a link loss no longer refused on its first check.**
-- 2026-12-02 19:45: "Back patio plus Driveway" was being recorded when a Bluetooth stall on the gateway closed the link;
+- 2026-12-02 19:45: "Area B" was being recorded when a Bluetooth stall on the gateway closed the link;
   the outline resumed 4 s later and stopped at once ("Robot outside the navigable area"): with the heading not yet
   confirmed, the position check used the rotation centre projected 8 cm along that unconfirmed heading, off the narrow
   strip along the outline, while the published position was on it. Until the heading is confirmed by motion, the
   published position is checked.
 
 Version 1.32.36 (292): **Camera watch: far objects no longer stop the robot.**
-- 2026-12-02 19:52: the shed 15 m away, high in the frame ("truck", 50 %), stopped the "Back patio plus Driveway"
+- 2026-12-02 19:52: the shed 15 m away, high in the frame ("truck", 50 %), stopped the "Area B"
   outline: a large box alone counted as near. The camera sits close to the ground with the horizon near mid-frame, so
   an object now blocks only when it reaches the lower 40 % of the frame. `ObstacleWatchTest`.
 
 Version 1.32.37 (293): **Map sync joins the outline where the robot needs the least turning.**
-- 2026-12-02 20:05: the join onto "Back patio plus Driveway" took the nearest outline point, 27 cm away at 90° from the
-  robot's heading, on the sloping gravel of the driveway; 7 pivots each slid the robot about 10 cm downhill while it
+- 2026-12-02 20:05: the join onto "Area B" took the nearest outline point, 27 cm away at 90° from the
+  robot's heading, on the sloping gravel of area C; 7 pivots each slid the robot about 10 cm downhill while it
   chased the point, until the 60 cm pivot-slide limit stopped the sync. The join now weighs the pivot to face the
   point, the pivot onto the outline there and the distance (40° per metre); a point nearer than 50 cm is only taken
   roughly ahead. `MapSyncJoinTest`.
@@ -2526,9 +2526,9 @@ Version 1.32.43 (299): **Black screen on the gateway phone.**
   the button under it). The camera watch keeps working: the video view stays composed under the black layer. On by
   default; "Black screen when idle" in the gateway settings. `NightScreen`.
 
-Version 1.33.1 (301): **The camera watch no longer takes patio shadows for a bench.**
+Version 1.33.1 (301): **The camera watch no longer takes shadows for a bench.**
 - 2026-12-03 08:28, a map sync stopped a metre off the base on "Furniture ahead (52 %)" with the path clear: the
-  veranda's striped shadow on the patio bricks was a "bench" from 38 % to 97 % of the frame height, flat on the ground.
+  roof's striped shadow on area B bricks was a "bench" from 38 % to 97 % of the frame height, flat on the ground.
   A person, vehicle, large animal or piece of furniture close ahead must now also reach above the horizon (47 % of the
   height) by at least 0.3 of its depth below it; the real bench of 2026-12-02 21:54 (9 % to 60 %) still stops the
   robot. Cats, dogs, birds, balls and pot plants keep the plain rule. `ObstacleWatchTest`.
@@ -2541,7 +2541,7 @@ Version 1.33.2 (302): **A camera stop now gives its own reason when a map sync f
   protection pause.
 
 Version 1.33.3 (303): **A map sync goes round a chair the camera sees on the outline.**
-- 2026-12-03 08:37, the camera rightly stopped the join onto "Back patio plus Driveway" in front of an outdoor chair
+- 2026-12-03 08:37, the camera rightly stopped the join onto "Area B" in front of an outdoor chair
   standing on the zone's edge. The user wants the boundary to go round such things. The gateway's stop now carries the
   object's box (`label|score|left|top|right|bottom`); for a fixed kind (bench, chair, couch, pot plant, fire hydrant)
   the pilot places it on the ground from the robot's position and heading, the box's bottom edge below the horizon
@@ -2555,7 +2555,7 @@ Version 1.33.3 (303): **A map sync goes round a chair the camera sees on the out
   `VisionGroundTest`, `MapSyncRunnerTest`, `MapSyncTest`.
 
 Version 1.33.4 (304): **The camera watch only stops a robot that drives; outlines leave room to turn round an obstacle.**
-- 2026-12-03 10:32, the camera saw a chair along the patio outline and the sync planned the outline again round it, but
+- 2026-12-03 10:32, the camera saw a chair along area B outline and the sync planned the outline again round it, but
   the drive check refused it ("chassis collision"): where the outline curves round the obstacle the front corners
   swing out to the turning reach (0.46 m on the Yuka mini), not half the width. Outlines now keep the turning reach
   from obstacles (`MapSyncPlanner.obstacleClearanceM`); replayed on the garden's map, the outline is accepted.
@@ -2572,7 +2572,7 @@ Version 1.33.5 (305): **Phone notifications only while mowing.**
   and map syncs post nothing. `LocalNotificationsTest`, `MowingAlertsTest`.
 
 Version 1.33.6 (306): **Gentle turns while recording an outline.**
-- The 10:49 sync of "Back patio plus Driveway" was abandoned at a bend: the robot turned at the protocol maximum (450,
+- The 10:49 sync of "Area B" was abandoned at a bend: the robot turned at the protocol maximum (450,
   ≈ 50 °/s, the pilot's speed setting being 100 %), its casters swung the chassis 20 cm off the line and the footprint
   left the zone. User: travel as slowly as possible along outlines. While recording, the rotation is now capped at 100
   (≈ 11 °/s), `MapSyncPlanner.TRACE_ANGULAR`. The forward speed stays capped at 180: slower made the tracking worse with
@@ -2580,20 +2580,20 @@ Version 1.33.6 (306): **Gentle turns while recording an outline.**
   recording); 70 gave 10, 50 gave 48.
 
 Version 1.33.7 (307): **The outline replanned round furniture is driven again.**
-- 2026-12-03 18:49: the camera stopped the robot at the patio furniture, the chair was saved and the outline of "Back patio
-  plus Driveway" bent round it, but the drive back to its start was refused at once ("Robot not ready (MODE_READY=11
+- 2026-12-03 18:49: the camera stopped the robot at area B furniture, the chair was saved and the outline of "Area B"
+  bent round it, but the drive back to its start was refused at once ("Robot not ready (MODE_READY=11
   expected)"): the robot still reported its recording state (31) for a second after the cancel, and the map sync accepted
   the recording state before any of its drives. It is now only accepted before the outline itself; the approach waits
   for READY (11 was reported 1 s later).
 
 Version 1.33.8: the refusal shown for self-check 25 now says what the Mammotion app calls it, "outside the task area",
 instead of "Collision lock after a contact".
-- 2026-12-03 18:56: the robot was stopped on the patio, beyond the mapped zones, and "Recharge" was refused with
+- 2026-12-03 18:56: the robot was stopped on area B, beyond the mapped zones, and "Recharge" was refused with
   "Collision lock after a contact", though nothing had touched it. The message now says the robot is outside the task
   area (or held after a contact) and to drive it back onto a mapped zone with Manual control or carry it to the dock.
 
 Version 1.33.9: the gateway's camera no longer stops the robot for furniture it has already saved and the plans go round.
-- 2026-12-03 18:54: the patio chair stopped a map sync, was saved, and the outline of "Back patio plus Driveway" was
+- 2026-12-03 18:54: area B chair stopped a map sync, was saved, and the outline of "Area B" was
   planned again round it; the retry stopped again for the same chair beside the path (the camera's band ahead is
   wider than the plan's clearance). The pilot now hands the gateway its saved obstacles with the camera watch's arming
   frame; a chair, bench, couch, pot plant or hydrant the camera places on one of them is passed. Anything new, moved,
@@ -2606,13 +2606,13 @@ Version 1.33.10: "Leave the station" works again when the gateway tracks the rou
   and the cut-out of the first one requires at least one. Nothing is sent ahead for it now.
 
 Version 1.33.11: the gateway's camera no longer stops the robot for a "bird".
-- 2026-12-03 22:23: a twig on the gravel, lit by the headlamp, was a "bird" (54 %) and stopped the map sync of "Back
-  patio plus Driveway" on the driveway; a real bird flies off long before the mower reaches it. The same sync drove
-  past the saved patio chair without stopping (1.33.9).
+- 2026-12-03 22:23: a twig on the gravel, lit by the headlamp, was a "bird" (54 %) and stopped the map sync of "Area B"
+  on area C; a real bird flies off long before the mower reaches it. The same sync drove
+  past the saved area B chair without stopping (1.33.9).
 
 Version 1.33.12: the gateway's camera stops the robot for a pot the model calls a "vase", and saves it like furniture.
-- 2026-12-03 22:29: during the map sync of "Back patio plus Driveway" the robot pushed a large pot on a wheeled saucer
-  at a bend of the driveway; neither the camera nor the bumper (the saucer rolls away) stopped it, only the corridor
+- 2026-12-03 22:29: during the map sync of "Area B" the robot pushed a large pot on a wheeled saucer
+  at a bend of area C; neither the camera nor the bumper (the saucer rolls away) stopped it, only the corridor
   check did. Run on the frame afterwards, the gateway's model scored the pot "potted plant" 0.26 to 0.46 and a bucket
   beside it "vase" 0.48. "vase" now stops the robot and is saved as an obstacle the outlines go round.
 
@@ -2642,15 +2642,15 @@ Version 1.33.15: live camera on the sync screen.
   (same view: "Show camera" when hidden, full width with a hide button when shown), to watch the outlines being driven.
 
 Version 1.33.16: no code change to the sync outlines (documentation of the obstacle clearance).
-- User, 2026-12-04: the "Back patio plus Driveway" outline dodged the pots against the wall by almost 1 m from their
-  centre, nearly cutting the 2 m wide patio in two; the camera showed the patio clear. Half the chassis plus 5 cm in
+- User, 2026-12-04: the "Area B" outline dodged the pots against the wall by almost 1 m from their
+  centre, nearly cutting the 2 m wide area B in two; the camera showed area B clear. Half the chassis plus 5 cm in
   place of its turning reach was refused by the drive check ("chassis collision at segment 75", the front corners
   just before the bend), so `MapSyncPlanner.obstacleClearanceM` keeps the turning reach. Instead, on the phone, the
   saved pot was moved back against the wall and the chair and pot margins set to 10 cm.
 
 Version 1.33.17: the map correction editor shows the mower live.
 - User, 2026-12-04: while editing an area's boundary point by point, show where the mower is, so points can be set
-  from where it actually stands (the sync outline brought it too close to the round planter by the patio channel).
+  from where it actually stands (the sync outline brought it too close to the round planter by area B channel).
   `MapCorrectionEditor` takes the robot pose from telemetry and draws it as a dot with a 45 cm heading line, above the
   map and under the boundary handles.
 
@@ -2661,7 +2661,7 @@ Version 1.33.18: drive the mower from the map correction editor, and boundary po
   the robot), and a point dragged within 28 dp of the mower lands exactly on the mower's position.
 
 Version 1.33.19: the sync can drive a zone's points exactly, for edges placed with the mower.
-- User, 2026-12-05: "Back patio plus Driveway" was corrected by driving the mower and dropping each point on it, yet the
+- User, 2026-12-05: "Area B" was corrected by driving the mower and dropping each point on it, yet the
   sync still said a part was narrower than the robot. The sync takes a zone edge as the physical edge and drives half a
   chassis plus a margin inside it; points dropped on the mower are already its centre line, so the channel the mower
   fits through came out 0.36-0.40 m wide. Each zone on the sync page now has "Edge placed with the mower: drive it
@@ -2669,7 +2669,7 @@ Version 1.33.19: the sync can drive a zone's points exactly, for edges placed wi
   the drive checks see that zone as its points plus half the chassis (`exactGround`). Other zones are unchanged.
 
 Version 1.33.20: exact outlines bend round the station and saved obstacles; clearer sync refusal with the mower off.
-- 2026-12-05, "Back patio plus Driveway" with "drive it exactly": its east end is 0.65 m from the charging station and
+- 2026-12-05, "Area B" with "drive it exactly": its east end is 0.65 m from the charging station and
   0.22 m from furniture the camera saved, and its west corner was refused as "chassis collision during the turn". The
   exact trace now replaces the part inside each station or obstacle disc by an arc of it (the rest stays on the points,
   `MapSyncPlanner.exactTrace`), and the drive checks give a mower-placed zone the chassis turning reach beyond its
@@ -2683,7 +2683,7 @@ Version 1.33.21: the sync drives every zone's points exactly by default.
   (`MapSyncExact.loadInset`), and the drive checks of the sync widen those exact zones by the chassis turning reach.
 
 Version 1.34.1: exact outlines curve their sharp corners instead of pivoting on the edge.
-- 2026-12-05 11:42, "Back patio plus Driveway" driven exactly: at the retaining-block corner (-11.2, 2.9) the robot
+- 2026-12-05 11:42, "Area B" driven exactly: at the retaining-block corner (-11.2, 2.9) the robot
   pivoted from 343° to 89° on a point of the edge and its chassis corners went up the blocks. 1.33.20 had widened the
   ground of exact zones to the chassis turning reach, which hid that pivot from the drive check. The ground is back to
   half a chassis beyond the points (`MapSyncPlanner.exactGround`), and each convex corner turning more than 25° is
@@ -2698,17 +2698,17 @@ Version 1.34.2: mower-placed outlines keep their corners; only a corner the robo
 - The drive check's ground for such a zone adds the chassis as it stood at each point, facing the way it came and the
   way it left (`exactGround`): the mower was there when the point was placed (user, 12:13: the route is where the mower
   already drove). Not its whole turning circle, which hid the pivot onto the retaining blocks at 11:42. With it,
-  "Driveway" (inward corner at (-4.46, 21.03)) and "Front driveway" pass with their points unchanged.
+  "Area C" (inward corner at (-4.46, 21.03)) and "Area F" pass with their points unchanged.
 
 Version 1.34.3: the join onto a mower-placed outline uses the outline's own edge gap.
-- 2026-12-05 12:26: "No safe way to join the outline from here" right after reaching the start of "Back patio plus
-  Driveway". The join checks (`firstDrivable`, `driveExact`) kept the 5 cm edge gap of ordinary moves while the outline
+- 2026-12-05 12:26: "No safe way to join the outline from here" right after reaching the start of "Area B". The join
+  checks (`firstDrivable`, `driveExact`) kept the 5 cm edge gap of ordinary moves while the outline
   itself is checked and driven with 2 cm (`MapSyncPlanner.NARROW_CLEARANCE_M`): once 1.34.1 stopped widening the
   ground of mower-placed zones to the turning circle, no join ending on their points passed.
 
 Version 1.34.4: a join onto the outline may start from where the robot stands.
 - 2026-12-05 12:28 (1.34.3): still "No safe way to join the outline from here". Reproduced with the pilot's map and
-  corrections: the robot stood 13 cm outside the mower-placed edge of "Back patio plus Driveway", where the move to the
+  corrections: the robot stood 13 cm outside the mower-placed edge of "Area B", where the move to the
   start left it, so even its own position was "outside the safe surface" and all 60 joins were refused. The join checks
   (`firstDrivable`, `driveExact`) add the ground under the chassis where it stands (`MapSyncPlanner.standingGround`):
   the nearest join, the move onto it and the outline from there then pass.
@@ -2721,7 +2721,7 @@ Version 1.34.5: 10 cm of slack round the ground of mower-placed zones.
   width), still well short of the turning circle that hid the pivot onto the retaining blocks.
 
 Version 1.34.6: a turn the robot refuses (-2804) on the way to the outline is tried again.
-- 2026-12-05: 10 of the 12 moves to the start of "Back patio plus Driveway" since 11:51 stopped on -2804 at the first
+- 2026-12-05: 10 of the 12 moves to the start of "Area B" since 11:51 stopped on -2804 at the first
   turn on the spot. The gateway's start traces (`gateway-log.jsonl`) show the same gentle ramp (150, then about 230,
   310) written every 130-280 ms and confirmed in 31-74 ms in the refused and the accepted turns (12:26, 12:34), twice
   refused 50-60 ms after the first command: not the link, not a stall. The command timestamps are not it either (robot
@@ -2741,8 +2741,8 @@ Version 1.34.8: "I am supervising the robot" lasts 5 minutes after the last joys
   are locked until it is ticked again. Tests: `SupervisionLeaseTest`.
 
 Version 1.34.9: mower-placed edges are no longer bent round saved obstacles, and an outline cut in two is refused.
-- 2026-12-05 13:30: with the patio remapped clear of every obstacle (user: the mower should trace it exactly and only
-  learn the obstacles are there), the sync still bent "Back patio plus Driveway" round a camera detection by the
+- 2026-12-05 13:30: with area B remapped clear of every obstacle (user: the mower should trace it exactly and only
+  learn the obstacles are there), the sync still bent "Area B" round a camera detection by the
   retaining blocks; its 0.92 m disc cut the channel and only the larger piece, the north arm (15.8 of 38.9 m), was kept
   without a word. `exactTrace` bends round the charging station only, and refuses an outline its clearance cuts in two.
   The camera does not stop for saved furniture and the bumper stays; the drive check still refuses an outline through
@@ -2809,24 +2809,24 @@ Version 1.34.18: camera calibration.
   `CameraGeometryTest`.
 
 Version 1.34.19: the sync asks again when the robot does not move on the way to the outline.
-- 2026-12-05 16:15, user: the sync fails after 3 s without retrying. The move to "Driveway" stopped on "Presumed
+- 2026-12-05 16:15, user: the sync fails after 3 s without retrying. The move to "Area C" stopped on "Presumed
   blockage: no translation for 3 s": the robot was asked to drive forward (not turn) and stayed at exactly the same
   spot in two runs, no bumper contact. Only -2804 refusals and the camera's lost image were tried again. That stop is
   now tried again too, twice, 3 s apart (`MapSyncRunner.retryRefusedTurn`, `map_sync_stall_retry`). Test:
   `aRobotThatDoesNotMoveOnTheWayToTheStartIsAskedAgain`.
 
 Version 1.34.20: the move to a new zone's start no longer plans over that zone.
-- 2026-12-05 17:02, user: the sync still fails to go to the start of "Driveway". The move was refused with "No safe
+- 2026-12-05 17:02, user: the sync still fails to go to the start of "Area C". The move was refused with "No safe
   path to this point" (shown only as "drive refused": the same refusal twice left the status line unchanged). Replayed
-  on the phone's map: correction 28 (16:50) gave the pending Driveway zone a spike overlapping Frontyard, too thin to
+  on the phone's map: correction 28 (16:50) gave the pending Area C zone a spike overlapping Area A, too thin to
   drive through; the planner then saw the two zones as linked and found that link unreachable. Without correction 28,
-  or without the Driveway zone, the same move plans (3.6 m). A zone being created is not in the robot yet and its
+  or without the Area C zone, the same move plans (3.6 m). A zone being created is not in the robot yet and its
   outline is where the move ends: it is now left out of the approach's planning (`MapSyncPort.driveTo(unrecorded)`,
   `NavigationRunner.startMapNavigation(unrecorded)`). A refused drive reports the planner's reason
   (`NavigationRunner.lastRefusal`).
 
 Version 1.34.21: the sync tries another start on the outline when the robot will not go to the first.
-- 2026-12-05 17:24, user: the move to the start of "Driveway" failed again (the robot would not spin on the spot to
+- 2026-12-05 17:24, user: the move to the start of "Area C" failed again (the robot would not spin on the spot to
   face it: no rotation in 3 tries of 3 s); if it fails, the start should be moved elsewhere to see whether it goes.
   After a refused or blocked turn, no translation or no path to the start, the sync now starts the outline elsewhere:
   at least 1.5 m from the starts already tried, outside the existing zones, on a straight stretch, needing the least
@@ -2857,7 +2857,7 @@ Version 1.34.24: the sync restarts the gateway's link to the robot when the robo
 
 Version 1.34.25: a robot inside the zone being synced stays inside it on the way to the start.
 - 2026-12-05, user: if the mower is inside the area it is syncing, it should not take a shortcut outside that area
-  to get to the starting point (Driveway: its edge is raised pavers the mower struggles to climb). Since 1.34.20 the
+  to get to the starting point (Area C: its edge is raised pavers the mower struggles to climb). Since 1.34.20 the
   move to the start of a new zone planned without that zone, so it took straight lines beyond the map. With the robot
   inside the zone's outline, the move is now planned on that outline alone, no-go zones and obstacles kept
   (`MapSyncPort.driveTo(within)`, `NavigationRunner.startMapNavigation(within)`). Robot outside it: as before.
@@ -2875,8 +2875,8 @@ Version 1.34.26: front gate stops; RTK loss notifications optional, off by defau
   (`OutageAlertSettings.rtkEnabled`).
 
 Version 1.34.27: the gateway camera no longer stops a map sync recording for fixtures outside the outline.
-- 2026-12-05 19:33, user: the camera stopped the Frontyard recording for a "suitcase" (69 %) that was the water meter
-  box; the outline had been drawn round it. Two causes: during a recording the pilot drives the robot itself, so the
+- 2026-12-05 19:33, user: the camera stopped the Area A recording for a "suitcase" (69 %) that was the utility box; the
+  outline had been drawn round it. Two causes: during a recording the pilot drives the robot itself, so the
   gateway had no route ahead and its beside-the-route filter ([PathAhead], 1.34.17) never ran; and even with the route,
   the box sat about 25 cm from the outline's sharp corner, within the camera's distance error.
 - The pilot now sends the gateway the route ahead of the drives it tracks itself (at most every 0.7 s) and, during a
@@ -2887,7 +2887,7 @@ Version 1.34.27: the gateway camera no longer stops a map sync recording for fix
 - Going round an object is still not done while recording: it would bend the recorded boundary.
 
 Version 1.34.28: a stale or missing robot position is waited for instead of ending the drive at once.
-- 2026-12-05 19:58, user: the Frontyard recording stopped on "Position missing or stale in automatic mode" (last position
+- 2026-12-05 19:58, user: the Area A recording stopped on "Position missing or stale in automatic mode" (last position
   3 s old; a write through the gateway also went unconfirmed for 1.5 s and dropped the link); it should wait at least
   10 s for an update. The pilot's own tracking (map sync recordings, moves to a point, map routes) now holds like the
   gateway's: blades OFF, stale reports stop the robot once (zero setpoint, then one a second on an empty queue) and are
@@ -2897,7 +2897,7 @@ Version 1.34.28: a stale or missing robot position is waited for instead of endi
   (`KeepaliveLoss.GATEWAY_HELD_MS`). Blades turning and the joysticks keep the strict 2 s / 1.5 s limits.
 
 Version 1.34.29: an outline recording left running in the robot is abandoned instead of blocking the joystick.
-- 2026-12-05 20:04, user: every manual drive was refused with "Robot not ready". The 19:58 Frontyard recording was
+- 2026-12-05 20:04, user: every manual drive was refused with "Robot not ready". The 19:58 Area A recording was
   abandoned as the link dropped, so its cancel never reached the robot: it came back in state 31 (recording) and the
   joystick only accepts 11 or 20. Now, when the robot reports a recording state while no map sync, drive or gateway
   tracking of the app is using it, the pilot sends the cancel itself (event `recording_orphan_cancel`), on entering
@@ -2905,7 +2905,7 @@ Version 1.34.29: an outline recording left running in the robot is abandoned ins
   names the state and says the recording is being abandoned.
 
 Version 1.34.30: a zone can be recorded through plants.
-- 2026-12-05, user: Frontyard's eastern end has plants weeping to the ground; the sync will likely stop there, but that
+- 2026-12-05, user: Area A's eastern end has plants weeping to the ground; the sync will likely stop there, but that
   strip must be mowed all the same. The camera has read foliage as "potted plant", "chair" and "bench" several times.
   Sync page, each zone: "Plants over the edge: drive through them" (off by default, kept per zone,
   `MapSyncPlants`). While such a zone is recorded, the gateway camera stops only for people, animals and vehicles
@@ -2919,7 +2919,7 @@ Version 1.34.31: the sync page's per-zone switches stay visible after a sync att
 
 Version 1.34.32: the "drive through plants" switch also ignores plants the camera already saved as obstacles.
 - 2026-12-05, user: that section could not be synced until the plants were ignored, a catch-22. At 20:16 (1.34.29,
-  before the switch) the camera stopped the Frontyard recording at the weeping plants and saved them as an obstacle at
+  before the switch) the camera stopped the Area A recording at the weeping plants and saved them as an obstacle at
   (5.3, 15.3); the sync bent the outline round it and refused it ("Route outside the safe surface"), and every later
   plan did the same, switch or not. For a zone with the switch on, obstacles learnt only from camera stops on plants or
   furniture (`MapSyncPlants.cameraFixture`) are now left out of its outline, of its drivability check and of the
@@ -2927,10 +2927,10 @@ Version 1.34.32: the "drive through plants" switch also ignores plants the camer
   Other zones and the mowing still go round them. Test: `MapSyncPlantsTest`.
 
 Version 1.34.33: the sync list is checked again when a zone's "drive through plants" switch changes.
-- 2026-12-05 20:27, user (screenshot): Frontyard still showed "The robot cannot drive this outline: Route outside the
+- 2026-12-05 20:27, user (screenshot): Area A still showed "The robot cannot drive this outline: Route outside the
   safe surface" with the switch on. The list was only recomputed on a map, correction or "drive it exactly" change, so
   the refusal computed with the camera's plant obstacle stayed. Replayed on the phone's map, corrections and obstacles
-  with that obstacle left out, Frontyard's outline has no refusal.
+  with that obstacle left out, Area A's outline has no refusal.
 
 Version 1.34.34: no "Charging station moved" panel for the minute after docking.
 - 2026-12-05 20:36, user: after sending the mower to recharge, "Charging station moved" pop-ups showed and one would not
@@ -2974,7 +2974,7 @@ Version 1.35.4: with the blades on, "I am supervising the robot" lapses after 30
   `blades on, 30 s without input stops them and unticks the supervision`.
 
 Version 1.36.0: a mowing stopped by a passing fault resumes by itself, goes round what the camera sees, and is driven back into its task area.
-- 2026-12-06, user: many passing faults out the front ended the mowing instead of it waiting and retrying. Frontyard,
+- 2026-12-06, user: many passing faults out the front ended the mowing instead of it waiting and retrying. Area A,
   08:30–09:18: about 30 interruptions, two thirds of them passing faults (9 "Gateway camera: no image for 2.5 s", 2 "No
   camera image" from the gateway tracking, 3 "Link closed", 3 GATT timeouts, a stale robot report), each resumed by hand
   within seconds. Such an interruption (`TransientResume.transient`) now waits for the link to be back and settled, the
@@ -2998,7 +2998,7 @@ Version 1.36.0: a mowing stopped by a passing fault resumes by itself, goes roun
 
 Version 1.37.0: in the sweep pattern, resumes, recoveries, bypasses and missed bits are joined by rolling curves instead of pivots.
 - 2026-12-06, user: missed bits took many pivots before the mowing went on; in sweep mode a pivot should be the last
-  resort, approximate start points being fine. Frontyard, 09:30–09:40: 8 to 19 pivots a minute in one spot, each
+  resort, approximate start points being fine. Area A, 09:30–09:40: 8 to 19 pivots a minute in one spot, each
   recovery link starting and ending with a pivot. With the sweep pattern (`Preview.rollingLinks`), every join built
   during the mowing tries a rolling curve (`RollingLink`) from the robot's heading first, pivots in place staying the
   fallback: the resume and start link (`RobotRoute.missionEdges`), meeting the first pass at its start or up to 1.5 m
@@ -3061,7 +3061,8 @@ Version 1.38.0: "Seek weeds" route mode, for sparse weeds on gravel: a quick sco
   the joysticks (robot driven over adb) only updates the status line and the log (user: the pop-ups only matter while
   someone is driving the mower).
 
-Version 1.39.0: laundry cart model on the gateway, watch only: it logs what it sees during drives, nothing steers on it yet.
+Version 1.39.0: garden cart model on the gateway, watch only: it logs what it sees during drives, nothing steers on it
+yet.
 - 2026-12-06, user: asked for the cart to be learnt as something to drive round rather than stop for. The COCO detector
   reads the foam-wrapped cart as a bicycle or bench at most 0.41. A one-class model (`CartDetector`,
   `assets/vision/cart.tflite` + `cart_anchors.bin`, MediaPipe Model Maker MobileNet multi-avg 256 px float) trained on
@@ -3072,8 +3073,9 @@ Version 1.39.0: laundry cart model on the gateway, watch only: it logs what it s
   `files/vision_cart` (`GatewayVision.cart`), counted on the gateway card ("Cart model (watch only)"), to measure on real
   mowing how often it fires on the cart and on anything else before it may steer. Gateway only. Test: `CartDetectorTest`.
 
-Version 1.39.1: transit inside the zones being mowed mows; multi-point turns switched off after a loop on the front gravel.
-- 2026-12-06 15:07, "Seek weeds" on the front gravel, user: it looked stuck in a loop, pivoting back and forth. The
+Version 1.39.1: transit inside the zones being mowed mows; multi-point turns switched off after a loop on the gravel
+area.
+- 2026-12-06 15:07, "Seek weeds" on the gravel area, user: it looked stuck in a loop, pivoting back and forth. The
   multi-point turn of 1.38.0 overshot each 22° stroke (70–90°, heading known about once a second) and swung round its
   target for 30 s; the strokes' own travel then tripped the 60 cm pivot slide check, and each restart left the narrow
   strip's safe corridor within seconds. Rocking off (`PathFollower.ROCKING_ENABLED`, pivots as before 1.38.0) until the
@@ -3088,7 +3090,7 @@ Version 1.39.1: transit inside the zones being mowed mows; multi-point turns swi
   `RobotBleManuelTest` covers the unsupervised refusal without pop-up. `AdbDriveReceiver` times from `Clock`.
 
 Version 1.39.2: a camera stop during a pause of the mowing only extends the pause.
-- 2026-12-06 15:40, front gravel: the gateway's Bluetooth queue saturated, the mowing paused 5 s ("resuming in 5 s"),
+- 2026-12-06 15:40, gravel area: the gateway's Bluetooth queue saturated, the mowing paused 5 s ("resuming in 5 s"),
   and during that pause the gateway reported "no image for 2.6 s while driving" with the robot standing still. With no
   gateway leg running, the pilot took it as the end of the drive: mowing interrupted at 37 % with its report, then
   field-resumed. User: that should have been a pause, not a pop-up and failure. Pilot: while the mowing waits between
@@ -3167,9 +3169,9 @@ Version 1.39.9: a start or resume with the chassis outside the zone backs it in 
   `route_start_back_off`).
 
 Version 1.39.10: straight back-off when there is no room to turn at the edge; no stop notification when the mowing resumes by itself.
-- No room to turn at the edge. 2026-12-06 at 23:24:42 the robot coasted 0.5 m on towards the edge of Back yard, nose
-  out, chassis still inside but no room to pivot: the recovery and every resume failed ("Link unreachable: Back yard →
-  Back yard") until the user drove it back in. User: the mower kept leaving the area being mowed, ending in hard
+- No room to turn at the edge. 2026-12-06 at 23:24:42 the robot coasted 0.5 m on towards the edge of Area D, nose
+  out, chassis still inside but no room to pivot: the recovery and every resume failed ("Link unreachable: Area D →
+  Area D") until the user drove it back in. User: the mower kept leaving the area being mowed, ending in hard
   failures until moved back by hand. The escape only drove ahead or pivoted; the recovery during the route and a start
   or resume away from the base now back straight off (heading unchanged, chassis checked) to the nearest point where the
   robot may turn, up to 2 m, and plan from there (`DriftRecovery.reverseEscape`, event `route_reverse_escape`).
@@ -3179,7 +3181,7 @@ Version 1.39.10: straight back-off when there is no room to turn at the edge; no
   automatic resume is waiting, then dropped if the mowing runs again (event `alert_dropped`) and posted otherwise.
 
 Version 1.39.11: gentler steering on straight passes; envelope check along the commanded arc; back-off over a zone edge; longer camera waits.
-- 2026-12-07 09:02–09:32, front lawn: on straight passes the heading swung 112°–167°, the turn reversing every 1.5–2 s
+- 2026-12-07 09:02–09:32, area A: on straight passes the heading swung 112°–167°, the turn reversing every 1.5–2 s
   (195 reversals, 44 % of the driving above 20°/s). User: the turns back to the line after a drift were too aggressive,
   worse on slopes, and the mowing looked like a drunk driver. The straight-line correction (1.5 s⁻¹, up to ≈ 25°/s)
   against a heading reported about once a second weaved with a 3.5–4 s period. On a straight line ahead (no bend within
@@ -3194,7 +3196,7 @@ Version 1.39.11: gentler steering on straight passes; envelope check along the c
   heading; weaving 10–20° off the line near a border, that projection crossed the zone's 15 cm physical tolerance while
   the steering was already turning back. The projection now follows the arc the steering commands (at most 30°:
   `LegRunner.PROJECTION_TURN_MAX_DEGREES`).
-- Back-off over a zone edge. 2026-12-07 08:55–08:58, front yard at (14.5, 17.4): the chassis slid over the zone's edge;
+- Back-off over a zone edge. 2026-12-07 08:55–08:58, area A at (14.5, 17.4): the chassis slid over the zone's edge;
   every recovery and resume failed ("Back-off impossible: chassis outside the zone along the whole trail", "Link
   unreachable") until the user moved the robot. User: a back-off sometimes left the mower outside the area, and resuming
   then failed with errors about being outside it. When the usual straight reverse to a turning spot fails, it is tried
@@ -3213,14 +3215,14 @@ Version 1.39.11: gentler steering on straight passes; envelope check along the c
 
 Version 1.39.12: no stop before a zone border on the way to the area to mow.
 - User: the pauses were not during mowing but on the way to an area, before crossing each area's border. 2026-12-07
-  08:32–08:35, transit from the base to the front yard: stops on "Robot envelope outside the safe corridor" with the
+  08:32–08:35, transit from the base to area A: stops on "Robot envelope outside the safe corridor" with the
   robot 3 to 18 cm off its line, each followed by a back-off. The gateway projects the chassis about 0.7 m straight
   ahead along its heading; where the route bends to cross into the next zone or through a narrow neck, that straight
   projection left the surface although the route did not. The check now also sweeps the chassis along the route itself
   over the same distance, shifted by the robot's current offset (`LegRunner.alongRouteClear`); the leg stops only when
   both projections leave the surface or the chassis already stands outside it. Gateway only.
-- Return to recharge priced at the blades-off drain. 2026-12-07 10:15:41: the mowing headed home at 18 % from the front
-  lawn (low threshold 15 %): about 8 points priced for the drive back plus the 10 % reserve. The battery read 18 % for
+- Return to recharge priced at the blades-off drain. 2026-12-07 10:15:41: the mowing headed home at 18 % from area A
+  (low threshold 15 %): about 8 points priced for the drive back plus the 10 % reserve. The battery read 18 % for
   the whole five-minute drive and docking, after dropping a point every 12 s with the blades on. User: the estimate was
   far too high: the drive back used under 1 %. The drive back was priced at the mowing drain (blades running); it now
   counts 4 times that autonomy (`ReturnReserve.TRANSIT_AUTONOMY_FACTOR`), in the mowing and in the simulation. Pilot and
