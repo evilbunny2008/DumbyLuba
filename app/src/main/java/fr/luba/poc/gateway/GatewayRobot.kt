@@ -523,6 +523,7 @@ class GatewayRobot(
         override fun armBypass(armed: Boolean) { observer.bypassArmed = armed }
         override fun send(payload: ByteArray, label: String) = submitOwn(payload, label)
         override fun purge() = synchronized(lock) { purgeOwnLocked() }
+        override fun pendingWrites(): Int = synchronized(lock) { queue.size }
         override fun onWritten(listener: ((label: String, at: Long) -> Unit)?) { ownWritten = listener }
         override suspend fun delay(ms: Long) = kotlinx.coroutines.delay(ms)
         override fun confirmedHeading(heading: Double?) { observer.confirmedHeading = heading }

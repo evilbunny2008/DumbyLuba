@@ -172,6 +172,27 @@ internal class RecoveryActions(private val host: RobotBle) {
     }
 
     /**
+     * Robot restart ([Commands.restartRobot]), from Service → Maintenance (2026-12-06, user: "add a restart button").
+     * Only connected and idle: the link drops while the robot reboots and comes back by the usual reconnection.
+     * Returns the refusal, null once the command is sent.
+     */
+    fun restartRobot(busy: Boolean = currentlyBusy()): String? {
+        val ui = state.value
+        val refusal = when {
+            !ui.ready || gatt == null || closing -> tr("connect the robot first", "connectez d'abord le robot")
+            busy -> tr("stop the current activity of the robot first", "arrêtez d'abord l'activité en cours du robot")
+            else -> null
+        }
+        val t = ui.telemetry
+        if (refusal != null) { event("robot_restart_refused", refusal, mapOf("robotState" to t.robotState)); return refusal }
+        event("robot_restart", tr("Robot restart requested (todev_reset_system)", "Redémarrage du robot demandé (todev_reset_system)"),
+            mapOf("robotState" to t.robotState, "selfCheck" to t.selfCheck, "battery" to t.battery, "x" to t.x, "y" to t.y))
+        host.purgeQueuedCommands()
+        host.send(commands.restartRobot(), "ROBOT_RESTART")
+        return null
+    }
+
+    /**
      * Self-check 29, charging station found elsewhere than the robot's map records it: the station is set again where the
      * docked robot stands ([Commands.resetChargingStation]), without going through the Mammotion app (2026-12-05, user).
      * Only on the station, charging. Successful once a report after the command no longer shows self-check 29; the station

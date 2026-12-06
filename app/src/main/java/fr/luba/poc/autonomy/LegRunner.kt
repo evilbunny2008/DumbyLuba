@@ -93,6 +93,9 @@ class LegRunner(
     private var writeMaxMs = 0L
     private var writeCount = 0
     private var writeTotalMs = 0L
+    /** Keepalives and error queries put off because frames were still waiting ([LINK_BACKLOG_LATE_MS]); moves sent on that many ticks. */
+    private var deferredFrames = 0
+    private var movesSent = 0
     /** Last measured and predicted pose (diagnostics of a stop). */
     private var lastDiagnostic: Map<String, Any?> = emptyMap()
 
@@ -105,7 +108,7 @@ class LegRunner(
     /** Queueing → GATT write delay of movement commands (slow gateway: real delay under-compensated). */
     private fun writeSummary(): Map<String, Any?> = synchronized(queuedMoves) {
         mapOf("moveWrites" to writeCount, "moveWriteAvgMs" to if (writeCount > 0) writeTotalMs / writeCount else null,
-            "moveWriteMaxMs" to writeMaxMs, "movesNotWritten" to queuedMoves.size)
+            "moveWriteMaxMs" to writeMaxMs, "movesNotWritten" to queuedMoves.size, "movesSent" to movesSent, "deferredFrames" to deferredFrames)
     }
 
     /** Track of the last measured points (every 3 cm), for the back-off after a contact. */
@@ -574,10 +577,15 @@ class LegRunner(
                 // Escape in a straight line of a chassis already overlapping an edge: allowed while it only moves away.
                 val leaving = escapeEdge && next.position != position && envelopeGuard?.leavesStraight(position, next.position, heading) == true
                 check(!headingTrusted || envelopeGuard == null || leaving || envelopeGuard.motionCollision(RobotPose(position, heading), next) == null) { tr("Robot envelope outside the safe corridor", "Enveloppe robot hors du couloir sûr") }
-                if (blades && now >= keepalive) { env.send(commands.manualBlades(true, heightMm), "ROUTE_BLADES_KEEPALIVE"); keepalive = now + 600 }
-                if (!blades && bumperWatch && now >= keepalive) { env.send(commands.manualMow(1, 0, heightMm), "ROUTE_BUMPER_KEEPALIVE_OFF"); keepalive = now + 500 }
+                // Frames still waiting (slow link, 2026-12-06 gateway on 2.4 GHz Wi-Fi): keepalives and queries wait, at most
+                // [LINK_BACKLOG_LATE_MS] late, so the move goes first, as the joystick only sends on an empty queue.
+                val backlog = env.pendingWrites() > 0
+                fun due(at: Long): Boolean = now >= at && (!backlog || now >= at + LINK_BACKLOG_LATE_MS).also { if (!it) deferredFrames++ }
+                if (blades && due(keepalive)) { env.send(commands.manualBlades(true, heightMm), "ROUTE_BLADES_KEEPALIVE"); keepalive = now + 600 }
+                if (!blades && bumperWatch && due(keepalive)) { env.send(commands.manualMow(1, 0, heightMm), "ROUTE_BUMPER_KEEPALIVE_OFF"); keepalive = now + 500 }
                 // Bumper contact read from the error history: queried twice per second.
-                if (now >= queryAt) { env.send(commands.errorQuery(), "ROUTE_ERRORS"); queryAt = now + 500 }
+                if (due(queryAt)) { env.send(commands.errorQuery(), "ROUTE_ERRORS"); queryAt = now + 500 }
+                movesSent++
                 val moveLabel = "ROUTE_MOVE ${follower.index} $linear $angular #${++moveSeq}"
                 synchronized(queuedMoves) { queuedMoves[moveLabel] = now; while (queuedMoves.size > 50) queuedMoves.remove(queuedMoves.keys.first()) }
                 env.send(commands.movement(linear, angular), moveLabel)
@@ -596,6 +604,8 @@ class LegRunner(
     }
 
     companion object {
+        /** Longest delay of a keepalive or error query behind a write backlog: keepalives at most 1.1 s apart, queries 1.1 s. */
+        const val LINK_BACKLOG_LATE_MS = 600L
         const val TRAIL_POINTS = 400
         /** Event for a measured pivot slide (fields x, y, vx, vy, seconds, atMs), relayed to the pilot. */
         const val PIVOT_SLIDE_EVENT = "pivot_slide"

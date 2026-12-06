@@ -1260,7 +1260,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     ?: return followHeights(path, index, shown, watchBattery, leaving, lastArrivalM)
                 val cut = path[hold.edge].copy(b = hold.at)
                 val segment = path.subList(0, hold.edge) + if (cut.meters >= GateCrossing.SAME_POINT_M) listOf(cut) else emptyList()
-                event("route_gate_ahead", tr("Gate ahead: the robot stops at the ${hold.side.label.lowercase()}", "Portail en vue : le robot s'arrête ${hold.side.label.lowercase()}"),
+                event("route_gate_ahead", tr("Gate ahead: the robot stops ${if (hold.side == GateSide.INSIDE) "inside the gate" else "outside the gate"}", "Portail en vue : le robot s'arrête ${hold.side.label.lowercase()}"),
                     mapOf("side" to hold.side.key, "edge" to hold.edge, "x" to hold.at.x, "y" to hold.at.y))
                 if (index < segment.size) {
                     val reached = followHeights(segment, index, shown, watchBattery, leaving)

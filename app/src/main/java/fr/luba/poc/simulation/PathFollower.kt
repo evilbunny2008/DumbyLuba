@@ -35,6 +35,8 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
          * target for 30 s; switched off. 15:55, pivots on the sloping lawn (raised grassed gutter) skidded: 60 cm slides,
          * 174° against the steering, then a minute stuck turning on the spot. User: "instead of just turning I found the
          * mower worked better making it go forward and turning at the same time". Now [ROCK_FORWARD_ONLY].
+         * 19:00–19:23, legs stalled from the start (robot error -2804, no rotation, no translation), pivots as well as
+         * arcs: the robot itself was stuck, a power cycle fixed it with the arc still on. Kept on.
          */
         const val ROCKING_ENABLED = true
         /**

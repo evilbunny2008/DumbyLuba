@@ -63,6 +63,8 @@ interface LegEnv : LegHooks {
     fun send(payload: ByteArray, label: String)
     /** Removes pending commands (except the message currently being written). */
     fun purge()
+    /** Frames waiting to be written to the robot, not counting the one being written; 0 when unknown. */
+    fun pendingWrites(): Int = 0
     /** Called when the write [label] is confirmed by GATT ([at]: [now] clock). */
     fun onWritten(listener: ((label: String, at: Long) -> Unit)?)
     suspend fun delay(ms: Long)

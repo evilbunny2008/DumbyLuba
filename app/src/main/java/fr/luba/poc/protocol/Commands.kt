@@ -127,6 +127,15 @@ class Commands(private val userAccount: Int = 0, val navReceiver: MsgDevice = Ms
                 SysKnifeControl.newBuilder().setKnifeStatus(if (enabled) 1 else 0)))
             .build().toByteArray()
 
+    /**
+     * Robot restart (`MctlSys.todev_reset_system`, value 1 as PyMammotion's `reset_system`), 2026-12-06 at the user's
+     * request after route legs stopped moving the robot. Never `todev_factor_reset_system` (field 49): factory reset.
+     */
+    fun restartRobot(now: Long = Clock.now()): ByteArray =
+        envelope(MsgCmdType.MSG_CMD_TYPE_EMBED_SYS, MsgDevice.DEV_MAINCTL, now)
+            .setSys(MctlSys.newBuilder().setTodevResetSystem(1))
+            .build().toByteArray()
+
     /** Cutter mode query (upstream `get_cutter_mode`); reply expected in
      * `MctlDriver.current_cutter_mode` (current mode, RPM, query result). */
     fun cutterQuery(now: Long = Clock.now()): ByteArray =

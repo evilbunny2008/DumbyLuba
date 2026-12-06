@@ -3120,3 +3120,20 @@ Version 1.39.4: the mission stops at the front gate and waits for it to be opene
 - 1.39.3 bench: the forward arc of the first U-turn by the base slid 34 cm into the base safety zone and stopped the
   route. Arc turns within 0.6 m of that zone pivot in place instead (`ReturnDrift.BaseZone.tooCloseToTurn`), on the
   pilot and the gateway.
+
+Version 1.39.5: restart the robot from the app.
+- 2026-12-06 19:00–19:23, out the front: every route leg stalled from the start (robot error -2804, category MOTOR,
+  "control delayed due to poor Bluetooth"; "no rotation in 3 tries"; "no translation for 3 s", whose back-offs and
+  presumed obstacles the user saw as "backing off for no reason"), pivots as well as forward arcs, while the joystick
+  still drove it. Restarting both apps did not help; turning the robot off and on did. Gate event text: "stops
+  inside/outside the gate".
+- "Restart the robot" in Service → Maintenance (user, 2026-12-06): sends `MctlSys.todev_reset_system = 1` after a
+  confirmation (`Commands.restartRobot`, `RecoveryActions.restartRobot`), only connected and idle. Never the factory
+  reset field next to it.
+- Gateway tracking on a slow Bluetooth link. User: "what if the BT commands were slowed down to a similar rate as the
+  joysticks?" — the joystick only sends a move when the write queue is empty, while route legs queued a blade or bumper
+  keepalive and an error query on top of a move every 200 ms; with the gateway on 2.4 GHz Wi-Fi out the front, those
+  frames piled up ahead of the moves ("write queue saturated", robot error -2804, about 4 moves written in 3 s). Now,
+  while frames are still waiting (`LegEnv.pendingWrites`), keepalives and error queries wait up to 600 ms
+  (`LegRunner.LINK_BACKLOG_LATE_MS`) so the latest move goes first (moves already replace each other in the queue). The
+  leg failure report adds `movesSent` and `deferredFrames`.
