@@ -473,9 +473,14 @@ class PathFollowerTest {
         for ((lateralM, heading) in listOf(0.0 to 0.0, 0.05 to -3.0, -0.12 to 7.0, 0.2 to 12.0, -0.02 to -20.0)) {
             val follower = PathFollower(edges, 0, edges.size, 0.15)
             val c = follower.command(Point(3.0, lateralM), heading, 315, 351, dpu, mpu)
-            val error = -Math.toDegrees(atan(lateralM / max(PathFollower.CONVERGE_M, 315 * mpu * PathFollower.CONVERGE_S))) - heading
+            // Aligned within 20° of a straight line: the gentle steering (1.39.11); otherwise the full correction.
+            val straight = abs(heading) < PathFollower.STRAIGHT_ALIGNED_DEGREES
+            val error = -Math.toDegrees(atan(lateralM / if (straight) max(PathFollower.STRAIGHT_CONVERGE_M, 315 * mpu * PathFollower.STRAIGHT_CONVERGE_S)
+                else max(PathFollower.CONVERGE_M, 315 * mpu * PathFollower.CONVERGE_S))) - heading
             val forward = (315.0 * cos(Math.toRadians(error)).coerceAtLeast(0.0)).roundToInt().coerceIn(PathFollower.MIN_LINEAR, 315)
-            assertEquals("lateral $lateralM, heading $heading", forward to (error * PathFollower.STEER_GAIN / dpu).roundToInt().coerceIn(-175, 175),
+            val bound = if (straight) minOf(175, (PathFollower.STRAIGHT_MAX_RATE / dpu).roundToInt()) else 175
+            val gain = if (straight) PathFollower.STRAIGHT_STEER_GAIN else PathFollower.STEER_GAIN
+            assertEquals("lateral $lateralM, heading $heading", forward to (error * gain / dpu).roundToInt().coerceIn(-bound, bound),
                 c.linear to c.angular)
         }
     }
@@ -499,7 +504,7 @@ class PathFollowerTest {
         // Pose, heading, deviation, rotation calibrated; expected linear, angular, followed edge.
         data class Case(val p: Point, val heading: Double, val deviation: Double, val calibrated: Boolean, val linear: Int, val angular: Int, val index: Int)
         val cases = listOf(
-            Case(Point(-0.5, 0.02), 2.0, 0.0, true, 314, -47, 0),
+            Case(Point(-0.5, 0.02), 2.0, 0.0, true, 315, -26, 0),
             Case(Point(-0.1, -0.03), 0.0, 0.0, true, 131, 67, 2),
             Case(onLeft(10.0, 0.33), 13.0, 0.0, true, 131, 152, 9),
             Case(onLeft(45.0, 0.33), 48.0, 0.0, true, 131, 141, 18),
@@ -509,9 +514,9 @@ class PathFollowerTest {
             Case(onRight(5.0), 175.0, 0.0, true, 131, -122, 51),
             Case(onRight(45.0), 135.0, 0.0, true, 166, -186, 61),
             Case(onRight(85.0), 95.0, 0.0, true, 178, -83, 69),
-            Case(Point(end.x + 0.01, end.y + 0.3), 92.0, 0.0, true, 185, -18, 69),
-            Case(Point(end.x + 0.01, end.y + 0.6), 92.0, 0.0, true, 263, -18, 69),
-            Case(Point(end.x + 0.01, end.y + 1.2), 92.0, 0.0, true, 315, -18, 69))
+            Case(Point(end.x + 0.01, end.y + 0.3), 92.0, 0.0, true, 185, -12, 69),
+            Case(Point(end.x + 0.01, end.y + 0.6), 92.0, 0.0, true, 263, -11, 69),
+            Case(Point(end.x + 0.01, end.y + 1.2), 92.0, 0.0, true, 315, -11, 69))
         for (c in cases) {
             val command = follower.command(c.p, c.heading, 315, 351, 0.11, 0.00105, 80, c.deviation, c.calibrated)
             assertEquals("$c: $command", c.linear.toDouble(), command.linear.toDouble(), 1.0)

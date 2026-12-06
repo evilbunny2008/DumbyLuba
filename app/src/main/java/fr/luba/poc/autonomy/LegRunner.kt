@@ -30,7 +30,9 @@ import fr.luba.poc.simulation.RouteBladeGate
 import fr.luba.poc.simulation.RouteRecharge
 import fr.luba.poc.simulation.SimEdge
 import fr.luba.poc.simulation.SlideSample
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 
@@ -57,6 +59,41 @@ class LegRunner(
     private val physicalGuard: EnvelopeGuard?,
 ) {
     private val commands = Commands()
+
+    /**
+     * Chassis swept along the route over [reach] metres ahead of the robot's foot on its edge, shifted by the robot's
+     * current offset from it (segments and the turns between them): clear on [guard]. A projection straight on along the
+     * heading leaves a narrow surface where the route bends to cross into the next zone: 2026-12-07 08:32–08:35, on the
+     * way to the front yard, four stops with the robot 3 to 18 cm off its line, each followed by a back-off. User: "it was
+     * pausing before it crossed the borders of areas on the way to mowing an area".
+     */
+    private fun alongRouteClear(guard: EnvelopeGuard, position: Point, reach: Double, start: Int): Boolean {
+        if (start !in path.indices) return false
+        val first = path[start]
+        val t = PathFollower.progressOf(position, first).coerceIn(0.0, 1.0)
+        val foot = Point(first.a.x + (first.b.x - first.a.x) * t, first.a.y + (first.b.y - first.a.y) * t)
+        val dx = position.x - foot.x; val dy = position.y - foot.y
+        fun shifted(p: Point) = Point(p.x + dx, p.y + dy)
+        var from = foot
+        var left = reach
+        var previous: Double? = null
+        var i = start
+        while (left > 1e-3 && i < path.size) {
+            val edge = path[i]
+            val length = from.distance(edge.b)
+            if (length > 1e-6) {
+                val heading = PathFollower.headingOf(edge)
+                previous?.let { h -> if (abs(PathFollower.turnDegrees(path[i - 1], edge)) > 1.0 &&
+                    guard.motionCollision(RobotPose(shifted(from), h), RobotPose(shifted(from), heading)) != null) return false }
+                val step = min(length, left)
+                val to = Point(from.x + (edge.b.x - from.x) * step / length, from.y + (edge.b.y - from.y) * step / length)
+                if (guard.motionCollision(RobotPose(shifted(from), heading), RobotPose(shifted(to), heading)) != null) return false
+                left -= step; previous = heading
+            }
+            from = edge.b; i++
+        }
+        return true
+    }
     private val reckoning = DeadReckoning(commandDelayMs = DeadReckoning.ROUTE_COMMAND_DELAY_MS, calibration = spec.calibration,
         publishedBehindM = DeadReckoning.PUBLISHED_POINT_BEHIND_M)
     private val recharge = RouteRecharge(maxOf(spec.returnPercent, 10), maxOf(spec.returnPercent + 5, 15))
@@ -557,15 +594,27 @@ class LegRunner(
                 // bounded by the next stop (corner or end of range).
                 // Backwards stroke of a multi-point turn: the projection is behind the robot.
                 val reach = if (linear < 0) -0.25 else minOf(maxOf(0.25, linear * reckoning.metersPerUnit * 1.5), command.stopDistanceM)
+                // Forward: along the arc the steering commands, not straight on along the current heading. 2026-12-07
+                // 09:43–09:44 on the way to the gate at (4, 23), weaving: the straight projection left the corridor while
+                // the robot was already turning back, and each such stop meant a back-off (user: "the app also seems to
+                // pause while approaching another area to transit, even though there is a route line already plotted").
+                val turn = if (linear > 0) (angular * reckoning.degreesPerUnit * reach / (linear * reckoning.metersPerUnit))
+                    .coerceIn(-PROJECTION_TURN_MAX_DEGREES, PROJECTION_TURN_MAX_DEGREES) else 0.0
+                // Checked as a straight move along the chord of that arc, chassis along the chord (the envelope models
+                // translations and pivots, not both at once).
+                val chordHeading = heading + turn / 2
+                val chord = Math.toRadians(chordHeading)
+                val projectedFrom = if (linear > 0) RobotPose(position, chordHeading) else RobotPose(position, heading)
                 val next = if (linear == 0) RobotPose(position, heading + if (angular > 0) 6.0 else -6.0)
-                    else RobotPose(Point(position.x + reach * cos(rad), position.y + reach * sin(rad)), heading)
+                    else if (linear < 0) RobotPose(Point(position.x + reach * cos(rad), position.y + reach * sin(rad)), heading)
+                    else RobotPose(Point(position.x + reach * cos(chord), position.y + reach * sin(chord)), chordHeading)
                 // Escape out of an obstacle reserve: same checks, obstacles at their physical radius.
                 val escapeEdge = follower.escaping(position)
                 val escaping = escapeLatch.update(escapeEdge) { obstacleHits(position, next.position, false).isNotEmpty() }
                 val intruding = obstacleHits(position, next.position, escaping)
                 // Stroke of a multi-point turn without room (obstacle, edge of the zone): this turn pivots in place, as before.
                 if (follower.rockingNow && (intruding.isNotEmpty() || spec.baseZone?.tooCloseToTurn(position) == true ||
-                        (headingTrusted && guard?.motionCollision(RobotPose(position, heading), next) != null))) {
+                        (headingTrusted && guard?.motionCollision(projectedFrom, next) != null))) {
                     follower.noRoom(); continue }
                 // Obstacle added during the mission (absent from the prepared route): bypass.
                 val added = intruding.filter { !it.planned }
@@ -575,8 +624,9 @@ class LegRunner(
                 val envelopeGuard = if (escapeEdge) physicalGuard ?: guard else guard
                 // Oriented envelope only with a confirmed heading; otherwise slow advance, centre and deviation checked.
                 // Escape in a straight line of a chassis already overlapping an edge: allowed while it only moves away.
-                val leaving = escapeEdge && next.position != position && envelopeGuard?.leavesStraight(position, next.position, heading) == true
-                check(!headingTrusted || envelopeGuard == null || leaving || envelopeGuard.motionCollision(RobotPose(position, heading), next) == null) { tr("Robot envelope outside the safe corridor", "Enveloppe robot hors du couloir sûr") }
+                val leaving = escapeEdge && next.position != position && envelopeGuard?.leavesStraight(position, next.position, projectedFrom.headingDegrees) == true
+                check(!headingTrusted || envelopeGuard == null || leaving || envelopeGuard.motionCollision(projectedFrom, next) == null ||
+                    (linear > 0 && envelopeGuard.poseSafe(RobotPose(position, heading)) && alongRouteClear(envelopeGuard, position, reach, follower.index))) { tr("Robot envelope outside the safe corridor", "Enveloppe robot hors du couloir sûr") }
                 // Frames still waiting (slow link, 2026-12-06 gateway on 2.4 GHz Wi-Fi): keepalives and queries wait, at most
                 // [LINK_BACKLOG_LATE_MS] late, so the move goes first, as the joystick only sends on an empty queue.
                 val backlog = env.pendingWrites() > 0
@@ -606,6 +656,8 @@ class LegRunner(
     companion object {
         /** Longest delay of a keepalive or error query behind a write backlog: keepalives at most 1.1 s apart, queries 1.1 s. */
         const val LINK_BACKLOG_LATE_MS = 600L
+        /** Largest turn of the projected arc of the envelope check (the steering's own turn over the projection). */
+        const val PROJECTION_TURN_MAX_DEGREES = 30.0
         const val TRAIL_POINTS = 400
         /** Event for a measured pivot slide (fields x, y, vx, vy, seconds, atMs), relayed to the pilot. */
         const val PIVOT_SLIDE_EVENT = "pivot_slide"

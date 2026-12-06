@@ -21,6 +21,13 @@ object CameraStop {
     /** A camera stop explains a tracking stopped by the gateway only this long after it arrived. */
     const val NOTE_MAX_AGE_MS = 15_000L
 
+    /** Lost-image pauses in a row without this much driving between them before the mowing gives up. */
+    const val MAX_STALE_STREAK = 8
+    const val STALE_PROGRESS_M = 2.0
+
+    /** Wait of the [streak]-th lost-image pause in a row: 5, 10, 20, then 30 s. */
+    fun staleWaitMs(streak: Int): Long = (STALE_SETTLE_MS shl (streak - 1).coerceIn(0, 3)).coerceAtMost(30_000L)
+
     /** [label]: kind seen, null for a lost image; [placed]: an obstacle could be put on the map for it. */
     fun action(label: String?, placed: Boolean): Action =
         if (label != null && label !in ObstacleRules.LIVING && placed) Action.BYPASS else Action.PAUSE
@@ -35,6 +42,9 @@ object CameraStop {
      */
     fun aborted(text: String?): Boolean = text != null &&
         (ABORT_MARKERS.any { text.contains(it, ignoreCase = true) } || OBSTACLE_ABORT.containsMatchIn(text))
+
+    /** Abort text of an obstacle seen ("Truck ahead (69 %)"), as opposed to a lost image. */
+    fun obstacleAbort(text: String?): Boolean = text != null && OBSTACLE_ABORT.containsMatchIn(text)
 
     /** "Truck ahead (69 %)" / "Camion devant (69 %)": an obstacle stop whose event, and so its box, was lost. */
     private val OBSTACLE_ABORT = Regex("""\b(ahead|devant) \(\d{1,3} %\)""")

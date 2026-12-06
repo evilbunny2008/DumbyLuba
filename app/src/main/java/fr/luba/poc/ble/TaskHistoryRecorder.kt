@@ -151,7 +151,32 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
         holdReport = false
         heldReport?.let { held -> heldReport = null; update { it.copy(mowingReport = held) } }
     }
-    internal fun dropHeldReport() { holdReport = false; heldReport = null }
+    internal fun dropHeldReport() { holdReport = false; heldReport = null; graceJob?.cancel() }
+
+    /** The stop that ends the current task was asked on purpose (STOP button, pause): its report is shown at once. */
+    @Volatile internal var stopIntentional = false
+    private var graceJob: Job? = null
+
+    /**
+     * Report of a mowing interrupted by a fault, held [REPORT_GRACE_MS]: dropped if the mowing runs again by then,
+     * left to an automatic resume still waiting ([holdReport]), shown otherwise. User 2026-12-07: "still getting mowing
+     * reports, that indicate the mow has failed, but the mower was just paused and waiting to retry, which is did"
+     * (09:34:08 "Back-off blocked for 3 s", running again 8 s later).
+     */
+    private fun graceReport(final: MowingRecord) {
+        heldReport = final
+        graceJob?.cancel()
+        graceJob = host.viewModelScope.launch {
+            delay(REPORT_GRACE_MS)
+            if (heldReport !== final) return@launch
+            val s = state.value
+            when {
+                s.robotRoute.running -> { heldReport = null; event("mowing_report_dropped", tr("Mowing report not shown: the mowing runs again", "Rapport de tonte non affiché : la tonte a repris"), mapOf("id" to final.id)) }
+                s.autoResumeStatus.isNotBlank() -> holdReport = true
+                else -> releaseHeldReport()
+            }
+        }
+    }
 
     internal fun historyBegin(engine: MowingSimulation, checkpoint: MissionCheckpoint?, resumed: Boolean, battery: Int?,
                              kind: TaskKind = TaskKind.MOW, heightMm: Int = checkpoint?.heightMm ?: 60) {
@@ -434,8 +459,11 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
         orientationPlan = null
         // Report opened at the end of a mowing only, not on a pause; surveys, routes and paused mowings remain available
         // in the history.
-        val show = mowing && !paused && !holdReport
+        val grace = mowing && !done && !paused && !holdReport && !stopIntentional
+        stopIntentional = false
+        val show = mowing && !paused && !holdReport && !grace
         if (mowing && holdReport) heldReport = final
+        if (grace) graceReport(final)
         paused = false
         update { it.copy(mowingRecord = null, mowingReport = if (show) final else it.mowingReport) }
         historyPersist(final)
@@ -526,3 +554,6 @@ internal class TrackWrite(val id: String, val samples: List<TrackSample> = empty
                           val meta: TrackMeta? = null, val keep: List<String>? = null,
                           val events: List<TaskEvent> = emptyList(), val seal: Boolean = false,
                           val boxes: List<BlackBox> = emptyList())
+
+/** Hold of the report of a mowing interrupted by a fault ([TaskHistoryRecorder] graceReport). */
+private const val REPORT_GRACE_MS = 20_000L

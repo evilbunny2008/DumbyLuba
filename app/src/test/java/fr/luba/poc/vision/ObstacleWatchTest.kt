@@ -79,9 +79,9 @@ class ObstacleWatchTest {
         watch.frame(emptyList(), 50_000, 60_000)                                               // left from before the arming
         assertEquals(ObstacleWatch.Decision.None, watch.tick(moving = true, now = 60_100))
         watch.frame(emptyList(), 60_000, 60_000)
-        assertEquals(ObstacleWatch.Decision.None, watch.tick(moving = true, now = 62_400))
-        assertEquals(ObstacleWatch.Decision.None, watch.tick(moving = false, now = 63_000))
-        val stop = watch.tick(moving = true, now = 62_600)
+        assertEquals(ObstacleWatch.Decision.None, watch.tick(moving = true, now = 60_000 + ObstacleWatch.STALE_MS - 100))
+        assertEquals(ObstacleWatch.Decision.None, watch.tick(moving = false, now = 60_000 + ObstacleWatch.STALE_MS + 500))
+        val stop = watch.tick(moving = true, now = 60_000 + ObstacleWatch.STALE_MS + 100)
         assertTrue(stop is ObstacleWatch.Decision.Stop && stop.stale)
     }
 

@@ -240,16 +240,23 @@ PathFollower::Command PathFollower::command(const Point &position, double headin
   const double nearT = coerceIn(progressOf(position, edges_[near]), 0.0, 1.0);
   const double reference = curved ? tangentAt(near, nearT)
                                   : (p.distance(foot) < 1e-6 ? headingOf(edge) : toDegrees(std::atan2(p.y - foot.y, p.x - foot.x)));
+  // Straight line ahead, robot aligned with it, no bend just behind: gentle steering and slope trim.
+  const bool straight = !curved && !overshoot && curveDegrees < STRAIGHT_BEND_DEGREES && stop > STRAIGHT_CORNER_M &&
+                        (index_ == start_ || turnDegrees(edges_[index_ - 1], edge) < STRAIGHT_BEND_DEGREES || t * edge.meters() > STRAIGHT_CORNER_M) &&
+                        std::fabs(wrap(reference - heading)) < STRAIGHT_ALIGNED_DEGREES;
+  if (!straight) trimSet_ = false;
   // Target heading: route reference corrected by the lateral offset, convergence damped over CONVERGE_M.
   const double desired =
       overshoot ? toDegrees(std::atan2(edge.b.y - position.y, edge.b.x - position.x))
-                : reference - toDegrees(std::atan(lateral(position, curved ? edges_[near] : edge) / std::max(CONVERGE_M, speed * CONVERGE_S)));
+      : straight ? reference - toDegrees(std::atan(lateral(position, edge) / std::max(STRAIGHT_CONVERGE_M, speed * STRAIGHT_CONVERGE_S))) -
+                       trim(position, reference, lateral(position, edge), speed)
+                 : reference - toDegrees(std::atan(lateral(position, curved ? edges_[near] : edge) / std::max(CONVERGE_M, speed * CONVERGE_S)));
   const double error = wrap(desired - heading);
   const double misaligned = std::fabs(wrap(reference - heading));
   const double lateralM = lateral(position, edges_[near]);
   const double enter = curved && std::fabs(lateralM) < CURVE_PIVOT_LATERAL_M ? CURVE_PIVOT_DEGREES : PIVOT_ENTER_DEGREES;
   if (turning_) {
-    if (std::fabs(error) <= PIVOT_EXIT_DEGREES) turning_ = false;
+    if (std::fabs(error) <= PIVOT_EXIT_DEGREES) { turning_ = false; trimSet_ = false; }
   } else if (misaligned > enter || std::fabs(error) > PIVOT_LATERAL_DEGREES)
     turning_ = true;
   if (turning_) {
@@ -277,7 +284,8 @@ PathFollower::Command PathFollower::command(const Point &position, double headin
   const int forward = coerceIn(roundToInt(std::min((double)linear, allowed) * std::max(std::cos(toRadians(error)), 0.0)),
                                std::min(minLinear, linear), linear);
   if (!curved) {
-    const int steer = coerceIn(roundToInt(error * STEER_GAIN / degreesPerUnit), -angular / 2, angular / 2);
+    const int bound = straight ? std::min(angular / 2, roundToInt(STRAIGHT_MAX_RATE / degreesPerUnit)) : angular / 2;
+    const int steer = coerceIn(roundToInt(error * (straight ? STRAIGHT_STEER_GAIN : STEER_GAIN) / degreesPerUnit), -bound, bound);
     return Command{forward, steer, false, aim, std::min(stop, horizon)};
   }
   // Feed-forward: rotation of the curve at the commanded speed (curvature CURVE_LEAD_S of travel ahead), plus the
@@ -287,6 +295,20 @@ PathFollower::Command PathFollower::command(const Point &position, double headin
   const int bound = roundToInt(CURVE_STEER_LIMIT * angular);
   const int steer = coerceIn(roundToInt((error * STEER_GAIN + feedForward) / degreesPerUnit), -bound, bound);
   return Command{forward, steer, false, aim, std::min(stop, horizon)};
+}
+
+// Slope trim (PathFollower.kt trim): convergence angle summed over the distance driven, reset when the line turns.
+double PathFollower::trim(const Point &position, double reference, double lateralM, double speed) {
+  if (!trimSet_ || std::fabs(wrap(reference - trimHeading_)) > 30.0) {
+    trimSet_ = true; trimHeading_ = reference; trimFrom_ = position; slopeTrim_ = 0.0;
+    return 0.0;
+  }
+  const double driven = trimFrom_.distance(position);
+  trimFrom_ = position;
+  if (driven < 0.5)
+    slopeTrim_ = coerceIn(slopeTrim_ + toDegrees(std::atan(lateralM / std::max(STRAIGHT_CONVERGE_M, speed * STRAIGHT_CONVERGE_S))) * driven / SLOPE_TRIM_M,
+                          -SLOPE_TRIM_MAX_DEGREES, SLOPE_TRIM_MAX_DEGREES);
+  return slopeTrim_;
 }
 
 bool PathFollower::arcVertex(int i) const {

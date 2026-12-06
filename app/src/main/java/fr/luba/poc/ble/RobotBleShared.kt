@@ -35,7 +35,8 @@ internal class ObstacleEncounter(val index: Int, val contact: RouteContact?, val
 internal class RouteTurnRefused(val index: Int, message: String) : IllegalStateException(message)
 internal class RouteLegLost(val index: Int, message: String, /** Congested link ([fr.luba.poc.simulation.LinkStall]), robot stopped. */ val stall: Boolean = false,
                             /** Stopped by the gateway camera ([fr.luba.poc.vision.CameraStop]): lost image, someone ahead, or an object it could not place. */
-                            val camera: Boolean = false, val settleMs: Long = 0L) : IllegalStateException(message)
+                            val camera: Boolean = false, val settleMs: Long = 0L,
+                            /** Camera stop for a lost image, not for something seen. */ val stale: Boolean = false) : IllegalStateException(message)
 /** End of the working hours during a mowing: robot returned to (or stayed on) the base, mission stopped. */
 internal class WorkWindowEnded : IllegalStateException(tr("End of the working hours", "Fin de la plage horaire de travail"))
 /** Maximum number of tracking runs lost by the gateway resumed during one mission (beyond that, the link is deemed too unstable). */

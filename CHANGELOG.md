@@ -3185,3 +3185,52 @@ Version 1.39.10: straight back-off when there is no room to turn at the edge; no
   notification, mowing resumed on its own 9 s later). "Stopped by the gateway camera" and "Unexpected stop" raised
   during a mowing are held 20 s, longer while an automatic resume is waiting, then dropped if the mowing runs again
   (event `alert_dropped`) and posted otherwise.
+
+Version 1.39.11: gentler steering on straight passes; envelope check along the commanded arc; back-off over a zone edge; longer camera waits.
+- 2026-12-07 09:02–09:32, front lawn: on straight passes the heading swung 112°–167°, the turn reversing every 1.5–2 s
+  (195 reversals, 44 % of the driving above 20°/s). User: "the mower needs to not make such aggressive turns to return
+  to the centre line when there is drift, especially if the slope is going to exacerbate the turn, the current mow
+  makes it look like a drunk driver". The straight-line correction (1.5 s⁻¹, up to ≈ 25°/s) against a heading reported
+  about once a second weaved with a 3.5–4 s period. On a straight line ahead (no bend within the curve window or just
+  behind, the next corner over 0.5 m away, robot within 20° of the line): gain 0.9 s⁻¹
+  (`PathFollower.STRAIGHT_STEER_GAIN`), at most 15°/s (`STRAIGHT_MAX_RATE`), the line rejoined over 1 m or 2.5 s of
+  travel, and a slope trim (`SLOPE_TRIM_M`, at most 12°, reset after each turn) that holds the heading uphill of a
+  steady sideways slip. Bends, curves, starts off the line and turn exits keep the full correction. The ESP32 firmware
+  follower mirrors it (`gw_follow`), parity vectors updated in both tests. Pilot and gateway: update both phones.
+- Pauses at every area border. User: "the pause seems to happen at the border of every area as it gets to it". None of
+  the 50 gateway legs of 09:02–09:44 ended normally: 45 stopped on "Robot envelope outside the safe corridor" or the
+  deviation limit with the robot about 10 cm off its line. The gateway projects the chassis 1.5 s of travel ahead
+  (≈ 0.7 m) along its current heading; weaving 10–20° off the line near a border, that projection crossed the
+  zone's 15 cm physical tolerance while the steering was already turning back. The projection now follows the arc the
+  steering commands (at most 30°: `LegRunner.PROJECTION_TURN_MAX_DEGREES`).
+- Back-off over a zone edge. 2026-12-07 08:55–08:58, front yard at (14.5, 17.4): the chassis slid over the zone's
+  edge; every recovery and resume failed ("Back-off impossible: chassis outside the zone along the whole trail",
+  "Link unreachable") until the user moved the robot. User: "backing up sometimes puts the mower outside the current
+  area then when the mower is told to resume there are hard errors about being outside the area". When the usual
+  straight reverse to a turning spot fails, it is tried with the chassis allowed 30 cm beyond the zones
+  (`RoutePlanning.edgeTolerant`, no-go zones and obstacles unchanged), during the mowing and at a start or resume.
+- Lost camera image. User: "keep getting errors about the image feed, it just needs to wait longer or retry more
+  before hard failing". The gateway stops after 4 s without an image while driving (was 2.5 s: six stops in 30
+  minutes, each image back within seconds). Lost-image pauses have their own budget: waits of 5, 10, 20 then 30 s,
+  given up after 8 in a row without 2 m of driving (`CameraStop.staleWaitMs`, `MAX_STALE_STREAK`), instead of counting
+  towards the 12 camera pauses of a mowing; the status says "Camera image lost: paused, resuming in N s". A lost image
+  reported between two legs (recovery being planned) no longer ends the mowing (09:24:02).
+- Mowing reports of pauses that resumed. User: "still getting mowing reports, that indicate the mow has failed, but the
+  mower was just paused and waiting to retry, which is did" (09:34:08 "Back-off blocked for 3 s", running again 8 s
+  later). The report of a mowing interrupted by a fault (not STOP or pause) is held 20 s: dropped if the mowing runs
+  again by then (event `mowing_report_dropped`), left to an automatic resume still waiting, shown otherwise.
+
+Version 1.39.12: no stop before a zone border on the way to the area to mow.
+- User: "the pause at every border wasn't during mowing, it was pausing before it crossed the borders of areas on the
+  way to mowing an area". 2026-12-07 08:32–08:35, transit from the base to the front yard: stops on "Robot envelope
+  outside the safe corridor" with the robot 3 to 18 cm off its line, each followed by a back-off. The gateway projects
+  the chassis about 0.7 m straight ahead along its heading; where the route bends to cross into the next zone or
+  through a narrow neck, that straight projection left the surface although the route did not. The check now also
+  sweeps the chassis along the route itself over the same distance, shifted by the robot's current offset
+  (`LegRunner.alongRouteClear`); the leg stops only when both projections leave the surface or the chassis already
+  stands outside it. Gateway only.
+- Return to recharge priced at the blades-off drain. 2026-12-07 10:15:41: the mowing headed home at 18 % from the front
+  lawn (low threshold 15 %): about 8 points priced for the drive back plus the 10 % reserve. The battery read 18 % for
+  the whole five-minute drive and docking, after dropping a point every 12 s with the blades on. User: "the estimate is
+  VERY wrong, it didn't even use 1%". The drive back was priced at the mowing drain (blades running); it now counts 4
+  times that autonomy (`ReturnReserve.TRANSIT_AUTONOMY_FACTOR`), in the mowing and in the simulation. Pilot and gateway.

@@ -206,7 +206,7 @@ void test_follower_curve_parity_vectors() {
     int linear, angular, index;
   };
   const std::vector<Case> cases = {
-      {Point(-0.5, 0.02), 2.0, 0.0, true, 314, -47, 0},
+      {Point(-0.5, 0.02), 2.0, 0.0, true, 315, -26, 0},
       {Point(-0.1, -0.03), 0.0, 0.0, true, 131, 67, 2},
       {onLeft(10.0, 0.33), 13.0, 0.0, true, 131, 152, 9},
       {onLeft(45.0, 0.33), 48.0, 0.0, true, 131, 141, 18},
@@ -216,9 +216,9 @@ void test_follower_curve_parity_vectors() {
       {onRight(5.0), 175.0, 0.0, true, 131, -122, 51},
       {onRight(45.0), 135.0, 0.0, true, 166, -186, 61},
       {onRight(85.0), 95.0, 0.0, true, 178, -83, 69},
-      {Point(end.x + 0.01, end.y + 0.3), 92.0, 0.0, true, 185, -18, 69},
-      {Point(end.x + 0.01, end.y + 0.6), 92.0, 0.0, true, 263, -18, 69},
-      {Point(end.x + 0.01, end.y + 1.2), 92.0, 0.0, true, 315, -18, 69},
+      {Point(end.x + 0.01, end.y + 0.3), 92.0, 0.0, true, 185, -12, 69},
+      {Point(end.x + 0.01, end.y + 0.6), 92.0, 0.0, true, 263, -11, 69},
+      {Point(end.x + 0.01, end.y + 1.2), 92.0, 0.0, true, 315, -11, 69},
   };
   for (const auto &c : cases) {
     const auto command = follower.command(c.p, c.heading, 315, 351, 0.11, 0.00105, 80, c.deviation, c.calibrated);

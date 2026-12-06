@@ -33,6 +33,17 @@ class PathFollower {
   static constexpr double STEER_GAIN = 1.5;
   static constexpr double CONVERGE_M = 0.8;
   static constexpr double CONVERGE_S = 2.0;
+  // Straight line, gentle steering (PathFollower.kt 1.39.11, weave on the front lawn 2026-12-07): gain, rate bound (°/s),
+  // convergence, the conditions of a straight line and the slope trim.
+  static constexpr double STRAIGHT_STEER_GAIN = 0.9;
+  static constexpr double STRAIGHT_MAX_RATE = 15.0;
+  static constexpr double STRAIGHT_CONVERGE_M = 1.0;
+  static constexpr double STRAIGHT_CONVERGE_S = 2.5;
+  static constexpr double STRAIGHT_BEND_DEGREES = 5.0;
+  static constexpr double STRAIGHT_ALIGNED_DEGREES = 20.0;
+  static constexpr double STRAIGHT_CORNER_M = 0.5;
+  static constexpr double SLOPE_TRIM_M = 4.0;
+  static constexpr double SLOPE_TRIM_MAX_DEGREES = 12.0;
   static constexpr double PREVIEW_M = 0.25;
   static constexpr double PIVOT_LATERAL_DEGREES = 45.0;
   static constexpr double DECELERATION = 0.25;
@@ -133,6 +144,12 @@ class PathFollower {
   int index_;
   bool turning_ = false;
   std::vector<bool> stops_;
+  // Slope trim of the straight line followed (degrees), its heading and the last position summed.
+  double slopeTrim_ = 0.0;
+  bool trimSet_ = false;
+  double trimHeading_ = 0.0;
+  Point trimFrom_;
+  double trim(const Point &position, double reference, double lateralM, double speed);
 };
 
 // Arrival at the end of a range confirmed by a position measured after the stop (PathFollower.kt, RangeArrival).

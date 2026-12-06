@@ -134,6 +134,8 @@ have, as of 1.39.10. Bug fixes are not listed here: see the [CHANGELOG](CHANGELO
   rounds, then home. Blades on throughout.
 - **Turns on a forward arc** while mowing (the robot drives forward and turns at once) instead of pivoting on the spot,
   which skids on slopes. No room ahead, or near the base: a pivot as before.
+- **Gentle line keeping**: a drift off a straight pass is taken back at no more than 15°/s, and a steady sideways slip
+  on a slope is met by holding the heading a few degrees uphill, instead of weaving back and forth over the line.
 - **Transit inside the zones being mowed mows**: a link that stays entirely inside them keeps the blades running.
 - **Adjacent zones planned as one area**: passes run across the shared edge instead of turning at the common border.
 - **Rolling U-turns: maximum cost** (setting): how much longer a rolling U-turn may be than a pivot before the planner

@@ -76,12 +76,41 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         const val MIN_LINEAR = 20
         /** Target pivot speed per degree of error (s⁻¹), applied to the predicted heading. */
         const val PIVOT_GAIN = 1.5
-        /** Heading correction while moving forward (s⁻¹). */
+        /** Heading correction while moving forward in a curve (s⁻¹), with the curve's feed-forward. */
         const val STEER_GAIN = 1.5
+        /**
+         * Heading correction while moving forward on a straight line (s⁻¹), at most [STRAIGHT_MAX_RATE]. 1.5 s⁻¹ (the curve
+         * gain) with the heading reported about once a second weaved: 2026-12-07 09:10 on the front lawn, heading swinging
+         * 112°–167° on a straight pass, turn reversing every 1.5–2 s, 44 % of the driving above 20°/s. User: "the
+         * mower needs to not make such aggressive turns to return to the centre line when there is drift, especially if
+         * the slope is going to exacerbate the turn, the current mow makes it look like a drunk driver".
+         */
+        const val STRAIGHT_STEER_GAIN = 0.9
+        /** Turn rate bound on a straight line (°/s): a drift is taken back gently, the slope trim does the rest. */
+        const val STRAIGHT_MAX_RATE = 15.0
         /** Convergence distance towards the line: target heading = reference − atan(offset / [CONVERGE_M]). */
         const val CONVERGE_M = 0.8
         /** Above 0.4 m/s, convergence over [CONVERGE_S] seconds of travel: constant damping. */
         const val CONVERGE_S = 2.0
+        /** Straight line ([STRAIGHT_STEER_GAIN]): convergence over this distance, or these seconds of travel. */
+        const val STRAIGHT_CONVERGE_M = 1.0
+        const val STRAIGHT_CONVERGE_S = 2.5
+        /**
+         * The gentle steering of a straight line applies while the route turns less than this over [CURVE_WINDOW_M]
+         * ahead and the robot is within [STRAIGHT_ALIGNED_DEGREES] of it: a bend, a start off the line or the way out of
+         * a turn keep the full correction.
+         */
+        const val STRAIGHT_BEND_DEGREES = 5.0
+        const val STRAIGHT_ALIGNED_DEGREES = 20.0
+        /** …and while the next corner or the end of the range is further than this, and the last bend this far behind. */
+        const val STRAIGHT_CORNER_M = 0.5
+        /**
+         * Slope trim on a straight line: the convergence angle is summed over the distance driven, one metre counting
+         * 1 / [SLOPE_TRIM_M], so a steady sideways slip (cross slope) is met by holding the heading a few degrees uphill
+         * instead of sitting off the line or swerving back to it. At most [SLOPE_TRIM_MAX_DEGREES]; dropped after a turn.
+         */
+        const val SLOPE_TRIM_M = 4.0
+        const val SLOPE_TRIM_MAX_DEGREES = 12.0
         /** Reference heading: direction of the route over this distance ahead of the robot (curved borders). */
         const val PREVIEW_M = 0.25
         /** Pivot along the line only if the lateral offset requires more than this angle. */
@@ -264,6 +293,10 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
     var index = start
         private set
     private var turning = false
+    /** Slope trim (°) of the straight line being followed ([SLOPE_TRIM_M]), its heading, and the last position summed. */
+    private var slopeTrim = 0.0
+    private var trimHeading: Double? = null
+    private var trimFrom: Point? = null
     /** In-place pivot or multi-point turn commanded by the last command ([PivotSlide]: slide tolerated during and after). */
     val pivoting: Boolean get() = turning
 
@@ -431,7 +464,13 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         // Target heading: route reference corrected by the lateral offset, convergence damped over
         // [CONVERGE_M]. Aiming at a point 40 cm away made the tracking underdamped: ±10–20 cm zigzag
         // and pivots in the middle of a stripe (debug mowing of 2026-10-10, 14:55).
+        val straight = !curved && !overshoot && curveDegrees < STRAIGHT_BEND_DEGREES && stop > STRAIGHT_CORNER_M &&
+            (index == start || turnDegrees(edges[index - 1], edge) < STRAIGHT_BEND_DEGREES || t * edge.meters > STRAIGHT_CORNER_M) &&
+            abs(wrap(reference - heading)) < STRAIGHT_ALIGNED_DEGREES
+        if (!straight) trimHeading = null
         val desired = if (overshoot) Math.toDegrees(atan2(edge.b.y - position.y, edge.b.x - position.x))
+            else if (straight) reference - Math.toDegrees(atan(lateral(position, edge) / max(STRAIGHT_CONVERGE_M, speed * STRAIGHT_CONVERGE_S))) -
+                trim(position, reference, lateral(position, edge), speed)
             else reference - Math.toDegrees(atan(lateral(position, if (curved) edges[near] else edge) / max(CONVERGE_M, speed * CONVERGE_S)))
         val error = wrap(desired - heading)
         val misaligned = abs(wrap(reference - heading))
@@ -466,7 +505,8 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         val forward = (min(linear.toDouble(), allowed) * cos(Math.toRadians(error)).coerceAtLeast(0.0))
             .roundToInt().coerceIn(min(minLinear, linear), linear)
         if (!curved) {
-            val steer = (error * STEER_GAIN / degreesPerUnit).roundToInt().coerceIn(-angular / 2, angular / 2)
+            val bound = if (straight) min(angular / 2, (STRAIGHT_MAX_RATE / degreesPerUnit).roundToInt()) else angular / 2
+            val steer = (error * (if (straight) STRAIGHT_STEER_GAIN else STEER_GAIN) / degreesPerUnit).roundToInt().coerceIn(-bound, bound)
             return Command(forward, steer, false, aim, min(stop, horizon))
         }
         // Feed-forward: rotation of the curve at the commanded speed, plus the proportional correction.
@@ -481,7 +521,22 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
     /** No room for the stroke just commanded (obstacle, edge of the safe surface): this turn pivots in place, as before. */
     fun noRoom() { if (turning && rocking) strokes = MAX_STROKES }
 
-    private fun endTurn() { turning = false; strokeHeading = null; strokeFrom = null; strokes = 0; strokeCommands = 0; rockDirection = -1 }
+    /**
+     * Slope trim (°) for the straight line of heading [reference]: summed over the distance driven since the last
+     * command ([SLOPE_TRIM_M]); reset when the line changes direction (a pass the other way slips the other way).
+     */
+    private fun trim(position: Point, reference: Double, lateralM: Double, speed: Double): Double {
+        val line = trimHeading
+        if (line == null || abs(wrap(reference - line)) > 30.0) { trimHeading = reference; trimFrom = position; slopeTrim = 0.0; return 0.0 }
+        val driven = trimFrom?.distance(position) ?: 0.0
+        trimFrom = position
+        // A jump (resumed leg, relocated position) is not driving.
+        if (driven < 0.5) slopeTrim = (slopeTrim + Math.toDegrees(atan(lateralM / max(STRAIGHT_CONVERGE_M, speed * STRAIGHT_CONVERGE_S))) * driven / SLOPE_TRIM_M)
+            .coerceIn(-SLOPE_TRIM_MAX_DEGREES, SLOPE_TRIM_MAX_DEGREES)
+        return slopeTrim
+    }
+
+    private fun endTurn() { trimHeading = null; slopeTrim = 0.0; turning = false; strokeHeading = null; strokeFrom = null; strokes = 0; strokeCommands = 0; rockDirection = -1 }
 
     /**
      * One command of a multi-point turn ([rocking]): an arc of radius [ROCK_RADIUS_M] turning towards [error], backwards

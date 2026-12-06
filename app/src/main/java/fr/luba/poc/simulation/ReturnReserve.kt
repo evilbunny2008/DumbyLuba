@@ -37,6 +37,15 @@ object ReturnReserve {
     const val RETURN_TIME_FACTOR = 1.0
 
     /**
+     * Autonomy of the drive back, blades stopped, as a multiple of the mowing autonomy the estimate measures (blades
+     * running). 2026-12-07 10:15:41: return decided at 18 % from the front lawn (≈ 8 points priced for the drive back + 10
+     * of reserve, low threshold 15 %); the battery read 18 % for the whole five-minute drive and docking, after dropping a
+     * point every 12 s with the blades on. User: "the estimate is VERY wrong, it didn't even use 1%". Measured more than
+     * ten times; 4 keeps a margin.
+     */
+    const val TRANSIT_AUTONOMY_FACTOR = 4.0
+
+    /**
      * Allowed reserves for the low threshold [low]: [MIN_PERCENT] to [MAX_PERCENT], and never above [low] (beyond, the
      * robot would come back above the low threshold even right next to the base).
      */
@@ -97,8 +106,9 @@ data class ReturnCost(val low: Int, val high: Int, val reserve: Int, val fixedPe
          */
         fun of(low: Int, high: Int, reserve: Int, autonomyMinutes: Double, speedMps: Double, detour: Double, approachM: Double): ReturnCost? {
             if (!(autonomyMinutes.isFinite() && autonomyMinutes > 0 && speedMps.isFinite() && speedMps > 0 && approachM.isFinite() && approachM >= 0)) return null
-            val zero = FinishPolicy.neededPercent(FinishPolicy.restSeconds(ReturnReserve.returnMeters(0.0, detour, approachM), speedMps, ReturnReserve.RETURN_TIME_FACTOR), autonomyMinutes)
-            val one = FinishPolicy.neededPercent(FinishPolicy.restSeconds(ReturnReserve.returnMeters(1.0, detour, approachM), speedMps, ReturnReserve.RETURN_TIME_FACTOR), autonomyMinutes)
+            val transit = autonomyMinutes * ReturnReserve.TRANSIT_AUTONOMY_FACTOR
+            val zero = FinishPolicy.neededPercent(FinishPolicy.restSeconds(ReturnReserve.returnMeters(0.0, detour, approachM), speedMps, ReturnReserve.RETURN_TIME_FACTOR), transit)
+            val one = FinishPolicy.neededPercent(FinishPolicy.restSeconds(ReturnReserve.returnMeters(1.0, detour, approachM), speedMps, ReturnReserve.RETURN_TIME_FACTOR), transit)
             return runCatching { ReturnCost(low, high, reserve, zero, one - zero) }.getOrNull()
         }
     }

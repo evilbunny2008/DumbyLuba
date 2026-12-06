@@ -27,4 +27,10 @@ class CameraStopTest {
         assertFalse(CameraStop.aborted("Stop requested by the pilot"))
         assertFalse(CameraStop.aborted(null))
     }
+
+    @Test fun `lost image waits grow while it stays lost`() {
+        assertEquals(listOf(5_000L, 10_000L, 20_000L, 30_000L, 30_000L), (1..5).map { CameraStop.staleWaitMs(it) })
+        assertTrue(CameraStop.obstacleAbort("Truck ahead (72 %)"))
+        assertFalse(CameraStop.obstacleAbort("No camera image for 2.6 s: stopped until the view is back"))
+    }
 }

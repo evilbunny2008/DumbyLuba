@@ -180,7 +180,8 @@ object DriftRecovery {
         val from = RobotPose(position, headingDegrees)
         for (d in REVERSE_ESCAPE_M) {
             val q = Point(position.x - d * cos(rad), position.y - d * sin(rad))
-            // Blocked behind at this distance: blocked further back too.
+            // Blocked behind at this distance: blocked further back too. [physical] may be edge-tolerant
+            // ([fr.luba.poc.planning.RoutePlanning.edgeTolerant]): the chassis already over the edge.
             if (physical.motionCollision(from, RobotPose(q, headingDegrees)) != null && !physical.leavesStraight(position, q, headingDegrees)) return null
             if (routes.safe(q, q) && routes.supportsPivot(q)) return q
         }

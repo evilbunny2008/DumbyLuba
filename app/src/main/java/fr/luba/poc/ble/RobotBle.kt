@@ -1773,6 +1773,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         }
     }
     internal fun requestStop(close: Boolean, reason: String, intentional: Boolean = false, quiet: Boolean = false) {
+        taskHistory.stopIntentional = intentional
         if (stopPending) {
             // A shutdown must still close a link whose non-closing STOP is already in flight.
             if (close && !closing) {

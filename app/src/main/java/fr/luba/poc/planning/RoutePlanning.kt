@@ -233,6 +233,27 @@ object RoutePlanning {
         return physical(if(corridors.isEmpty()) map else map.copy(shapes=map.shapes+corridors),obstacles,recordedBoundary)
     }
 
+    /** How far a chassis may stick out of its zones during an edge escape ([edgeTolerant]). */
+    const val EDGE_ESCAPE_TOLERANCE_M = 0.3
+
+    /**
+     * [physical] with every zone grown by [toleranceM] (no-go zones and obstacles unchanged): the straight back-off of a
+     * robot that slid or drifted over the edge of its zone ([fr.luba.poc.simulation.DriftRecovery.reverseEscape]), through
+     * the strip it has just driven. 2026-12-07 08:55–08:58, front yard at (14.5, 17.4): chassis over the edge, every
+     * recovery refused ("chassis outside the zone along the whole trail", "Link unreachable") until the user moved it.
+     */
+    fun edgeTolerant(map: RobotMap,obstacles: List<LocalObstacle>,toleranceM: Double = EDGE_ESCAPE_TOLERANCE_M): TrajectoryPlanner {
+        val factory = org.locationtech.jts.geom.GeometryFactory()
+        fun grown(points: List<Point>): List<Point>? = runCatching {
+            val ring = (points + points.first()).map { org.locationtech.jts.geom.Coordinate(it.x,it.y) }.toTypedArray()
+            val area = factory.createPolygon(ring).let { if (it.isValid) it else it.buffer(0.0) }.buffer(toleranceM,4)
+            (area as? org.locationtech.jts.geom.Polygon)?.exteriorRing?.coordinates?.dropLast(1)?.map { Point(it.x,it.y) }
+        }.getOrNull()
+        val shapes = map.shapes.map { shape ->
+            if (shape.kind == ShapeKind.ZONE && shape.points.size >= 3) grown(shape.points)?.let { shape.copy(points=it) } ?: shape else shape }
+        return physical(map.copy(shapes=shapes),obstacles)
+    }
+
     /**
      * Start of the computation of a mowing, a survey or a debug mowing: as close as possible to where the robot is.
      * Base if the robot is charging, if its position is unknown or if it is inside the base safety zone (it leaves it

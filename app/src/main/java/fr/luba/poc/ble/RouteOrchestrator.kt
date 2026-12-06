@@ -332,17 +332,18 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     mergeTrail()
                     if (note.obstacle != null && CameraStop.action(note.label, placed = true) == CameraStop.Action.BYPASS)
                         throw ObstacleEncounter(result.index, null, listOf(note.obstacle), note.reason)
-                    throw RouteLegLost(result.index, note.reason, camera = true, settleMs = CameraStop.settleMs(note.label))
+                    throw RouteLegLost(result.index, note.reason, camera = true, settleMs = CameraStop.settleMs(note.label), stale = note.stale)
                 }
                 // Camera stop event lost in a gateway Wi-Fi cut: recognised from the outcome's own text.
-                if (CameraStop.aborted(result.text)) { mergeTrail(); throw RouteLegLost(result.index, result.text, camera = true, settleMs = CameraStop.STALE_SETTLE_MS) }
+                if (CameraStop.aborted(result.text)) { mergeTrail(); throw RouteLegLost(result.index, result.text, camera = true, settleMs = CameraStop.STALE_SETTLE_MS,
+                    stale = !CameraStop.obstacleAbort(result.text)) }
                 error(tr("Autonomous tracking interrupted: ${result.text}", "Suivi autonome interrompu : ${result.text}"))
             }
         }
     }
 
     /** Camera stop received during a tracking handed to the gateway ([noteVisionStop]). */
-    private class VisionNote(val reason: String, val label: String?, val obstacle: LocalObstacle?, val at: Long)
+    private class VisionNote(val reason: String, val label: String?, val obstacle: LocalObstacle?, val at: Long, val stale: Boolean = false)
     @Volatile private var visionNote: VisionNote? = null
 
     /**
@@ -352,12 +353,14 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     internal fun noteVisionStop(reason: String, label: String?, stale: Boolean, obstacle: LocalObstacle?): Boolean {
         if (!state.value.robotRoute.running) return false
         if (!remoteLegActive) {
-            if (!routeSettling) return false
+            // A lost image between two legs (recovery being planned, back-off): nothing to stop that the route does not
+            // already hold; 2026-12-07 09:24:02 it ended the mowing with a report instead.
+            if (!routeSettling && !stale) return false
             event("route_camera_stop_paused", tr("Camera stop while the mowing is paused: the pause goes on", "Arrêt caméra pendant la pause de la tonte : la pause continue"),
                 mapOf("label" to label, "stale" to stale))
             return true
         }
-        visionNote = VisionNote(reason, if (stale) null else label, obstacle, SystemClock.elapsedRealtime())
+        visionNote = VisionNote(reason, if (stale) null else label, obstacle, SystemClock.elapsedRealtime(), stale)
         event("route_camera_stop", reason, mapOf("label" to label, "stale" to stale, "obstacle" to obstacle?.id,
             "action" to CameraStop.action(if (stale) null else label, obstacle != null).name))
         return true
@@ -456,6 +459,18 @@ internal class RouteOrchestrator(private val host: RobotBle) {
      * ([driveBackInside]). 2026-12-06, user: "instead of showing errors about being outside the area being mowed it
      * should be auto driven until it is inside again".
      */
+    /**
+     * Straight reverse to where the robot can turn ([DriftRecovery.reverseEscape]): first with the usual chassis checks,
+     * then with the chassis allowed [RoutePlanning.EDGE_ESCAPE_TOLERANCE_M] over the zone edges ([RoutePlanning.edgeTolerant])
+     * when it already stands over one. The target and the planner its back-off is checked with; null when neither fits.
+     */
+    private fun edgeEscape(engine: MowingSimulation, physical: TrajectoryPlanner, position: Point, heading: Double,
+                           routes: TrajectoryPlanner = engine.routes): Pair<Point, TrajectoryPlanner>? {
+        DriftRecovery.reverseEscape(routes, physical, position, heading)?.let { return it to physical }
+        val tolerant = RoutePlanning.edgeTolerant(engine.map, state.value.planningObstacles)
+        return DriftRecovery.reverseEscape(routes, tolerant, position, heading)?.let { it to tolerant }
+    }
+
     private fun startOrDriveIn(start: () -> Boolean): Boolean {
         val target = offMapTarget() ?: return start()
         if (backInsideJob?.isActive == true) return false
@@ -669,13 +684,15 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             fun planFrom(from: Point) = (if (intent == RouteIntent.FOLLOW) RobotRoute.missionEdges(engine,from,requireNotNull(t.heading),physicalRoutes,
                 resume?.let { MissionResume.of(it,overlap = skipTo == null) } ?: rangeStart,returnLanes) else null).let { plan ->
                 plan to (plan?.edges ?: RobotRoute.actionEdges(engine,from,requireNotNull(t.heading),intent,physicalRoutes,returnLanes)) }
+            var startBackOffPhysical = physicalRoutes
             val (missionPlan, edges) = try { planFrom(routeStart) } catch (failure: IllegalArgumentException) {
-                // No room to turn where it stands, nose towards the edge ([DriftRecovery.reverseEscape]): planned from straight behind.
+                // No room to turn where it stands, nose towards the edge, or the chassis over the edge ([edgeEscape]):
+                // planned from straight behind.
                 val escape = if (initiallyDocked || intent != RouteIntent.FOLLOW || startBackOff != null) null
-                    else DriftRecovery.reverseEscape(engine.routes,physicalRoutes,routeStart,requireNotNull(t.heading))
+                    else edgeEscape(engine,physicalRoutes,routeStart,requireNotNull(t.heading))
                 if (escape == null) throw failure
-                startBackOff = escape
-                planFrom(escape)
+                startBackOff = escape.first; startBackOffPhysical = escape.second
+                planFrom(escape.first)
             }
             // Resume during a second pass, for example: the first remaining mowing edge gives the starting height.
             if (cutting) edges.firstNotNullOfOrNull { it.heightMm }?.let { heightMm = it }
@@ -762,7 +779,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         val text = tr("Back-off of %.0f cm into the safe surface before starting · blades OFF",
                             "Recul de %.0f cm vers la surface sûre avant le départ · lames OFF").format(from.distance(target) * 100)
                         update { it.copy(robotRoute = it.robotRoute.copy(status = text)) }
-                        safetyTests.reverseStraight(from, target, requireNotNull(t.heading), physicalRoutes, heightMm, "ROUTE", recovering = true)
+                        safetyTests.reverseStraight(from, target, requireNotNull(t.heading), startBackOffPhysical, heightMm, "ROUTE", recovering = true)
                     }
                     RouteMission(engine, cutting, intent, saved, heightMm, recharge, lowWatch, returnReserve, returnDetour, reserveWatch,
                         reserveWatchAt, t, initiallyDocked, physicalRoutes, resume, ::dockFitted, edges).run()
@@ -1943,12 +1960,12 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     rolling=engine.preview.rollingLinks) } }
                 catch (error: IllegalArgumentException) {
                     // No room to turn where it stands, nose towards the edge: straight back first, then the same recovery.
-                    val escape = DriftRecovery.reverseEscape(routesNow,physical,position,heading)
+                    val (escape, escapePhysical) = edgeEscape(engine,physical,position,heading,routesNow)
                         ?: throw IllegalStateException(tr("${drift.message}: ${error.message}", "${drift.message} : ${error.message}"))
                     event("route_reverse_escape",tr("No room to turn: straight back-off before rejoining the route", "Pas de place pour tourner : recul en ligne droite avant de rejoindre le trajet"),
                         mapOf("reason" to error.message,"x" to position.x,"y" to position.y,"heading" to heading,"toX" to escape.x,"toY" to escape.y,"meters" to escape.distance(position)))
                     routeStatus(RoutePhase.FOLLOWING,tr("No room to turn: back-off of %.0f cm · blades OFF", "Pas de place pour tourner : recul de %.0f cm · lames OFF").format(escape.distance(position)*100))
-                    safetyTests.reverseStraight(position,escape,heading,physical,heightMm,"ROUTE",recovering=true,degreesPerUnit=routeReckoning.degreesPerUnit)
+                    safetyTests.reverseStraight(position,escape,heading,escapePhysical,heightMm,"ROUTE",recovering=true,degreesPerUnit=routeReckoning.degreesPerUnit)
                     try { withContext(Dispatchers.Default) {
                         DriftRecovery.plan(routesNow,physical,pathNow,originsNow,drift.index.coerceIn(pathNow.indices),escape,heading,trail,
                             skipM=if (protection) 0.0 else driftStreak*DriftRecovery.SAME_SPOT_M,
@@ -2034,6 +2051,9 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         var lostLegRecoveries=0
         var linkStallRecoveries=0
         var cameraPauses=0
+        /** Lost-image pauses in a row without [CameraStop.STALE_PROGRESS_M] of driving between them, and where the last was. */
+        var staleStreak=0
+        var staleAt: Point?=null
         /**
          * Tracking lost by the gateway ([RouteLegLost]): start order lost in a Wi-Fi outage (return at the low
          * threshold on 10-15, 16:15:10) or gateway restarted; robot stopped by it. Same resume as after a trajectory
@@ -2041,12 +2061,25 @@ internal class RouteOrchestrator(private val host: RobotBle) {
          */
         suspend fun recoverLostLeg(lost: RouteLegLost): Int {
             if (lost.camera) {
-                check(cameraPauses < CameraStop.MAX_PAUSES) { tr("${lost.message}: ${CameraStop.MAX_PAUSES} camera pauses already done", "${lost.message} : ${CameraStop.MAX_PAUSES} pauses caméra déjà faites") }
-                cameraPauses++
+                // Lost image ([CameraStop.staleWaitMs]): its own budget, longer waits while it stays lost, given up only after
+                // [CameraStop.MAX_STALE_STREAK] in a row without progress. User 2026-12-07: "keep getting errors about the image
+                // feed, it just needs to wait longer or retry more before hard failing".
+                val settleMs = if (lost.stale) {
+                    val here = state.value.telemetry.let { t -> t.x?.let { x -> t.y?.let { y -> Point(x, y) } } }
+                    staleStreak = if (here != null && staleAt?.let { here.distance(it) >= CameraStop.STALE_PROGRESS_M } != false) 1 else staleStreak + 1
+                    staleAt = here
+                    check(staleStreak <= CameraStop.MAX_STALE_STREAK) { tr("${lost.message}: no camera image after ${CameraStop.MAX_STALE_STREAK} waits in a row", "${lost.message} : pas d'image caméra après ${CameraStop.MAX_STALE_STREAK} attentes de suite") }
+                    CameraStop.staleWaitMs(staleStreak)
+                } else {
+                    check(cameraPauses < CameraStop.MAX_PAUSES) { tr("${lost.message}: ${CameraStop.MAX_PAUSES} camera pauses already done", "${lost.message} : ${CameraStop.MAX_PAUSES} pauses caméra déjà faites") }
+                    cameraPauses++
+                    lost.settleMs
+                }
                 event("route_camera_pause",tr("Stopped by the gateway camera: resuming from the robot's real position", "Arrêt par la caméra de la passerelle : reprise depuis la position réelle du robot"),
-                    mapOf("edge" to lost.index,"count" to cameraPauses,"reason" to lost.message,"settleMs" to lost.settleMs))
-                routeStatus(RoutePhase.FOLLOWING,tr("${lost.message} · resuming in ${lost.settleMs / 1000} s", "${lost.message} · reprise dans ${lost.settleMs / 1000} s"))
-                settle { delay(lost.settleMs) }
+                    mapOf("edge" to lost.index,"count" to cameraPauses,"staleStreak" to staleStreak,"stale" to lost.stale,"reason" to lost.message,"settleMs" to settleMs))
+                routeStatus(RoutePhase.FOLLOWING,if (lost.stale) tr("Camera image lost: paused, resuming in ${settleMs / 1000} s", "Image caméra perdue : en pause, reprise dans ${settleMs / 1000} s")
+                    else tr("${lost.message} · resuming in ${settleMs / 1000} s", "${lost.message} · reprise dans ${settleMs / 1000} s"))
+                settle { delay(settleMs) }
             } else if (lost.stall) {
                 check(linkStallRecoveries < LinkStall.MAX_RESUMES) { tr("${lost.message}: ${LinkStall.MAX_RESUMES} resumes already done, link too unstable", "${lost.message} : ${LinkStall.MAX_RESUMES} reprises déjà faites, liaison trop instable") }
                 linkStallRecoveries++
