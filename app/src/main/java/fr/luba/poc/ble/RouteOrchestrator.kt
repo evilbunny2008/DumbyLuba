@@ -718,6 +718,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     "Partie du trajet : ${Math.round(r.startPercent)} % à ${Math.round(r.stopPercent)} %"),
                     mapOf("startPercent" to r.startPercent, "stopPercent" to r.stopPercent, "edge" to checkpoint.edge,
                         "endEdge" to checkpoint.activeEnd?.edge, "skippedMeters" to checkpoint.skippedMeters, "totalMeters" to checkpoint.totalMeters)) }
+                if (cutting) update { it.copy(robotRoute = it.robotRoute.copy(outside = MissionOutside.of(engine.edges, SmartResume.spans(checkpoint)))) }
                 routeCheckpoint = checkpoint; routePlan = missionPlan; routeEngineEdges = engine.edges
                 checkpointEngine = engine
                 routeTrailMission = checkpoint.startedAt

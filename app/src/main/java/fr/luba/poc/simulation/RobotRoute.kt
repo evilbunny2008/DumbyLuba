@@ -25,6 +25,8 @@ data class RobotRouteUi(
     val running: Boolean = false, val started: Boolean = false,
     val status: String = tr("BLE route not started", "Trajet BLE non démarré"), val index: Int = 0,
     val count: Int = 0, val planned: List<Point> = emptyList(), val trail: List<Point> = emptyList(),
+    /** Cutting of the prepared route outside this run (part of the route, done before a resume), greyed ([MissionOutside]). */
+    val outside: List<List<Point>> = emptyList(),
     /**
      * Mowing: share of the cutting metres already mowed over the whole mission (resumes included), 1 once the stripes
      * are finished. null for a route without cutting (recharge, survey, move): progress then follows the edges.

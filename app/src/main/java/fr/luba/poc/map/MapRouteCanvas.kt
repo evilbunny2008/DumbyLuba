@@ -184,6 +184,8 @@ Canvas(
         drawLuba(o, scale, s.heading, simWheels)
     }
     if (showingRobotRoute) {
+        // Cutting outside this run (part of the route, done before a resume): greyed as on the preview ([MissionOutside]).
+        state.robotRoute.outside.forEach { drawLeftOut(path(it, false), bandStroke, screenUnit, colors) }
         // To do: planned route in white (like the preview); done: green robot trace.
         drawPath(path(state.robotRoute.planned, false), colors.LinePass.copy(alpha = 0.9f), style = screenStroke(1.25f))
         // Real trace: soft halo under a sharp line, readable on the bright lawn.
@@ -199,12 +201,7 @@ Canvas(
         // Part of the route only ([RangePreview]): the cutting left out greyed, start and stop marked there.
         val part = range?.takeIf { sim.state == null && !showingRobotRoute }?.let { RangePreview.of(route.cuttingPaths, it) }
         if (part != null) {
-            val greyed = colors.Background.copy(alpha = 0.78f)
-            (part.before + part.after).forEach { piece ->
-                drawPath(path(piece, false), greyed, style = bandStroke)
-                drawPath(path(piece, false), colors.TextTertiary, style = Stroke(1.25f * screenUnit, cap = StrokeCap.Round, join = StrokeJoin.Round,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f * screenUnit, 4f * screenUnit))))
-            }
+            (part.before + part.after).forEach { piece -> drawLeftOut(path(piece, false), bandStroke, screenUnit, colors) }
             drawRouteStart(screen(part.start), camera.zoom.toFloat(), camera.rotation.toFloat(), label = tr("Start ${part.startPercent} %", "Départ ${part.startPercent} %"))
             if (part.stopPercent < 100) drawRouteStart(screen(part.stop), camera.zoom.toFloat(), camera.rotation.toFloat(),
                 label = tr("Stop ${part.stopPercent} %", "Arrêt ${part.stopPercent} %"), purple = colors.Danger)

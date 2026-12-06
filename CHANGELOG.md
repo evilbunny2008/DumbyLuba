@@ -3137,3 +3137,15 @@ Version 1.39.5: restart the robot from the app.
   while frames are still waiting (`LegEnv.pendingWrites`), keepalives and error queries wait up to 600 ms
   (`LegRunner.LINK_BACKLOG_LATE_MS`) so the latest move goes first (moves already replace each other in the queue). The
   leg failure report adds `movesSent` and `deferredFrames`.
+
+## 1.39.6
+- Gateway route legs carry the pilot's time. 2026-12-06 evening: every gateway leg stalled (robot error -2804 "control
+  delayed", "refused to turn", back-offs from nothing) while the joystick and the pilot-driven back-offs worked, even with
+  every move written in ~85 ms. The gateway phone's clock was 1.4 s behind the pilot's (no SIM; Android leaves drift under
+  2 s alone) and the robot keeps the pilot's time; setting the gateway's clock to the pilot's got the robot moving at once.
+  The pilot now puts its clock in its pings (8 bytes; an older pilot's empty ping still works) and the gateway stamps the
+  commands it builds with it (`PilotClock`, `Clock.commandNow`, the fastest ping of the last 10 s).
+- Live map of a part of the route. User: "I told the mower to do 42% to 100% of the current area and it still shows the
+  route for the whole area" — the mowing did start at 42 %, but the cutting left out was greyed only before the start.
+  While the robot mows, the cutting outside the run (part of the route, done before a resume) stays greyed
+  (`MissionOutside`).
