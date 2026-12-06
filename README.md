@@ -105,7 +105,7 @@ The app UI is available in English and French: it follows the phone language, or
 ## Added in this fork
 
 Features in this fork that the [original repository](https://github.com/cleborgne-pro/DumbyLuba) (1.19.0) does not
-have, as of 1.35.0. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG.md) from 1.19.1 on.
+have, as of 1.39.10. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG.md) from 1.19.1 on.
 
 **Robot models**
 - **Yuka mini (`Yuka-MN…`) with full control**: routes, mowing and joystick, not read-only.
@@ -127,10 +127,20 @@ have, as of 1.35.0. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG
     the number of pivots, shown in the route summary.
   - The links between runs are rolling curves checked against the chassis; a pivot on the spot is the last resort.
   - Up to 10 perimeter loops (were 4).
+  - Resumes, recoveries, obstacle bypasses and missed bits are joined by rolling curves too, approximate start points
+    being preferred to pivots.
+- **Seek weeds** route mode, for sparse weeds on gravel: a quick scout with 2.5 m between passes while the gateway's
+  camera maps the plants sticking up, then a short cut over each weed the scout did not already drive over, up to 3
+  rounds, then home. Blades on throughout.
+- **Turns on a forward arc** while mowing (the robot drives forward and turns at once) instead of pivoting on the spot,
+  which skids on slopes. No room ahead, or near the base: a pivot as before.
+- **Transit inside the zones being mowed mows**: a link that stays entirely inside them keeps the blades running.
+- **Adjacent zones planned as one area**: passes run across the shared edge instead of turning at the common border.
 - **Rolling U-turns: maximum cost** (setting): how much longer a rolling U-turn may be than a pivot before the planner
   falls back to pivots.
 - **Part of the route**: mow only from x % to y % of the prepared route. The robot goes there blades off, mows that
-  part, then returns to base. The preview greys out the parts left out, with start and stop markers.
+  part, then returns to base. The preview, the Route preview page and the live map during the mowing grey out the
+  parts left out, with start and stop markers.
 - **Task settings remembered per area**: selecting a zone, or a set of zones, brings back the mode, spacing, direction,
   borders, U-turns, speed and height last used there. The recharge thresholds stay shared.
 - **Turn clearance in front of obstacles** (setting, 1.2 m by default): rows end short of a mapped obstacle, so the
@@ -139,6 +149,18 @@ have, as of 1.35.0. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG
 - **Outer margin** can be set with no border loop.
 
 **Mowing that carries on by itself**
+- **Passing faults resume by themselves**: after a camera image loss, a link cut or a GATT timeout, the mowing waits for
+  the link to settle and the robot to stand still, then resumes from the saved progress (up to 3 tries in 3 minutes,
+  and 5 resumes in a row without 2 m of mowing). Their stop notification is held meanwhile and dropped once the mowing
+  runs again; it is only posted if the resume gives up.
+- **Camera stops pause instead of ending the mowing**: an object the camera places on the ground is bypassed like a
+  contact, a person or animal is waited for 10 s, a lost image 5 s, then the route resumes from where the robot stands.
+- **Driven back into its area**: a start or resume with the robot beyond its zones first drives it, blades off, 40 cm
+  inside; with the chassis sticking out of the zone, it backs into the safe surface along its trail; nose to the edge
+  with no room to turn, it reverses straight to the nearest spot where it can turn (up to 2 m). The same straight
+  back-off is used when a recovery during the mowing finds no room to turn.
+- **A resume the current map refuses** (the map was corrected since the mowing started) says so, and how to restart the
+  same zones from the progress reached with "Part of the route".
 - **Pause button** on the mowing bar: the robot and blades stop, and the link and progress are kept.
 - **Resume after a lift** (optional):
   - Once the robot is level, still and unlocked on its buttons (within 30 minutes), the mowing resumes, and the lifted
@@ -233,6 +255,12 @@ have, as of 1.35.0. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG
 - **The gateway stays reachable** after a Wi-Fi access point switch and on Android 17.
 - **Gateway battery current** ("81 % +0.39A") on the gateway and on the pilot.
 - **Flat-ground reference** accepts a gateway phone mounted at any tilt.
+- **The gateway stamps the robot's commands with the pilot's clock**: a gateway phone with no SIM drifts, and the robot
+  dropped every command more than about a second behind the pilot's time (-2804 "control delayed").
+- **Slow Bluetooth link**: while frames are waiting to be written, keepalives and error queries wait so the latest move
+  goes first, as the joystick does.
+- **Laundry cart model** (watch only): a second detector trained on the robot's own frames logs what it takes for the
+  cart during drives, to measure it before anything steers on it.
 - **The gateway keeps its own Wi-Fi log**, with the access point it is on and each roam between access points, and
   records what the robot received at the start of each tracking.
 
@@ -252,7 +280,10 @@ have, as of 1.35.0. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG
 - **Washing spot**: save where the robot is hosed down, then send it there by itself, blades stopped.
 - **Front gate stops**: "Front gate (inside)" and "Outside the gate" are saved the same way (Manual control → Front
   gate). The robot drives there blades stopped, and on arrival the phone notifies you to open the gate, with sound
-  every time, even outside mowing. Shown as amber markers on the map.
+  every time, even outside mowing. Shown as amber markers on the map. A mowing, return or resume going through the gate
+  stops at the stop on its side and waits for "Gate open" (notification button or a prompt over any screen).
+- **Restart the robot** (Service → Maintenance), connected and idle, after a confirmation: what cleared a robot stuck
+  refusing every move. Never the factory reset.
 - **"I am supervising the robot" lasts 5 minutes** after the last joystick input, shared by every manual control screen.
 - **On-screen STOP keeps the link**, so the robot can be resumed at once.
 - **Joystick down to 5 % battery** (was 30 %), to drive the robot home by hand.
@@ -476,7 +507,7 @@ Screenshots generated by the app's Robolectric tests, on the test reference map 
 | 🔗 | [**Bluetooth connection**](docs/features/bluetooth-connection.md) | scanning, connection, link loss, link kept in the background, advanced settings |
 | 👤 | [**Mammotion account**](docs/features/mammotion-account.md) | optional: map and status through the cloud, camera, native return to base, firmware update |
 | 🗺️ | [**Map**](docs/features/map.md) | read over Bluetooth or through the Mammotion account, local cache, zones, no-go zones, passages, base and manual accesses, last known position, map sheet (background, layers, legend), local corrections, border types (open lawn, curb, wall, danger), DumbyLuba zones and passages recorded by driving |
-| 🧭 | [**Local planning**](docs/features/mowing-preparation.md) | Zigzag, Optimized, Checkerboard, Zamboni and Spiral (experimental, from the edge or from the centre) modes; border laps; decreasing-height passes; continuous mowing; start from the point nearest the robot or a start point saved per zone; chassis checked on every translation and every pivot |
+| 🧭 | [**Local planning**](docs/features/mowing-preparation.md) | Zigzag, Optimized, Checkerboard, Zamboni and Spiral (experimental, from the edge or from the centre), Sweep and Seek weeds modes; border laps; decreasing-height passes; continuous mowing; start from the point nearest the robot or a start point saved per zone; chassis checked on every translation and every pivot |
 | 🎬 | [**Simulation**](docs/features/simulation.md) | animated route up to ×300 with battery, returns to base, recharges and resumes |
 | 🤖 | [**App-driven mowing**](docs/features/real-mowing.md) | route tracking over BLE, cutting height, recharge during mowing, working hours, docking through the official return |
 | ⏯️ | [**Resume of an interrupted task**](docs/features/mowing-resume.md) | mowing, blades-stopped run, survey, border, test or move to a point, after a STOP, a link loss or an app restart; Unblock, Resume further on |
@@ -487,7 +518,7 @@ Screenshots generated by the app's Robolectric tests, on the test reference map 
 | 🛑 | [**Safety**](docs/features/safety.md) | global STOP, continuous guards, lift detection, decoded error codes, command cutoff test |
 | 🔔 | [**Local alerts**](docs/features/notifications.md) | robot stuck or lifted, battery, lost link or RTK, rain |
 | 🌧️ | [**Rain and weather**](docs/features/rain-and-weather.md) | RainViewer radar and Open-Meteo forecast around the garden |
-| 📷 | [**Robot camera**](docs/features/camera.md) | live video, photo of the obstacle after a contact |
+| 📷 | [**Robot camera**](docs/features/camera.md) | live video, photo of the obstacle after a contact; obstacle watch on the gateway that stops, bypasses or waits during automatic drives |
 | 📶 | [**Signal surveys and terrain**](docs/features/signal-surveys-and-terrain.md) | Wi-Fi, RTK, Bluetooth, mobile and GNSS heatmaps; estimated terrain; 3D view; history |
 | 🧪 | [**Tests and diagnostics**](docs/features/tests-and-diagnostics.md) | Bluetooth campaign, telemetry, sensors and perception, blades and height, navigation test, border following with validated borders, mowing a zone painted with your finger |
 | 📝 | [**Logs and local data**](docs/features/logs-and-data.md) | JSONL logs, ZIP export, what is stored on the phone |

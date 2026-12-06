@@ -3138,7 +3138,7 @@ Version 1.39.5: restart the robot from the app.
   (`LegRunner.LINK_BACKLOG_LATE_MS`) so the latest move goes first (moves already replace each other in the queue). The
   leg failure report adds `movesSent` and `deferredFrames`.
 
-## 1.39.6
+Version 1.39.6: gateway route legs carry the pilot's time; the live map greys the cutting left out of a part of the route.
 - Gateway route legs carry the pilot's time. 2026-12-06 evening: every gateway leg stalled (robot error -2804 "control
   delayed", "refused to turn", back-offs from nothing) while the joystick and the pilot-driven back-offs worked, even with
   every move written in ~85 ms. The gateway phone's clock was 1.4 s behind the pilot's (no SIM; Android leaves drift under
@@ -3150,12 +3150,12 @@ Version 1.39.5: restart the robot from the app.
   While the robot mows, the cutting outside the run (part of the route, done before a resume) stays greyed
   (`MissionOutside`).
 
-## 1.39.7
+Version 1.39.7: the Route preview page shows the part of the route chosen.
 - "Route preview" page of a part of the route. User: "I selected 78% to 100%" — the page still drew the whole route. It now
   greys the cutting left out, marks "Start 78 %" (and the stop below 100 %), and says how many metres of cutting the part
   holds; time, recharges and distance stay those of the whole route, as the note says.
 
-## 1.39.8
+Version 1.39.8: a resume refused by today's map says what to do.
 - Resume refused by today's map. 2026-12-06: after a map correction saved since the 77–100 % mowing started, every
   resume failed with "Chassis collision during the turn at segment 1 (-0.99 m, 33.81 m)" and nothing more. User:
   "wouldn't that be a better error message text than the current one?" — the error now says the route planned at the
@@ -3163,7 +3163,7 @@ Version 1.39.5: restart the robot from the app.
   with "Part of the route" from the progress reached (97 % here) to 100 % (`RoutePlanning.stalePlan`); the check's own
   text stays in brackets.
 
-## 1.39.9
+Version 1.39.9: a start or resume with the chassis outside the zone backs it in first.
 - Start or resume with the chassis sticking out of the zone. 2026-12-06 at 22:25: after a trajectory exit near (-0.9,
   16.8), the recovery back-off was cut short by a gateway Wi-Fi drop and the route stopped on a stale position; every
   resume was then refused ("Link unreachable … No safe local link") until the user drove the robot 1 m into the zone.
@@ -3172,7 +3172,7 @@ Version 1.39.5: restart the robot from the app.
   straight behind, checked on the map — the same back-off as a recovery during the route) and plans from there
   (`DriftRecovery.startBackOff`, event `route_start_back_off`).
 
-## 1.39.10
+Version 1.39.10: straight back-off when there is no room to turn at the edge; no stop notification when the mowing resumes by itself.
 - No room to turn at the edge. 2026-12-06 at 23:24:42 the robot coasted 0.5 m on towards the edge of Back yard, nose
   out, chassis still inside but no room to pivot: the recovery and every resume failed ("Link unreachable: Back yard →
   Back yard") until the user drove it back in. User: "the mower keeps going outside the area it's mowing and that ends
