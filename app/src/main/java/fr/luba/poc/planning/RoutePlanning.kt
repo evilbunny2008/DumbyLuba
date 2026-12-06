@@ -207,7 +207,7 @@ object RoutePlanning {
             // The resume replays the stripes planned at the start: an obstacle added or changed since then can cross them
             // (2026-11-29: clothes line pole saved after the interruption, "Route outside the safe surface").
             val changed = changedSince(registered, checkpoint.startedAt)
-            if (changed.isEmpty()) throw e
+            if (changed.isEmpty()) throw IllegalArgumentException(stalePlan(checkpoint, e.message), e)
             throw IllegalArgumentException(tr("${changed.joinToString { it.label.ifBlank { it.kind.label.lowercase() } }}: obstacle added or changed since this mowing started, and its planned stripes cross it. Start a new mowing (its plan goes around the obstacle), or remove the obstacle to resume.",
                 "${changed.joinToString { it.label.ifBlank { it.kind.label.lowercase() } }} : obstacle ajouté ou modifié depuis le début de cette tonte, et ses bandes prévues le traversent. Lancez une nouvelle tonte (son plan le contourne), ou supprimez l'obstacle pour reprendre."), e)
         }
@@ -265,6 +265,19 @@ object RoutePlanning {
      * (station or current position) are explicit; no optimisation on read.
      * A missing link invalidates the whole mission, without a fallback direct segment.
      */
+    /**
+     * Resume refused by a check on today's map (2026-12-06: "Chassis collision during the turn at segment 1", the same on
+     * every try, after a map correction saved since the mowing started). User: "wouldn't that be a better error message
+     * text than the current one?" — the way out (a new mowing of the part left) instead of the check alone.
+     */
+    internal fun stalePlan(checkpoint: MissionCheckpoint, detail: String?): String {
+        val from = (checkpoint.progress * 100).toInt().coerceIn(0, 99)
+        return tr("The route planned when this mowing started no longer fits the current map${detail?.let { " ($it)" } ?: ""}, so resuming fails every time. " +
+            "Start a new mowing of the same zones with \"Part of the route\" set to $from % to 100 %: it is planned again on the current map.",
+            "Le trajet prévu au début de cette tonte ne passe plus sur la carte actuelle${detail?.let { " ($it)" } ?: ""}, la reprise échoue donc à chaque fois. " +
+            "Lancez une nouvelle tonte des mêmes zones avec « Partie du trajet » de $from % à 100 % : elle est planifiée à nouveau sur la carte actuelle.")
+    }
+
     fun assemble(paths: List<List<Point>>,
         between: (Point,Point,Double?,Double?) -> List<Point>?,
         start: Point? = null, startHeading: Double? = null,

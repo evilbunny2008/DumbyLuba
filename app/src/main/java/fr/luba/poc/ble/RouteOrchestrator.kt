@@ -642,7 +642,10 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val physicalRoutes = RoutePlanning.physical(engine.map, state.value.planningObstacles,
                 recordedBoundary = !engine.map.source.contains("DÉMONSTRATION", true))
             routePhysicalRoutes = physicalRoutes
-            val routeStart = if (initiallyDocked) engine.baseApproach else Point(requireNotNull(t.x),requireNotNull(t.y))
+            // Chassis sticking out of the safe surface away from the base: backed off into it first, the route planned from there.
+            var startBackOff = if (initiallyDocked || intent != RouteIntent.FOLLOW) null else DriftRecovery.startBackOff(physicalRoutes,
+                Point(requireNotNull(t.x),requireNotNull(t.y)), requireNotNull(t.heading), state.value.robotRoute.trail.takeLast(400))
+            val routeStart = if (initiallyDocked) engine.baseApproach else startBackOff ?: Point(requireNotNull(t.x),requireNotNull(t.y))
             // Resume from the base (after a recharge): order of the remainder that minimises the transit ([SmartResume]).
             val smartResume = if (savedResume != null && skipTo == null && initiallyDocked) runCatching {
                 val dockHeading = (engine.dockEntryHeading + 180.0) % 360.0
@@ -663,9 +666,17 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 event("obstacle_dock_margin", tr("Obstacle margin reduced near the docking corridor", "Marge d'obstacle réduite près du couloir d'accostage"), mapOf("id" to o.id, "x" to o.x, "y" to o.y,
                     "radiusM" to o.radiusM, "marginM" to o.marginM, "savedMarginM" to state.value.obstacles.firstOrNull { it.id == o.id }?.marginM))
             }
-            val missionPlan = if (intent == RouteIntent.FOLLOW) RobotRoute.missionEdges(engine,routeStart,requireNotNull(t.heading),physicalRoutes,
-                resume?.let { MissionResume.of(it,overlap = skipTo == null) } ?: rangeStart,returnLanes) else null
-            val edges = missionPlan?.edges ?: RobotRoute.actionEdges(engine,routeStart,requireNotNull(t.heading),intent,physicalRoutes,returnLanes)
+            fun planFrom(from: Point) = (if (intent == RouteIntent.FOLLOW) RobotRoute.missionEdges(engine,from,requireNotNull(t.heading),physicalRoutes,
+                resume?.let { MissionResume.of(it,overlap = skipTo == null) } ?: rangeStart,returnLanes) else null).let { plan ->
+                plan to (plan?.edges ?: RobotRoute.actionEdges(engine,from,requireNotNull(t.heading),intent,physicalRoutes,returnLanes)) }
+            val (missionPlan, edges) = try { planFrom(routeStart) } catch (failure: IllegalArgumentException) {
+                // No room to turn where it stands, nose towards the edge ([DriftRecovery.reverseEscape]): planned from straight behind.
+                val escape = if (initiallyDocked || intent != RouteIntent.FOLLOW || startBackOff != null) null
+                    else DriftRecovery.reverseEscape(engine.routes,physicalRoutes,routeStart,requireNotNull(t.heading))
+                if (escape == null) throw failure
+                startBackOff = escape
+                planFrom(escape)
+            }
             // Resume during a second pass, for example: the first remaining mowing edge gives the starting height.
             if (cutting) edges.firstNotNullOfOrNull { it.heightMm }?.let { heightMm = it }
             state.value.cutHeights.requireHeight(heightMm)
@@ -744,6 +755,15 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             workWindowEnding = false
             routeJob = host.viewModelScope.launch {
                 try {
+                    startBackOff?.let { target ->
+                        val from = Point(requireNotNull(t.x), requireNotNull(t.y))
+                        event("route_start_back_off", tr("Robot partly outside the safe surface: back-off before starting", "Robot en partie hors de la surface sûre : recul avant le départ"),
+                            mapOf("x" to from.x, "y" to from.y, "toX" to target.x, "toY" to target.y, "meters" to from.distance(target)))
+                        val text = tr("Back-off of %.0f cm into the safe surface before starting · blades OFF",
+                            "Recul de %.0f cm vers la surface sûre avant le départ · lames OFF").format(from.distance(target) * 100)
+                        update { it.copy(robotRoute = it.robotRoute.copy(status = text)) }
+                        safetyTests.reverseStraight(from, target, requireNotNull(t.heading), physicalRoutes, heightMm, "ROUTE", recovering = true)
+                    }
                     RouteMission(engine, cutting, intent, saved, heightMm, recharge, lowWatch, returnReserve, returnDetour, reserveWatch,
                         reserveWatchAt, t, initiallyDocked, physicalRoutes, resume, ::dockFitted, edges).run()
                     seekNext?.let { next -> seekNext = null; startSeekVisits(next, cutting, heightMm) }
@@ -1921,7 +1941,21 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     skipM=if (protection) 0.0 else driftStreak*DriftRecovery.SAME_SPOT_M,
                     obstacles=dockFitted(state.value.obstacles+presumedObstacles+discovered).map { Point(it.x,it.y) },
                     rolling=engine.preview.rollingLinks) } }
-                catch (error: IllegalArgumentException) { throw IllegalStateException(tr("${drift.message}: ${error.message}", "${drift.message} : ${error.message}")) }
+                catch (error: IllegalArgumentException) {
+                    // No room to turn where it stands, nose towards the edge: straight back first, then the same recovery.
+                    val escape = DriftRecovery.reverseEscape(routesNow,physical,position,heading)
+                        ?: throw IllegalStateException(tr("${drift.message}: ${error.message}", "${drift.message} : ${error.message}"))
+                    event("route_reverse_escape",tr("No room to turn: straight back-off before rejoining the route", "Pas de place pour tourner : recul en ligne droite avant de rejoindre le trajet"),
+                        mapOf("reason" to error.message,"x" to position.x,"y" to position.y,"heading" to heading,"toX" to escape.x,"toY" to escape.y,"meters" to escape.distance(position)))
+                    routeStatus(RoutePhase.FOLLOWING,tr("No room to turn: back-off of %.0f cm · blades OFF", "Pas de place pour tourner : recul de %.0f cm · lames OFF").format(escape.distance(position)*100))
+                    safetyTests.reverseStraight(position,escape,heading,physical,heightMm,"ROUTE",recovering=true,degreesPerUnit=routeReckoning.degreesPerUnit)
+                    try { withContext(Dispatchers.Default) {
+                        DriftRecovery.plan(routesNow,physical,pathNow,originsNow,drift.index.coerceIn(pathNow.indices),escape,heading,trail,
+                            skipM=if (protection) 0.0 else driftStreak*DriftRecovery.SAME_SPOT_M,
+                            obstacles=dockFitted(state.value.obstacles+presumedObstacles+discovered).map { Point(it.x,it.y) },
+                            rolling=engine.preview.rollingLinks) } }
+                    catch (again: IllegalArgumentException) { throw IllegalStateException(tr("${drift.message}: ${again.message}", "${drift.message} : ${again.message}")) }
+                }
             event("route_drift_recovery",tr("Trajectory exit recovered: back-off then link to the route", "Sortie de trajectoire rattrapée : recul puis raccord au trajet"),mapOf("reason" to drift.message,
                 "edge" to drift.index,"x" to position.x,"y" to position.y,"heading" to heading,"count" to driftRecoveries,"streak" to driftStreak,
                 "backOffM" to plan.backOff?.distance(position),"rejoinM" to plan.rejoinMeters,"skippedCuttingM" to plan.skippedCuttingMeters,

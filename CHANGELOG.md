@@ -3154,3 +3154,34 @@ Version 1.39.5: restart the robot from the app.
 - "Route preview" page of a part of the route. User: "I selected 78% to 100%" — the page still drew the whole route. It now
   greys the cutting left out, marks "Start 78 %" (and the stop below 100 %), and says how many metres of cutting the part
   holds; time, recharges and distance stay those of the whole route, as the note says.
+
+## 1.39.8
+- Resume refused by today's map. 2026-12-06: after a map correction saved since the 77–100 % mowing started, every
+  resume failed with "Chassis collision during the turn at segment 1 (-0.99 m, 33.81 m)" and nothing more. User:
+  "wouldn't that be a better error message text than the current one?" — the error now says the route planned at the
+  start no longer fits the current map, that resuming fails every time, and to start a new mowing of the same zones
+  with "Part of the route" from the progress reached (97 % here) to 100 % (`RoutePlanning.stalePlan`); the check's own
+  text stays in brackets.
+
+## 1.39.9
+- Start or resume with the chassis sticking out of the zone. 2026-12-06 at 22:25: after a trajectory exit near (-0.9,
+  16.8), the recovery back-off was cut short by a gateway Wi-Fi drop and the route stopped on a stale position; every
+  resume was then refused ("Link unreachable … No safe local link") until the user drove the robot 1 m into the zone.
+  User: "instead of the app moving the mower itself I had hard errors until I manually drove it into the area". A
+  mowing started away from the base now backs the robot into the safe surface first (along its trail, otherwise
+  straight behind, checked on the map — the same back-off as a recovery during the route) and plans from there
+  (`DriftRecovery.startBackOff`, event `route_start_back_off`).
+
+## 1.39.10
+- No room to turn at the edge. 2026-12-06 at 23:24:42 the robot coasted 0.5 m on towards the edge of Back yard, nose
+  out, chassis still inside but no room to pivot: the recovery and every resume failed ("Link unreachable: Back yard →
+  Back yard") until the user drove it back in. User: "the mower keeps going outside the area it's mowing and that ends
+  in hard failures until I manually move it back in the area". The escape only drove ahead or pivoted; the recovery
+  during the route and a start or resume away from the base now back straight off (heading unchanged, chassis checked)
+  to the nearest point where the robot may turn, up to 2 m, and plan from there (`DriftRecovery.reverseEscape`, event
+  `route_reverse_escape`).
+- Stop notifications while the mowing resumes by itself. User: "the app is still triggering critical failure
+  notifications when it's paused and succeeds when it retries" (23:21:30: camera feed lost for 99.6 s, critical
+  notification, mowing resumed on its own 9 s later). "Stopped by the gateway camera" and "Unexpected stop" raised
+  during a mowing are held 20 s, longer while an automatic resume is waiting, then dropped if the mowing runs again
+  (event `alert_dropped`) and posted otherwise.

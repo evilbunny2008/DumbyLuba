@@ -152,6 +152,41 @@ object DriftRecovery {
         return out
     }
 
+    /**
+     * Back-off before a start or resume away from the base with the chassis sticking out of the safe surface, null when it
+     * is inside (or no back-off brings it back). 2026-12-06 at 22:25: a trajectory exit near (-0.9, 16.8), the recovery
+     * back-off cut short by a gateway Wi-Fi drop, then every resume refused ("Link unreachable … No safe local link")
+     * until the user drove the robot 1 m into the zone. Same back-off as a recovery during the route: along the trail
+     * ([starts]), otherwise straight behind, checked on the map ([mapStarts]).
+     */
+    fun startBackOff(physical: TrajectoryPlanner, position: Point, headingDegrees: Double, trail: List<Point>): Point? {
+        if (bodyInside(physical, position, headingDegrees)) return null
+        return starts(physical, position, headingDegrees, trail).filterNotNull().firstOrNull() ?: mapStarts(physical, position, headingDegrees).firstOrNull()
+    }
+
+    /** Straight back-offs tried by [reverseEscape], nearest first. */
+    val REVERSE_ESCAPE_M = listOf(0.2, 0.3, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
+
+    /**
+     * Straight reverse, heading unchanged, to the nearest point where the robot may pivot with the margins ([routes]),
+     * the chassis clear all the way ([physical]); null when none. The escape of [fr.luba.poc.simulation.RobotRoute.escapePoint]
+     * only drives ahead or pivots first: 2026-12-06 at 23:24:42 the robot coasted 0.5 m on over the edge of Back yard, nose
+     * out, no room to pivot, and both the recovery and every resume failed ("Link unreachable: Back yard → Back yard")
+     * until the user drove it back in. User: "the mower keeps going outside the area it's mowing and that ends in hard
+     * failures until I manually move it back in the area".
+     */
+    fun reverseEscape(routes: TrajectoryPlanner, physical: TrajectoryPlanner, position: Point, headingDegrees: Double): Point? {
+        val rad = Math.toRadians(headingDegrees)
+        val from = RobotPose(position, headingDegrees)
+        for (d in REVERSE_ESCAPE_M) {
+            val q = Point(position.x - d * cos(rad), position.y - d * sin(rad))
+            // Blocked behind at this distance: blocked further back too.
+            if (physical.motionCollision(from, RobotPose(q, headingDegrees)) != null && !physical.leavesStraight(position, q, headingDegrees)) return null
+            if (routes.safe(q, q) && routes.supportsPivot(q)) return q
+        }
+        return null
+    }
+
     /** Straight back-off off the trail: the chassis must be back inside within this distance. */
     const val MAP_BACK_OFF_CLEAR_M = 0.5
 
