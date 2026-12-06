@@ -105,7 +105,7 @@ The app UI is available in English and French: it follows the phone language, or
 ## Added in this fork
 
 Features in this fork that the [original repository](https://github.com/cleborgne-pro/DumbyLuba) (1.19.0) does not
-have, as of 1.39.10. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG.md) from 1.19.1 on.
+have, as of 1.39.12. Bug fixes are not listed here: see the [CHANGELOG](CHANGELOG.md) from 1.19.1 on.
 
 **Robot models**
 - **Yuka mini (`Yuka-MN…`) with full control**: routes, mowing and joystick, not read-only.
@@ -153,14 +153,17 @@ have, as of 1.39.10. Bug fixes are not listed here: see the [CHANGELOG](CHANGELO
 **Mowing that carries on by itself**
 - **Passing faults resume by themselves**: after a camera image loss, a link cut or a GATT timeout, the mowing waits for
   the link to settle and the robot to stand still, then resumes from the saved progress (up to 3 tries in 3 minutes,
-  and 5 resumes in a row without 2 m of mowing). Their stop notification is held meanwhile and dropped once the mowing
-  runs again; it is only posted if the resume gives up.
+  and 5 resumes in a row without 2 m of mowing). Their stop notification and the mowing report are held meanwhile and
+  dropped once the mowing runs again; they are only posted if the resume gives up.
 - **Camera stops pause instead of ending the mowing**: an object the camera places on the ground is bypassed like a
-  contact, a person or animal is waited for 10 s, a lost image 5 s, then the route resumes from where the robot stands.
+  contact, a person or animal is waited for 10 s, then the route resumes from where the robot stands. A lost camera
+  image pauses for 5 s, then 10, 20 and 30 s if it keeps coming back, and only gives up after 8 in a row without 2 m of
+  progress.
 - **Driven back into its area**: a start or resume with the robot beyond its zones first drives it, blades off, 40 cm
   inside; with the chassis sticking out of the zone, it backs into the safe surface along its trail; nose to the edge
   with no room to turn, it reverses straight to the nearest spot where it can turn (up to 2 m). The same straight
-  back-off is used when a recovery during the mowing finds no room to turn.
+  back-off is used when a recovery during the mowing finds no room to turn. A back-off that leaves the chassis up to
+  30 cm over the edge still resumes, instead of failing as outside the area.
 - **A resume the current map refuses** (the map was corrected since the mowing started) says so, and how to restart the
   same zones from the progress reached with "Part of the route".
 - **Pause button** on the mowing bar: the robot and blades stop, and the link and progress are kept.
@@ -181,7 +184,10 @@ have, as of 1.39.10. Bug fixes are not listed here: see the [CHANGELOG](CHANGELO
 - **Blades up to speed before moving**: each cutting stretch waits until the blades are confirmed spinning. On the map,
   the trail is drawn differently where the blades were off (transits).
 - **Low-battery return follows the robot**: the gateway re-checks the return reserve as the robot moves, instead of once
-  per leg.
+  per leg. The drive back is priced at the blades-off drain (a quarter of the mowing drain), so far from the base the
+  robot no longer turns back well above the low threshold.
+- **No stop at zone borders on the way**: the safety check of the chassis ahead follows the planned route through a
+  bend or a narrow neck between zones, instead of only projecting it straight ahead.
 
 **Charging station**
 - **Recharge uses the official Mammotion return** from wherever the robot is, as the Mammotion app does. The local route

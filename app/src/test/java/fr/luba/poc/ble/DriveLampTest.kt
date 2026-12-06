@@ -7,7 +7,7 @@ import org.junit.Test
 
 /** 2026-12-02 21:30 AEDT, after dark with the lamp off: the map sync drove the robot into the garden cart. */
 class DriveLampTest {
-    private val lat = -29.654; private val lon = 150.831
+    private val lat = -33.87; private val lon = 151.21 // Sydney, a generic AEDT location
     private val cart = 1_796_207_427_000L          // 2026-12-02 21:30:27 AEDT
     private val noon = cart - 9 * 3_600_000L        // 12:30 AEDT
 
