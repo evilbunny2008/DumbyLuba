@@ -159,12 +159,20 @@ class RobotBleManuelTest {
         bench.advance(1000)
         bench.sim.idleState = 13
         bench.advance(1000)
+        // 2026-12-06: nobody supervising (robot driven over adb): no pop-up, status line only.
+        fr.luba.poc.manual.SupervisionLease.shared.set(false)
+        bench.ble.beginManualGesture()
+        assertFalse(bench.ble.manualInput(300, 0))
+        assertEquals("Unsupervised refusal: no pop-up", null, bench.state.manualError)
+        assertTrue("${bench.state.manualStatus}", bench.state.manualStatus.contains("Pilotage refusé"))
+        fr.luba.poc.manual.SupervisionLease.shared.set(true)
         bench.ble.beginManualGesture()
         assertFalse(bench.ble.manualInput(300, 0))
         val error = bench.state.manualError
         assertTrue("$error", error != null && error.contains("Pilotage refusé"))
         bench.ble.acknowledgeManualError()
         assertEquals(null, bench.state.manualError)
+        fr.luba.poc.manual.SupervisionLease.shared.set(false)
     }
 
     /**

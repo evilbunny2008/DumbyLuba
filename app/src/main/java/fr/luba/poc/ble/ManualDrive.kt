@@ -198,7 +198,8 @@ internal class ManualDrive(private val host: RobotBle) {
         catch (error: Exception) {
             val reason = tr("Blades stopped: ${error.message}", "Lames arrêtées : ${error.message}")
             mowJob = null
-            if (state.value.manualActive) manualInterrupted(reason) else { stopMowSession(reason); manualFault(reason) }
+            // Blades only ever turn under supervision: their stop pops up even after the 30 s idle unticked it.
+            if (state.value.manualActive) manualInterrupted(reason) else { stopMowSession(reason); manualFault(reason, always = true) }
         }
     }
 
@@ -333,7 +334,7 @@ internal class ManualDrive(private val host: RobotBle) {
     }
 
     /** Joystick stopped by a fault: pop-up over the joysticks, the status note below them being out of sight (2026-12-01). */
-    fun manualFault(reason: String) { if (supervised()) update { it.copy(manualError = it.manualError ?: reason) } }
+    fun manualFault(reason: String, always: Boolean = false) { if (always || supervised()) update { it.copy(manualError = it.manualError ?: reason) } }
 
     /**
      * Someone is at the joysticks ("I am supervising the robot" ticked, [SupervisionLease]). Otherwise a refusal or a stop

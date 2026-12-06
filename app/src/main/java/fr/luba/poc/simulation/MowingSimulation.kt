@@ -40,6 +40,9 @@ data class SimState(val position: Point, val battery: Double, val phase: SimPhas
 
 /** Deterministic local engine. No link with RobotBle or the commands. */
 class MowingSimulation private constructor(val routes: TrajectoryPlanner, val base: Point, val preview: Preview, val map: RobotMap, val config: SimConfig, prepared: MowingSimulation?, bladeZones: List<List<Point>>?, onPreparationProgress:(String)->Unit = {}) {
+    /** Around the base the blades stay off in transit ([BladeContinuity]): the dock exit and the approach to it. */
+    val bladeBase: Pair<Point, Double> get() = base to maxOf(routes.baseSafety?.third ?: 0.0, config.baseApproachMeters + 0.5)
+
     /** [bladeZones]: zones where the links keep the blades running; by default the zones requested by the preview
      * ([Preview.zoneIds]) in [map]. */
     constructor(routes: TrajectoryPlanner, base: Point, preview: Preview, map: RobotMap, config: SimConfig,
@@ -95,7 +98,7 @@ class MowingSimulation private constructor(val routes: TrajectoryPlanner, val ba
             }
             // Survey: blades never running, links unchanged.
             val blades=if(preview.mode.isSurvey) mission.map { it.cutting } else BladeContinuity.legs(mission,
-                bladeZones ?: map.shapes.filter { it.kind==ShapeKind.ZONE && it.id in preview.zoneIds }.map { it.points })
+                bladeZones ?: map.shapes.filter { it.kind==ShapeKind.ZONE && it.id in preview.zoneIds }.map { it.points }, bladeBase)
             // Height passes: each cutting path carries the height of its pass, and so does the link preceding it
             // (height change while stopped, before entering it).
             val legHeights=if(preview.pathHeights.isEmpty()) List(mission.size) { null } else {

@@ -29,6 +29,13 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
          * each turning at most [STROKE_DEGREES], the rotation always the same way. Never a rotation without travel.
          */
         /** Under 25°: the stroke ends on the heading measured after it began, the command lag adds a few degrees. */
+        /**
+         * Multi-point turns used by the route tracking. Off since 2026-12-06 15:08: on the front gravel the strokes
+         * overshot their 22° (70–90° per stroke, heading known about once a second), swung back and forth round the
+         * target for 30 s, and their own travel tripped the 60 cm pivot slide check; the restarts then left the narrow
+         * strip's safe corridor. To be tested stroke by stroke on the robot before being switched back on.
+         */
+        const val ROCKING_ENABLED = false
         const val STROKE_DEGREES = 22.0
         const val ROCK_RADIUS_M = 0.35
         /** A stroke also ends after this much travel (the robot turning less than expected). */

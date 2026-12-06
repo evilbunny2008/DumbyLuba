@@ -797,7 +797,12 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         val routeSlideMeter = PivotSlideMeter()
         // Main route, repaired after a discovered obstacle: edges, the original edge of each one
         // (-1: bypass), navigation for the rest (discovered exclusions included).
-        var routeEdges = edges
+        /** Zones being mowed and the base safety circle: transit inside them keeps the blades running ([BladeContinuity.links]). */
+        private val bladeZones = engine.map.shapes.filter { it.kind==ShapeKind.ZONE && it.id in engine.preview.zoneIds }.map { it.points }
+        private val bladeBase = engine.bladeBase
+        private fun withTransitBlades(path: List<SimEdge>) = if (!cutting || engine.preview.mode.isSurvey) path else BladeContinuity.links(path,bladeZones,bladeBase)
+        var routeEdges = withTransitBlades(edges)
+            set(value) { field = withTransitBlades(value) }
         var routeOrigins: List<Int>? = null
         var missionRoutes = engine.routes
         val discovered = mutableListOf<LocalObstacle>()
@@ -939,7 +944,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             // Slip map re-read on every range: pivots already measured during the mission are used right away.
             // Mowing ranges turn by strokes rather than pivots in place ([PathFollower.rocking]); the transits to and from the
             // station keep their pivots (strokes drifted into the base safety zone).
-            val follower=PathFollower(path,from,to,finalArrivalM).also { it.slide = difficulties.slideVelocity(); routeReckoning.slide = it.slide; it.rocking = blades }
+            val follower=PathFollower(path,from,to,finalArrivalM).also { it.slide = difficulties.slideVelocity(); routeReckoning.slide = it.slide; it.rocking = blades && PathFollower.ROCKING_ENABLED }
             // First motion command of the range: rotation started progressively from standstill ([TurnStart]).
             var motionStart=-1L
             val pivotStall=PivotStall()
@@ -1204,7 +1209,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         calibration.saved(), knownObstacles(), sampling = shown && signalSurveys.surveyContours.isNotEmpty(), baseZone = routeBaseZone,
                         slideField = difficulties.slideFor(path), speedCaps = speedCaps.of(path).take(LegSpec.MAX_SPEED_CAPS),
                         fixedHeight = ModelSupport.fixedCutHeight(state.value.selected?.name), gentleStart = gentleStartNext,
-                        returnCost = if (watchBattery) returnCost() else null, rocking = true).fitted {
+                        returnCost = if (watchBattery) returnCost() else null, rocking = PathFollower.ROCKING_ENABLED).fitted {
                         event("gateway_speed_caps_dropped", tr("Speed limits too large for the gateway: set speed everywhere", "Limites de vitesse trop volumineuses pour la passerelle : vitesse réglée partout")) }
                     // Obstacle list too long for one frame: tracked from here rather than a send that would cut the link.
                     if (spec.encode().size > LegFrames.MAX_PAYLOAD) {
@@ -1879,7 +1884,9 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             }
             routeEdges=plan.edges; routeOrigins=plan.origins
             update { it.copy(robotRoute=it.robotRoute.withPlan(plan.edges)) }
-            routeStatus(RoutePhase.FOLLOWING,tr("Resuming after trajectory exit · %.1f m link with blades OFF", "Reprise après sortie de trajectoire · raccord de %.1f m lames OFF").format(plan.rejoinMeters))
+            routeStatus(RoutePhase.FOLLOWING,if (routeEdges.takeWhile { it.escape || !it.cutting }.any { it.bladesOn && cutting })
+                tr("Resuming after trajectory exit · %.1f m link, mowing inside the zone", "Reprise après sortie de trajectoire · raccord de %.1f m, tonte dans la zone").format(plan.rejoinMeters)
+                else tr("Resuming after trajectory exit · %.1f m link with blades OFF", "Reprise après sortie de trajectoire · raccord de %.1f m lames OFF").format(plan.rejoinMeters))
             return 0
         }
         var protectionPauses=0
