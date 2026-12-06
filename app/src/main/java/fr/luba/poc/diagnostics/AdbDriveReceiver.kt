@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.lifecycle.ViewModelProvider
+import fr.luba.poc.Clock
 import fr.luba.poc.ble.RobotBle
 import fr.luba.poc.camera.CameraController
 import fr.luba.poc.manual.Joystick
@@ -52,7 +53,7 @@ class AdbDriveReceiver : BroadcastReceiver() {
             val result = runCatching {
                 when (intent.action) {
                     DRIVE -> drive(robot, intent)
-                    SNAP -> snap(context, robot, intent.getStringExtra("name") ?: System.currentTimeMillis().toString())
+                    SNAP -> snap(context, robot, intent.getStringExtra("name") ?: Clock.now().toString())
                     STATUS -> pose(robot)
                     else -> "unknown action ${intent.action}"
                 }
@@ -70,10 +71,10 @@ class AdbDriveReceiver : BroadcastReceiver() {
         // Screen axes: pushing the stick up is negative; here positive [forward] drives forward, positive [turn] turns left.
         val (linear, angular) = Joystick.dualCommand(-forward, -turn, speed)
         robot.beginManualGesture()
-        val end = System.currentTimeMillis() + ms
+        val end = Clock.elapsed() + ms
         var accepted = true
         try {
-            while (System.currentTimeMillis() < end) {
+            while (Clock.elapsed() < end) {
                 if (!robot.manualInput(linear, angular)) { accepted = false; break }
                 delay(TICK_MS)
             }
@@ -90,7 +91,7 @@ class AdbDriveReceiver : BroadcastReceiver() {
         withContext(Dispatchers.IO) {
             val dir = File(context.getExternalFilesDir(null), "captures").apply { mkdirs() }
             File(dir, "$safe.jpg").writeBytes(shot.jpeg)
-            File(dir, "index.csv").appendText("$safe,${System.currentTimeMillis()},$pose\n")
+            File(dir, "index.csv").appendText("$safe,${Clock.now()},$pose\n")
         }
         return "saved $safe.jpg ${shot.jpeg.size} B $pose"
     }

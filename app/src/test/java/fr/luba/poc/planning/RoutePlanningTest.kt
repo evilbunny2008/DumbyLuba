@@ -93,12 +93,20 @@ class RoutePlanningTest {
             val engine=MowingSimulation(routes,Point(2.0,2.0),plan,input.map,SimConfig())
             val mission=RoutePlanning.assemble(plan.cuttingPaths,routes::between)!!
             // Continuous blades in the zone (zigzag, checkerboard); survey: blades always stopped.
-            val blades=if(mode.isSurvey) mission.map { it.cutting } else BladeContinuity.legs(mission,input.map.shapes.filter { it.kind==ShapeKind.ZONE && it.id in plan.zoneIds }.map { it.points })
+            val blades=if(mode.isSurvey) mission.map { it.cutting } else BladeContinuity.legs(mission,input.map.shapes.filter { it.kind==ShapeKind.ZONE && it.id in plan.zoneIds }.map { it.points },engine.bladeBase)
             val assembled=mission.flatMapIndexed { i,leg -> leg.path.zipWithNext().filter { (a,b) -> a.distance(b)>1e-8 }
                     .map { (a,b) -> SimEdge(a,b,leg.cutting,bladesOn=blades[i]) } }
             assertEquals(mode.toString(),assembled,engine.edges)
             if(mode.isSurvey) assertTrue(engine.edges.none { !it.cutting && it.bladesOn })
-            else assertTrue(mode.toString(),engine.edges.zipWithNext().none { (a,b) -> a.bladesOn && !b.bladesOn })
+            else {
+                // Blades only stop on a link that comes near the base (dock exit and approach, 2026-12-06).
+                val (station,radius)=engine.bladeBase
+                val edges=engine.edges
+                edges.indices.filter { it>0 && edges[it-1].bladesOn && !edges[it].bladesOn }.forEach { start ->
+                    val run=edges.drop(start).takeWhile { !it.bladesOn }
+                    assertTrue(mode.toString(),run.any { it.a.distance(station)<radius || it.b.distance(station)<radius })
+                }
+            }
             val real=RobotRoute.edges(engine,Point(3.0,3.0),0.0)
             val offset=real.indexOf(engine.edges.first())
             assertEquals(engine.edges,real.subList(offset,offset+engine.edges.size))
@@ -115,7 +123,7 @@ class RoutePlanningTest {
         // The evaluation additionally includes the departure/return at the planning reference point.
         // The player separately adds the station-specific approach and reversing.
         val mission=plan.report.selected.mission.drop(1).dropLast(1)
-        val blades=BladeContinuity.legs(mission,input.map.shapes.filter { it.kind==ShapeKind.ZONE && it.id in plan.preview.zoneIds }.map { it.points })
+        val blades=BladeContinuity.legs(mission,input.map.shapes.filter { it.kind==ShapeKind.ZONE && it.id in plan.preview.zoneIds }.map { it.points },engine.bladeBase)
         val internal=mission.flatMapIndexed { i,leg -> leg.path.zipWithNext().filter { (a,b) -> a.distance(b)>1e-8 }
                 .map { (a,b) -> SimEdge(a,b,leg.cutting,bladesOn=blades[i]) } }
         assertEquals(internal,engine.edges)

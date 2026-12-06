@@ -3075,3 +3075,18 @@ Version 1.39.0: laundry cart model on the gateway, watch only: it logs what it s
 - Watch only: while the watch is armed, frames scoring 0.6 or more are saved with score, box and robot pose in
   `files/vision_cart` (`GatewayVision.cart`), counted on the gateway card ("Cart model (watch only)"), to measure on real
   mowing how often it fires on the cart and on anything else before it may steer. Gateway only. Test: `CartDetectorTest`.
+
+Version 1.39.1: transit inside the zones being mowed mows; multi-point turns switched off after a loop on the front gravel.
+- 2026-12-06 15:07, "Seek weeds" on the front gravel, user: "it seems stuck in a loop as it's pivoting backward and
+  forward". The multi-point turn of 1.38.0 overshot each 22° stroke (70–90°, heading known about once a second) and
+  swung round its target for 30 s; the strokes' own travel then tripped the 60 cm pivot slide check, and each restart
+  left the narrow strip's safe corridor within seconds. Rocking off (`PathFollower.ROCKING_ENABLED`, pivots as before
+  1.38.0) until the strokes are measured on the robot.
+- 2026-12-06, user: "when it's in the area being mowed even in transit it should mow". `BladeContinuity`: any transit
+  lying entirely inside the zones being mowed keeps the blades running: start → first pass, pass → pass, between
+  touching zones, and the links built during the mowing (trajectory exit recovery, obstacle repair, resume:
+  `BladeContinuity.links`, applied to every route the orchestrator follows). A run partly outside stays off as a whole;
+  off near the base (safety circle, or the approach distance + 0.5 m: `MowingSimulation.bladeBase`), for escapes,
+  back-offs and surveys. Tests: `BladeContinuityTest`, `RoutePlanningTest`.
+- "Manual control stopped" after the 30 s blades-on idle still pops up (it unticks the supervision just before);
+  `RobotBleManuelTest` covers the unsupervised refusal without pop-up. `AdbDriveReceiver` times from `Clock`.
