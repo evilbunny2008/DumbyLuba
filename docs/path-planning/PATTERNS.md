@@ -51,7 +51,8 @@ enum class CoverageMode { LINES, CHECKERBOARD, TOUR, SURVEY_GRID, OPTIMIZED,
     ZAMBONI("Zamboni", "Zamboni"), SPIRAL("Spiral", "Spirale") }   // appended: persisted by name
 val CoverageMode.usesOrientation: Boolean   // LINES, ZAMBONI, CHECKERBOARD
 
-enum class OrientationMode(en, fr, enHint, frHint) {                // new file map/Orientation.kt
+enum class OrientationMode(private val en: String, private val fr: String,   // new file map/Orientation.kt
+                            private val enHint: String, private val frHint: String) {
     AUTOMATIC("Automatic", "Automatique"),
     EACH_SESSION("Change every session", "Changer à chaque séance"),
     MANUAL("Manual", "Manuelle") }
