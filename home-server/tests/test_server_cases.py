@@ -21,6 +21,7 @@ import threading
 import time
 import unittest
 from unittest import mock
+from urllib.parse import urljoin
 
 from test_server import server, snapshot
 
@@ -594,9 +595,10 @@ class WebPageTest(LiveServer):
     def test_scripts_referenced_by_the_page_exist(self):
         page = (WEB / "index.html").read_text()
         sources = re.findall(r'<script[^>]*\bsrc="([^"]+)"', page)
-        self.assertEqual(sources, ["/relay-map.js", "/app.js"])
+        self.assertEqual(sources, ["relay-map.js", "app.js"])
         for src in sources:
-            self.assertEqual(self.call("GET", src)[0], 200)
+            # Relative to the page, served at "/", as the browser resolves it.
+            self.assertEqual(self.call("GET", urljoin("/", src))[0], 200)
 
     def test_routes_called_by_the_page_exist_with_the_same_method(self):
         script = (WEB / "app.js").read_text()

@@ -1,4 +1,5 @@
 pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+@Suppress("UnstableApiUsage") // Gradle marks this standard block @Incubating; the IDE warns on every use
 dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
 rootProject.name = "DumbyLuba"
 include(":app")
