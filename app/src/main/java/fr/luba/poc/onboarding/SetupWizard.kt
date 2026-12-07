@@ -38,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Where the app goes once the assistant is closed. */
 enum class WizardExit { HOME, DEMO_MAP, SETUP_CHECK }
@@ -208,7 +209,7 @@ private fun GatewayPhonePage(onBack: () -> Unit, onDone: () -> Unit) {
         while (true) {
             exempt = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
             dnd = SilenceKeeper.policyGranted(context)
-            delay(2_000)
+            delay(2_000.milliseconds)
         }
     }
     BackRow(onBack)

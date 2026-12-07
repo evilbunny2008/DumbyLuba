@@ -16,6 +16,7 @@ import fr.luba.poc.obstacles.*
 import fr.luba.poc.proto.LubaMsgProto.LubaMsg
 import fr.luba.poc.protocol.*
 import fr.luba.poc.simulation.*
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -116,7 +117,7 @@ internal class NativeMowingMonitor(private val host: RobotBle) {
         if (mowJob?.isActive == true) return
         mowJob = host.viewModelScope.launch {
             while (state.value.mowing.active) {
-                delay(250)
+                delay(250.milliseconds)
                 if (mowPathTransfer != null && SystemClock.elapsedRealtime() > mowPathDeadline) {
                     mowPathTransfer = null
                     update { it.copy(mowing = it.mowing.copy(pathStatus = tr("Route reading timed out — route not confirmed", "Lecture du parcours expirée — trajet non confirmé"))) }

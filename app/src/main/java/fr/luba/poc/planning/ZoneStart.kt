@@ -58,7 +58,7 @@ object ZoneStart {
 
     /** Storage format: one line per zone, `id|x|y`. Unreadable lines are ignored. */
     fun encode(saved: Map<Long, Point>): String =
-        saved.entries.sortedBy { it.key }.joinToString("\n") { (id, p) -> "$id|${p.x}|${p.y}" }
+        saved.entries.sortedBy { it.key }.joinToString("\n") { [id, p] -> "$id|${p.x}|${p.y}" }
 
     fun decode(text: String?): Map<Long, Point> = text.orEmpty().lineSequence().mapNotNull { line ->
         val parts = line.split('|')

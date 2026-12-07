@@ -15,6 +15,7 @@ import fr.luba.poc.simulation.BaseStore
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -101,7 +102,7 @@ class RelayService : Service() {
                 // Keep only the latest observation during a network outage.
                 pending = null
             }
-            delay(3000)
+            delay(3000.milliseconds)
         }
     }
 

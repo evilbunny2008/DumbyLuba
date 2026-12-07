@@ -16,6 +16,7 @@ import fr.luba.poc.ble.RobotUi
 import fr.luba.poc.camera.LiveCamera
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.ui.components.OnLeaveScreen
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 /**
@@ -93,7 +94,7 @@ fun rememberManualDrive(robot: RobotBle, state: RobotUi): ManualDrive {
     val until = SupervisionLease.shared.until
     LaunchedEffect(until) {
         val left = SupervisionLease.shared.remainingMs()
-        if (left > 0) delay(left)
+        if (left > 0) delay(left.milliseconds)
         SupervisionLease.shared.expireIfLapsed()
     }
     val enabled = drive.confirmed && state.ready && !state.mowing.active && !state.navTest.running &&
@@ -101,7 +102,7 @@ fun rememberManualDrive(robot: RobotBle, state: RobotUi): ManualDrive {
     // Published after the composition (no state write while composing); the joysticks recompose with it.
     SideEffect { drive.enabled = enabled }
     val speed = drive.speedPercent
-    LaunchedEffect(speed) { delay(300); ManualSpeed.save(prefs, speed) }
+    LaunchedEffect(speed) { delay(300.milliseconds); ManualSpeed.save(prefs, speed) }
     OnLeaveScreen(robot) { robot.stopManual(tr("Left manual control", "Sortie du pilotage manuel")) }
     val held = drive.held
     LaunchedEffect(held, enabled) {
@@ -109,7 +110,7 @@ fun rememberManualDrive(robot: RobotBle, state: RobotUi): ManualDrive {
             try {
                 while (!drive.rejected) {
                     if (!drive.sendInput()) { drive.rejected = true; break }
-                    delay(100)
+                    delay(100.milliseconds)
                 }
             } finally { robot.stopManual(tr("Control interrupted / joysticks released", "Pilotage interrompu / joysticks relâchés"), keepBlades = true) }
         } else robot.stopManual(tr("Joysticks inactive", "Joysticks inactifs"), keepBlades = true)

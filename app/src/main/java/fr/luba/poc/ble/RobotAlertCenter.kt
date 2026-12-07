@@ -36,6 +36,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.time.LocalTime
 import java.util.Date
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -128,9 +129,9 @@ internal class RobotAlertCenter(private val host: RobotBle) {
         synchronized(heldAlerts) {
             heldAlerts.remove(kind)?.cancel()
             heldAlerts[kind] = host.viewModelScope.launch {
-                delay(STOP_ALERT_HOLD_MS)
+                delay(STOP_ALERT_HOLD_MS.milliseconds)
                 val until = SystemClock.elapsedRealtime() + TransientResume.WINDOW_MS
-                while (state.value.autoResumeStatus.isNotBlank() && SystemClock.elapsedRealtime() < until) delay(1_000)
+                while (state.value.autoResumeStatus.isNotBlank() && SystemClock.elapsedRealtime() < until) delay(1_000.milliseconds)
                 synchronized(heldAlerts) { heldAlerts.remove(kind) }
                 if (state.value.robotRoute.running) event("alert_dropped", tr("Stop alert not notified: the mowing resumed by itself (${kind.title})",
                     "Alerte d'arrêt non notifiée : la tonte a repris seule (${kind.title})"), mapOf("kind" to kind.name, "detail" to detail))
@@ -384,7 +385,7 @@ internal class RobotAlertCenter(private val host: RobotBle) {
         host.event("alert_link_stop_deferred", tr("Stop on a link failure: alert only if the link is not back in ${LINK_GRACE_MS / 1000} s",
             "Arrêt sur panne de liaison : alerte seulement si la liaison n'est pas revenue en ${LINK_GRACE_MS / 1000} s"), mapOf("reason" to reason))
         linkStopCheck = host.viewModelScope.launch {
-            delay(LINK_GRACE_MS)
+            delay(LINK_GRACE_MS.milliseconds)
             // A mowing waiting for its automatic resume ([fr.luba.poc.simulation.TransientResume]) alerts only if that fails.
             if (!state.value.ready && state.value.autoResumeStatus.isBlank()) alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, reason)
         }

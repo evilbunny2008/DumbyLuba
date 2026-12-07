@@ -71,6 +71,7 @@ import fr.luba.poc.weather.robotGeo
 import kotlin.coroutines.resume
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Pages of the Service tab; the key is kept in the saved state. [parent]: page the back action returns to
@@ -479,7 +480,7 @@ private fun EventHealthGroup(robot: RobotBle) {
                 robot.eventHealth { if (continuation.isActive) continuation.resume(it) }
             }
             health = next
-            delay(30_000)
+            delay(30_000.milliseconds)
         }
     }
     val current = health ?: return

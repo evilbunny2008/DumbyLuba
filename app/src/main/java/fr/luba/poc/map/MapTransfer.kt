@@ -322,7 +322,7 @@ class MapTransfer(private val syncType: Int = 2, initialStation: MapStation? = n
     }
 
     fun snapshot(): RobotMap {
-        val shapes = frames.mapNotNull { (h, fs) -> val first = fs.values.first(); if (fs.size != first.totalFrame) null else MapShape(h, first.type, fs.toSortedMap().values.flatMap { it.dataCoupleList }.map { Point(it.x.toDouble(), it.y.toDouble()) }, first.nameTime.name) }
+        val shapes = frames.mapNotNull { [h, fs] -> val first = fs.values.first(); if (fs.size != first.totalFrame) null else MapShape(h, first.type, fs.toSortedMap().values.flatMap { it.dataCoupleList }.map { Point(it.x.toDouble(), it.y.toDouble()) }, first.nameTime.name) }
         val uninterpreted = shapes.filter { it.kind == ShapeKind.UNKNOWN }.map { it.type }.distinct().sorted()
         val empty = withoutBoundary.count { it.value == EMPTY }
         val done = rootsComplete && abandoned.isEmpty() && empty == 0 && hashList.all(::done)

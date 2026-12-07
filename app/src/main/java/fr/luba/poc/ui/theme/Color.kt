@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.luminance
  * app: signature green, light backgrounds, white cards, status accents (orange/red) reserved for
  * alerts.
  */
+@Suppress("PropertyName") // palette tokens named like colour constants (Color.Red), as upstream; renaming touches ~870 uses
 @Immutable
 data class LubaColors(
     // Brand green: primary actions, selections, battery gauges.

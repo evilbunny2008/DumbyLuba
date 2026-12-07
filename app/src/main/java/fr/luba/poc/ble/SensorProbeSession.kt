@@ -19,6 +19,7 @@ import java.io.BufferedInputStream
 import java.io.DataInputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -76,7 +77,7 @@ internal class SensorProbeSession(private val host: RobotBle) {
      * `todev_set_dds2zmq`, then listens on its port 5555 over ZMTP on the local Wi-Fi. Disabled when the capture stops.
      */
     fun setSensorProbeZmq(on: Boolean) {
-        if (!on) { stopSensorProbeZmq(sendOff = true); return }
+        if (!on) { stopSensorProbeZmq(); return }
         if (gatt == null || !sensorProbe.isRunning || sensorProbe.zmq.enabled) return
         host.send(commands.networkInfo(), "PROBE_NETWORK_INFO")
         host.send(commands.perceptionZmq(true), "PROBE_ZMQ_ON")
@@ -86,12 +87,12 @@ internal class SensorProbeSession(private val host: RobotBle) {
         zmqJob = host.viewModelScope.launch { listenPerceptionZmq() }
     }
 
-    private fun stopSensorProbeZmq(sendOff: Boolean) {
+    private fun stopSensorProbeZmq() {
         val z = sensorProbe.zmq
         if (!z.enabled) return
         zmqJob?.cancel(); zmqJob = null
         runCatching { zmqSocket?.close() }; zmqSocket = null
-        if (sendOff && gatt != null) host.send(commands.perceptionZmq(false), "PROBE_ZMQ_OFF")
+        if (gatt != null) host.send(commands.perceptionZmq(false), "PROBE_ZMQ_OFF")
         zmqUpdate { it.copy(enabled = false, status = tr("Bridge disabled · ${it.messages} message(s) received", "Pont désactivé · ${it.messages} message(s) reçus")) }
         event("sensor_probe_zmq", tr("ZMQ perception bridge disabled: ${z.messages} message(s), ${z.bytes} bytes", "Pont perception ZMQ désactivé : ${z.messages} message(s), ${z.bytes} octets"),
             mapOf("robotIp" to z.robotIp, "peer" to z.peer, "messages" to z.messages, "bytes" to z.bytes,
@@ -109,7 +110,7 @@ internal class SensorProbeSession(private val host: RobotBle) {
                 event("sensor_probe_zmq", tr("ZMQ bridge: robot IP not received within 20 s", "Pont ZMQ : IP du robot non reçue en 20 s")); return
             }
             if (elapsed > asked * 5_000L && gatt != null) { asked++; host.send(commands.networkInfo(), "PROBE_NETWORK_INFO") }
-            delay(300)
+            delay(300.milliseconds)
             ip = sensorProbe.zmq.robotIp
         }
         if (ip == null) return
@@ -161,7 +162,7 @@ internal class SensorProbeSession(private val host: RobotBle) {
                     zmqUpdate { it.copy(status = tr("Port $PERCEPTION_ZMQ_PORT of $ip unreachable after 3 min: $reason", "Port $PERCEPTION_ZMQ_PORT de $ip injoignable après 3 min : $reason")) }
                     event("sensor_probe_zmq", tr("ZMQ bridge abandoned after $attempt attempts: $reason", "Pont ZMQ abandonné après $attempt essais : $reason")); return
                 }
-                delay(3_000)
+                delay(3_000.milliseconds)
             }
         }
     }
@@ -182,7 +183,7 @@ internal class SensorProbeSession(private val host: RobotBle) {
 
     fun stopSensorProbe() {
         if (!sensorProbe.isRunning) return
-        stopSensorProbeZmq(sendOff = true)
+        stopSensorProbeZmq()
         if (sensorProbe.debugEnabled && gatt != null) host.send(commands.debugEnable(false), "PROBE_DEBUG_OFF")
         sensorProbe.debugEnabled = false
         sensorProbe.stop()

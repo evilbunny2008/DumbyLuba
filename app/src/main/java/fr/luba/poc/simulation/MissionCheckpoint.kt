@@ -345,7 +345,7 @@ object PreviewJson {
         .put("pathHeights", JSONArray(p.pathHeights)).put("cutHeights", JSONArray(p.cutHeights))
         .put("zonePhases", JSONArray().also { a -> p.zonePhases.forEach { a.put(it) } }).put("zoneModes", JSONArray(p.zoneModes.map { it.name }))
         .put("pathZoneIds", JSONArray(p.pathZoneIds)).put("zoneReorderedCells", JSONArray(p.zoneReorderedCells))
-        .put("outwardPaths", JSONArray().also { a -> p.outwardPaths.toSortedMap().forEach { (chain, before) ->
+        .put("outwardPaths", JSONArray().also { a -> p.outwardPaths.toSortedMap().forEach { [chain, before] ->
             a.put(JSONObject().put("chain", chain).put("before", JSONArray(before.sorted()))) } })
         .put("rollingLinks", p.rollingLinks)
 
@@ -378,7 +378,7 @@ object PreviewJson {
                 o.getInt("chain") to (0 until before.length()).map { before.getInt(it) }.toSet() } } }.getOrNull().orEmpty()
             p.copy(pathZoneIds = pathZoneIds.takeIf { it.size == p.cuttingPaths.size }.orEmpty(),
                 zoneReorderedCells = reordered.takeIf { it.size == p.zoneModes.size }.orEmpty(),
-                outwardPaths = outward.takeIf { o -> o.all { (chain, before) -> chain in 0 until count && before.all { it in 0 until count } } }.orEmpty(),
+                outwardPaths = outward.takeIf { o -> o.all { [chain, before] -> chain in 0 until count && before.all { it in 0 until count } } }.orEmpty(),
                 // Missing from an older save: the links it was prepared with.
                 rollingLinks = j.optBoolean("rollingLinks", false))
         }

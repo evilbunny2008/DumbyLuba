@@ -149,7 +149,7 @@ Canvas(
     stationPoint?.let { p ->
         val o = screen(p)
         drawStation(o, scale, stationHeading,
-            null, colors.Ink, mapBase?.approachDistanceM ?: 1.5, (1.5/camera.zoom).toFloat())
+            colors.Ink, mapBase?.approachDistanceM ?: 1.5)
         if (stationNeedsBadge(scale, screenUnit)) drawStationBadge(o, screenUnit, colors.Ink, colors.OnInk)
     }
     // Washing spot ([WashSpot]): blue disc ringed in white, a constant size on screen.

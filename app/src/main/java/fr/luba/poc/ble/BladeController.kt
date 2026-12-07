@@ -16,6 +16,7 @@ import fr.luba.poc.obstacles.*
 import fr.luba.poc.protocol.*
 import fr.luba.poc.simulation.*
 import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -152,7 +153,7 @@ internal class BladeController(private val host: RobotBle) {
                     // Re-send if the mode is not (or no longer) active: same command, blades still OFF.
                     if (now - modeAt >= 2000) { heightModeSent = true; host.send(commands.manualMow(1, 0, mm), "BLADE_HEIGHT_MODE $mm mm"); modeAt = now }
                 }
-                delay(200)
+                delay(200.milliseconds)
             }
         } catch (cancel: CancellationException) { throw cancel }
         catch (error: Exception) { failure = error.message ?: tr("Height adjustment error", "Erreur réglage hauteur") }
@@ -166,7 +167,7 @@ internal class BladeController(private val host: RobotBle) {
             while (SystemClock.elapsedRealtime() < watchEnd && state.value.ready && !closing) {
                 if (failure == null) HeightSequence.departed(state.value.telemetry, mm, exitWall)?.let { reverted = it }
                 if (reverted != null) break
-                delay(200)
+                delay(200.milliseconds)
             }
         }
         if (heightTestId != id) return
@@ -235,7 +236,7 @@ internal class BladeController(private val host: RobotBle) {
             host.send(commands.manualMow(mainCtrl = 1, cutKnifeCtrl = 0, heightMm = heightMm), "BLADE_MODE_ON")
             val modeDeadline = SystemClock.elapsedRealtime() + 2000
             while (SystemClock.elapsedRealtime() < modeDeadline) {
-                delay(200)
+                delay(200.milliseconds)
                 check(log.healthy && state.value.ready && !closing) { tr("BLE / log unavailable", "BLE / journal indisponible") }
                 if (state.value.telemetry.robotState == 20) { bladeModeObserved = true; break }
             }
@@ -251,7 +252,7 @@ internal class BladeController(private val host: RobotBle) {
                 check((state.value.telemetry.battery ?: 0) > 30) { tr("Battery ≤30 %", "Batterie ≤30 %") }
                 if (useKnifeControl) host.send(commands.knifeControl(true), "BLADES_ON_ALT_KNIFE")
                 else host.send(commands.manualMow(mainCtrl = 1, cutKnifeCtrl = 1, heightMm = heightMm), "BLADES_ON_KEEPALIVE")
-                delay(500)
+                delay(500.milliseconds)
             }
             stopBladeTest(tr("Maximum software duration reached", "Durée maximale logicielle atteinte"))
         } catch (cancel: CancellationException) { throw cancel }
@@ -290,7 +291,7 @@ internal class BladeController(private val host: RobotBle) {
         host.send(commands.stop(), "BLADE_TEST_ZERO linear=0 angular=0")
         val connection = gatt
         host.viewModelScope.launch {
-            delay(5000)
+            delay(5000.milliseconds)
             if (gatt === connection && bladeOffPending && bladeOffGeneration == generation) {
                 if (bladeTestId.isNotBlank()) recordBladeResult("OFF_UNCONFIRMED", tr("No fresh OFF state within 5 s after the command", "Pas d’état OFF frais après la commande dans les 5 s"))
                 update { it.copy(bladeStatus = tr("Blade stop not confirmed; use the physical stop", "Arrêt lames non confirmé ; utiliser l’arrêt physique")) }
@@ -360,10 +361,10 @@ internal class BladeController(private val host: RobotBle) {
                     setBladeHeight(mm, HeightSequence.timeoutMs(from, mm))
                     val id = heightTestId
                     if (heightTarget != mm || id.isBlank()) { failure = state.value.bladeStatus; break }
-                    while (heightTarget != null && heightTestId == id) delay(200)
+                    while (heightTarget != null && heightTestId == id) delay(200.milliseconds)
                     val result = state.value.bladeResults.lastOrNull { it.id == id }
                     if (result?.outcome != "REPORTED") { failure = tr("Step ${index+1}: ${result?.detail ?: "no result"}", "Étape ${index+1} : ${result?.detail ?: "résultat absent"}"); break }
-                    if (index < targets.size - 1) delay(1500)
+                    if (index < targets.size - 1) delay(1500.milliseconds)
                 }
                 val elapsed = SystemClock.elapsedRealtime() - began
                 val outcome = if (failure == null) "PASS" else "FAILED"

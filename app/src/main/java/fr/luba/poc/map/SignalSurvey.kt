@@ -77,7 +77,7 @@ object SignalCoverage {
     }
     private fun radioCells(samples: List<SignalSample>, signal: SurveySignal): List<SignalCell> = samples
         .filter { it.value(signal) != null }.groupBy { floor(it.point.x).toInt() to floor(it.point.y).toInt() }
-        .map { (key, values) -> SignalCell(Point(key.first+0.5,key.second+0.5),values.map { requireNotNull(it.value(signal)) }.average(),values.size) }
+        .map { [key, values] -> SignalCell(Point(key.first+0.5,key.second+0.5),values.map { requireNotNull(it.value(signal)) }.average(),values.size) }
     /** Deterministic fictional model, for simulation only; never radio readings. */
     fun simulated(point: Point, base: Point, elapsedSeconds: Double, heading: Double? = null): SignalSample {
         val distance = point.distance(base)

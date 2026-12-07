@@ -60,6 +60,7 @@ import fr.luba.poc.i18n.tr
 import fr.luba.poc.ui.theme.Dimens
 import fr.luba.poc.ui.theme.EyebrowStyle
 import fr.luba.poc.ui.theme.MammotionColors
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 /** Positioning quality shown as in the Mammotion app (Fix / Float / Single / None). */
@@ -167,7 +168,7 @@ fun rememberGatewayBattery(): Pair<Int, Boolean>? {
     val latest by GatewayHealthStore.latest.collectAsState()
     // Stale frame with no new reception: re-evaluated every 10 s (compared with the current time, never with the last tick's,
     // older than the frame that just arrived).
-    val tick by produceState(0) { while (true) { delay(10_000); value = value + 1 } }
+    val tick by produceState(0) { while (true) { delay(10_000.milliseconds); value = value + 1 } }
     return latest?.takeIf { tick >= 0 && it.fresh() && it.health.batteryPercent in 0..100 }?.let { it.health.batteryPercent to it.health.charging }
 }
 

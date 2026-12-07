@@ -256,6 +256,7 @@ fun LiveCameraButton(modifier: Modifier = Modifier, enabled: Boolean = true) {
  * [large]: full width (manual control, with a hide button); otherwise a thumbnail of [width].
  * On the map, use [LiveCameraWindow] (movable and resizable thumbnail).
  */
+@Suppress("SameParameterValue") // large = false (thumbnail) is the default, used by LiveCameraViewTest
 @Composable
 fun LiveCameraView(modifier: Modifier = Modifier, large: Boolean = false, width: Dp = 168.dp, button: Boolean = large) {
     if (!liveCameraShown(button, large, modifier)) return

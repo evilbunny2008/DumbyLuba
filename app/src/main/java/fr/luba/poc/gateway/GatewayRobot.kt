@@ -32,6 +32,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Event handed to the pilot: safety stop written by the gateway while it was away (log `gateway_emergency_stop`). */
 const val EMERGENCY_STOP_EVENT = "emergency_stop"
@@ -525,7 +526,7 @@ class GatewayRobot(
         override fun purge() = synchronized(lock) { purgeOwnLocked() }
         override fun pendingWrites(): Int = synchronized(lock) { queue.size }
         override fun onWritten(listener: ((label: String, at: Long) -> Unit)?) { ownWritten = listener }
-        override suspend fun delay(ms: Long) = kotlinx.coroutines.delay(ms)
+        override suspend fun delay(ms: Long) = kotlinx.coroutines.delay(ms.milliseconds)
         override fun confirmedHeading(heading: Double?) { observer.confirmedHeading = heading }
         override fun tilt(): PhoneGravity? = this@GatewayRobot.tilt()
     }

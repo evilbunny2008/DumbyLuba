@@ -19,6 +19,7 @@ import fr.luba.poc.simulation.*
 import fr.luba.poc.ui.components.*
 import fr.luba.poc.ui.theme.Dimens
 import fr.luba.poc.ui.theme.MammotionColors
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -109,7 +110,7 @@ internal fun ObstacleSimPage(state: RobotUi, back: () -> Unit) {
         while (playing && s.running) {
             val step = 0.05 * speed
             frame = lock.withLock { withContext(Dispatchers.Default) { s.advance(step); s.frame() } }
-            delay(50)
+            delay(50.milliseconds)
         }
         if (!s.running) playing = false
     }

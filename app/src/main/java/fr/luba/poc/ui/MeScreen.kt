@@ -133,6 +133,7 @@ private fun ProfileRow(cloud: CloudUi, onClick: () -> Unit) {
 }
 
 /** Non-navigable information row, aligned with [NavRow] (icon, title, value on the right). */
+@Suppress("SameParameterValue") // a generic row, used for the version only so far
 @Composable
 private fun ValueRow(icon: ImageVector, title: String, value: String) {
     val colors = MammotionColors

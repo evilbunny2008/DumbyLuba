@@ -44,8 +44,11 @@ object ObstacleRules {
     const val AHEAD_LEFT = 0.2f
     const val AHEAD_RIGHT = 0.8f
     const val NEAR_BOTTOM = 0.6f
-    /** Kinds always taller than the camera: their box must reach above the horizon ([upright]). */
-    val TALL = setOf("person", "bicycle", "car", "motorcycle", "bus", "truck", "horse", "cow", "bench", "chair", "couch")
+    /**
+     * Kinds always taller than the camera: their box must reach above the horizon ([upright]). "sheep": 2026-12-07, a
+     * patch of ground in the lower right corner (81–100 % of the height, 61 %) stopped a route with no sheep about.
+     */
+    val TALL = setOf("person", "bicycle", "car", "motorcycle", "bus", "truck", "horse", "cow", "sheep", "bench", "chair", "couch")
     /** Horizon of the front camera on level ground, fraction of the height from the top (fences 15 m away: 45–48 %). */
     const val HORIZON = 0.47f
     /** Height above the horizon a [TALL] box needs, as a fraction of its depth below it. */

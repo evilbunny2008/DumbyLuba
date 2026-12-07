@@ -53,7 +53,7 @@ object BorderStrategy {
 
     /** One line per type present among [portions] of the boundaries [shapeIds]: "Danger · 12 m · lap at 55 cm…". */
     fun summary(portions: List<BorderPortion>, shapeIds: Set<Long>, setting: Double): List<String> =
-        portions.filter { it.shapeId in shapeIds }.groupBy { it.type }.toSortedMap().map { (type, list) ->
+        portions.filter { it.shapeId in shapeIds }.groupBy { it.type }.toSortedMap().map { [type, list] ->
             "${type.label} · ${Format.num(list.sumOf { it.lengthM }, 0)} m · ${label(type, setting)}"
         }
 

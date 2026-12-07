@@ -26,7 +26,7 @@ fun MapOverlayLayout(
     side: @Composable () -> Unit,
     panels: @Composable () -> Unit,
 ) {
-    Layout(contents = listOf(side, panels), modifier = modifier) { (sideItems, panelItems), constraints ->
+    Layout(contents = listOf(side, panels), modifier = modifier) { [sideItems, panelItems], constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val top = sideTop.roundToPx()

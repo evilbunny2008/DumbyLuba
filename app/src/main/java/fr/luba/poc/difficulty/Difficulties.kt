@@ -179,7 +179,7 @@ class DifficultyField(events: List<DifficultyEvent>, private val now: Long) {
             val score = max(score(center), inside[i to j]?.maxOfOrNull { score(it.point) } ?: 0.0)
             if (score < minScore) return@mapNotNull null
             val close = near(center).filter { hypot(it.point.x - center.x, it.point.y - center.y) <= CELL_M }.toList()
-            val dominant = close.groupBy { it.kind }.maxByOrNull { (_, list) -> list.sumOf { it.weight } }?.key
+            val dominant = close.groupBy { it.kind }.maxByOrNull { [_, list] -> list.sumOf { it.weight } }?.key
                 ?: near(center).minByOrNull { hypot(it.point.x - center.x, it.point.y - center.y) }?.kind ?: return@mapNotNull null
             DifficultyCell(center, score, close.size, dominant)
         }.sortedWith(compareBy({ it.point.y }, { it.point.x }))

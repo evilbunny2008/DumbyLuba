@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.milliseconds
 
 data class SimulationUi(val engine:MowingSimulation?=null,val state:SimState?=null,val playing:Boolean=false,val speed:Int=20,val error:String="")
 class SimulationSession:ViewModel() {
@@ -44,7 +45,7 @@ class SimulationSession:ViewModel() {
         }
         viewModelScope.launch {
         while(true) {
-            delay(100)
+            delay(100.milliseconds)
             val before=mutable.value; val engine=before.engine; val state=before.state
             if(before.playing && engine!=null && state!=null) {
                 // Accelerated playback: one step may go through several phases (departure, return), all logged.

@@ -63,6 +63,7 @@ import fr.luba.poc.ui.theme.MammotionColors
 import fr.luba.poc.ui.theme.NumericStyle
 import fr.luba.poc.update.UpdateCheck
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 /** Wi-Fi signal actually measured: Android reports -127 dBm when it is unknown (no link, not yet measured). */
@@ -98,7 +99,7 @@ fun rememberPilotGatewayReach(pilot: Boolean): GatewayReach? {
 
 @Composable
 private fun rememberClock(): Long {
-    val now by produceState(Clock.now()) { while (true) { delay(2_000); value = Clock.now() } }
+    val now by produceState(Clock.now()) { while (true) { delay(2_000.milliseconds); value = Clock.now() } }
     return now
 }
 
@@ -107,7 +108,7 @@ private fun rememberClock(): Long {
 fun rememberLocalGatewayHealth(): GatewayHealth {
     val context = LocalContext.current
     val health by produceState(remember { GatewayHealthReader.read(context) }) {
-        while (true) { delay(GatewayProtocol.HEALTH_MS); value = GatewayHealthReader.read(context) }
+        while (true) { delay(GatewayProtocol.HEALTH_MS.milliseconds); value = GatewayHealthReader.read(context) }
     }
     return health
 }

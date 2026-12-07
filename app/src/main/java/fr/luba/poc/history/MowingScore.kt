@@ -146,7 +146,7 @@ object TrackMetrics {
         val stripes = cutting.map { line -> line.zipWithNext().filter { (a, b) -> a.distance(b) > 1e-6 }.flatMap { listOf(it.first, it.second) }.distinct() }
             .filter { it.size >= 2 }
         stripes.forEach { line ->
-            line.windowed(3).forEach { (a, b, c) -> if (abs(turn(heading(a, b), heading(b, c))) >= PIVOT_DEG) count++ }
+            line.windowed(3).forEach { [a, b, c] -> if (abs(turn(heading(a, b), heading(b, c))) >= PIVOT_DEG) count++ }
         }
         stripes.zipWithNext().forEach { (from, to) ->
             val end = from.last(); val start = to.first()

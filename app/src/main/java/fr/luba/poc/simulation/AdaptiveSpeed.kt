@@ -92,7 +92,7 @@ object AdaptiveSpeed {
 
     /** Preview line: "Slower: 12 m (narrow passages 4 m, near Danger borders 8 m)". */
     fun summary(slowed: Map<SpeedReason, Double>): String {
-        val parts = slowed.entries.sortedBy { it.key.ordinal }.joinToString(", ") { (reason, m) -> "${reason.label} ${m.roundToInt()} m" }
+        val parts = slowed.entries.sortedBy { it.key.ordinal }.joinToString(", ") { [reason, m] -> "${reason.label} ${m.roundToInt()} m" }
         val total = slowed.values.sum().roundToInt()
         return tr("Slower: $total m ($parts)", "Plus lent : $total m ($parts)")
     }
@@ -108,7 +108,7 @@ object AdaptiveSpeed {
             return (0 until k).sumOf { path[it].meters } + if (k < path.size) (position - k) * path[k].meters else 0.0
         }
         return caps.filter { it.reason != null }.groupBy { requireNotNull(it.reason) }
-            .mapValues { (_, list) -> list.sumOf { metres(it.to) - metres(it.from) } }
+            .mapValues { [_, list] -> list.sumOf { metres(it.to) - metres(it.from) } }
             .filterValues { it > 0.0 }
     }
 }

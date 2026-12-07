@@ -69,6 +69,9 @@ class ObstacleWatchTest {
         assertFalse(ObstacleRules.blocking(Detection("bench", 0.52f, 0.49f, 0.38f, 1.0f, 0.97f)))
         // 2026-12-02 21:54: a real bench close ahead, at night.
         assertTrue(ObstacleRules.blocking(Detection("bench", 0.65f, 0.0f, 0.09f, 0.43f, 0.60f)))
+        // 2026-12-07: a patch of ground in the lower right corner scored "sheep", no sheep about; a real one rises above the horizon.
+        assertFalse(ObstacleRules.blocking(Detection("sheep", 0.61f, 0.59f, 0.81f, 1.0f, 1.0f)))
+        assertTrue(ObstacleRules.blocking(Detection("sheep", 0.61f, 0.3f, 0.2f, 0.7f, 0.9f)))
         // Low kinds keep the plain rule: a cat close ahead stays below the horizon.
         assertTrue(ObstacleRules.blocking(Detection("cat", 0.6f, 0.4f, 0.55f, 0.6f, 0.8f)))
     }

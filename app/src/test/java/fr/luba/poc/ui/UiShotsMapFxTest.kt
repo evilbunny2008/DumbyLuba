@@ -81,7 +81,7 @@ class UiShotsMapFxTest {
                     plan.borders.forEach { drawPath(path(it, false), colors.BandBorder, style = band) }
                     plan.bands.forEach { drawPath(path(it, false), colors.LinePass, style = androidx.compose.ui.graphics.drawscope.Stroke(0.75f * unit)) }
                     plan.borders.forEach { drawPath(path(it, false), colors.LineBorder, style = androidx.compose.ui.graphics.drawscope.Stroke(0.75f * unit)) }
-                    drawStation(screen(station.point), scale, station.entryHeadingDegrees, null, colors.Ink, 1.5, 1.5f)
+                    drawStation(screen(station.point), scale, station.entryHeadingDegrees, colors.Ink, 1.5)
                     if (stationNeedsBadge(scale, unit)) drawStationBadge(screen(station.point), unit, colors.Ink, colors.OnInk)
                 }
             }

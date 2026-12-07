@@ -23,6 +23,7 @@ import fr.luba.poc.ui.components.*
 import fr.luba.poc.ui.theme.Dimens
 import java.text.DateFormat
 import java.util.Date
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 /** Relay to the home server (read-only web page): emits its titled groups into the calling page. */
@@ -36,7 +37,7 @@ fun RelayPanel() {
     var error by remember { mutableStateOf("") }
     LaunchedEffect(url, code, status.running) {
         if (!status.running) {
-            delay(400)
+            delay(400.milliseconds)
             runCatching { RelayConfig.save(context, RelayConfig(url.trim(), code, initial.id)) }
         }
     }

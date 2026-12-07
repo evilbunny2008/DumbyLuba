@@ -63,7 +63,7 @@ internal object LocalMowingOrder {
     /** Checkerboard: direction changes between two successive cells (1 = one whole direction, then the other). */
     fun layerSwitches(scheduled: Preview): Int = visits(scheduled).zipWithNext().count { (a,b) -> a.layer!=b.layer }
     fun backtracks(scheduled: Preview): Int {
-        return visits(scheduled).groupBy { it.layer }.entries.sumOf { (layer,group) ->
+        return visits(scheduled).groupBy { it.layer }.entries.sumOf { [layer,group] ->
             listOf(90.0,0.0).sumOf { relative ->
                 val axis=Math.toRadians(scheduled.angle+90.0*layer+relative)
                 val c=cos(axis); val s=sin(axis)
@@ -282,7 +282,7 @@ internal object LocalMowingOrder {
         // constraints, and every path mowed before it within a core's reach of its centre end (pocket passes whichever
         // chain their pocket was given to, loops), so that a reordered resume keeps them first.
         val reach=preview.outwardReachM
-        val outwardPaths=outward.entries.mapNotNull { (chain,before) -> placed[chain]?.let { at ->
+        val outwardPaths=outward.entries.mapNotNull { [chain,before] -> placed[chain]?.let { at ->
             val start=preview.runs[chain].first()
             val near=if(reach<=0.0) emptyList() else (0 until at).filter { k ->
                 result[k].zipWithNext().any { (a,b) -> Geometry.distance(start,a,b)<=reach+1e-6 } }

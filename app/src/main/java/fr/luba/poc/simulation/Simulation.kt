@@ -664,7 +664,7 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
                     queue.add(Entry(link.target,next,i,-1,-1))
                 }
             }
-            lazyAccess[i].forEach { (v,li,lj) ->
+            lazyAccess[i].forEach { [v,li,lj] ->
                 val optimistic=cost+nodes[i].distance(nodes[v])
                 if(optimistic<distances[v]) queue.add(Entry(v,optimistic,i,li,lj))
             }

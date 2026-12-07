@@ -5,6 +5,7 @@ import fr.luba.poc.map.SignalSample
 import fr.luba.poc.simulation.SimEdge
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -141,7 +142,7 @@ class RemoteLegs(private val transport: LegTransport, private val uploadTimeoutM
                 offset += length
             }
             check(transport.send(LegFrames.BLOB_END, LegFrames.blobEnd(id, data))) { tr("Gateway unreachable", "Passerelle injoignable") }
-            val refusal = try { withTimeout(uploadTimeoutMs) { waiter.await() } }
+            val refusal = try { withTimeout(uploadTimeoutMs.milliseconds) { waiter.await() } }
                 catch (_: TimeoutCancellationException) { error(tr("The gateway did not confirm receipt of the route (${data.size / 1024} KB)", "La passerelle n'a pas confirmé la réception du trajet (${data.size / 1024} Ko)")) }
             check(refusal == null) { tr("Upload refused by the gateway: $refusal", "Envoi refusé par la passerelle : $refusal") }
             return id

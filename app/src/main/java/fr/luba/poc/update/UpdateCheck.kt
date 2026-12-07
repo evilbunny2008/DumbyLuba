@@ -210,7 +210,7 @@ object UpdateCheck {
                 c.setRequestProperty("Accept", "application/json, application/octet-stream")
                 when (val code = c.responseCode) {
                     200 -> {
-                        val bytes = c.inputStream.use { it.readNBytesCompat(MAX_BYTES + 1) }
+                        val bytes = c.inputStream.use { it.readNBytesCompat() }
                         if (bytes.size > MAX_BYTES) error(tr("release.json too large", "release.json trop gros"))
                         return bytes.decodeToString()
                     }
@@ -228,7 +228,9 @@ object UpdateCheck {
         error(tr("too many redirects", "trop de redirections"))
     }
 
-    private fun InputStream.readNBytesCompat(max: Int): ByteArray {
+    /** At most [MAX_BYTES] + 1 bytes, enough to tell an oversized response. */
+    private fun InputStream.readNBytesCompat(): ByteArray {
+        val max = MAX_BYTES + 1
         val out = ByteArrayOutputStream()
         val buf = ByteArray(8192)
         while (out.size() < max) {

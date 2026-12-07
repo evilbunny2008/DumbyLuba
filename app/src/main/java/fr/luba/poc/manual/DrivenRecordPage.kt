@@ -98,6 +98,7 @@ import fr.luba.poc.ui.theme.Dimens
 import fr.luba.poc.ui.theme.MammotionColors
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -137,7 +138,7 @@ fun DrivenRecordPage(robot: RobotBle, state: RobotUi, back: () -> Unit, modifier
     var bottomPx by remember { mutableIntStateOf(0) }
     // A new trace (or the end of the recording) closes the result being reviewed.
     LaunchedEffect(trace?.startedAtMs) { if (trace == null) choices.outcome = null }
-    LaunchedEffect(choices.saved) { if (choices.saved != null) { delay(8000); choices.saved = null } }
+    LaunchedEffect(choices.saved) { if (choices.saved != null) { delay(8000.milliseconds); choices.saved = null } }
     val reviewed = choices.outcome.takeIf { trace != null }
     val robotPoint = state.telemetry.x?.let { x -> state.telemetry.y?.let { y -> Point(x, y) } }?.takeIf { it.x.isFinite() && it.y.isFinite() }
     val pose = robotPoint?.let { DisplayPose.published(it, state.telemetry.heading?.takeIf(Double::isFinite)) }

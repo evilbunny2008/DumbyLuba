@@ -26,6 +26,7 @@ import fr.luba.poc.planning.RoutePlanning
 import fr.luba.poc.protocol.*
 import fr.luba.poc.simulation.*
 import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -459,7 +460,7 @@ internal class NavigationRunner(private val host: RobotBle) {
                     reckoning.sent(SystemClock.elapsedRealtime(), 0, 0)
                     update { it.copy(navTest = it.navTest.copy(status = tr("Recovery $recoveries/$MAX_NAV_RECOVERIES: $reason", "Rattrapage $recoveries/$MAX_NAV_RECOVERIES : $reason"))) }
                     val stoppedAt = positionPrevious
-                    delay(1300)
+                    delay(1300.milliseconds)
                     navTick(config, null)
                     val t = state.value.telemetry
                     if (positionPrevious <= stoppedAt || t.x == null || t.y == null) throw RobotBle.NavAbort(tr("$reason; no fresh position after STOP", "$reason ; position fraîche absente après STOP"))
@@ -495,7 +496,7 @@ internal class NavigationRunner(private val host: RobotBle) {
                         val result = if (t.x == null || t.y == null) false else stopped.observe(SystemClock.elapsedRealtime(), positionPrevious, Point(t.x,t.y))
                         if (result == true) break
                         if (result == false) throw RobotBle.NavAbort(tr("Physical stop not confirmed by the positions: resume refused", "Arrêt physique non confirmé par les positions : reprise refusée"))
-                        delay(100)
+                        delay(100.milliseconds)
                     }
                     val here = Point(requireNotNull(t.x),requireNotNull(t.y))
                     val contact = navContact
@@ -635,13 +636,13 @@ internal class NavigationRunner(private val host: RobotBle) {
                             event(ReportStall.EVENT, ReportStall.holdText(), mapOf("testId" to navTestId, "segment" to index, "hold" to reportStall.count,
                                 "stateAgeMs" to now - devicePrevious, "positionAgeMs" to now - positionPrevious))
                             update { it.copy(navTest = it.navTest.copy(status = ReportStall.holdText())) }
-                            delay(200); continue
+                            delay(200.milliseconds); continue
                         }
                         ReportStall.Step.WAIT -> {
                             // A stuck write must not pile more behind it: one zero setpoint a second, only on an empty queue.
                             if (now - stallWaitSent >= 1000 && queue.isEmpty()) { host.send(commands.movement(0,0), "NAV_STALL_WAIT"); stallWaitSent = now }
                             reckoning.sent(now,0,0); motionProgress.reset(); progressAt = now
-                            delay(200); continue
+                            delay(200.milliseconds); continue
                         }
                         ReportStall.Step.RESUMED -> {
                             motionProgress.reset(); progressAt = now
@@ -663,7 +664,7 @@ internal class NavigationRunner(private val host: RobotBle) {
                         }
                         if (offPending) {
                             if (now-gateAt > 3000) throw RobotBle.NavAbort(tr("Blade stop not confirmed within 3 s before the link", "Arrêt des lames non confirmé en 3 s avant la liaison"))
-                            delay(200); continue
+                            delay(200.milliseconds); continue
                         }
                         if (!blades && bits != 0) throw RobotBle.NavAbort(tr("Blades active during a link", "Lames actives pendant une liaison"))
                         if (blades && bladeObserved && bits != 1) throw RobotBle.NavAbort(tr("Blade rotation interrupted", "Rotation des lames interrompue"))
@@ -705,7 +706,7 @@ internal class NavigationRunner(private val host: RobotBle) {
                     // Very short range: wait while stopped for blade confirmation rather than leaving it.
                     if (command.done && blades && !bladeObserved) {
                         motionProgress.reset(); progressAt = now
-                        host.send(commands.movement(0,0), "NAV_WAIT_BLADES"); reckoning.sent(now,0,0); delay(200); continue
+                        host.send(commands.movement(0,0), "NAV_WAIT_BLADES"); reckoning.sent(now,0,0); delay(200.milliseconds); continue
                     }
                     var arrived = false
                     if (command.done) {
@@ -715,7 +716,7 @@ internal class NavigationRunner(private val host: RobotBle) {
                                 if (now >= nextErrorQuery) { navKeepAlive(blades, config); nextErrorQuery = now+500 }
                                 // Commanded stop: standing still is not a blockage.
                                 motionProgress.reset(); progressAt = now
-                                host.send(commands.movement(0,0), "NAV_SETTLE point=$endPoint"); reckoning.sent(now,0,0); delay(200); continue
+                                host.send(commands.movement(0,0), "NAV_SETTLE point=$endPoint"); reckoning.sent(now,0,0); delay(200.milliseconds); continue
                             }
                             false -> {
                                 event("nav_settle", tr("Stopped before the point: approach resumed", "Arrêt avant le point : approche reprise"), mapOf("testId" to navTestId, "point" to endPoint,
@@ -785,7 +786,7 @@ internal class NavigationRunner(private val host: RobotBle) {
                     host.send(commands.movement(linear,angular), "NAV_MAP_MOVE linear=$linear angular=$angular point=$index")
                     reckoning.sent(now,linear,angular)
                     casterDrift.update(now,linear,angular,reportedHeading)?.let { host.casterDrift(it, "pilot") }
-                    delay(200)
+                    delay(200.milliseconds)
                 }
                 if (localIncidentPending || recovery != null) continue
                 host.purgeQueuedCommands(); host.send(commands.stop(),"NAV_MAP_END_STOP")
@@ -864,7 +865,7 @@ internal class NavigationRunner(private val host: RobotBle) {
         while (!HeightSequence.reached(state.value.telemetry, mm, at)) {
             if (!state.value.ready || closing || !log.healthy) throw RobotBle.NavAbort(tr("BLE / log unavailable", "BLE / journal indisponible"))
             if (SystemClock.elapsedRealtime() >= deadline) throw RobotBle.NavAbort(tr("Height $mm mm not reported by the robot", "Hauteur $mm mm non rapportée par le robot"))
-            delay(200)
+            delay(200.milliseconds)
         }
         recordNavSegment(0, tr("Height $mm mm", "Hauteur $mm mm"), "PASS", SystemClock.elapsedRealtime()-began, tr("Height reported before cutting", "Hauteur rapportée avant la coupe"))
     }
@@ -894,7 +895,7 @@ internal class NavigationRunner(private val host: RobotBle) {
         while (state.value.telemetry.robotState != 20 || !gate.confirmed(devicePrevious, ((state.value.telemetry.sensorStatus ?: -1) shr 9) and 7)) {
             if (!state.value.ready || closing || !log.healthy) throw RobotBle.NavAbort(tr("BLE / log unavailable", "BLE / journal indisponible"))
             if (SystemClock.elapsedRealtime() >= deadline) throw RobotBle.NavAbort(tr("Bumper detection inactive: manual mode with blades OFF not confirmed within 5 s", "Détection bumper inactive : mode manuel lames OFF non confirmé en 5 s"))
-            delay(200)
+            delay(200.milliseconds)
         }
         event("nav_bumper_mode", tr("Manual mode with blades OFF confirmed: bumper contact monitored", "Mode manuel lames OFF confirmé : contact bumper surveillé"), mapOf("testId" to navTestId))
     }
@@ -910,7 +911,7 @@ internal class NavigationRunner(private val host: RobotBle) {
             if (!state.value.ready || closing || !log.healthy) throw RobotBle.NavAbort(tr("BLE / log unavailable", "BLE / journal indisponible"))
             if (SystemClock.elapsedRealtime() >= deadline) throw RobotBle.NavAbort(tr("Robot no longer recording (state ${state.value.telemetry.robotState}, ${config.drawState} expected)",
                 "Robot plus en enregistrement (état ${state.value.telemetry.robotState}, ${config.drawState} attendu)"))
-            delay(200)
+            delay(200.milliseconds)
         }
         event("nav_trace_mode", tr("Recording state confirmed: outline driven without manual mode", "État d'enregistrement confirmé : contour parcouru sans mode manuel"),
             mapOf("testId" to navTestId, "robotState" to config.drawState))

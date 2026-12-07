@@ -37,11 +37,11 @@ class MammotionCloud internal constructor(private val store:SessionStore, privat
             c.setRequestProperty("Client-Id",clientId); c.setRequestProperty("Client-Type","1")
             // The token grant carries its own signature; every other request, authorization code included, the Bearer.
             if(token.isNotEmpty() && !(u.host=="id.mammotion.com" && u.path=="/oauth2/token")) c.setRequestProperty("Authorization","Bearer $token")
-            headers.forEach { (k,v)->c.setRequestProperty(k,v) }
+            headers.forEach { [k,v] ->c.setRequestProperty(k,v) }
             if(body!=null) { c.doOutput=true; c.setRequestProperty("Content-Type","application/json"); c.outputStream.use{it.write(body.toString().toByteArray())} }
             // Path and domain only in the error: the query of the sign-in carries the credentials.
             val code=c.responseCode; if(code!=200) throw CloudResponseException(code,u.path,u.host)
-            val bytes=c.inputStream.use{it.readBytesLimited(4*1024*1024)}
+            val bytes=c.inputStream.use{it.readBytesLimited()}
             val json=JSONObject(String(bytes)); val result=json.optInt("code",-1); if(result !in listOf(0,200)) throw CloudResponseException(result,u.path,u.host,http=false)
             return json
         } finally {c.disconnect()}
@@ -151,7 +151,7 @@ class MammotionCloud internal constructor(private val store:SessionStore, privat
      * cloud. Shared devices are not returned.
      */
     fun ownedDevices():JSONObject=request("$API_DOMAIN$DEVICE_LIST","GET",headers=mapOf("Content-Type" to "application/json"))
-    fun mqtt()=request(iot()+"/v1/mqtt/auth/jwt","POST").getJSONObject("data")
+    fun mqtt():JSONObject=request(iot()+"/v1/mqtt/auth/jwt","POST").getJSONObject("data")
     /** Account mowing history (read-only, `work-report/page`). */
     fun workReports(deviceName:String,pageSize:Int=10)=request("$API_DOMAIN/device-server/v1/device/work-report/page","POST",
         JSONObject().put("deviceName",deviceName).put("pageNumber",1).put("pageSize",pageSize))
@@ -200,4 +200,5 @@ class MammotionCloud internal constructor(private val store:SessionStore, privat
         private const val OAUTH_SECRET="JP0508SRJFa0A90ADpzLINDBxMa4Vj"
     }
 }
-private fun InputStream.readBytesLimited(limit:Int):ByteArray {val out=ByteArrayOutputStream(); val buffer=ByteArray(8192); while(true){val n=read(buffer); if(n<0)break; check(out.size()+n<=limit){tr("Response too large", "Réponse trop grande")}; out.write(buffer,0,n)}; return out.toByteArray()}
+private const val MAX_RESPONSE_BYTES=4*1024*1024
+private fun InputStream.readBytesLimited():ByteArray {val out=ByteArrayOutputStream(); val buffer=ByteArray(8192); while(true){val n=read(buffer); if(n<0)break; check(out.size()+n<=MAX_RESPONSE_BYTES){tr("Response too large", "Réponse trop grande")}; out.write(buffer,0,n)}; return out.toByteArray()}

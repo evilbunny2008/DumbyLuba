@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import fr.luba.poc.i18n.tr
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -43,7 +44,7 @@ internal class AutoPreparation<T : Any> {
         computing = prepare != null
         if (prepare == null) return@coroutineScope
         try {
-            delay(AUTO_PREPARATION_DELAY_MS)
+            delay(AUTO_PREPARATION_DELAY_MS.milliseconds)
             val prepared = withContext(Dispatchers.Default) {
                 val coroutine = currentCoroutineContext()
                 prepare({ coroutine.ensureActive() }, { name -> main.launch { stage = name } })

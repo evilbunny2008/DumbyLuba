@@ -261,7 +261,7 @@ object SmartResume {
         val pathOf = pathOfEdges(edges, preview.cuttingPaths.filter { it.size >= 2 }.let { kept ->
             // Indices of the paths kept by the preparation (a path of fewer than two points is not driven).
             if (kept.size == preview.cuttingPaths.size) kept else return null }) ?: return null
-        return pathOf to preview.outwardPaths.flatMap { (chain, before) -> before.map { it to chain } }
+        return pathOf to preview.outwardPaths.flatMap { [chain, before] -> before.map { it to chain } }
     }
 
     /**

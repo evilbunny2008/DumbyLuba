@@ -10,6 +10,7 @@ import fr.luba.poc.ui.RobotModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Read-only reading of the Mammotion map held by the robot (outlines, then the base): requests, retries of the
@@ -73,7 +74,7 @@ internal class RobotMapReader(private val host: RobotBle) {
         job = host.viewModelScope.launch {
             val end = SystemClock.elapsedRealtime() + MAX_READ_MS
             while (this@RobotMapReader.transfer === transfer && SystemClock.elapsedRealtime() < end) {
-                delay(250)
+                delay(250.milliseconds)
                 if (this@RobotMapReader.transfer !== transfer) return@launch
                 val retries = transfer.tick(commands)
                 retries.forEach { host.send(it, "MAP_RETRY") }

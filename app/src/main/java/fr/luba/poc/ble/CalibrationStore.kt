@@ -25,7 +25,7 @@ import fr.luba.poc.simulation.*
 @SuppressLint("MissingPermission")
 internal class CalibrationStore(private val host: RobotBle) {
     // Host members used here (forwarders keep the moved code unchanged).
-    private fun event(kind: String, text: String, fields: Map<String, Any?> = emptyMap()) = host.event(kind, text, fields)
+    private fun event(text: String, fields: Map<String, Any?> = emptyMap()) = host.event("motion_calibration", text, fields)
     private val state get() = host.state
 
     /** Motion gains calibrated per robot (BLE address), reused at the start of the next mission. */
@@ -37,7 +37,7 @@ internal class CalibrationStore(private val host: RobotBle) {
         val degrees = calibrationPreferences.getString("dpu_$id", null)?.toDoubleOrNull() ?: return null
         if (!meters.isFinite() || !degrees.isFinite()) return null
         return DeadReckoning.Calibration(meters, degrees).also {
-            event("motion_calibration", tr("Robot calibration reused from the previous mission", "Étalonnage du robot repris de la mission précédente"),
+            event(tr("Robot calibration reused from the previous mission", "Étalonnage du robot repris de la mission précédente"),
                 mapOf("metersPerUnit" to it.metersPerUnit, "degreesPerUnit" to it.degreesPerUnit))
         }
     }

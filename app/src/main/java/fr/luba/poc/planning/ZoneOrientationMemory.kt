@@ -50,7 +50,7 @@ class ZoneOrientationStore(directory: File) {
 
     @Synchronized fun save(all: Map<Long, ZoneOrientation>) {
         val zones = JSONObject()
-        all.toSortedMap().forEach { (id, z) ->
+        all.toSortedMap().forEach { [id, z] ->
             zones.put(id.toString(), JSONObject().put("directions", JSONArray(z.directions)).put("phaseIndex", z.phaseIndex)
                 .put("shapeKey", z.shapeKey).put("mowedAt", z.mowedAtMillis))
         }
@@ -90,7 +90,7 @@ object ZoneProgress {
             mowed[owner] = (mowed[owner] ?: 0.0) + (done - before).coerceIn(0.0, meters)
             before += meters
         }
-        return total.mapValues { (id, meters) -> if (meters > 0) ((mowed[id] ?: 0.0) / meters).coerceIn(0.0, 1.0) else 0.0 }
+        return total.mapValues { [id, meters] -> if (meters > 0) ((mowed[id] ?: 0.0) / meters).coerceIn(0.0, 1.0) else 0.0 }
     }
 
     /** Sampling step and outline tolerance of [owner]: a border loop on the recorded outline counts for its zone. */

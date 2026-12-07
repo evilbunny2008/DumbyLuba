@@ -52,6 +52,7 @@ import fr.luba.poc.ui.components.*
 import fr.luba.poc.ui.theme.Dimens
 import fr.luba.poc.ui.theme.MammotionColors
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -174,7 +175,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
     var positionClock by remember { mutableLongStateOf(Clock.now()) }
     LaunchedEffect(Unit) {
         while (true) {
-            delay(1000)
+            delay(1000.milliseconds)
             positionClock = Clock.now()
         }
     }

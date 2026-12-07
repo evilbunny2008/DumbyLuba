@@ -45,7 +45,7 @@ internal class ReceivedFrames(private val event: (String, String, Map<String, An
     private fun logDecoded(message: LubaMsg, writeAll: Boolean) {
         val subMessage = message.lubaSubMsgCase
         // Key and content of the sub-message: the envelope (sequence, robot timestamp) changes with every message.
-        val (payload, content) = when (subMessage) {
+        val [payload, content] = when (subMessage) {
             LubaMsg.LubaSubMsgCase.SYS -> message.sys.subSysMsgCase.name to message.sys
             LubaMsg.LubaSubMsgCase.NET -> message.net.netSubTypeCase.name to message.net
             else -> null to null

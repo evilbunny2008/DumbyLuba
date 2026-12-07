@@ -15,7 +15,7 @@ object RelaySnapshot {
         is Number -> value
         is Enum<*> -> value.name
         is Iterable<*> -> JSONArray().also { out -> value.forEach { out.put(json(it)) } }
-        is Map<*, *> -> JSONObject().also { out -> value.forEach { (k, v) -> out.put(k.toString(), json(v)) } }
+        is Map<*, *> -> JSONObject().also { out -> value.forEach { [k, v] -> out.put(k.toString(), json(v)) } }
         else -> {
             require(value.javaClass.name.startsWith("fr.luba.poc.")) { "Objet hors domaine" }
             JSONObject().also { out -> value.javaClass.methods.filter {

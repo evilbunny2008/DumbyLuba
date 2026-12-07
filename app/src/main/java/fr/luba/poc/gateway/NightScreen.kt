@@ -24,6 +24,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import fr.luba.poc.Clock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 /**
@@ -68,7 +69,7 @@ fun BoxScope.GatewayNightScreen() {
     var now by remember { mutableLongStateOf(Clock.now()) }
     LaunchedEffect(Unit) {
         NightScreen.load(context)
-        while (true) { now = Clock.now(); delay(1_000) }
+        while (true) { now = Clock.now(); delay(1_000.milliseconds) }
     }
     val black = NightScreen.black(NightScreen.enabled, NightScreen.lastTouch, now)
     DisposableEffect(black) {

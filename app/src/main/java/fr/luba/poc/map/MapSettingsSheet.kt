@@ -356,7 +356,7 @@ private class LegendEntry(val title: String, val detail: String? = null, val sym
 fun MapLegend() {
     val groups = listOf(
         tr("Garden", "Terrain") to listOf(
-            LegendEntry(tr("Mowing zone", "Zone de tonte"), tr("Brighter when chosen, number = mowing order", "Plus vive quand elle est choisie, numéro = ordre de tonte")) { c -> legendZone(c, true) },
+            LegendEntry(tr("Mowing zone", "Zone de tonte"), tr("Brighter when chosen, number = mowing order", "Plus vive quand elle est choisie, numéro = ordre de tonte")) { c -> legendZone(c) },
             LegendEntry(tr("No-go zone", "Zone interdite"), tr("Never mowed or crossed", "Jamais tondue ni traversée")) { c -> legendNoGo(c) },
             LegendEntry(tr("Map obstacle", "Obstacle de la carte")) { c -> legendMapObstacle(c) },
             LegendEntry(tr("Passage", "Passage"), tr("Links two zones, never mowed", "Relie deux zones, jamais tondu")) { c -> legendPassage(c) },
@@ -423,8 +423,8 @@ private fun DrawScope.lawnRect(c: LubaColors, selected: Boolean) {
         style = Stroke(1.5f * u()))
 }
 
-private fun DrawScope.legendZone(c: LubaColors, selected: Boolean) {
-    lawnRect(c, selected)
+private fun DrawScope.legendZone(c: LubaColors) {
+    lawnRect(c, true)
     val at = Offset(size.width * 0.5f, size.height * 0.5f)
     drawCircle(Color.White, 8 * u(), at)
     drawCircle(Color(0xFF212226), 6.5f * u(), at)

@@ -44,7 +44,7 @@ class RobotErrorMonitor {
             else -> unseen
         }
         baseline = true; historyCount = count; seen.addAll(pairs)
-        return fresh.map { (code,time) -> RobotError(code,"systemUpdateBuf",time) }
+        return fresh.map { [code,time] -> RobotError(code,"systemUpdateBuf",time) }
     }
 }
 

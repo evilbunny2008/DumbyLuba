@@ -43,7 +43,7 @@ internal class MissionEvaluator(private val terrain: PlanningTerrain, val transi
     /** Exact cost of the oriented transitions, additive cost without recomputing the cut unions. */
     fun travelCost(paths: List<List<Point>>): Double {
         val mission = assemble(paths) ?: return Double.POSITIVE_INFINITY
-        val (distance,transit,angle,stops) = movement(mission)
+        val [distance,transit,angle,stops] = movement(mission)
         val w = config.weights
         return w.distance*distance + w.transit*transit + w.duration*(distance/config.speedMps+angle/config.turnDegreesPerSecond+stops*config.stopSeconds)
     }
@@ -104,7 +104,7 @@ internal class MissionEvaluator(private val terrain: PlanningTerrain, val transi
         mission.filter { it.cutting }.forEach { leg ->
             if (!terrain.physical.covers(line(leg.path).buffer(config.cutWidthM/2/cos(Math.PI/64),16))) violations++
         }
-        val (distance,transit,angle,stops) = movement(mission)
+        val [distance,transit,angle,stops] = movement(mission)
         // Opposition of the sweep passes: a link with two right angles counts as a U-turn.
         val passDirections=mutableListOf<Pair<Int,Double>>()
         mission.filter { it.cutting }.forEach { leg -> leg.path.zipWithNext().forEach { (a,b) ->

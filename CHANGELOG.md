@@ -3227,3 +3227,12 @@ Version 1.39.12: no stop before a zone border on the way to the area to mow.
   far too high: the drive back used under 1 %. The drive back was priced at the mowing drain (blades running); it now
   counts 4 times that autonomy (`ReturnReserve.TRANSIT_AUTONOMY_FACTOR`), in the mowing and in the simulation. Pilot and
   gateway.
+- Mowing from the dock without charging contact. 2026-12-07 17:02: the robot sat on the dock 8 cm off its point,
+  turned 15° from its usual rest heading, battery falling; every start was refused with "Link unreachable: base /
+  access → Area H". Only a charging robot left through the dock exit; otherwise the route was planned from the pose,
+  which lies outside every zone. A robot inside the base safety zone and in its exit corridor now makes the same slow
+  straight exit to the link point first, with no recharge wait (`RouteMission.offContactExit`); outside the corridor the
+  start is refused with the corridor message (put it back on the base or move it away). Pilot only.
+- No "sheep" stop on a patch of ground. 2026-12-07: a route round area A stopped on "Sheep ahead (61 %)", a box in the
+  lower right corner of the frame (81–100 % of the height); user: there are no sheep here. A sheep is taller than the
+  camera, so like a horse or a cow its box must now rise above the horizon (`ObstacleRules.TALL`). Gateway.

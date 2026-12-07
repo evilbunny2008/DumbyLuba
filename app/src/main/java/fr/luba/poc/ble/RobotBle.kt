@@ -78,6 +78,7 @@ import java.util.Base64
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -217,16 +218,16 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     init {
         signalSurveys.startWriter()
         WorkWindowSetting.init(getApplication()); SmartFeatures.init(getApplication())
-        viewModelScope.launch { while (true) { delay(1000); alerts.observeAlerts(); alerts.observeWorkWindow() } }
+        viewModelScope.launch { while (true) { delay(1000.milliseconds); alerts.observeAlerts(); alerts.observeWorkWindow() } }
         // Control through the gateway: automatic search and reconnection, screen on or off (startup, update,
         // Wi-Fi or Redmi back, BLE reconnections exhausted). No mission or command is resumed, except a mowing
         // interrupted by an announced update of the ESP32 gateway, if the setting allows it ([planGatewayUpdateResume]).
         GatewayOta.load(getApplication())
         viewModelScope.launch {
-            delay(1500)
+            delay(1500.milliseconds)
             while (true) {
                 retryGatewayLink()
-                delay(GatewayRetry.delayMs(gatewayFailures))
+                delay(GatewayRetry.delayMs(gatewayFailures).milliseconds)
             }
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -438,7 +439,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         startPointNavigation(spot)
         gateWatch = viewModelScope.launch {
             // The drive starts within a few seconds (a docked robot leaves its base first), then runs to its end.
-            val started = kotlinx.coroutines.withTimeoutOrNull(15_000) { state.first { it.navTest.running } } != null
+            val started = kotlinx.coroutines.withTimeoutOrNull(15_000.milliseconds) { state.first { it.navTest.running } } != null
             if (!started) { event("gate_arrival", tr("Drive to the gate did not start", "Le trajet vers le portail n'a pas démarré"), mapOf("side" to side.key)); return@launch }
             val end = state.first { !it.navTest.running }
             val t = end.telemetry
@@ -817,9 +818,9 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             scanner.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scannerCallback)
             event("scan", tr("BLE detection for 15 seconds", "Détection BLE pendant 15 secondes"), mapOf("autoConnect" to connectAuto, "gatewayPhone" to gatewayPhone))
             autoConnectPending = connectAuto
-            if (connectAuto) autoConnectCheck = viewModelScope.launch { delay(AUTO_CONNECT_SETTLE_MS); resolveAutoConnect(final = false) }
+            if (connectAuto) autoConnectCheck = viewModelScope.launch { delay(AUTO_CONNECT_SETTLE_MS.milliseconds); resolveAutoConnect(final = false) }
             scanTimeout = viewModelScope.launch {
-                delay(15000)
+                delay(15000.milliseconds)
                 val auto = autoConnectPending
                 stopScan()
                 val found = state.value.devices.filter { it.rssi != null }
@@ -973,7 +974,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             update { it.copy(viaGateway = gatt is GatewayLink) }
             val transport = gatt?.description ?: tr("unknown link", "liaison inconnue")
             event("link_opened", tr("Link $transport", "Liaison $transport"), mapOf("transport" to transport))
-            handshake = viewModelScope.launch { delay(15000); fail(handshakeTimeoutReason()) }
+            handshake = viewModelScope.launch { delay(15000.milliseconds); fail(handshakeTimeoutReason()) }
         } catch (error: Exception) { fail(tr("Connection: ${error.javaClass.simpleName}", "Connexion : ${error.javaClass.simpleName}")) }
     }
 
@@ -1082,7 +1083,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 var previousTick = started
                 try {
                 while (!closing && gatt != null) {
-                    delay(250)
+                    delay(250.milliseconds)
                     val now = SystemClock.elapsedRealtime()
                     maxLoopDelayMs = maxOf(maxLoopDelayMs, now - previousTick)
                     previousTick = now
@@ -1534,13 +1535,15 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             check(accepted) { tr("GATT operation refused", "Opération GATT refusée") }
             val keepalive = state.value.viaGateway && KeepaliveLoss.keepalive(op is Operation.Rssi, (op as? Operation.Write)?.label)
             operationTimeout = viewModelScope.launch {
-                delay(KeepaliveLoss.timeoutMs(state.value.viaGateway, keepalive, needsScreen(), autonomousRunning(),
-                    bladesOffDrive = state.value.navTest.running && navConfig.automatic && !navConfig.tonte))
+                delay(
+                    KeepaliveLoss.timeoutMs(state.value.viaGateway, keepalive, needsScreen(), autonomousRunning(),
+                        bladesOffDrive = state.value.navTest.running && navConfig.automatic && !navConfig.tonte).milliseconds
+                )
                 // Link keep-alive (sync, report subscription, RSSI) sent into a held gateway Wi-Fi cut: its confirmation
                 // can only come back after the reconnection, which is awaited. Every other write keeps the strict timeout.
                 val started = operationStarted
                 while (current === op && !closing &&
-                    KeepaliveLoss.waiting(keepalive, started, SystemClock.elapsedRealtime(), gatewayOutageSince, gatewayResumedAt)) delay(500)
+                    KeepaliveLoss.waiting(keepalive, started, SystemClock.elapsedRealtime(), gatewayOutageSince, gatewayResumedAt)) delay(500.milliseconds)
                 if (current === op) {
                     // Reconnected without confirmation: the frame stayed in the cut link. Dropped; this is not a
                     // robot failure.
@@ -1783,7 +1786,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 update { it.copy(ready = false, connection = ConnectionState.Closing) }
                 val stoppingGatt = gatt
                 viewModelScope.launch {
-                    delay(2000)
+                    delay(2000.milliseconds)
                     if (gatt === stoppingGatt && gatt != null && closing) release()
                 }
             }
@@ -1870,7 +1873,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         pump()
         val stoppingGatt = gatt
         if (close) viewModelScope.launch {
-            delay(2000)
+            delay(2000.milliseconds)
             if (gatt === stoppingGatt && gatt != null && closing) { status(tr("STOP not confirmed before closing — check that the robot has physically stopped", "STOP non confirmé avant fermeture — vérifier arrêt physique")); release() }
         }
         else {
@@ -1945,7 +1948,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         status(tr("Link lost — automatic reconnection $attempt/$MAX_RECONNECTS in ${wait / 1000} s; no command resumed", "Liaison perdue — reconnexion automatique $attempt/$MAX_RECONNECTS dans ${wait / 1000} s ; aucune commande reprise"))
         reconnectTimer?.cancel()
         reconnectTimer = viewModelScope.launch {
-            delay(wait)
+            delay(wait.milliseconds)
             if (gatt == null && wantLink && !closing) { event("reconnect", tr("Automatic reconnection $attempt", "Reconnexion automatique $attempt"), mapOf("attempt" to attempt)); connect(device) }
         }
         return true
@@ -2201,7 +2204,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             while (state.value.navTest.running || navJob != null) {
                 val nav = state.value.navTest
                 if (progress != null && nav.segmentCount > 0) progress(nav.segmentIndex.toDouble() / nav.segmentCount)
-                delay(250)
+                delay(250.milliseconds)
             }
             val nav = state.value.navTest
             return if (nav.outcome == "PASS") null else nav.status
@@ -2212,7 +2215,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             val deadline = SystemClock.elapsedRealtime() + timeoutMs
             while (!ok(state.value.telemetry.robotState)) {
                 if (!state.value.ready || closing || SystemClock.elapsedRealtime() >= deadline) return false
-                delay(200)
+                delay(200.milliseconds)
             }
             return true
         }
@@ -2301,7 +2304,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             if (!state.value.ready || closing) return tr("robot disconnected", "robot déconnecté")
             send(commands.saveMapTask(), "MAP_SYNC_SAVE")
             event("map_sync_save_sent", tr("Explicit save of the mapping requested", "Sauvegarde explicite de la cartographie demandée"))
-            delay(2000)
+            delay(2000.milliseconds)
             return null
         }
 
@@ -2318,11 +2321,11 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             // The link drops (seen as a lost link), then the usual reconnection brings the robot back.
             val asked = SystemClock.elapsedRealtime()
             val deadline = asked + RELINK_TIMEOUT_MS
-            while (linkFailureCount == failures && state.value.ready && SystemClock.elapsedRealtime() < asked + RELINK_DROP_MS) delay(100)
-            while (!(state.value.ready && state.value.telemetry.robotState != null) && SystemClock.elapsedRealtime() < deadline) delay(250)
+            while (linkFailureCount == failures && state.value.ready && SystemClock.elapsedRealtime() < asked + RELINK_DROP_MS) delay(100.milliseconds)
+            while (!(state.value.ready && state.value.telemetry.robotState != null) && SystemClock.elapsedRealtime() < deadline) delay(250.milliseconds)
             if (!state.value.ready) return tr("robot not reconnected within ${RELINK_TIMEOUT_MS / 1000} s", "robot non reconnecté en ${RELINK_TIMEOUT_MS / 1000} s")
             // Fresh state and position after the reconnection.
-            delay(3_000)
+            delay(3_000.milliseconds)
             event("map_sync_relinked", tr("Robot link restarted by the gateway", "Liaison robot relancée par la passerelle"))
             return null
         }
@@ -2337,7 +2340,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 val ui = state.value
                 if (ui.ready && !closing && navJob == null && !ui.navTest.running && lastTelemetry > after &&
                     ui.telemetry.robotState in NavConfig.DRAW_STATES && robotPosition() != null) return true
-                delay(250)
+                delay(250.milliseconds)
             }
             return false
         }
@@ -2352,17 +2355,17 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             if (!state.value.ready || closing) return tr("robot disconnected", "robot déconnecté")
             send(commands.deleteMapElement(kind.type, hash), "MAP_SYNC_DELETE type=${kind.type}")
             event("map_sync_delete", tr("Deletion of a map element requested", "Suppression d'un élément de carte demandée"), mapOf("type" to kind.type, "hash" to hash))
-            delay(2000)
+            delay(2000.milliseconds)
             return null
         }
 
         override suspend fun readMap(): RobotMap? {
-            delay(1500)
+            delay(1500.milliseconds)
             mapReader.refusal()?.let { event("map_sync_read_refused", it); return null }
             fetchMap()
             val deadline = SystemClock.elapsedRealtime() + RobotMapReader.MAX_READ_MS + 15_000
-            delay(300)
-            while (state.value.mapLoading && SystemClock.elapsedRealtime() < deadline) delay(300)
+            delay(300.milliseconds)
+            while (state.value.mapLoading && SystemClock.elapsedRealtime() < deadline) delay(300.milliseconds)
             val map = state.value.mammotionMap
             return map.takeIf { !state.value.mapLoading && it.complete && !it.source.contains("DÉMONSTRATION", true) }
         }

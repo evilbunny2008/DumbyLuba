@@ -75,6 +75,7 @@ import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 /** Colour of a border type on the map. */
@@ -370,7 +371,7 @@ fun BorderTypeEditor(
         }
     }
 
-    LaunchedEffect(notice) { if (notice != null && undoList == null) { delay(4000); notice = null } }
+    LaunchedEffect(notice) { if (notice != null && undoList == null) { delay(4000.milliseconds); notice = null } }
 }
 
 @Composable

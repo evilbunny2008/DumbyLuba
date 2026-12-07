@@ -25,6 +25,7 @@ import fr.luba.poc.i18n.tr
 import fr.luba.poc.protocol.ModelTrial
 import fr.luba.poc.ui.components.*
 import fr.luba.poc.ui.theme.Dimens
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 /**
@@ -37,7 +38,7 @@ fun ModelTrialGroup(robot: RobotBle, state: RobotUi, modelLabel: String, open: (
     val armed by ModelTrial.state.collectAsStateWithLifecycle()
     if (!state.ready || !ModelTrial.eligible(name)) return
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(armed) { while (armed != null) { now = SystemClock.elapsedRealtime(); delay(15_000) } }
+    LaunchedEffect(armed) { while (armed != null) { now = SystemClock.elapsedRealtime(); delay(15_000.milliseconds) } }
     var asking by remember { mutableStateOf(false) }
     var refusal by remember { mutableStateOf<String?>(null) }
     val active = armed?.takeIf { ModelTrial.active(name, now) }

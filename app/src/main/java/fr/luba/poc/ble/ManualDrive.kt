@@ -15,6 +15,7 @@ import fr.luba.poc.mowing.*
 import fr.luba.poc.obstacles.*
 import fr.luba.poc.protocol.*
 import fr.luba.poc.simulation.*
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -192,7 +193,7 @@ internal class ManualDrive(private val host: RobotBle) {
                     host.send(commands.manualMow(1, if (discs) 1 else 0, host.holdHeightMm()), if (discs) "MANUAL_MOW_KEEPALIVE" else "MANUAL_MOW_MODE", periodic = true)
                     modeAt = now + 500
                 }
-                delay(200)
+                delay(200.milliseconds)
             }
         } catch (cancel: CancellationException) { throw cancel }
         catch (error: Exception) {
@@ -293,7 +294,7 @@ internal class ManualDrive(private val host: RobotBle) {
                                 host.send(commands.manualMow(1, 0, host.holdHeightMm()), "MANUAL_BUMPER_MODE", periodic = true)
                                 bumperModeAt = now + 500 }
                             if (now >= errorsAt) { host.send(commands.errorQuery(), "MANUAL_ERRORS", periodic = true); errorsAt = now + 500 }
-                            delay(200)
+                            delay(200.milliseconds)
                         }
                     } catch (cancel: CancellationException) { throw cancel }
                     catch (error: Exception) { manualInterrupted(error.message ?: tr("Control interrupted", "Pilotage interrompu")) }

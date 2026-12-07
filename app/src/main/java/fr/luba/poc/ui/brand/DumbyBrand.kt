@@ -34,6 +34,7 @@ import fr.luba.poc.R
 import fr.luba.poc.i18n.tr
 import kotlin.math.PI
 import kotlin.math.sin
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 object DumbyBrand {
@@ -67,7 +68,7 @@ fun DumbyIntro(onFinished: () -> Unit) {
             return@LaunchedEffect
         }
         progress.animateTo(1f, tween(1050, easing = LinearEasing))
-        delay(150)
+        delay(150.milliseconds)
         exit.animateTo(0f, tween(180))
         finish()
     }

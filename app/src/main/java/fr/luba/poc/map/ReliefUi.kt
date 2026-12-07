@@ -47,6 +47,7 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.round
 import kotlin.math.sin
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -180,7 +181,7 @@ fun TiltCalibrationDialog(orientation: MountEstimate?, calibration: TiltCalibrat
     var capturing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<Pair<String, NoteTone>?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { while (true) { live = RobotTilt.current(Clock.now()); delay(250) } }
+    LaunchedEffect(Unit) { while (true) { live = RobotTilt.current(Clock.now()); delay(250.milliseconds) } }
     val date = remember { SimpleDateFormat(tr("yyyy-MM-dd HH:mm", "dd/MM/yyyy à HH:mm"), I18n.locale) }
     // Closing blocked during the capture (4 s of readings).
     LubaDialog(onDismissRequest = onDismiss, title = tr("Flat-ground reference", "Référence sur sol plat"), dismissEnabled = !capturing, content = {
@@ -214,7 +215,7 @@ fun TiltCalibrationDialog(orientation: MountEstimate?, calibration: TiltCalibrat
                 val readings = mutableListOf<PhoneGravity>()
                 repeat(16) {
                     RobotTilt.current(Clock.now())?.let { g -> if (readings.lastOrNull() !== g) readings += g }
-                    delay(250)
+                    delay(250.milliseconds)
                 }
                 val (saved, error) = TiltCalibration.capture(readings, orientation?.angle, Clock.now())
                 capturing = false

@@ -42,6 +42,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -221,7 +222,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         var windowAbort = false
         val result = try {
             val drainUntil = SystemClock.elapsedRealtime() + 4000
-            while ((queue.any { it is RobotBle.Operation.Write } || current is RobotBle.Operation.Write) && SystemClock.elapsedRealtime() < drainUntil) delay(50)
+            while ((queue.any { it is RobotBle.Operation.Write } || current is RobotBle.Operation.Write) && SystemClock.elapsedRealtime() < drainUntil) delay(50.milliseconds)
             check(queue.none { it is RobotBle.Operation.Write } && current !is RobotBle.Operation.Write) { tr("Writes to the robot still in progress: autonomous tracking not started", "Écritures encore en cours vers le robot : suivi autonome non lancé") }
             val started = legs.start(spec, callbacks)
             leg = started
@@ -264,7 +265,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     if (!started.obstacles(known)) event("gateway_leg_obstacles_unsent", tr("Obstacle list (${known.size}) not sent to the gateway", "Liste d'obstacles (${known.size}) non transmise à la passerelle"))
                     sentObstacles = known
                 }
-                delay(150)
+                delay(150.milliseconds)
             }
             try { started.result.await().also { delivered = true } }
             catch (lost: RemoteLegs.LostLeg) {
@@ -327,7 +328,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             }
             LegOutcome.ABORTED -> {
                 // Stopped by the gateway camera ([CameraStop]): its stop event comes just before this outcome.
-                val note = takeVisionNote() ?: run { delay(500); takeVisionNote() }
+                val note = takeVisionNote() ?: run { delay(500.milliseconds); takeVisionNote() }
                 if (note != null) {
                     mergeTrail()
                     if (note.obstacle != null && CameraStop.action(note.label, placed = true) == CameraStop.Action.BYPASS)
@@ -495,7 +496,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         val began = SystemClock.elapsedRealtime()
         while (state.value.navTest.running) {
             if (SystemClock.elapsedRealtime() - began > 180_000L) return tr("drive back inside too long", "retour à l'intérieur trop long")
-            delay(300)
+            delay(300.milliseconds)
         }
         // A finished move clears its saved destination; an interrupted one is not offered for resume.
         if (state.value.pointResume != null) host.navigation.discardPointResume()
@@ -505,10 +506,10 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             if (SelfCheck.nominal(live.selfCheck) && !PointPlanner.beyondMapped(state.value.robotMap, live.x?.let { x -> live.y?.let { y -> Point(x, y) } })) {
                 event("route_back_inside_done", tr("Robot back inside its task area", "Robot revenu dans sa zone de travail"), mapOf("x" to live.x, "y" to live.y))
                 // Robot state fresh again after the move's own stop.
-                delay(1500)
+                delay(1500.milliseconds)
                 return null
             }
-            delay(300)
+            delay(300.milliseconds)
         }
         val failure = tr("robot still outside its task area (${state.value.navTest.status})", "robot toujours hors de sa zone de travail (${state.value.navTest.status})")
         event("route_back_inside_failed", failure)
@@ -657,11 +658,19 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 recordedBoundary = !engine.map.source.contains("DÉMONSTRATION", true))
             routePhysicalRoutes = physicalRoutes
             // Chassis sticking out of the safe surface away from the base: backed off into it first, the route planned from there.
-            var startBackOff = if (initiallyDocked || intent != RouteIntent.FOLLOW) null else DriftRecovery.startBackOff(physicalRoutes,
+            // On the dock without charging contact (seated crooked, or a full battery that stopped the charge): outside every zone, so
+            // a route planned from the pose was refused ("Link unreachable: base / access → …"). Same slow straight exit as from the
+            // contacts ([BaseDeparture], as for a move to a point), then the route from the link point.
+            val offContactExit = !initiallyDocked && intent == RouteIntent.FOLLOW && MapBase(engine.base, "route",
+                entryHeadingDegrees = engine.config.baseEntryHeadingDegrees, approachDistanceM = engine.config.baseApproachMeters).let { base ->
+                    BaseDeparture.inSafetyZone(base, Point(requireNotNull(t.x),requireNotNull(t.y))) &&
+                        BaseDeparture.required(base, Point(requireNotNull(t.x),requireNotNull(t.y)), false) != null }
+            val fromDock = initiallyDocked || offContactExit
+            var startBackOff = if (fromDock || intent != RouteIntent.FOLLOW) null else DriftRecovery.startBackOff(physicalRoutes,
                 Point(requireNotNull(t.x),requireNotNull(t.y)), requireNotNull(t.heading), state.value.robotRoute.trail.takeLast(400))
-            val routeStart = if (initiallyDocked) engine.baseApproach else startBackOff ?: Point(requireNotNull(t.x),requireNotNull(t.y))
+            val routeStart = if (fromDock) engine.baseApproach else startBackOff ?: Point(requireNotNull(t.x),requireNotNull(t.y))
             // Resume from the base (after a recharge): order of the remainder that minimises the transit ([SmartResume]).
-            val smartResume = if (savedResume != null && skipTo == null && initiallyDocked) runCatching {
+            val smartResume = if (savedResume != null && skipTo == null && fromDock) runCatching {
                 val dockHeading = (engine.dockEntryHeading + 180.0) % 360.0
                 SmartResume.afterRecharge(engine.edges, savedResume, engine.baseApproach, dockHeading, engine.baseApproach, dockHeading, SmartResume.linkMeters(engine.routes))
             }.getOrNull() else null
@@ -687,7 +696,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val (missionPlan, edges) = try { planFrom(routeStart) } catch (failure: IllegalArgumentException) {
                 // No room to turn where it stands, nose towards the edge, or the chassis over the edge ([edgeEscape]):
                 // planned from straight behind.
-                val escape = if (initiallyDocked || intent != RouteIntent.FOLLOW || startBackOff != null) null
+                val escape = if (fromDock || intent != RouteIntent.FOLLOW || startBackOff != null) null
                     else edgeEscape(engine,physicalRoutes,routeStart,requireNotNull(t.heading))
                 if (escape == null) throw failure
                 startBackOff = escape.first; startBackOffPhysical = escape.second
@@ -781,7 +790,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         safetyTests.reverseStraight(from, target, requireNotNull(t.heading), startBackOffPhysical, heightMm, "ROUTE", recovering = true)
                     }
                     RouteMission(engine, cutting, intent, saved, heightMm, recharge, lowWatch, returnReserve, returnDetour, reserveWatch,
-                        reserveWatchAt, t, initiallyDocked, physicalRoutes, resume, ::dockFitted, edges).run()
+                        reserveWatchAt, t, initiallyDocked, physicalRoutes, resume, ::dockFitted, edges, offContactExit).run()
                     seekNext?.let { next -> seekNext = null; startSeekVisits(next, cutting, heightMm) }
                 } catch (cancel: CancellationException) { throw cancel }
                 catch (end: WorkWindowEnded) {
@@ -833,6 +842,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         private val resume: MissionCheckpoint?,
         private val dockFitted: (List<LocalObstacle>) -> List<LocalObstacle>,
         private val edges: List<SimEdge>,
+        /** On the dock without charging contact: straight exit to the link point before the route, no recharge wait. */
+        private val offContactExit: Boolean = false,
     ) {
         // Height: in the READY state the driver setpoint alone is ignored (firmware 1.30); it is carried
         // by mow_ctrl_by_hand on every range and awaited with the blades running and the robot stopped.
@@ -975,7 +986,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 while (state.value.telemetry.robotState != 20) {
                     check(state.value.ready && !closing && log.healthy && SystemClock.elapsedRealtime()<modeDeadline) {
                         if (blades) tr("Manual mowing mode not confirmed", "Mode tonte manuelle non confirmé") else tr("Bumper detection inactive: manual mode with blades OFF not confirmed", "Détection bumper inactive : mode manuel lames OFF non confirmé") }
-                    delay(200)
+                    delay(200.milliseconds)
                 }
             }
             // Stop only when the blade state changes; OFF confirmed before any link.
@@ -1053,7 +1064,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     // Blades stopped, manual mode kept alive (the robot only publishes the contact that way), errors polled.
                     if ((blades || bumperWatch) && now>=keepalive) { host.send(commands.manualMow(1,0,heightMm),"ROUTE_LATCH_BUMPER_OFF",periodic=true); keepalive=now+500 }
                     if (now>=queryAt) { host.send(commands.errorQuery(),"ROUTE_LATCH_ERRORS",periodic=true); queryAt=now+500 }
-                    delay(100); continue
+                    delay(100.milliseconds); continue
                 }
                 val published = Point(requireNotNull(live.x),requireNotNull(live.y))
                 val reportedHeading = requireNotNull(live.heading).also { check(it.isFinite()) }
@@ -1062,7 +1073,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 if (!blades && bladeGate.confirmed(devicePrevious,bladeBits)) bladeMayBeOn = false
                 if (!blades && !(bladeGate.confirmed(devicePrevious,bladeBits))) {
                     check(now-begin < 3000) { tr("Blade stop not confirmed", "Arrêt lames non confirmé") }
-                    delay(200); continue
+                    delay(200.milliseconds); continue
                 }
                 if (!heightReady) {
                     if (HeightSequence.reached(live, heightMm, heightSince)) {
@@ -1073,7 +1084,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         if (blades && bladeObserved) check(bladeBits == 1) { tr("Blade rotation interrupted", "Rotation des lames interrompue") }
                         if (shown) update { it.copy(robotRoute=it.robotRoute.copy(status=tr("Setting height $heightMm mm · ${live.bladeHeightMm ?: "—"} mm reported", "Réglage hauteur $heightMm mm · ${live.bladeHeightMm ?: "—"} mm rapportés"))) }
                         progressAt = now
-                        delay(200); continue
+                        delay(200.milliseconds); continue
                     }
                 }
                 // Blades up to speed before moving ([BladeSpinUp]).
@@ -1087,7 +1098,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     if (now>=queryAt) { host.send(commands.errorQuery(),"ROUTE_ERRORS",periodic=true); queryAt=now+500 }
                     host.send(commands.movement(0,0),"ROUTE_WAIT_BLADES"); routeReckoning.sent(now,0,0)
                     motionProgress.reset(); progressAt = now
-                    delay(200); continue
+                    delay(200.milliseconds); continue
                 }
                 if (watchBattery && requireNotNull(live.battery) <= batteryWatch()) {
                     host.purgeQueuedCommands(); host.send(commands.stop(), "ROUTE_LOW_BATTERY_STOP")
@@ -1134,7 +1145,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 update { it.copy(robotRoute=it.robotRoute.driven(position,bladesSpinning(live))) }
                 if (command.done) {
                     // Very short range: wait for blade confirmation while stopped rather than failing.
-                    if (blades && !bladeObserved) { host.send(commands.movement(0,0),"ROUTE_WAIT_BLADES"); routeReckoning.sent(now,0,0); delay(200); continue }
+                    if (blades && !bladeObserved) { host.send(commands.movement(0,0),"ROUTE_WAIT_BLADES"); routeReckoning.sent(now,0,0); delay(200.milliseconds); continue }
                     when (RangeArrival.settle(arrival,now,fixAt,position,follower,path[to-1].b)) {
                         null -> {
                             // Commanded stop: normal immobility, blades and bumper detection kept alive.
@@ -1142,7 +1153,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                             if (blades && now>=keepalive) { host.send(commands.manualBlades(true,heightMm),"ROUTE_BLADES_KEEPALIVE",periodic=true); keepalive=now+600 }
                             if (!blades && bumperWatch && now>=keepalive) { host.send(commands.manualMow(1,0,heightMm),"ROUTE_BUMPER_KEEPALIVE_OFF",periodic=true); keepalive=now+500 }
                             if (now>=queryAt) { host.send(commands.errorQuery(),"ROUTE_ERRORS",periodic=true); queryAt=now+500 }
-                            host.send(commands.movement(0,0),"ROUTE_SETTLE $to"); routeReckoning.sent(now,0,0); delay(200); continue
+                            host.send(commands.movement(0,0),"ROUTE_SETTLE $to"); routeReckoning.sent(now,0,0); delay(200.milliseconds); continue
                         }
                         false -> {
                             event("route_settle",tr("Stopped before the end-of-range point: approach resumed", "Arrêt avant le point de fin de plage : approche reprise"),mapOf("edge" to to,"approach" to arrival?.approaches,
@@ -1164,7 +1175,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         event("route_turn_retry",tr("No rotation for ${TurnStart.STALL_MS/1000} s: spin asked again (${pivotStall.retried}/${TurnStart.STALL_RETRIES})",
                             "Aucune rotation depuis ${TurnStart.STALL_MS/1000} s : pivot redemandé (${pivotStall.retried}/${TurnStart.STALL_RETRIES})"),
                             mapOf("edge" to follower.index+1,"x" to position.x,"y" to position.y,"heading" to reportedHeading))
-                        host.send(commands.movement(0,0),"ROUTE_TURN_RETRY"); routeReckoning.sent(now,0,0); delay(TurnStart.STALL_PAUSE_MS)
+                        host.send(commands.movement(0,0),"ROUTE_TURN_RETRY"); routeReckoning.sent(now,0,0); delay(TurnStart.STALL_PAUSE_MS.milliseconds)
                         motionStart=-1L; progressAt=SystemClock.elapsedRealtime(); continue
                     }
                     PivotStall.Verdict.TURNING -> {}
@@ -1213,7 +1224,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 host.send(commands.movement(linear,angular),"ROUTE_MOVE ${follower.index} $linear $angular")
                 routeReckoning.sent(now,linear,angular)
                 casterDrift.update(now,linear,angular,reportedHeading)?.let { host.casterDrift(it, "pilot") }
-                delay(200)
+                delay(200.milliseconds)
             } } finally { routeBypassArmed = false }
             host.purgeQueuedCommands(); host.send(commands.stop(), "ROUTE_SEGMENT_STOP")
             routeReckoning.sent(SystemClock.elapsedRealtime(),0,0)
@@ -1367,7 +1378,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 check(state.value.ready && !closing && log.healthy && SystemClock.elapsedRealtime()<deadline) { tr("Blade stop not confirmed", "Arrêt des lames non confirmé") }
                 check(SystemClock.elapsedRealtime()-devicePrevious in 0..2000) { tr("Robot state stale", "État robot périmé") }
                 if (gate.confirmed(devicePrevious,((live.sensorStatus ?: -1) shr 9) and 7)) break
-                delay(200)
+                delay(200.milliseconds)
             }
             bladeMayBeOn=false
             // Two positions published after the STOP takes effect (1 Hz, delay ≈ 0.6 s), stationary,
@@ -1379,7 +1390,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     val result = stopped.observe(SystemClock.elapsedRealtime(),positionPrevious,Point(requireNotNull(live.x),requireNotNull(live.y)))
                     if (result == true) break
                     check(result == null) { tr("Physical stop not confirmed (%.0f cm between two positions after the STOP)", "Arrêt physique non confirmé (%.0f cm entre deux positions après le STOP)").format(stopped.lastMoveM*100) }
-                    delay(100)
+                    delay(100.milliseconds)
                 }
                 event("route_stop_confirmed",tr("Physical stop confirmed by two positions", "Arrêt physique confirmé par deux positions"),mapOf("waitMs" to SystemClock.elapsedRealtime()-stopAt))
             }
@@ -1400,7 +1411,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     attempt.getOrNull()?.let { return it }
                     val waited=SystemClock.elapsedRealtime()-began
                     check(waited<4000 || (gatewayOutageSince!=0L && waited<60_000)) { attempt.exceptionOrNull()?.message ?: tr("Robot state stale", "État robot périmé") }
-                    delay(200)
+                    delay(200.milliseconds)
                 }
             }
             // Docking already requested by the gateway while the pilot was away (OrphanDock, tests of 10-14):
@@ -1420,7 +1431,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 val modeDeadline=SystemClock.elapsedRealtime()+4000
                 while (state.value.telemetry.robotState==20) {
                     check(SystemClock.elapsedRealtime()<modeDeadline) { tr("Manual mode not left: Mammotion docking not triggered", "Mode manuel non quitté : accostage Mammotion non déclenché") }
-                    delay(200)
+                    delay(200.milliseconds)
                 }
                 settledState()
                 host.purgeQueuedCommands()
@@ -1454,7 +1465,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         // The robot gave up (-1203 on 2026-12-01) but is still in front of the base: ask again.
                         attempt++
                         routeStatus(RoutePhase.DOCKING,tr("Docking failed · trying again ($attempt/${NativeDocking.MAX_ATTEMPTS})", "Accostage échoué · nouvel essai ($attempt/${NativeDocking.MAX_ATTEMPTS})"))
-                        delay(NativeDocking.RETRY_PAUSE_MS)
+                        delay(NativeDocking.RETRY_PAUSE_MS.milliseconds)
                         check(state.value.ready && !closing && log.healthy) { tr("Link lost during Mammotion docking: check the robot", "Liaison perdue pendant l'accostage Mammotion : vérifier le robot") }
                         host.purgeQueuedCommands()
                         host.send(commands.stop(),"ROUTE_DOCK_ZERO")
@@ -1465,7 +1476,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                             mapOf("attempt" to attempt,"approachDistanceM" to away))
                     }
                 }
-                delay(300)
+                delay(300.milliseconds)
             }
             // Charging contact reported while the robot is still returning (state 14 for 1 s on 10-15):
             // recharging requires a station state (11, 15, 39). Wait for it to leave the return rather than
@@ -1475,7 +1486,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 check(state.value.ready && !closing && log.healthy) { tr("Link lost during Mammotion docking: check the robot", "Liaison perdue pendant l'accostage Mammotion : vérifier le robot") }
                 check(SystemClock.elapsedRealtime()<settleDeadline) {
                     tr("Robot still in Mammotion return (state ${state.value.telemetry.robotState}) despite the charging contact", "Robot toujours en retour Mammotion (état ${state.value.telemetry.robotState}) malgré le contact de charge") }
-                delay(300)
+                delay(300.milliseconds)
             }
             val docked=state.value.telemetry
             update { it.copy(nativeReturnStatus=tr("Mammotion docking finished: charging contact confirmed", "Accostage Mammotion terminé : contact de charge confirmé")) }
@@ -1573,7 +1584,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                             mapOf("battery" to level,"neededPercent" to restNeed,"returnPercent" to recharge.low,"resumePercent" to recharge.high))
                         break
                     }
-                    delay(500)
+                    delay(500.milliseconds)
                 }
                 // High threshold reached (or direct departure): fresh and nominal state required, a late report is waited for.
                 val watch2=ChargeWatch()
@@ -1588,7 +1599,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         check(position.distance(engine.base)<=0.25) { tr("Base position lost", "Position de base perdue") }
                         break
                     }
-                    delay(500)
+                    delay(500.milliseconds)
                 }
             } finally {
                 update { it.copy(robotRoute=it.robotRoute.copy(chargeTarget=null)) }
@@ -2037,7 +2048,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     check(now-devicePrevious in 0..2000) { tr("Robot state stale during the pause", "État robot périmé pendant la pause") }
                     val live=state.value.telemetry
                     if (wait.update(now,live.robotState,live.selfCheck)) break
-                    delay(200)
+                    delay(200.milliseconds)
                 }
             } catch (cancel: CancellationException) { throw cancel }
             catch (error: IllegalStateException) { throw IllegalStateException(tr("${pause.message}: ${error.message}", "${pause.message} : ${error.message}")) }
@@ -2078,7 +2089,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     mapOf("edge" to lost.index,"count" to cameraPauses,"staleStreak" to staleStreak,"stale" to lost.stale,"reason" to lost.message,"settleMs" to settleMs))
                 routeStatus(RoutePhase.FOLLOWING,if (lost.stale) tr("Camera image lost: paused, resuming in ${settleMs / 1000} s", "Image caméra perdue : en pause, reprise dans ${settleMs / 1000} s")
                     else tr("${lost.message} · resuming in ${settleMs / 1000} s", "${lost.message} · reprise dans ${settleMs / 1000} s"))
-                settle { delay(settleMs) }
+                settle { delay(settleMs.milliseconds) }
             } else if (lost.stall) {
                 check(linkStallRecoveries < LinkStall.MAX_RESUMES) { tr("${lost.message}: ${LinkStall.MAX_RESUMES} resumes already done, link too unstable", "${lost.message} : ${LinkStall.MAX_RESUMES} reprises déjà faites, liaison trop instable") }
                 linkStallRecoveries++
@@ -2086,7 +2097,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     mapOf("edge" to lost.index,"count" to linkStallRecoveries,"reason" to lost.message,"settleMs" to LinkStall.SETTLE_MS))
                 routeStatus(RoutePhase.FOLLOWING,tr("${lost.message} · robot stopped, resuming in ${LinkStall.SETTLE_MS / 1000} s", "${lost.message} · robot arrêté, reprise dans ${LinkStall.SETTLE_MS / 1000} s"))
                 // The gateway's write queue drains first: resuming at once would hit the same congestion.
-                settle { delay(LinkStall.SETTLE_MS) }
+                settle { delay(LinkStall.SETTLE_MS.milliseconds) }
             } else {
                 check(lostLegRecoveries < MAX_LOST_LEG_RECOVERIES) { tr("${lost.message}: $MAX_LOST_LEG_RECOVERIES resumes already done, link too unstable", "${lost.message} : $MAX_LOST_LEG_RECOVERIES reprises déjà faites, liaison trop instable") }
                 lostLegRecoveries++
@@ -2098,7 +2109,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             settle {
                 while (gatewayOutageSince!=0L || runCatching { freshState() }.isFailure) {
                     if (SystemClock.elapsedRealtime()>=deadline) break
-                    delay(300)
+                    delay(300.milliseconds)
                 }
             }
             return recoverDrift(RouteDrift(lost.index,lost.message ?: tr("Tracking lost by the gateway", "Suivi perdu par la passerelle")),protection=true)
@@ -2152,6 +2163,12 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 rechargeCycle=intent==RouteIntent.FOLLOW
                 chargeAndDepart(waitForCharge=waitForCharge,restNeed=if (waitForCharge) restNeed(0,engine.base.distance(engine.baseApproach)) else null)
                 rechargeCycle=false
+            }
+            if (offContactExit) {
+                bladesOff()
+                event("route_dock_departure",tr("On the base without charging contact: straight exit before the route", "Sur la base sans contact de charge : sortie rectiligne avant le trajet"),
+                    mapOf("battery" to state.value.telemetry.battery,"intent" to intent.name,"chargeState" to state.value.telemetry.chargeState))
+                leaveDockStraight()
             }
             if(intent==RouteIntent.LEAVE_BASE) {
                 routeStatus(RoutePhase.COMPLETE,tr("Base exit confirmed · blades OFF", "Sortie de base confirmée · lames OFF"))
@@ -2309,9 +2326,9 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             var attempts = 0
             var lastRefusal = tr("gateway or robot not back in time", "passerelle ou robot non revenus à temps")
             var lastRetry = 0L
-            delay(5000)
+            delay(5000.milliseconds)
             while (SystemClock.elapsedRealtime() < deadline) {
-                delay(2000)
+                delay(2000.milliseconds)
                 val now = SystemClock.elapsedRealtime()
                 val s = state.value
                 if (userDisconnected) { event("gateway_update_resume_cancelled", tr("Resume canceled: disconnection requested", "Reprise annulée : déconnexion demandée")); return@launch }
@@ -2332,7 +2349,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 }
                 lastRefusal = state.value.robotRoute.status.removePrefix(tr("Start refused: ", "Départ refusé : "))
                 if (attempts >= 3) break
-                delay(8000)
+                delay(8000.milliseconds)
             }
             event("gateway_update_resume_failed", tr("Automatic resume impossible after the gateway update", "Reprise automatique impossible après la mise à jour de la passerelle"),
                 mapOf("attempts" to attempts, "reason" to lastRefusal))
@@ -2399,7 +2416,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             var liftedSince = 0L
             var announced = false
             while (SystemClock.elapsedRealtime() - since < LiftResume.WINDOW_MS) {
-                delay(LiftResume.POLL_MS)
+                delay(LiftResume.POLL_MS.milliseconds)
                 val now = SystemClock.elapsedRealtime()
                 val s = state.value
                 if (userDisconnected) { event("lift_resume_cancelled", tr("Resume canceled: disconnection requested", "Reprise annulée : déconnexion demandée")); done(tr("Automatic resume canceled", "Reprise automatique annulée")); return@launch }
@@ -2499,7 +2516,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val since = SystemClock.elapsedRealtime()
             var attempts = 0
             while (SystemClock.elapsedRealtime() - since < SEEK_START_WINDOW_MS) {
-                delay(1000)
+                delay(1000.milliseconds)
                 val s = state.value
                 if (userDisconnected || s.manualActive || s.robotRoute.running) return@launch
                 if (!s.ready || s.taskStopPending || s.backOffPending || bladeOffPending || queue.size > 4) continue
@@ -2509,7 +2526,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     return@launch
                 }
                 if (++attempts >= 3) break
-                delay(3000)
+                delay(3000.milliseconds)
             }
             val reason = state.value.robotRoute.status
             event("weed_seek_visits_failed", tr("Seek weeds: visits not started", "Chasse aux mauvaises herbes : visites non lancées"), mapOf("reason" to reason))
@@ -2574,9 +2591,9 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             var stillAt: Point? = null
             var stillSince = 0L
             var stopSent = false
-            delay(TransientResume.SETTLE_MS)
+            delay(TransientResume.SETTLE_MS.milliseconds)
             while (SystemClock.elapsedRealtime() - since < TransientResume.WINDOW_MS) {
-                delay(500)
+                delay(500.milliseconds)
                 val now = SystemClock.elapsedRealtime()
                 val s = state.value
                 if (userDisconnected) { event("field_resume_cancelled", tr("Resume canceled: disconnection requested", "Reprise annulée : déconnexion demandée")); done(tr("Automatic resume canceled", "Reprise automatique annulée")); return@launch }
@@ -2624,7 +2641,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 if (attempts >= TransientResume.MAX_ATTEMPTS) break
                 update { it.copy(autoResumeStatus = waiting) }
                 stillAt = null
-                delay(TransientResume.RETRY_MS)
+                delay(TransientResume.RETRY_MS.milliseconds)
             }
             event("field_resume_failed", tr("Automatic resume impossible after a passing fault", "Reprise automatique impossible après un incident passager"),
                 mapOf("cause" to cause, "attempts" to attempts, "reason" to lastRefusal))
@@ -2652,9 +2669,9 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             var attempts = 0
             var lastRefusal = tr("gateway or robot not back in time", "passerelle ou robot non revenus à temps")
             var lastRetry = 0L
-            delay(3000)
+            delay(3000.milliseconds)
             while (SystemClock.elapsedRealtime() < deadline) {
-                delay(2000)
+                delay(2000.milliseconds)
                 val now = SystemClock.elapsedRealtime()
                 val s = state.value
                 if (userDisconnected) { event("dock_resume_cancelled", tr("Resume canceled: disconnection requested", "Reprise annulée : déconnexion demandée")); done(tr("Automatic resume canceled", "Reprise automatique annulée")); return@launch }
@@ -2681,7 +2698,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 }
                 lastRefusal = state.value.robotRoute.status.removePrefix(tr("Start refused: ", "Départ refusé : "))
                 if (attempts >= DockResume.MAX_ATTEMPTS) break
-                delay(8000)
+                delay(8000.milliseconds)
             }
             event("dock_resume_failed", tr("Automatic resume impossible after the gateway was lost during recharging", "Reprise automatique impossible après la perte de la passerelle pendant la recharge"),
                 mapOf("attempts" to attempts, "reason" to lastRefusal))

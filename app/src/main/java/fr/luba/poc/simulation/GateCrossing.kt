@@ -37,7 +37,7 @@ object GateCrossing {
     fun next(path: List<SimEdge>, from: Int, robot: Point?, inside: Point?, outside: Point?, released: GateSide? = null): GateHold? {
         if (inside == null || outside == null || from !in path.indices) return null
         val stops = mapOf(GateSide.INSIDE to inside, GateSide.OUTSIDE to outside)
-        val passes = stops.mapValues { (_, stop) -> passes(path, from, robot, stop) }
+        val passes = stops.mapValues { [_, stop] -> passes(path, from, robot, stop) }
         val through = inside.distance(outside) + THROUGH_EXTRA_M
         return GateSide.entries.flatMap { side ->
             val other = passes.getValue(if (side == GateSide.INSIDE) GateSide.OUTSIDE else GateSide.INSIDE)

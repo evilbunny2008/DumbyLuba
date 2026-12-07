@@ -181,7 +181,7 @@ class GatewayLink private constructor(private val host: String, private val port
             var resumed = false
             while (!closed) {
                 try {
-                    if (readFrames(opened, resumed)) return
+                    readFrames(opened, resumed); return
                 } catch (outage: Exception) {
                     // Autonomous tracking in progress: the gateway carries on alone, this is not a link loss.
                     if (closed || !holding() || outage !is IOException) throw outage
@@ -223,7 +223,7 @@ class GatewayLink private constructor(private val host: String, private val port
     }
 
     /** Reads frames until the link ends. True: link finished (loss or failure already reported). */
-    private fun readFrames(opened: GatewayChannel, resumed: Boolean): Boolean {
+    private fun readFrames(opened: GatewayChannel, resumed: Boolean) {
         while (!closed) {
             val frame = opened.read()
             when (frame.type) {
@@ -261,13 +261,13 @@ class GatewayLink private constructor(private val host: String, private val port
                 in LegFrames.GATEWAY_TO_PILOT -> listener.onLegFrame(this, frame.type, frame.payload)
                 GatewayProtocol.LOST -> {
                     val reason = String(frame.payload, 4, frame.payload.size - 4, Charsets.UTF_8)
-                    lose(frame.int(), tr("gateway: ", "passerelle : ") + GatewayWireText.display(reason)); return true
+                    lose(frame.int(), tr("gateway: ", "passerelle : ") + GatewayWireText.display(reason)); return
                 }
-                GatewayProtocol.FAILURE -> { fail(tr("Gateway: ", "Passerelle : ") + GatewayWireText.display(frame.text())); return true }
-                else -> { fail(tr("Gateway: unknown frame ${frame.type}", "Passerelle : trame inconnue ${frame.type}")); return true }
+                GatewayProtocol.FAILURE -> { fail(tr("Gateway: ", "Passerelle : ") + GatewayWireText.display(frame.text())); return }
+                else -> { fail(tr("Gateway: unknown frame ${frame.type}", "Passerelle : trame inconnue ${frame.type}")); return }
             }
         }
-        return true
+        return
     }
 
     /**

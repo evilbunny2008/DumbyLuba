@@ -211,11 +211,7 @@ fun lubaDrawScale(mapScale: Double, minimumPx: Float, zoom: Float): Double =
     max(mapScale, minimumPx / zoom.coerceAtLeast(0.01f) / RobotEnvelope.LUBA2.lengthM)
 
 /** Station and back-off corridor to scale, from the approach point to the docked robot. */
-fun DrawScope.drawStation(center: Offset, scale: Double, heading: Double?, radius: Double?, color: Color, approachDistanceM: Double=1.5, circleStrokePx: Float=1.5f) {
-    radius?.let {
-        drawCircle(Color.White.copy(alpha=0.9f), (it*scale).toFloat(), center,
-            style=Stroke(circleStrokePx))
-    }
+fun DrawScope.drawStation(center: Offset, scale: Double, heading: Double?, color: Color, approachDistanceM: Double=1.5) {
     rotate((90.0-(heading ?: 90.0)).toFloat(), center) {
         if(heading!=null) {
             val width=(RobotEnvelope.LUBA2.widthM*scale).toFloat()

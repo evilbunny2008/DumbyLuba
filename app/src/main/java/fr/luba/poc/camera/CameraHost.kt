@@ -27,6 +27,7 @@ import fr.luba.poc.auth.CloudViewModel
 import fr.luba.poc.ble.RobotBle
 import fr.luba.poc.ble.RobotUi
 import fr.luba.poc.i18n.tr
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -129,7 +130,7 @@ private fun StreamStartEffects(robot: RobotBle, state: RobotUi, cloud: CloudView
         if (camera.credentials == null) return@LaunchedEffect
         val session = camera.session
         fun stale() = latestCloud.camera.session != session || latestCloud.camera.credentials == null
-        val loaded = withTimeoutOrNull(CameraWatch.PLAYER_MS) { snapshotFlow { controller.ready && controller.sdkLoaded != null }.first { it } }
+        val loaded = withTimeoutOrNull(CameraWatch.PLAYER_MS.milliseconds) { snapshotFlow { controller.ready && controller.sdkLoaded != null }.first { it } }
         if (stale()) return@LaunchedEffect
         if (loaded == null || controller.sdkLoaded != true) {
             stopCamera(robot, cloud, latestCloud)
@@ -139,7 +140,7 @@ private fun StreamStartEffects(robot: RobotBle, state: RobotUi, cloud: CloudView
             return@LaunchedEffect
         }
         cloud.cameraStatus(tr("Token received · joining the video channel and waiting for the robot image…", "Jeton reçu · connexion au canal vidéo et attente de l'image du robot…"))
-        if (withTimeoutOrNull(CameraWatch.FIRST_FRAME_MS) { snapshotFlow { controller.firstFrameAt }.first { it != null } } != null) {
+        if (withTimeoutOrNull(CameraWatch.FIRST_FRAME_MS.milliseconds) { snapshotFlow { controller.firstFrameAt }.first { it != null } } != null) {
             if (!stale()) cloud.cameraStatus(tr("Camera live", "Caméra en direct")); return@LaunchedEffect
         }
         if (stale()) return@LaunchedEffect
@@ -148,7 +149,7 @@ private fun StreamStartEffects(robot: RobotBle, state: RobotUi, cloud: CloudView
         cloud.cameraStatus(tr("No image within ${CameraWatch.FIRST_FRAME_MS / 1000} s · publishing requested again (vi_switch=1) · ${controller.status}", "Aucune image en ${CameraWatch.FIRST_FRAME_MS / 1000} s · publication redemandée (vi_switch=1) · ${controller.status}"))
         robot.cameraEvent(tr("Camera: no image", "Caméra : aucune image"), mapOf("player" to controller.status, "users" to controller.users.joinToString(),
             "fpv" to latestState.camera.fpvLabel, "net" to latestState.camera.netLabel))
-        if (withTimeoutOrNull(CameraWatch.RETRY_FRAME_MS) { snapshotFlow { controller.firstFrameAt }.first { it != null } } != null) {
+        if (withTimeoutOrNull(CameraWatch.RETRY_FRAME_MS.milliseconds) { snapshotFlow { controller.firstFrameAt }.first { it != null } } != null) {
             if (!stale()) cloud.cameraStatus(tr("Camera live", "Caméra en direct")); return@LaunchedEffect
         }
         if (stale()) return@LaunchedEffect
@@ -175,7 +176,7 @@ private fun StreamStartEffects(robot: RobotBle, state: RobotUi, cloud: CloudView
     }
     // 4G: the encoder stops without refresh_fpv every 3 s (pyagorartc KEEPALIVE_INTERVAL_S).
     LaunchedEffect(playing, state.camera.mobileStream) {
-        while (playing && state.camera.mobileStream) { cameraCommand(robot, cloud, CameraCommand.REFRESH); delay(3000) }
+        while (playing && state.camera.mobileStream) { cameraCommand(robot, cloud, CameraCommand.REFRESH); delay(3000.milliseconds) }
     }
     LaunchedEffect(controller.peerLeft) {
         if (controller.peerLeft > 0) { cloud.cameraStatus(tr("The robot left the video channel: restart the stream", "Le robot a quitté le canal vidéo : relancer le flux")); robot.cameraEvent(tr("Camera: publishing stopped by the robot", "Caméra : publication arrêtée par le robot")) }
@@ -208,7 +209,7 @@ private fun ObstaclePhotoEffects(robot: RobotBle, state: RobotUi, cloud: CloudVi
             }
         }
         // No back-off after the contact (route stopped): request abandoned, the stream will stop on its own.
-        delay(60_000)
+        delay(60_000.milliseconds)
         latestState.obstaclePhoto.request?.takeIf { it.id == r.id && it.readyAt == null }?.let { robot.obstaclePhotoFailed(r.id, tr("no back-off after the contact", "aucun recul après le contact")) }
     }
     // Step 2 (after the back-off): photo as soon as the robot is still and a recent frame is decoded.
@@ -238,7 +239,7 @@ private fun ObstaclePhotoEffects(robot: RobotBle, state: RobotUi, cloud: CloudVi
                     return@LaunchedEffect
                 }
             }
-            delay(300)
+            delay(300.milliseconds)
         }
         robot.obstaclePhotoFailed(r.id, if (controller.firstFrameAt == null) tr("no image from the robot within ${ObstaclePhotoUi.HOLD_MS / 1000} s (screen off, robot offline?)", "aucune image du robot en ${ObstaclePhotoUi.HOLD_MS / 1000} s (écran éteint, robot hors ligne ?)")
             else tr("${ObstaclePhotoUi.cameraLabel(r.camera)} image not captured", "image de la ${ObstaclePhotoUi.cameraLabel(r.camera)} non capturée"))
@@ -248,7 +249,7 @@ private fun ObstaclePhotoEffects(robot: RobotBle, state: RobotUi, cloud: CloudVi
     LaunchedEffect(controller.photoOwned, request == null, controller.pageVisible, playing, missionActive) {
         if (!controller.photoOwned || controller.pageVisible || request != null) return@LaunchedEffect
         if (!playing && !latestCloud.camera.busy) { controller.photoOwned = false; return@LaunchedEffect }
-        delay(if (missionActive) 60_000 else 10_000)
+        delay((if (missionActive) 60_000 else 10_000).milliseconds)
         // Live view wanted in the meantime: it keeps the stream (supervisor), it is not cut.
         if (latestState.obstaclePhoto.request == null && !controller.pageVisible && controller.photoOwned && !LiveCamera.wantedNow)
             stopCamera(robot, cloud, cloud.state.value)
@@ -314,7 +315,7 @@ private fun LiveCameraEffects(robot: RobotBle, state: RobotUi, cloud: CloudViewM
             if (LiveCamera.failed(playing, camera.busy, latestCloud.camera.status)) LiveCamera.retry()
         } else if (LiveCamera.owned) {
             // End of movement: stream kept for a while; view closed by the user or no screen left: immediate stop.
-            if (LiveCamera.visible && !LiveCamera.closedByUser && LiveCamera.hosts > 0) delay(LiveCamera.LINGER_MS)
+            if (LiveCamera.visible && !LiveCamera.closedByUser && LiveCamera.hosts > 0) delay(LiveCamera.LINGER_MS.milliseconds)
             LiveCamera.closedByUser = false
             val current = cloud.state.value.camera
             if (LiveCamera.owned && !controller.pageVisible && latestState.obstaclePhoto.request == null &&
@@ -325,7 +326,7 @@ private fun LiveCameraEffects(robot: RobotBle, state: RobotUi, cloud: CloudViewM
     // Map and manual control left: the manual request holds for a while (quick return to the map without a cut).
     LaunchedEffect(LiveCamera.hosts == 0, LiveCamera.onDemand) {
         if (LiveCamera.hosts > 0 || !LiveCamera.onDemand) return@LaunchedEffect
-        delay(LiveCamera.LINGER_MS)
+        delay(LiveCamera.LINGER_MS.milliseconds)
         if (LiveCamera.hosts == 0) LiveCamera.dropOnDemand()
     }
     // App in the background (screen off, other app): the live view stream is cut immediately (the WebView no longer
@@ -361,7 +362,7 @@ private fun FrozenFrameWatchdog(robot: RobotBle, state: RobotUi, cloud: CloudVie
         var since = watchedSince
         var replayed = false
         while (true) {
-            delay(2_000)
+            delay(2_000.milliseconds)
             val now = Clock.now()
             // Before the first frame: request timeouts (25 + 20 s). Background: no frame is displayed.
             if (controller.firstFrameAt == null || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { since = now; continue }

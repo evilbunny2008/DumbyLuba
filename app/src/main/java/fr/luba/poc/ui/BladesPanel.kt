@@ -29,6 +29,7 @@ import fr.luba.poc.ui.components.*
 import fr.luba.poc.ui.theme.Dimens
 import fr.luba.poc.ui.theme.MammotionColors
 import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 /** Tabs of the blade test bench: height setting, rotation at rest, cutting while moving. */
@@ -296,7 +297,7 @@ private fun MovingBench(robot: RobotBle, state: RobotUi, height: Int, onHeight: 
     LaunchedEffect(state.ready, state.robotMap.complete, radius) {
         while (true) {
             if (state.ready && !robot.state.value.navTest.running) robot.previewNavTest(radius.toDouble(), tonte = true)
-            delay(2000)
+            delay(2000.milliseconds)
         }
     }
     MovingMap(state)

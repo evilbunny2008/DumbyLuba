@@ -215,7 +215,7 @@ class SensorProbe {
             val sensor = sensors.getOrPut(value) { Sensor(now) }
             sensor.count++; sensor.lastAt = now
             if (sensors.size > MAX_SENSOR_VALUES) sensors.remove(sensors.keys.first())
-            for ((slot, state) in slots) {
+            for ([slot, state] in slots) {
                 val raw = slot.raw(value)
                 if (state.current != null && state.current != raw) { state.changes++; state.lastChangeAt = now; changed += slot to raw }
                 state.current = raw; state.max = maxOf(state.max, raw)
@@ -230,7 +230,7 @@ class SensorProbe {
         if (message.hasPept() && message.pept.hasPerceptionObstaclesVisualization()) message.pept.perceptionObstaclesVisualization.let { v ->
             extras = extras.copy(obstacleMessages = extras.obstacleMessages + 1, lastObstacles = (tr("state ${v.status} · ${v.num} obstacle(s) · scale ${v.scale}: ", "état ${v.status} · ${v.num} obstacle(s) · échelle ${v.scale} : ") +
                 v.obstaclesList.take(6).joinToString(" | ") { o -> "label ${o.label} ×${o.num} " +
-                    o.pointsXList.zip(o.pointsYList).take(4).joinToString(" ") { (x, y) -> "($x, $y)" } }).take(MAX_TEXT))
+                    o.pointsXList.zip(o.pointsYList).take(4).joinToString(" ") { [x, y] -> "($x, $y)" } }).take(MAX_TEXT))
         }
         walk(message, "LubaMsg", now)
         return changed
@@ -323,7 +323,7 @@ class SensorProbe {
 
     private fun walk(message: Message, path: String, now: Long) {
         noteUnknown(message.unknownFields, path, now)
-        for ((field, value) in message.allFields) {
+        for ([field, value] in message.allFields) {
             val childPath = "$path.${field.name}"
             if (KEYWORDS.any { field.name.contains(it, ignoreCase = true) } && hits.size < MAX_HITS) hits += "$childPath=${value.toString().replace('\n', ' ').take(60)}"
             if (field.javaType != Descriptors.FieldDescriptor.JavaType.MESSAGE) continue
@@ -337,7 +337,7 @@ class SensorProbe {
         if (!unknown.containsKey(path) && unknown.size >= MAX_UNKNOWN) return
         val entry = unknown.getOrPut(path) { Unknown() }
         entry.count++; entry.lastAt = now
-        entry.fields = set.asMap().entries.joinToString(" ") { (number, field) ->
+        entry.fields = set.asMap().entries.joinToString(" ") { [number, field] ->
             "#$number=" + (field.varintList.map { it.toString() } + field.fixed32List.map { "f32:$it" } + field.fixed64List.map { "f64:$it" } +
                 field.lengthDelimitedList.map { "${it.size()}o" }).joinToString(",")
         }.take(MAX_TEXT)
@@ -345,15 +345,15 @@ class SensorProbe {
 
     fun snapshot() = SensorProbeSnapshot(
         running = running, startedAt = startedAt, messages = messages,
-        streams = streams.map { (k, s) -> ProbeStream(k, s.count, s.firstAt, s.lastAt, s.summary) }.sortedByDescending { it.count },
-        sensorValues = sensors.map { (v, s) -> ProbeSensorValue(v, s.count, s.firstAt, s.lastAt) }.sortedBy { it.firstAt },
-        unknown = unknown.map { (p, u) -> ProbeUnknown(p, u.count, u.lastAt, u.fields) },
+        streams = streams.map { [k, s] -> ProbeStream(k, s.count, s.firstAt, s.lastAt, s.summary) }.sortedByDescending { it.count },
+        sensorValues = sensors.map { [v, s] -> ProbeSensorValue(v, s.count, s.firstAt, s.lastAt) }.sortedBy { it.firstAt },
+        unknown = unknown.map { [p, u] -> ProbeUnknown(p, u.count, u.lastAt, u.fields) },
         perceptionMessages = perception, peptPayloads = pept, lastPerception = lastPerception,
         keywordHits = hits.toList(),
-        slots = slots.map { (slot, s) -> ProbeSlotState(slot, s.current, s.max, s.changes, s.lastChangeAt) },
+        slots = slots.map { [slot, s] -> ProbeSlotState(slot, s.current, s.max, s.changes, s.lastChangeAt) },
         vision = vision,
-        debugEntries = debug.map { (k, d) -> ProbeDebugEntry(k.first, k.second, d.value, d.count, d.lastAt) },
-        arrays = arrays.map { (name, a) -> ProbeArray(name, a.last.size, a.count, a.last.take(24),
+        debugEntries = debug.map { [k, d] -> ProbeDebugEntry(k.first, k.second, d.value, d.count, d.lastAt) },
+        arrays = arrays.map { [name, a] -> ProbeArray(name, a.last.size, a.count, a.last.take(24),
             a.last.indices.filter { a.min[it] != a.max[it] }.take(24).map { "[$it] ${a.min[it]}..${a.max[it]}" }) },
         extras = extras, robotStates = robotStates.toMap(),
         debugEnabled = debugEnabled,

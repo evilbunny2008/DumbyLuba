@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 internal class SignalSurveyRecorder(private val host: RobotBle) {
     // Host members used here (forwarders keep the moved code unchanged).
     private fun update(block: (RobotUi) -> RobotUi) = host.update(block)
-    private fun event(kind: String, text: String, fields: Map<String, Any?> = emptyMap()) = host.event(kind, text, fields)
+    private fun event(text: String, fields: Map<String, Any?> = emptyMap()) = host.event("signal_live_version", text, fields)
     private val state get() = host.state
 
     private val surveyStore = SignalSurveyStore(host.getApplication<Application>().filesDir)
@@ -83,7 +83,7 @@ internal class SignalSurveyRecorder(private val host: RobotBle) {
         val current = liveMap?.takeIf { it.robotId == robotId } ?: ui.signalSurvey
         val version = SignalLiveMap.version(current, robotId, map, wall, SignalLiveMap.newId(wall, UUID.randomUUID().toString()))
         val opened = version.sessionId != current.sessionId
-        if (opened) event("signal_live_version", tr("New version of the continuous signal map", "Nouvelle version de la carte continue des signaux"),
+        if (opened) event(tr("New version of the continuous signal map", "Nouvelle version de la carte continue des signaux"),
             mapOf("sessionId" to version.sessionId, "previous" to current.sessionId, "samples" to version.samples.size))
         val next = version.copy(samples = SignalLiveMap.merge(version.samples, sample))
         liveMap = next

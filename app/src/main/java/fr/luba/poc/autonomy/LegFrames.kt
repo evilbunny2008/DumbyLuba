@@ -111,7 +111,7 @@ object LegFrames {
     fun legEvent(kind: String, text: String, fields: Map<String, Any?> = emptyMap()): ByteArray {
         val head = "$kind\n$text".toByteArray(Charsets.UTF_8).let { it.copyOf(minOf(it.size, 1000)) }
         if (fields.isEmpty()) return head
-        val json = runCatching { org.json.JSONObject().apply { fields.forEach { (k, v) -> put(k, org.json.JSONObject.wrap(v) ?: org.json.JSONObject.NULL) } }.toString() }
+        val json = runCatching { org.json.JSONObject().apply { fields.forEach { [k, v] -> put(k, org.json.JSONObject.wrap(v) ?: org.json.JSONObject.NULL) } }.toString() }
             .getOrNull()?.toByteArray(Charsets.UTF_8)?.takeIf { it.size <= MAX_FIELDS_BYTES } ?: return head
         // Text cut in the middle of a character: decoding replaces it, the separator is still recognised.
         return head + FIELDS_MARK.toByteArray(Charsets.UTF_8) + json

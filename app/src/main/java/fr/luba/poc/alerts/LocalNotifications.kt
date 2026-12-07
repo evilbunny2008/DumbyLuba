@@ -114,7 +114,7 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
     fun clearHistory() { work.trySend { entries.clear(); persist(); refreshState() } }
     private fun flush() {
         if (!posting()) { if (pending.isNotEmpty()) { pending.clear(); persist() } ; refreshState(); return }
-        pending.toMap().forEach { (key, alert) -> deliver(key, alert) }
+        pending.toMap().forEach { [key, alert] -> deliver(key, alert) }
         refreshState()
     }
     private fun deliver(key: String, alert: RobotAlert) {

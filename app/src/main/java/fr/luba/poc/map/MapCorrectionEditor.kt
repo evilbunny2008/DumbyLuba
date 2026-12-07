@@ -62,6 +62,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -250,7 +251,7 @@ fun MapCorrectionEditor(
         primitive, removing, offset, obstacleKind, dragging) {
         if (dragging) return@produceState
         val key = previewKey
-        delay(40)
+        delay(40.milliseconds)
         value = withContext(Dispatchers.Default) {
             runCatching {
                 val draftKind = if (creating == Creating.TRACE) ShapeKind.NO_GO else target?.kind ?: ShapeKind.ZONE
@@ -611,7 +612,7 @@ fun MapCorrectionEditor(
         })
     }
 
-    LaunchedEffect(notice) { if (notice != null && undoList == null) { delay(4000); notice = null } }
+    LaunchedEffect(notice) { if (notice != null && undoList == null) { delay(4000.milliseconds); notice = null } }
 }
 
 /** Warning if a correction brings a no-go zone close to the station (docking hindered). */

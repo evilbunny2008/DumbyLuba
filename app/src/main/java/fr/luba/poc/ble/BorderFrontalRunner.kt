@@ -16,6 +16,7 @@ import fr.luba.poc.protocol.*
 import fr.luba.poc.simulation.*
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -167,7 +168,7 @@ internal class BorderFrontalRunner(private val host: RobotBle) {
     private suspend fun runBorderFrontal(plan: BorderFrontalPlan) {
         val title = tr("Frontal test · ${plan.label}", "Essai frontal · ${plan.label}")
         try {
-            while (state.value.navTest.running || navJob != null) delay(200)
+            while (state.value.navTest.running || navJob != null) delay(200.milliseconds)
             val nav = state.value.navTest
             if (nav.outcome != "PASS") { finishBorder("ABORTED", tr("Positioning interrupted: ${nav.status}", "Positionnement interrompu : ${nav.status}"), sendStop = false); return }
             enterBorderBumperMode()
@@ -205,7 +206,7 @@ internal class BorderFrontalRunner(private val host: RobotBle) {
                 check(SystemClock.elapsedRealtime() - waitFrom < BorderFrontal.VERDICT_TIMEOUT_MS) { tr("No verdict within ${BorderFrontal.VERDICT_TIMEOUT_MS / 60_000} min", "Aucun verdict en ${BorderFrontal.VERDICT_TIMEOUT_MS / 60_000} min") }
                 borderTick()
                 nextKeep = borderHold(nextKeep)
-                delay(200)
+                delay(200.milliseconds)
             }
             borderRequest = null
             val edge = borderAdvance(plan, BorderPhase.EDGE, BorderFrontal.EDGE_LINEAR, BorderFrontal.EDGE_TIMEOUT_MS, null)
@@ -241,7 +242,7 @@ internal class BorderFrontalRunner(private val host: RobotBle) {
         while (state.value.telemetry.robotState != 20 || !gate.confirmed(devicePrevious, ((state.value.telemetry.sensorStatus ?: -1) shr 9) and 7)) {
             check(state.value.ready && !closing && log.healthy) { tr("BLE / log unavailable", "BLE / journal indisponible") }
             check(SystemClock.elapsedRealtime() < deadline) { tr("Bumper detection inactive: manual mode with blades OFF not confirmed within 5 s", "Détection pare-chocs inactive : mode manuel lames OFF non confirmé en 5 s") }
-            delay(200)
+            delay(200.milliseconds)
         }
     }
 
@@ -305,7 +306,7 @@ internal class BorderFrontalRunner(private val host: RobotBle) {
                     nextKeep = now + 500
                 }
                 host.send(commands.movement(linear, 0), "BORDER_ADVANCE linear=$linear")
-                delay(200)
+                delay(200.milliseconds)
             }
         } finally {
             // Test already finished (STOP and manual-mode exit queued): purge and rewrite nothing.
@@ -327,7 +328,7 @@ internal class BorderFrontalRunner(private val host: RobotBle) {
                 if (seen > stopAt + DeadReckoning.NAV_COMMAND_DELAY_MS) fixes++
             }
             nextKeep = borderHold(nextKeep)
-            delay(200)
+            delay(200.milliseconds)
         }
         // After a contact the robot state may change: only position freshness gates the measurement.
         val t = state.value.telemetry

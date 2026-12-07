@@ -64,7 +64,7 @@ object TaskEventClassifier {
 
     /** Raw values kept with the event: short scalars only (codes, phase, reason). */
     fun data(fields: Map<String, Any?>): Map<String, String> = fields.filterKeys { it in KEPT_FIELDS }
-        .mapNotNull { (k, v) -> v?.toString()?.takeIf { it.length <= 160 }?.let { k to it } }.toMap()
+        .mapNotNull { [k, v] -> v?.toString()?.takeIf { it.length <= 160 }?.let { k to it } }.toMap()
 
     private val KEPT_FIELDS = setOf("phase", "code", "source", "reason", "kind", "leg", "attempt", "waitMs",
         "intentional", "outcome", "mode", "zones", "link", "progress")

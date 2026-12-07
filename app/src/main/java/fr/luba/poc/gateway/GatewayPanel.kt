@@ -30,6 +30,7 @@ import fr.luba.poc.autonomy.GatewayAutonomy
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.ui.components.*
 import fr.luba.poc.ui.theme.Dimens
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -241,7 +242,7 @@ private fun PilotSideGroups(linkIdle: Boolean, panel: GatewayPanelState) {
     fun save(value: GatewayConfig) = panel.save(context, value)
     var host by remember(config.role) { mutableStateOf(config.host) }
     var code by remember(config.role) { mutableStateOf(config.pilotCode) }
-    LaunchedEffect(host, code) { delay(400); save(config.copy(host = host.trim(), pilotCode = code)) }
+    LaunchedEffect(host, code) { delay(400.milliseconds); save(config.copy(host = host.trim(), pilotCode = code)) }
     // Gateways announced on the Wi-Fi: listed by name so the pilot picks one instead of typing an address.
     var announced by remember { mutableStateOf<List<GatewayEndpoint>?>(null) }
     var discoverToken by remember { mutableIntStateOf(0) }
@@ -386,7 +387,7 @@ private fun SilenceRow() {
     val context = LocalContext.current
     var keep by remember { mutableStateOf(SilenceKeeper.keep(context)) }
     var granted by remember { mutableStateOf(SilenceKeeper.policyGranted(context)) }
-    LaunchedEffect(Unit) { while (true) { granted = SilenceKeeper.policyGranted(context); delay(2_000) } }
+    LaunchedEffect(Unit) { while (true) { granted = SilenceKeeper.policyGranted(context); delay(2_000.milliseconds) } }
     ToggleRow(tr("Keep this phone silent", "Garder ce téléphone silencieux"), keep, { keep = it; SilenceKeeper.setKeep(context, it) },
         subtitle = when {
             !keep -> tr("Sound left as is", "Son laissé libre")
@@ -408,7 +409,7 @@ fun WirelessDebugGroup() {
     var keep by remember { mutableStateOf(WirelessDebugKeeper.keep(context)) }
     var enabled by remember { mutableStateOf(WirelessDebugKeeper.enabled(context)) }
     val canWrite = remember { WirelessDebugKeeper.canWrite(context) }
-    LaunchedEffect(Unit) { while (true) { enabled = WirelessDebugKeeper.enabled(context); delay(2_000) } }
+    LaunchedEffect(Unit) { while (true) { enabled = WirelessDebugKeeper.enabled(context); delay(2_000.milliseconds) } }
     SettingsGroup(title = tr("Wireless debugging", "Débogage sans fil")) {
         ToggleRow(tr("Keep wireless debugging on", "Garder le débogage sans fil actif"), keep, { keep = it; WirelessDebugKeeper.setKeep(context, it) }, enabled = canWrite,
             subtitle = when {

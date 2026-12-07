@@ -66,7 +66,7 @@ internal object ZoneMerge {
     /** [preview] planned on the joined outlines, with the selected zones' ids back ([Preview.zoneIds], [Preview.zoneAngles]). */
     fun restore(preview: Preview, merged: Merged, zoneIds: List<Long>): Preview {
         val angleOf = preview.zoneIds.zip(preview.zoneAngles).toMap()
-        val groupOf = merged.groups.flatMap { (id, members) -> members.map { it to id } }.toMap()
+        val groupOf = merged.groups.flatMap { [id, members] -> members.map { it to id } }.toMap()
         return preview.copy(zoneIds = zoneIds,
             zoneAngles = if (preview.zoneAngles.size == preview.zoneIds.size) zoneIds.map { angleOf[groupOf[it] ?: it] ?: preview.angle } else preview.zoneAngles,
             pathZoneIds = emptyList())

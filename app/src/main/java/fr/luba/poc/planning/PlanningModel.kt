@@ -97,7 +97,7 @@ data class PlanningRequest(val map: RobotMap, val zoneIds: List<Long>, val start
         slopes=slopes.map { it.copy(polygon=it.polygon.toList()) },
         navigation=navigation?.copy(accesses=navigation.accesses.map { it.toList() }),
         dangerLines=dangerLines?.map { it.toList() },
-        orientationMemory=orientationMemory.mapValues { (_,z) -> z.copy(directions=z.directions.toList()) }.toSortedMap())
+        orientationMemory=orientationMemory.mapValues { [_,z] -> z.copy(directions=z.directions.toList()) }.toSortedMap())
     val hash: String get() = stableHash(toString())
 }
 internal fun stableHash(value: String): String = MessageDigest.getInstance("SHA-256")

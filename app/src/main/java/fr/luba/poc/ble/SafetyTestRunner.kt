@@ -20,6 +20,7 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.round
 import kotlin.math.sign
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -158,7 +159,7 @@ internal class SafetyTestRunner(private val host: RobotBle) {
                         host.send(commands.movement(linearRaw, 0), "SILENCE_DRIVE $linearRaw")
                         lastCommandAt = SystemClock.elapsedRealtime()
                     }
-                    delay(200)
+                    delay(200.milliseconds)
                 }
                 // Last command = time it was queued: the measured bound stays an upper bound.
                 probe.startSilence(lastCommandAt)
@@ -176,7 +177,7 @@ internal class SafetyTestRunner(private val host: RobotBle) {
                         update { it.copy(silenceTest = it.silenceTest.copy(driftM = probe.driftOf(position()))) }
                     }
                     if (verdict == null) verdict = probe.tick(now)
-                    if (verdict == null) delay(100)
+                    if (verdict == null) delay(100.milliseconds)
                 }
             } catch (cancel: CancellationException) { throw cancel }
             catch (error: Exception) { verdict = probe.abort(error.message ?: tr("Test interrupted", "Essai interrompu")) }
@@ -254,7 +255,7 @@ internal class SafetyTestRunner(private val host: RobotBle) {
                         while (state.value.telemetry.robotState!=20 || !gate.confirmed(devicePrevious,((state.value.telemetry.sensorStatus ?: -1) shr 9) and 7)) {
                             check(state.value.ready && !closing && log.healthy && SystemClock.elapsedRealtime()<deadline) { tr("Manual mode with blades OFF not confirmed", "Mode manuel avec lames OFF non confirmé") }
                             TeachSafety.tickFailure(SystemClock.elapsedRealtime()-devicePrevious,state.value.telemetry.battery,state.value.telemetry.sensorStatus,teachConfig.batteryFloor)?.let { error(it) }
-                            delay(200)
+                            delay(200.milliseconds)
                         }
                         teachStarted=SystemClock.elapsedRealtime()
                         update { it.copy(teach=it.teach.copy(status=if (approach) tr("Slow approach in manual mode, blades OFF: stop on contact, 1 m / 30 s max", "Approche lente en mode manuel, lames OFF : arrêt au contact, 1 m / 30 s max")
@@ -307,7 +308,7 @@ internal class SafetyTestRunner(private val host: RobotBle) {
                             host.send(commands.cutterQuery(), "OBSTACLE_CUTTER_QUERY")
                             nextDiagnosticQuery = now + 1000
                         }
-                        delay(200)
+                        delay(200.milliseconds)
                     }
                     finishObstacle("NOT_DETECTED", tr("No collision signal received within 30 s; detection not validated, approach blocked", "Aucun signal de collision reçu en 30 s ; détection non validée, approche bloquée"))
                 } catch (cancel: CancellationException) { throw cancel }
@@ -342,7 +343,7 @@ internal class SafetyTestRunner(private val host: RobotBle) {
                 host.send(commands.manualMow(1, 0, host.holdHeightMm()), "APPROACH_HALT_MANUAL_KEEPALIVE_OFF", periodic = true)
                 host.send(commands.errorQuery(), "OBSTACLE_CONTACT_ERRORS", periodic = true); queryAt = now + 500
             }
-            delay(200)
+            delay(200.milliseconds)
         }
         if (!state.value.teach.running) return
         val t = state.value.telemetry
@@ -459,7 +460,7 @@ internal class SafetyTestRunner(private val host: RobotBle) {
                     if (now >= keepalive) { host.send(commands.manualMow(1,0,heightMm),"${prefix}_BACKOFF_BUMPER_OFF",periodic=true); keepalive = now+500 }
                     if (now >= queryAt) { host.send(commands.errorQuery(),"${prefix}_BACKOFF_ERRORS",periodic=true); queryAt = now+500 }
                     host.send(commands.movement(0,BackOffSteering.pivotAngular(headingError,degreesPerUnit)),"${prefix}_BACKOFF_PIVOT")
-                    delay(200)
+                    delay(200.milliseconds)
                     continue
                 }
                 if (pivoting) {
@@ -481,7 +482,7 @@ internal class SafetyTestRunner(private val host: RobotBle) {
                 if (now >= keepalive) { host.send(commands.manualMow(1,0,heightMm),"${prefix}_BACKOFF_BUMPER_OFF",periodic=true); keepalive = now+500 }
                 if (now >= queryAt) { host.send(commands.errorQuery(),"${prefix}_BACKOFF_ERRORS",periodic=true); queryAt = now+500 }
                 host.send(commands.movement(-BACK_OFF_LINEAR,0),"${prefix}_BACKOFF")
-                delay(200)
+                delay(200.milliseconds)
             }
         } finally { host.purgeQueuedCommands(); host.send(commands.stop(),"${prefix}_BACKOFF_STOP") }
         val stopped = StopConfirmation(SystemClock.elapsedRealtime())
@@ -491,7 +492,7 @@ internal class SafetyTestRunner(private val host: RobotBle) {
             val result = stopped.observe(SystemClock.elapsedRealtime(),positionPrevious,Point(requireNotNull(live.x),requireNotNull(live.y)))
             if (result == true) break
             check(result == null) { tr("Physical stop not confirmed after the back-off", "Arrêt physique non confirmé après le recul") }
-            delay(100)
+            delay(100.milliseconds)
         }
         event("${prefix.lowercase()}_back_off",if (recovering) tr("Straight back-off to the safe area finished", "Recul rectiligne vers la surface sûre terminé") else tr("Straight back-off after contact finished", "Recul rectiligne après contact terminé"),mapOf("fromX" to from.x,"fromY" to from.y,
             "toX" to target.x,"toY" to target.y,"meters" to length,"durationMs" to SystemClock.elapsedRealtime()-began,
@@ -523,7 +524,7 @@ internal class SafetyTestRunner(private val host: RobotBle) {
                     host.send(commands.errorQuery(), "${prefix}_LATCH_ERRORS", periodic = true)
                     keepalive = now + 500
                 }
-                delay(200)
+                delay(200.milliseconds)
             }
         } catch (error: IllegalStateException) {
             event("${prefix.lowercase()}_latch_kept", tr("Protection kept after the back-off", "Protection maintenue après le recul"), mapOf("selfCheck" to state.value.telemetry.selfCheck,

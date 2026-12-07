@@ -31,6 +31,7 @@ import fr.luba.poc.ui.components.*
 import fr.luba.poc.ui.theme.Dimens
 import fr.luba.poc.ui.theme.MammotionColors
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
 /* Robot test pages of the Service tab (command cutoff, navigation, diagnostic campaign, sensors), opened from [RobotPanel]. */
 
@@ -112,7 +113,7 @@ internal fun NavigationPage(robot: RobotBle, state: RobotUi, back: () -> Unit, b
     LaunchedEffect(state.ready, state.robotMap.complete, radius) {
         while (true) {
             if (state.ready) robot.previewNavTest(radius.toDouble())
-            delay(2000)
+            delay(2000.milliseconds)
         }
     }
     OnLeaveScreen(robot) { robot.stopNavTest(tr("Left the Navigation screen", "Sortie écran Navigation"), userInitiated = true) }

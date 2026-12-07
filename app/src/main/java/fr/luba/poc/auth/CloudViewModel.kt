@@ -27,6 +27,7 @@ import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.UnknownHostException
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -104,7 +105,7 @@ class CloudViewModel internal constructor(app:Application,private val api:Mammot
         if(attempt==cameraAttempt) camera { it.copy(status=label) }
         cameraLog(tr("Camera: $label", "Caméra : $label"))
         val call=cameraIo.async { block() }
-        return try { withTimeout(timeoutMs) { call.await() } }
+        return try { withTimeout(timeoutMs.milliseconds) { call.await() } }
         catch(e:TimeoutCancellationException) { call.cancel(); throw CameraTimeout(tr("$label: no response within ${timeoutMs/1000} s", "$label : pas de réponse en ${timeoutMs/1000} s")) }
     }
     /**
@@ -129,7 +130,7 @@ class CloudViewModel internal constructor(app:Application,private val api:Mammot
                 } catch(e:IllegalStateException) {
                     // Response without credentials only: no retry after a timeout, a network error or a cloud code.
                     if(e is CloudResponseException) throw e
-                    delay(1000)
+                    delay(1000.milliseconds)
                     CameraCredentials.parse(cameraStep(attempt,tr("$label · 2nd attempt", "$label · 2e essai"),CAMERA_TOKEN_TIMEOUT_MS) { api.streamToken(robot.id,bothFront) })
                 }
                 camera { it.copy(credentials=credentials,session=it.session+1,bothFront=bothFront,status=tr("Token received · loading the video player…", "Jeton reçu · chargement du lecteur vidéo…")) }
@@ -267,11 +268,11 @@ class CloudViewModel internal constructor(app:Application,private val api:Mammot
             send(commands.sync(syncType=3)); send(commands.reports(false,account=true)); if(readMap)send(commands.mapHashes())
             requestedAt=Clock.now()
             fun notices() { transfer.notices().forEach { n -> handler.post { if(log.healthy) log.append(n.kind,n.detail,n.fields) } } }
-            withTimeout(if(readMap) CLOUD_MAP_TIMEOUT_MS else 15000L) {
+            withTimeout((if(readMap) CLOUD_MAP_TIMEOUT_MS else 15000L).milliseconds) {
                 val keepAliveMs=keepAliveMs(robot); var nextKeep=Clock.now()+keepAliveMs
                 while(true) {
                     // Map reading: 1 s steps so that an element that stops answering is asked again (MapTransfer.tick).
-                    val event=withTimeoutOrNull(if(readMap) 1000L else 5000L){link.events.receive()}
+                    val event=withTimeoutOrNull((if(readMap) 1000L else 5000L).milliseconds){link.events.receive()}
                     if(readMap && completedAt==null) {
                         transfer.tick(commands).forEach { send(it) }; notices()
                         if(transfer.finished && !transfer.snapshot().complete) {
@@ -450,7 +451,7 @@ class CloudViewModel internal constructor(app:Application,private val api:Mammot
         while(true) {
             val link=try { connectMqtt(robot) } catch(e:Exception) {
                 if(returnTracker==null || ++reconnects>5) throw e
-                delay(3000); continue
+                delay(3000.milliseconds); continue
             }
             try {
                 send(commands.sync(syncType=3)); send(commands.reports(false,account=true))
@@ -460,7 +461,7 @@ class CloudViewModel internal constructor(app:Application,private val api:Mammot
                     val since=now()
                     var woke=false; var waitFrom=since
                     while((absorber.details.value.statusAt ?: 0)<since) {
-                        val e=withTimeoutOrNull(5000){link.events.receive()}
+                        val e=withTimeoutOrNull(5000.milliseconds){link.events.receive()}
                         if(e!=null){absorber.accept(e); continue}
                         val t=now()
                         if(!woke && t-waitFrom>15000) {
@@ -486,7 +487,7 @@ class CloudViewModel internal constructor(app:Application,private val api:Mammot
                 var lastStatusAt=absorber.details.value.statusAt ?: 0
                 var lastKeep=now()
                 while(!tracker.done) {
-                    val e=withTimeoutOrNull(5000){link.events.receive()}
+                    val e=withTimeoutOrNull(5000.milliseconds){link.events.receive()}
                     absorber.accept(e)
                     val t=now()
                     val st=absorber.details.value
@@ -503,7 +504,7 @@ class CloudViewModel internal constructor(app:Application,private val api:Mammot
                 val tracking=returnTracker
                 if(tracking==null || e is CloudActionException || e is CloudResponseException || ++reconnects>5) throw e
                 setReturn(tracking.value.copy(status=tr("Account connection lost · reconnecting…", "Connexion au compte perdue · reconnexion…")))
-                delay(3000)
+                delay(3000.milliseconds)
             } finally { link.close() }
         }
     }
@@ -592,7 +593,7 @@ class CloudViewModel internal constructor(app:Application,private val api:Mammot
                     // A single report subscription: robot state (16/22/23) and versions, without periodic keep-alive.
                     runCatching { invoke(robot,commands.sync(syncType=3)); invoke(robot,commands.reports(false,account=true)) }
                     while(!tracker.done) {
-                        val e=withTimeoutOrNull(5000){link.events.receive()}
+                        val e=withTimeoutOrNull(5000.milliseconds){link.events.receive()}
                         val t=now()
                         when(e) {
                             is CloudEvent.Property -> {
@@ -615,7 +616,7 @@ class CloudViewModel internal constructor(app:Application,private val api:Mammot
             } catch(e:Exception) {
                 // MQTT connection lost (the robot often restarts to install): HTTP re-read then reconnection.
                 setFirmware(tracker.value.copy(stage=tr("Account connection lost · retrying", "Connexion au compte perdue · nouvel essai")))
-                repeat(3) { delay(5000); val t=now(); pollFirmware(robot,tracker,t); tracker.tick(t) }
+                repeat(3) { delay(5000.milliseconds); val t=now(); pollFirmware(robot,tracker,t); tracker.tick(t) }
                 publish()
             }
         }

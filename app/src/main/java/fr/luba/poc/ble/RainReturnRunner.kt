@@ -10,6 +10,7 @@ import fr.luba.poc.weather.RainReturn
 import fr.luba.poc.weather.RainWait
 import fr.luba.poc.weather.WeatherService
 import fr.luba.poc.weather.WeatherState
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -65,7 +66,7 @@ internal class RainReturnRunner(private val host: RobotBle) {
         var refusals = 0
         fun done(text: String) { update { it.copy(autoResumeStatus = "") }; host.status(text) }
         while (true) {
-            delay(POLL_MS)
+            delay(POLL_MS.milliseconds)
             val s = state.value
             if (s.robotRoute.running) { update { it.copy(autoResumeStatus = "") }; return }
             val checkpoint = s.missionCheckpoint ?: return done(tr("Rain return: no mowing left to resume", "Retour pluie : plus de tonte à reprendre"))

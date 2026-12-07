@@ -9,6 +9,7 @@ import fr.luba.poc.simulation.SimEdge
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -273,7 +274,7 @@ class GatewayAutonomy(
         while (System.nanoTime() / 1_000_000 < until) {
             val wait = runCatching { host.startDelayMs() }.getOrDefault(0L)
             if (wait <= 0L) return
-            delay(wait.coerceIn(50L, 250L))
+            delay(wait.coerceIn(50L, 250L).milliseconds)
         }
     }
 

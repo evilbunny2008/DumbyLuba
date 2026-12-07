@@ -22,6 +22,7 @@ import fr.luba.poc.i18n.tr
 import fr.luba.poc.ui.components.*
 import fr.luba.poc.ui.theme.Dimens
 import fr.luba.poc.ui.theme.MammotionColors
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 /** One point checked on the gateway phone, with the action that fixes it ([fix], null when it is fine). */
@@ -72,7 +73,7 @@ fun GatewayHomeScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier,
     val status by GatewayService.status.collectAsStateWithLifecycle()
     var checks by remember { mutableStateOf(GatewayPhoneChecks.read(context)) }
     // Back from an Android settings screen, or Bluetooth / Wi-Fi switched: read again every 2 s.
-    LaunchedEffect(Unit) { while (true) { delay(2_000); checks = GatewayPhoneChecks.read(context) } }
+    LaunchedEffect(Unit) { while (true) { delay(2_000.milliseconds); checks = GatewayPhoneChecks.read(context) } }
     var showQr by remember { mutableStateOf(false) }
     val pairing = GatewayPairing.ofThisGateway(context, status.address.takeIf { status.running })
     Column(modifier.fillMaxSize().background(colors.Background).verticalScroll(rememberScrollState()).statusBarsPadding().padding(Dimens.Lg),

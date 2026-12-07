@@ -48,6 +48,7 @@ import fr.luba.poc.ui.theme.Dimens
 import fr.luba.poc.ui.theme.EyebrowStyle
 import fr.luba.poc.ui.theme.MammotionColors
 import fr.luba.poc.ui.theme.NumericStyle
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 /** Origin of the displayed charge reading. */
@@ -122,7 +123,7 @@ fun rememberTaskChargeThresholds(): Pair<Int, Int> {
 @Composable
 fun rememberWallClock(periodMs: Long = 5_000L): Long {
     val now by produceState(Clock.now()) {
-        while (true) { delay(periodMs); value = Clock.now() }
+        while (true) { delay(periodMs.milliseconds); value = Clock.now() }
     }
     return now
 }

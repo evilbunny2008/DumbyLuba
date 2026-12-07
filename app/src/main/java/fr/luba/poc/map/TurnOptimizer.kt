@@ -170,10 +170,10 @@ object TurnOptimizer {
                 tr("Passes %.2f m apart: a U needs %.2f m to be driven without stopping", "Passes à %.2f m : un U demande %.2f m pour être suivi sans arrêt")
                     .format(frame.lateral, 2 * FOLLOW_RADIUS_M))
             else if (frame.lateral > MAX_U_LATERAL_M) TurnPlan(TurnKind.U_ARC, emptyList(), refusal = tr("Passes too far apart", "Passes trop éloignées"))
-            else shapedBoth(TurnKind.U_ARC, frame, lengthA, lengthB, bStart, dirB, leads, context) { start, end -> sameSide(start, end, frame.side, FOLLOW_RADIUS_M) }
+            else shapedBoth(frame, lengthA, lengthB, bStart, dirB, leads, context) { start, end -> sameSide(start, end, frame.side) }
         out += if (!opposite) TurnPlan(TurnKind.LOOP, emptyList(), refusal = tr("Passes not opposite", "Passes non opposées"))
             else if (frame.lateral >= 2 * FOLLOW_RADIUS_M) TurnPlan(TurnKind.LOOP, emptyList(), refusal = tr("A U-turn is enough", "Un U suffit"))
-            else shaped(TurnKind.LOOP, frame, lengthA, lengthB, dirB, leads, context) { start -> loop(start, frame.side, frame.lateral, FOLLOW_RADIUS_M) }
+            else shaped(frame, lengthA, lengthB, dirB, leads, context) { start -> loop(start, frame.side, frame.lateral) }
         out += TurnPlan(TurnKind.MULTI_POINT, emptyList(), refusal = tr("Needs reversing, which the tracking does not drive",
             "Demande de reculer, ce que le suivi ne sait pas faire"))
         return out.sortedBy { if (it.possible) 0 else 1 }
@@ -205,10 +205,12 @@ object TurnOptimizer {
     private fun arc(start: Pose, signedDegrees: Double, radius: Double): List<Point> = listOf(start.p) + arcPoints(start, signedDegrees, radius).first
 
     /**
-     * Shortest forward path from [start] to [end] (opposite headings) turning only to the [side] on circles of [r]
-     * (Dubins LSL / RSR): arc, tangent straight line, arc; null when the two circles overlap (passes closer than 2 [r]).
+     * Shortest forward path from [start] to [end] (opposite headings) turning only to the [side] on circles of r
+     * ([FOLLOW_RADIUS_M], Dubins LSL / RSR): arc, tangent straight line, arc; null when the two circles overlap (passes
+     * closer than 2 r).
      */
-    private fun sameSide(start: Pose, end: Pose, side: Double, r: Double): List<Point>? {
+    private fun sameSide(start: Pose, end: Pose, side: Double): List<Point>? {
+        val r = FOLLOW_RADIUS_M
         fun leftOf(d: Point) = Point(-d.y, d.x)
         val c1 = at(start.p, leftOf(start.dir), side * r)
         val c2 = at(end.p, leftOf(end.dir), side * r)
@@ -234,11 +236,12 @@ object TurnOptimizer {
     }
 
     /**
-     * Manoeuvre built by [shape] between a point of A and a point of B, both passes shortened by the same trim, for the
-     * smallest trim that the planner accepts and whose shortened pass parts the manoeuvre sweeps.
+     * U arc ([TurnKind.U_ARC]) built by [shape] between a point of A and a point of B, both passes shortened by the same
+     * trim, for the smallest trim that the planner accepts and whose shortened pass parts the manoeuvre sweeps.
      */
-    private fun shapedBoth(kind: TurnKind, f: Frame, lengthA: Double, lengthB: Double, bStart: Point, dirB: Point, leads: Pair<Double, Double>,
+    private fun shapedBoth(f: Frame, lengthA: Double, lengthB: Double, bStart: Point, dirB: Point, leads: Pair<Double, Double>,
                            context: TurnContext, shape: (Pose, Pose) -> List<Point>?): TurnPlan {
+        val kind = TurnKind.U_ARC
         var reason = tr("No room for it at the pass ends", "Pas la place en bout de passe")
         var trim = 0.0
         while (trim <= context.maxTrimM + 1e-9) {
@@ -286,10 +289,11 @@ object TurnOptimizer {
     }
 
     /**
-     * Rounded loop (Ω) of radius [r] from [start] to the opposite pass [lateral] metres to the [side]: away by α,
-     * around by 180° + 2α, back by α. The three circles are tangent; only for [lateral] under 2 [r].
+     * Rounded loop (Ω) of radius r ([FOLLOW_RADIUS_M]) from [start] to the opposite pass [lateral] metres to the [side]:
+     * away by α, around by 180° + 2α, back by α. The three circles are tangent; only for [lateral] under 2 r.
      */
-    private fun loop(start: Pose, side: Double, lateral: Double, r: Double): List<Point> {
+    private fun loop(start: Pose, side: Double, lateral: Double): List<Point> {
+        val r = FOLLOW_RADIUS_M
         val h = sqrt(max(0.0, 4 * r * r - (lateral / 2 + r).pow(2)))
         val alpha = Math.toDegrees(atan2(h, lateral / 2 + r))
         val (first, p1) = arcPoints(start, -side * alpha, r)
@@ -299,11 +303,12 @@ object TurnOptimizer {
     }
 
     /**
-     * Manoeuvre built by [shape] from a point of A [trim] before its end (both passes shortened alike, plus their
+     * Loop ([TurnKind.LOOP]) built by [shape] from a point of A [trim] before its end (both passes shortened alike, plus their
      * stagger), for the smallest trim that the planner accepts and whose shortened pass parts the manoeuvre sweeps.
      */
-    private fun shaped(kind: TurnKind, f: Frame, lengthA: Double, lengthB: Double, dirB: Point, leads: Pair<Double, Double>,
+    private fun shaped(f: Frame, lengthA: Double, lengthB: Double, dirB: Point, leads: Pair<Double, Double>,
                        context: TurnContext, shape: (Pose) -> List<Point>): TurnPlan {
+        val kind = TurnKind.LOOP
         var reason = tr("No room for it at the pass ends", "Pas la place en bout de passe")
         var trim = 0.0
         while (trim <= context.maxTrimM + 1e-9) {

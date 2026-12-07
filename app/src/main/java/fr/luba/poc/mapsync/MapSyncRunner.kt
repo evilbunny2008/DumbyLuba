@@ -13,6 +13,7 @@ import fr.luba.poc.map.MapShape
 import fr.luba.poc.map.Point
 import fr.luba.poc.map.RobotMap
 import fr.luba.poc.vision.VisionStopWire
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -265,7 +266,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             if (port.recordingLeftOver()) {
                 port.log("map_sync_leftover_recording", tr("Robot still recording from an earlier attempt: recording abandoned", "Robot encore en enregistrement d'une tentative précédente : enregistrement abandonné"))
                 port.cancelRecording()
-                delay(LEFTOVER_CANCEL_WAIT_MS)
+                delay(LEFTOVER_CANCEL_WAIT_MS.milliseconds)
             }
             var before = port.readMap() ?: run { fail(null, tr("The robot map could not be read", "La carte du robot n'a pas pu être lue")); return }
             val all = port.differences()
@@ -418,7 +419,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 attempt++
                 port.log("map_sync_turn_retry", tr("Turn refused by the robot (-2804): tried again ($attempt/$TURN_RETRIES)",
                     "Virage refusé par le robot (-2804) : nouvel essai ($attempt/$TURN_RETRIES)"), mapOf("attempt" to attempt))
-                delay(turnRetryWaitMs)
+                delay(turnRetryWaitMs.milliseconds)
             } else if (NO_TRANSLATION.any { it in result!! } && stalls < STALL_RETRIES) {
                 // 2026-12-05 16:15, user: the move to "Area C" failed after 3 s. The robot was asked to drive forward
                 // (not a turn) and did not move a millimetre, twice, with no bumper contact; it is stopped and the
@@ -428,7 +429,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                     "Robot immobile depuis 3 s : nouvel essai ($stalls/$STALL_RETRIES)"), mapOf("attempt" to stalls, "reason" to result))
                 mutable.update { it.copy(message = tr("Robot did not move: trying again in ${turnRetryWaitMs / 1000} s ($stalls/$STALL_RETRIES)",
                     "Robot immobile : nouvel essai dans ${turnRetryWaitMs / 1000} s ($stalls/$STALL_RETRIES)")) }
-                delay(turnRetryWaitMs)
+                delay(turnRetryWaitMs.milliseconds)
                 mutable.update { it.copy(message = it.phase.label) }
             } else if (!cameraRetry(result)) break
             result = move()
@@ -449,7 +450,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             "Image de la caméra perdue : attente, puis nouvel essai ($cameraRetries/$CAMERA_RETRIES)"), mapOf("attempt" to cameraRetries, "reason" to reason))
         mutable.update { it.copy(message = tr("Camera image lost: trying again in ${cameraRetryWaitMs / 1000} s ($cameraRetries/$CAMERA_RETRIES)",
             "Image de la caméra perdue : nouvel essai dans ${cameraRetryWaitMs / 1000} s ($cameraRetries/$CAMERA_RETRIES)")) }
-        delay(cameraRetryWaitMs)
+        delay(cameraRetryWaitMs.milliseconds)
         mutable.update { it.copy(message = it.phase.label) }
         return true
     }

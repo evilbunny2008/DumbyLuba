@@ -19,6 +19,7 @@ import fr.luba.poc.protocol.*
 import fr.luba.poc.simulation.*
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 /** Result of [DockExitRunner.straightDockExit]: run by the gateway, or tracked from here with the heading jump observed. */
@@ -112,7 +113,7 @@ internal class DockExitRunner(private val host: RobotBle) {
                 } catch (retry: IllegalStateException) {
                     if (attempt>=3 || (retry !is RouteLegLost && retry !is RemoteLegs.RefusedLeg)) throw retry
                     event("route_dock_exit_retry",tr("Base exit sent again to the gateway: ${retry.message}", "Sortie de base renvoyée à la passerelle : ${retry.message}"),mapOf("attempt" to attempt))
-                    delay(1000)
+                    delay(1000.milliseconds)
                 }
             }
             return DockExitResult(true, null)
@@ -147,13 +148,13 @@ internal class DockExitRunner(private val host: RobotBle) {
             }
             check(obstacles().none { obstacle -> Geometry.distance(Point(obstacle.x,obstacle.y),position,next.position) < obstacle.exclusionRadiusM+RobotEnvelope.active.turnClearanceM }) { tr("Obstacle on the station exit", "Obstacle sur la sortie de station") }
             host.send(commands.movement(step.linear,0),stopLabel)
-            delay(200)
+            delay(200.milliseconds)
         }
         host.purgeQueuedCommands(); host.send(commands.stop(),"${stopLabel}_STOP")
         val deadline=SystemClock.elapsedRealtime()+5000
         while (live().chargeState!=0) {
             check(SystemClock.elapsedRealtime()<deadline) { tr("Station exit not confirmed", "Sortie de station non confirmée") }
-            delay(200)
+            delay(200.milliseconds)
         }
         return DockExitResult(false, exit.headingJump)
     }

@@ -14,6 +14,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 import kotlin.math.floor
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -141,7 +142,7 @@ object WeatherService {
         loop = scope.launch {
             while (true) {
                 refresh(force = false)
-                delay(REFRESH_MS)
+                delay(REFRESH_MS.milliseconds)
             }
         }
     }

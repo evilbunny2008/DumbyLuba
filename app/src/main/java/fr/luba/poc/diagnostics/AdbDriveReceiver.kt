@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Drive and photograph from a computer over adb (2026-12-06: gathering pictures of the garden cart from every side to
@@ -76,10 +77,10 @@ class AdbDriveReceiver : BroadcastReceiver() {
         try {
             while (Clock.elapsed() < end) {
                 if (!robot.manualInput(linear, angular)) { accepted = false; break }
-                delay(TICK_MS)
+                delay(TICK_MS.milliseconds)
             }
         } finally { robot.stopManual("adb") }
-        delay(300)
+        delay(300.milliseconds)
         return (if (accepted) "ok " else "refused: ${robot.state.value.manualStatus} ") + pose(robot)
     }
 

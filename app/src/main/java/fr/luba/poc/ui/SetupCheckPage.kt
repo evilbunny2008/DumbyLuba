@@ -40,6 +40,7 @@ import fr.luba.poc.ui.theme.MammotionColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Robot side of the check, from the current state. */
 fun RobotUi.setupRobot() = SetupCheck.Robot(ready = ready, viaGateway = viaGateway, rssi = rssi, charging = telemetry.chargeState in 1..2,
@@ -89,9 +90,9 @@ fun SetupCheckPage(robot: RobotBle, state: RobotUi, back: () -> Unit, open: (Str
                 // Robot not linked: a fresh search (no automatic connection), then the verdict on what it found.
                 if (granted && on && latest.connection == ConnectionState.Disconnected && !latest.scanning) {
                     robot.scan(autoConnect = false)
-                    delay(500)
+                    delay(500.milliseconds)
                     var waited = 0
-                    while (latest.scanning && waited < 20_000) { delay(500); waited += 500 }
+                    while (latest.scanning && waited < 20_000) { delay(500.milliseconds); waited += 500 }
                 }
                 val seen = latest.gatewaySeen != null ||
                     withContext(Dispatchers.IO) { runCatching { GatewayClient.discoverAll(context, 2000).isNotEmpty() }.getOrDefault(false) }

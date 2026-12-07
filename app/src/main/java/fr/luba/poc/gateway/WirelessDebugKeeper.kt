@@ -48,10 +48,10 @@ class WirelessDebugKeeper(private val context: Context, private val report: (Str
     private var started = false
 
     private val observer = object : ContentObserver(main) {
-        override fun onChange(selfChange: Boolean) = schedule(SETTLE_MS)
+        override fun onChange(selfChange: Boolean) = schedule()
     }
     private val network = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = schedule(SETTLE_MS)
+        override fun onAvailable(network: Network) = schedule()
     }
     private val check = Runnable { evaluate() }
     private val periodic = object : Runnable {
@@ -76,9 +76,9 @@ class WirelessDebugKeeper(private val context: Context, private val report: (Str
         runCatching { connectivity?.unregisterNetworkCallback(network) }
     }
 
-    private fun schedule(delayMs: Long) {
+    private fun schedule() {
         // Android turns the setting off right after a network change: wait until it is done.
-        main.removeCallbacks(check); main.postDelayed(check, delayMs)
+        main.removeCallbacks(check); main.postDelayed(check, SETTLE_MS)
     }
 
     private fun evaluate() {

@@ -27,6 +27,7 @@ import fr.luba.poc.ui.components.LubaCheckRow
 import fr.luba.poc.ui.components.NoteTone
 import fr.luba.poc.ui.components.SettingsGroup
 import fr.luba.poc.ui.components.StatusNote
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -54,12 +55,12 @@ fun GatewayVisionHost(robot: RobotBle, cloud: CloudViewModel, cloudState: CloudU
     var lastRequest by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         GatewayVision.load(context)
-        while (true) { GatewayVision.tick(); delay(250) }
+        while (true) { GatewayVision.tick(); delay(250.milliseconds) }
     }
     LaunchedEffect(vision.wanted, cloudState.connected, playing, camera.busy) {
         if (vision.wanted && cloudState.connected && !playing && !camera.busy) {
             val wait = lastRequest + REQUEST_GAP_MS - Clock.now()
-            if (wait > 0) delay(wait)
+            if (wait > 0) delay(wait.milliseconds)
             lastRequest = Clock.now()
             CameraController.select(FRONT_CAMERA)
             cloud.requestCamera()
@@ -79,7 +80,7 @@ fun GatewayVisionHost(robot: RobotBle, cloud: CloudViewModel, cloudState: CloudU
         // the robot's Bluetooth link) down, as on 2026-12-02 19:26 and 19:30.
         try {
             while (true) {
-                delay(GatewayVision.intervalMs(thermal(context)))
+                delay(GatewayVision.intervalMs(thermal(context)).milliseconds)
                 if (CameraController.firstFrameAt == null) continue
                 val shot = CameraController.snapshot() ?: continue
                 if (shot.jpeg.isEmpty()) continue

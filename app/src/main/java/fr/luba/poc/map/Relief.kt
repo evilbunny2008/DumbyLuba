@@ -194,7 +194,7 @@ object ReliefModel {
         if (measures.isEmpty()) return null
         val (of, or, estimated) = if (calibrated) Triple(0.0, 0.0, false) else offset(measures)
         // Ground gradient in the map frame: front = (cos h, sin h), right = (sin h, −cos h).
-        val grads = measures.groupBy { floor(it.point.x).toInt() to floor(it.point.y).toInt() }.mapValues { (_, list) ->
+        val grads = measures.groupBy { floor(it.point.x).toInt() to floor(it.point.y).toInt() }.mapValues { [_, list] ->
             var gx = 0.0; var gy = 0.0
             list.forEach { m ->
                 val f = m.forward - of; val r = m.right - or
@@ -215,7 +215,7 @@ object ReliefModel {
             val v = heights[i] - low
             SignalCell(Point(k.first + 0.5, k.second + 0.5), v, requireNotNull(grads[k]).third, if (drop > 1e-6) (v / drop).toFloat() else 0.5f)
         }
-        val shades = grads.mapValues { (_, g) -> hillshade(g.first, g.second) }
+        val shades = grads.mapValues { [_, g] -> hillshade(g.first, g.second) }
         return ReliefResult(slope, height, drop, of, or, estimated, measures.size, components, shades, mount, residual, calibrated)
     }
 
@@ -228,7 +228,7 @@ object ReliefModel {
             val deg = (Math.toDegrees(m.heading) % 360 + 360) % 360
             ((deg + 180.0 / HEADING_BINS) / (360.0 / HEADING_BINS)).toInt() % HEADING_BINS
         }.filterValues { it.size >= MIN_BIN_SAMPLES }
-            .mapValues { (_, l) -> l.sumOf { it.forward } / l.size to l.sumOf { it.right } / l.size }
+            .mapValues { [_, l] -> l.sumOf { it.forward } / l.size to l.sumOf { it.right } / l.size }
         val pairs = (0 until HEADING_BINS / 2).mapNotNull { b ->
             val a = bins[b] ?: return@mapNotNull null; val c = bins[b + HEADING_BINS / 2] ?: return@mapNotNull null
             (a.first + c.first) / 2 to (a.second + c.second) / 2

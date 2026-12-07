@@ -54,6 +54,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Task history of a mission: record, black box, tracking trace and actual coverage, written off the main thread.
@@ -167,7 +168,7 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
         heldReport = final
         graceJob?.cancel()
         graceJob = host.viewModelScope.launch {
-            delay(REPORT_GRACE_MS)
+            delay(REPORT_GRACE_MS.milliseconds)
             if (heldReport !== final) return@launch
             val s = state.value
             when {
@@ -224,7 +225,7 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
                 "timeFactor" to record.forecast.timeFactor, "autonomyMinutes" to record.forecast.autonomyMinutes,
                 "chargeMinutes" to record.forecast.chargeMinutes, "calibratedFrom" to record.forecast.calibratedFrom,
                 "trackingLink" to host.trackingLink().name) + wetnessFields())
-        historyJob = host.viewModelScope.launch { while (true) { historySample(); delay(2000) } }
+        historyJob = host.viewModelScope.launch { while (true) { historySample(); delay(2000.milliseconds) } }
     }
 
     /** Robot position (rotation centre, as in the track) and battery for a task event. */
@@ -264,7 +265,7 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
         val recorder = taskEvents ?: return
         val (x, y, battery) = taskPose()
         taskEventWrite(recorder.record(TaskEvent(Clock.now(), type, detail, x ?: Double.NaN, y ?: Double.NaN,
-            battery ?: -1, data.mapNotNull { (k, v) -> v?.let { k to it.toString() } }.toMap())))
+            battery ?: -1, data.mapNotNull { [k, v] -> v?.let { k to it.toString() } }.toMap())))
     }
 
     /** Link state for the track: autonomous tracking by the gateway (Wi-Fi cut or not), relay or direct Bluetooth. */
@@ -297,7 +298,7 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
         trackWrites.trySend(TrackWrite(id, meta = TrackMeta(engine.map, engine.preview.cuttingPaths, transit, engine.preview.zoneIds)))
         trackSampler = TrackSampler()
         trackPositionAt = 0L; trackFlushedAt = SystemClock.elapsedRealtime()
-        trackJob = host.viewModelScope.launch { while (true) { trackSample(id); delay(200) } }
+        trackJob = host.viewModelScope.launch { while (true) { trackSample(id); delay(200.milliseconds) } }
     }
 
     /** Robot activity for the track: recharging and return first, then blades according to the telemetry. */

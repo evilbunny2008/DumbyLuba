@@ -90,6 +90,7 @@ import fr.luba.poc.ui.components.StopAction
 import fr.luba.poc.ui.theme.MammotionColors
 import fr.luba.poc.ui.theme.ThemeMode
 import fr.luba.poc.update.UpdateCheck
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 /** App shell under [MainActivity]: tabs, pushed pages, global STOP bar, dialogs and the content of each page. */
@@ -149,7 +150,7 @@ internal fun RobotScreen(
     // so the map is not resized on every micro-dropout. STOP there cancels the pending reconnection.
     val stopLive = shell.connection != ConnectionState.Disconnected || robotActive
     var stopGrace by remember { mutableStateOf(false) }
-    LaunchedEffect(stopLive) { if (stopLive) stopGrace = true else { delay(15_000); stopGrace = false } }
+    LaunchedEffect(stopLive) { if (stopLive) stopGrace = true else { delay(15_000.milliseconds); stopGrace = false } }
     // Map at rest: the link (Bluetooth or gateway) is already in the status pill at the top, so the bar is hidden
     // to give the space back to the map. As soon as a movement or a test is running, the global STOP returns.
     val mapIdle = nav.tab == Tab.Appareil && nav.page == DevicePage.MAP && !robotActive
@@ -267,7 +268,7 @@ private fun AccountPositionRefresh(cloud: CloudViewModel, accountLinked: Boolean
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
                     cloud.refreshPosition()
-                    delay(30000)
+                    delay(30000.milliseconds)
                 }
             }
         }

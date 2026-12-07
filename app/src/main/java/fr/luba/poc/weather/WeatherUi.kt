@@ -193,7 +193,7 @@ fun parseLatLon(text: String): Pair<Double, Double>? {
     val number = if (text.contains('.')) Regex("-?\\d+(?:\\.\\d+)?") else Regex("-?\\d+(?:,\\d+)?")
     val nums = number.findAll(text).map { it.value.replace(',', '.').toDouble() }.toList()
     if (nums.size != 2) return null
-    val (lat, lon) = nums
+    val [lat, lon] = nums
     return if (lat in -85.0..85.0 && lon in -180.0..180.0) lat to lon else null
 }
 

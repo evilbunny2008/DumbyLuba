@@ -29,7 +29,7 @@ object LocalNetwork {
         if (parts.size != 4) return null
         val octets = parts.map { it.toIntOrNull() ?: return null }
         if (octets.any { it !in 0..255 } || parts.any { it.length > 1 && it.startsWith('0') }) return null
-        val (a, b) = octets
+        val [a, b] = octets
         return when {
             a == 127 -> true
             a == 10 -> true

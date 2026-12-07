@@ -73,7 +73,7 @@ class TelemetryReducer {
         }
         if (message.hasNav() && message.nav.hasToappLatUp()) message.nav.toappLatUp.let { geo ->
             // Depending on the version, the firmware publishes the position in degrees or radians: both are accepted.
-            val (lat, lon) = if (abs(geo.lat) <= kotlin.math.PI / 2 && abs(geo.lon) <= kotlin.math.PI && (geo.lat != 0.0 || geo.lon != 0.0))
+            val [lat, lon] = if (abs(geo.lat) <= kotlin.math.PI / 2 && abs(geo.lon) <= kotlin.math.PI && (geo.lat != 0.0 || geo.lon != 0.0))
                 Math.toDegrees(geo.lat) to Math.toDegrees(geo.lon) else geo.lat to geo.lon
             if (validGeo(lat, lon)) value = value.copy(geoLat = lat, geoLon = lon, geoSource = "robot")
         }

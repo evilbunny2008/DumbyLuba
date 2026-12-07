@@ -40,7 +40,7 @@ class MowPathTransfer(private val transactionSeed: Long) {
                 val packets = frames.values.flatMap { it.pathPacketsList }.groupBy { it.pathHash }
                 pending.forEach { hash ->
                     val ordered = packets[hash].orEmpty().distinctBy { it.pathCur }.sortedBy { it.pathCur }
-                    require(ordered.isNotEmpty() && ordered.withIndex().all { (index, packet) -> packet.pathTotal == ordered.size && packet.pathCur == index + 1 }) { tr("Incomplete firmware line", "Ligne firmware incomplète") }
+                    require(ordered.isNotEmpty() && ordered.withIndex().all { [index, packet] -> packet.pathTotal == ordered.size && packet.pathCur == index + 1 }) { tr("Incomplete firmware line", "Ligne firmware incomplète") }
                     completed[hash] = ordered.flatMap { it.dataCoupleList }.map { Point(it.x.toDouble(), it.y.toDouble()) }
                 }
                 pending = emptyList(); frames.clear(); requestNext(commands, out)

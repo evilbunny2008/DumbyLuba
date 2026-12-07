@@ -20,6 +20,7 @@ import fr.luba.poc.simulation.*
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -161,7 +162,7 @@ internal class RecoveryActions(private val host: RobotBle) {
                     event("stop_unlock_done", tr("Nominal self-check received after unlocking", "Self-check nominal reçu après déverrouillage"), mapOf("selfCheck" to t.selfCheck))
                     return@launch
                 }
-                delay(200)
+                delay(200.milliseconds)
             }
             val t = state.value.telemetry
             update { it.copy(unlockPending = false, unlockStatus =
@@ -223,7 +224,7 @@ internal class RecoveryActions(private val host: RobotBle) {
         host.viewModelScope.launch {
             val deadline = sentAt + STATION_RESET_TIMEOUT_MS
             while (connectionId == session && state.value.ready && !closing && SystemClock.elapsedRealtime() < deadline) {
-                delay(500)
+                delay(500.milliseconds)
                 val now = state.value.telemetry
                 // A device report received after the command, a second at least, no longer showing 29.
                 if (devicePrevious > sentAt + 1000 && now.selfCheck != null && now.selfCheck != SelfCheck.STATION_MOVED) {
@@ -413,7 +414,7 @@ internal class RecoveryActions(private val host: RobotBle) {
                         event("native_task_stopped",tr("READY / OFF observed after cancellation", "READY / OFF observés après annulation"))
                         return@launch
                     }
-                    delay(200)
+                    delay(200.milliseconds)
                 }
                 update { it.copy(taskStopPending=false,taskStopStatus=tr("Cancellation not confirmed: check the state in Mammotion; no local resume", "Annulation non confirmée : vérifier l’état dans Mammotion ; aucune reprise locale")) }
             }
@@ -441,11 +442,11 @@ internal class RecoveryActions(private val host: RobotBle) {
         val session = connectionId
         host.viewModelScope.launch {
             val started = SystemClock.elapsedRealtime()
-            while (connectionId == session && state.value.telemetry.robotState != 14 && SystemClock.elapsedRealtime() - started < LAMP_BOOST_WAIT_MS) delay(100)
+            while (connectionId == session && state.value.telemetry.robotState != 14 && SystemClock.elapsedRealtime() - started < LAMP_BOOST_WAIT_MS) delay(100.milliseconds)
             if (state.value.telemetry.robotState == 14) stopMammotionTask()
             else event("lamp_boost_no_return", tr("Robot did not enter its return state: plain headlamp", "Le robot n'est pas entré en retour : phare simple"))
             val stopAt = SystemClock.elapsedRealtime()
-            while (connectionId == session && state.value.telemetry.robotState == 14 && SystemClock.elapsedRealtime() - stopAt < LAMP_BOOST_WAIT_MS) delay(100)
+            while (connectionId == session && state.value.telemetry.robotState == 14 && SystemClock.elapsedRealtime() - stopAt < LAMP_BOOST_WAIT_MS) delay(100.milliseconds)
             if (connectionId == session) host.headlamp(true)
         }
         return true
@@ -503,7 +504,7 @@ internal class RecoveryActions(private val host: RobotBle) {
                         if (now-requestedAt>30*60*1000L) {
                             update { it.copy(nativeReturnStatus=tr("Native return taking too long: check the robot", "Retour natif trop long : vérifier le robot")) }; return@launch
                         }
-                        delay(500)
+                        delay(500.milliseconds)
                     }
                     update { it.copy(nativeReturnStatus=tr("Native return tracking lost (BLE): check the robot", "Suivi du retour natif perdu (BLE) : vérifier le robot")) }
                 } finally { update { it.copy(nativeReturnActive=false) } }

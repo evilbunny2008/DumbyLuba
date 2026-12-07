@@ -34,6 +34,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Map tool of the painted zone: brush, eraser or plain view panning. */
 internal enum class PaintTool(private val labelEn: String, private val labelFr: String) {
@@ -110,7 +111,7 @@ internal fun rememberZonePaint(map: RobotMap, frame: MapFrameState, origin: Poin
     val strokes = PaintDraft.strokes(map)
     val start by rememberUpdatedState(origin)
     LaunchedEffect(map, strokes, frame) {
-        delay(ZonePaintState.RECOMPUTE_DELAY_MS)
+        delay(ZonePaintState.RECOMPUTE_DELAY_MS.milliseconds)
         try {
             paint.retain(withContext(Dispatchers.Default) { PaintedZone.area(map, strokes, start) }, "")
         } catch (e: CancellationException) { throw e }

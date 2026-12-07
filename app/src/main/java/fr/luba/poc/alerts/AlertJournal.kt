@@ -69,7 +69,7 @@ data class AlertJournal(val entries: List<AlertEntry> = emptyList(), val records
                         val pending: Map<String, RobotAlert> = emptyMap(), val seenAt: Long = 0) {
     fun encode(): String {
         val rows = JSONObject()
-        records.forEach { (key, row) -> rows.put(key, JSONObject().put("severity", row.severity.name).put("at", row.soundedAt).put("count", row.count)) }
+        records.forEach { [key, row] -> rows.put(key, JSONObject().put("severity", row.severity.name).put("at", row.soundedAt).put("count", row.count)) }
         return JSONObject().put("entries", JSONArray(latest(entries).map(AlertEntry::toJson))).put("seenAt", seenAt).put("records", rows)
             .put("pending", JSONArray(pending.values.map { alert -> JSONObject()
                 .put("kind", alert.kind.name).put("severity", alert.severity.name).put("at", alert.at).put("detail", alert.detail).put("count", alert.count)

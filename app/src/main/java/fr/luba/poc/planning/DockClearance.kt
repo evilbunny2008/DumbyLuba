@@ -38,9 +38,9 @@ object DockClearance {
     fun distance(obstacle: LocalObstacle, corridor: Pair<Point, Point>): Double =
         Geometry.distance(Point(obstacle.x, obstacle.y), corridor.first, corridor.second)
 
-    /** Minimum distance between the obstacle centre and the corridor to pivot with the margin [marginM]. */
-    private fun required(obstacle: LocalObstacle, marginM: Double, robot: RobotEnvelope) =
-        obstacle.radiusM + marginM + robot.turnClearanceM + SLACK_M
+    /** Minimum distance between the obstacle centre and the corridor to pivot (obstacle margin not counted). */
+    private fun required(obstacle: LocalObstacle, robot: RobotEnvelope) =
+        obstacle.radiusM + robot.turnClearanceM + SLACK_M
 
     /**
      * Obstacles whose margin overlaps the corridor: margin reduced to the largest clearance compatible with the pivot
@@ -70,13 +70,13 @@ object DockClearance {
     /** Explicit refusal: obstacle whose physical radius alone prevents the pivot at the approach point. */
     fun requireReachable(obstacles: List<LocalObstacle>, base: MapBase, robot: RobotEnvelope = RobotEnvelope.active) {
         val corridor = corridor(base) ?: return
-        obstacles.filter { distance(it, corridor) < required(it, 0.0, robot) }.minByOrNull { distance(it, corridor) }?.let { obstacle ->
+        obstacles.filter { distance(it, corridor) < required(it, robot) }.minByOrNull { distance(it, corridor) }?.let { obstacle ->
             val name = obstacle.label.ifBlank { tr("Saved obstacle", "Obstacle enregistré") }
             throw IllegalArgumentException(tr("$name ${(distance(obstacle, corridor) * 100).roundToInt()} cm from the base docking corridor " +
-                "(at least ${(required(obstacle, 0.0, robot) * 100).roundToInt()} cm needed to pivot at the approach point): " +
+                "(at least ${(required(obstacle, robot) * 100).roundToInt()} cm needed to pivot at the approach point): " +
                 "delete it or correct its position in Service → Obstacles.",
                 "$name à ${(distance(obstacle, corridor) * 100).roundToInt()} cm du couloir d'accostage de la base " +
-                "(${(required(obstacle, 0.0, robot) * 100).roundToInt()} cm au moins pour pivoter au point d'approche) : " +
+                "(${(required(obstacle, robot) * 100).roundToInt()} cm au moins pour pivoter au point d'approche) : " +
                 "supprimez-le ou corrigez sa position dans Service → Obstacles."))
         }
     }

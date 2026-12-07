@@ -32,7 +32,8 @@ class MapSyncNarrowTest {
         Geometry.useRobot("Yuka-MNDEMO01")
         val map = map()
         val areaB = map.shapes.first { it.id == 6291860916197913968L }
-        val trace = MapSyncPlanner.trace(SyncKind.ZONE, areaB.points)
+        // Too narrow for the wider gap: the sync falls back to the former one there.
+        val trace = MapSyncPlanner.trace(SyncKind.ZONE, areaB.points, margin = MapSyncPlanner.NARROW_TRACE_MARGIN_M)
         assertEquals(trace.first(), trace.last())
         // Both arms of the zone, west of the narrow part and east of it, are on the outline.
         assertTrue(trace.any { it.x < -11.5 && it.y > 10.0 })
@@ -49,12 +50,12 @@ class MapSyncNarrowTest {
         val map = map()
         val areaB = map.shapes.first { it.id == 6291860916197913968L }
         val dock = Point(-1.0852, -1.8876)
-        val trace = MapSyncPlanner.trace(SyncKind.ZONE, areaB.points, station = dock, stationClearanceM = 1.17)
+        val trace = MapSyncPlanner.trace(SyncKind.ZONE, areaB.points, station = dock, stationClearanceM = 1.17, margin = MapSyncPlanner.NARROW_TRACE_MARGIN_M)
         assertTrue(trace.zipWithNext().all { (a, b) -> Geometry.distance(dock, a, b) >= 1.17 })
         PointPlanner.tracePlan(map, trace, emptyList(), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M)
     }
 
-    /** A zone recorded by driving is retraced where it was driven: half a chassis + 2.5 cm in, not + 15 cm. */
+    /** A zone recorded by driving is retraced where it was driven: half a chassis + 2.5 cm in, not + [MapSyncPlanner.TRACE_MARGIN_M]. */
     @Test fun aDrivenZoneIsRetracedWhereItWasDriven() {
         Geometry.useRobot("Yuka-MNDEMO01")
         val square = listOf(Point(0.0, 0.0), Point(6.0, 0.0), Point(6.0, 6.0), Point(0.0, 6.0))
@@ -63,7 +64,7 @@ class MapSyncNarrowTest {
         // Bottom side: the centre ran half the width (0.2065 m) from the outer side of the chassis.
         val y = driven.minOf { it.y }
         assertTrue("driven at $y", y in 0.2065..0.2065 + 0.03)
-        assertTrue(edited.minOf { it.y } >= 0.2065 + 0.15 - 1e-6)
+        assertTrue(edited.minOf { it.y } >= 0.2065 + MapSyncPlanner.TRACE_MARGIN_M - 1e-6)
     }
 
     /** Two lawns joined by a strip: 0.52 m lets the Yuka mini through, 0.45 m is narrower than it plus its 2 × 2 cm. */

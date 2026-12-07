@@ -18,6 +18,7 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import org.json.JSONException
 import org.json.JSONObject
@@ -148,7 +149,7 @@ class AliyunCloud internal constructor(
             .put("identifier", "device_protobuf_sync_service").put("iotId", iotId)
         var retries = 0
         while (true) {
-            delay(rateLimit.reserve(Clock.now()))
+            delay(rateLimit.reserve(Clock.now()).milliseconds)
             try { return invokeOnce(params).also { rateLimit.accepted() } } catch (e: AliyunRateLimitedException) {
                 if (++retries > RATE_LIMIT_RETRIES) throw e
                 onRateLimited(e.retryInMs)
@@ -247,7 +248,7 @@ class AliyunCloud internal constructor(
         val c = open(url)
         try {
             c.instanceFollowRedirects = false; c.connectTimeout = 15_000; c.readTimeout = 20_000; c.requestMethod = "POST"
-            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+            headers.forEach { [k, v] -> c.setRequestProperty(k, v) }
             // Always a body, empty for connect.json (parameters in the query): a POST without one is refused by some stacks.
             c.doOutput = true; c.outputStream.use { it.write(body.orEmpty().toByteArray()) }
             val code = c.responseCode

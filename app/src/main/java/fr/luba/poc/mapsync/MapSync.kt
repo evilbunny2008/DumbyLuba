@@ -101,8 +101,13 @@ data class SyncItem(
 
 object MapSyncPlanner {
     /** Extra gap between the chassis and the wanted outline: the robot centre keeps the safe surface of the moves. The
-     * Mammotion zone ends up this much smaller (no-go zone: larger) than the corrected outline, never the other way. */
-    const val TRACE_MARGIN_M = 0.15
+     * Mammotion zone ends up this much smaller (no-go zone: larger) than the corrected outline, never the other way.
+     * 0.25 since 2026-12-07 (was 0.15): a zone recreated round the front tracked its outline within 10 cm, then the casters
+     * swung it 10° against its steering and the chassis left the safe corridor; user: widen the gap at the outer boundary.
+     * Where the wider gap leaves no drivable outline (a narrow part, a bend round the station), [NARROW_TRACE_MARGIN_M]. */
+    const val TRACE_MARGIN_M = 0.25
+    /** Former [TRACE_MARGIN_M], kept for outlines the wider gap cannot drive (area B's narrow part beside the dock). */
+    const val NARROW_TRACE_MARGIN_M = 0.15
     /** Minimum distance between the robot centre and the station while it drives an outline, when the base safety zone
      * is not known (otherwise the safety zone of the moves plus [STATION_MARGIN_M]). */
     const val STATION_CLEARANCE_M = 0.7
@@ -177,7 +182,7 @@ object MapSyncPlanner {
         applied.forEach { c -> MapCorrections.shapeOf(c)?.let { byShape.getOrPut(it) { mutableListOf() }.add(c.id) } }
         val current = corrected.map.shapes.associateBy { it.id }
         val original = raw.shapes.associateBy { it.id }
-        val items = byShape.mapNotNull { (id, ids) ->
+        val items = byShape.mapNotNull { [id, ids] ->
             val shape = current[id] ?: return@mapNotNull null
             val kind = SyncKind.of(shape) ?: return@mapNotNull null
             val through = id in plants && kind == SyncKind.ZONE
@@ -200,7 +205,7 @@ object MapSyncPlanner {
     fun needsDeleteFirst(raw: RobotMap, item: SyncItem): Boolean {
         if (item.action != SyncAction.REPLACE || item.kind != SyncKind.ZONE || item.previous == null || item.trace.size < 2) return false
         val inside = insideTaskArea(raw, item.kind)
-        return densify(item.trace, JOIN_STEP_M).all(inside)
+        return densify(item.trace).all(inside)
     }
 
     /** Zones, then passages, then no-go zones; stable inside each kind. */
@@ -242,14 +247,24 @@ object MapSyncPlanner {
                 "Bord placé avec le robot : parcouru exactement sur ses points, sans retrait, largeur non vérifiée"))
             else if (kind == SyncKind.ZONE && driven) add(tr("Driven again where it was recorded by driving",
                 "Parcourue à nouveau là où elle a été enregistrée en pilotant"))
-            else if (kind == SyncKind.ZONE) add(tr("Ends ${(TRACE_MARGIN_M * 100).toInt()} cm inside the corrected outline (safety margin of the moves), corners rounded like the border laps",
-                "Finit ${(TRACE_MARGIN_M * 100).toInt()} cm en retrait du contour corrigé (marge de sécurité des déplacements), angles arrondis comme les tours de bordure"))
         }
-        var trace = try { if (exactZone) exactTrace(shape.points, station, clearanceM) else trace(kind, shape.points, robot, station, clearanceM, driven, obstacles) }
+        fun traced(margin: Double) = if (exactZone) exactTrace(shape.points, station, clearanceM) else trace(kind, shape.points, robot, station, clearanceM, driven, obstacles, margin)
+        fun nearStation(t: List<Point>) = station?.let { s -> distanceTo(t, s) < clearanceM } == true
+        // The wider gap is for zone boundaries; a no-go zone keeps the former one (it only grows the no-go zone).
+        var margin = if (kind == SyncKind.ZONE) TRACE_MARGIN_M else NARROW_TRACE_MARGIN_M
+        var wide = try { traced(margin) } catch (_: IllegalArgumentException) { null }
+        var problem = wide?.let(check)
+        // The wider gap first; where it cannot be driven (or split the outline), the former one.
+        if (!exactZone && !driven && kind == SyncKind.ZONE && (wide == null || problem != null || nearStation(wide))) {
+            margin = NARROW_TRACE_MARGIN_M
+            wide = null; problem = null
+        }
+        var trace = wide ?: try { traced(margin).also { problem = check(it) } }
             catch (e: IllegalArgumentException) {
                 return SyncItem(key, action, kind, title, detail, shape.points, previous, ids, emptyList(), e.message, warnings, shapeId = shape.id, exact = exactZone)
             }
-        var problem = check(trace)
+        val marginNote = if (kind == SyncKind.ZONE && !exactZone && !driven) listOf(tr("Ends ${Math.round(margin * 100)} cm inside the corrected outline (safety margin of the moves), corners rounded like the border laps",
+            "Finit ${Math.round(margin * 100)} cm en retrait du contour corrigé (marge de sécurité des déplacements), angles arrondis comme les tours de bordure")) else emptyList()
         // Mower-placed edge: its points kept, except a corner the robot cannot turn on, curved inside where the check
         // refuses it (2026-12-05, user: not all corners should be smoothed).
         var bends = 0
@@ -259,8 +274,8 @@ object MapSyncPlanner {
             if (next == trace) break
             trace = next; bends++; problem = check(trace)
         }
-        val shown = if (bends > 0) warnings + tr("$bends corner(s) curved inside: the robot cannot turn on the point there",
-            "$bends angle(s) arrondi(s) vers l'intérieur : le robot ne peut pas tourner sur le point à cet endroit") else warnings
+        val shown = if (bends > 0) warnings + marginNote + tr("$bends corner(s) curved inside: the robot cannot turn on the point there",
+            "$bends angle(s) arrondi(s) vers l'intérieur : le robot ne peut pas tourner sur le point à cet endroit") else warnings + marginNote
         val refusal = station?.takeIf { s -> distanceTo(trace, s) < clearanceM }?.let {
             tr("The outline passes less than ${MapCorrections.meters(clearanceM)} m from the charging station: record it with the Mammotion app",
                 "Le contour passe à moins de ${MapCorrections.meters(clearanceM)} m de la station de charge : enregistrez-le avec l'app Mammotion")
@@ -355,7 +370,7 @@ object MapSyncPlanner {
 
     /** Position "(x m, y m)" at the end of a drive check refusal ([fr.luba.poc.map.EnvelopeCollision.description]). */
     fun refusedAt(message: String): Point? = Regex("""\((-?\d+(?:[.,]\d+)?) m, (-?\d+(?:[.,]\d+)?) m\)""").findAll(message).lastOrNull()?.let {
-        val (x, y) = it.destructured
+        val [x, y] = it.destructured
         Point(x.replace(',', '.').toDouble(), y.replace(',', '.').toDouble())
     }
 
@@ -438,7 +453,8 @@ object MapSyncPlanner {
      * (2026-12-03: an outdoor chair on the edge of "Area B", seen by the camera).
      */
     fun trace(kind: SyncKind, outline: List<Point>, robot: RobotEnvelope = RobotEnvelope.active, station: Point? = null,
-              stationClearanceM: Double = STATION_CLEARANCE_M, driven: Boolean = false, obstacles: List<LocalObstacle> = emptyList()): List<Point> {
+              stationClearanceM: Double = STATION_CLEARANCE_M, driven: Boolean = false, obstacles: List<LocalObstacle> = emptyList(),
+              margin: Double = if (kind == SyncKind.ZONE) TRACE_MARGIN_M else NARROW_TRACE_MARGIN_M): List<Point> {
         if (kind == SyncKind.PASSAGE) {
             val axis = outline.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
             require(axis.size >= 2 && length(axis) >= 1.0) { tr("Passage too short", "Passage trop court") }
@@ -446,7 +462,7 @@ object MapSyncPlanner {
         }
         require(outline.size >= 3) { tr("Outline incomplete", "Contour incomplet") }
         val zoneDriven = driven && kind == SyncKind.ZONE
-        val offset = robot.halfWidthM + if (zoneDriven) NARROW_CLEARANCE_M + NARROW_SIMPLIFY_M else TRACE_MARGIN_M
+        val offset = robot.halfWidthM + if (zoneDriven) NARROW_CLEARANCE_M + NARROW_SIMPLIFY_M else margin
         val area = valid(polygon(outline))
         val params = BufferParameters(8, BufferParameters.CAP_ROUND, BufferParameters.JOIN_ROUND, 3.0)
         // Corners rounded to the chassis pivot radius, like the mowing border loops ([RecordedBoundary.ringRoundingM]):
@@ -523,7 +539,7 @@ object MapSyncPlanner {
         while (rest.isNotEmpty()) {
             val next = rest.minBy { joined.distance(it) }
             rest.remove(next)
-            val (a, b) = DistanceOp.nearestPoints(joined, next)
+            val [a, b] = DistanceOp.nearestPoints(joined, next)
             val path = gapPath(tight, joined, next, a, b) ?: return null
             val bridge = OverlayNGRobust.overlay(tight, factory.createLineString(path.toTypedArray()).buffer(BRIDGE_REACH_M), OverlayNG.INTERSECTION)
             // Junctions rounded (closing by JUNCTION_ROUNDING_M, kept inside tight): the robot curves into and out of the
@@ -612,7 +628,7 @@ object MapSyncPlanner {
      */
     fun joins(trace: List<Point>, closed: Boolean, from: Point, inside: (Point) -> Boolean = { false }, heading: Double? = null): List<List<Point>> {
         if (!closed || trace.size < 3) return listOf(trace)
-        val loop = densify(if (trace.first() == trace.last()) trace.dropLast(1) else trace, JOIN_STEP_M)
+        val loop = densify(if (trace.first() == trace.last()) trace.dropLast(1) else trace)
         // Outside the existing zones first ([insideTaskArea]), then straight stretches, nearest first; corners last
         // ([straightStart], 2026-12-02 10:54). With the robot's [heading]: least turning first ([joinCost]).
         val cost: (Int) -> Double = if (heading == null) { i -> loop[i].distance(from) } else { i -> joinCost(loop, i, from, heading) }
@@ -645,9 +661,9 @@ object MapSyncPlanner {
         return if (d < JOIN_SHORT_M && turn(bearing, heading) > JOIN_SHORT_TURN) d + 1_000.0 else d
     }
 
-    /** [loop] (open ring) with intermediate points so that no edge is longer than [stepM]. */
-    private fun densify(loop: List<Point>, stepM: Double): List<Point> = (loop + loop.first()).zipWithNext().flatMap { (a, b) ->
-        val n = max(1, ceil(a.distance(b) / stepM).toInt())
+    /** [loop] (open ring) with intermediate points so that no edge is longer than [JOIN_STEP_M]. */
+    private fun densify(loop: List<Point>): List<Point> = (loop + loop.first()).zipWithNext().flatMap { (a, b) ->
+        val n = max(1, ceil(a.distance(b) / JOIN_STEP_M).toInt())
         (0 until n).map { k -> Point(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n) }
     }
 
@@ -663,7 +679,7 @@ object MapSyncPlanner {
     fun startNear(trace: List<Point>, closed: Boolean, from: Point?, inside: (Point) -> Boolean = { false }): List<Point> {
         if (from == null || trace.size < 2) return trace
         if (!closed) return if (trace.last().distance(from) < trace.first().distance(from)) trace.reversed() else trace
-        val loop = densify(if (trace.first() == trace.last()) trace.dropLast(1) else trace, JOIN_STEP_M)
+        val loop = densify(if (trace.first() == trace.last()) trace.dropLast(1) else trace)
         // Outside the existing zones first: the robot refuses a new zone started inside its task area (error -1122).
         val i = loop.indices.minWithOrNull(compareBy({ inside(loop[it]) }, { !straightStart(loop, it) }, { loop[it].distance(from) })) ?: 0
         val turned = loop.drop(i) + loop.take(i)
@@ -686,7 +702,7 @@ object MapSyncPlanner {
      */
     fun otherStart(trace: List<Point>, closed: Boolean, from: Point?, headingDeg: Double?, inside: (Point) -> Boolean, tried: List<Point>): List<Point>? {
         if (!closed || from == null || trace.size < 3) return null
-        val loop = densify(if (trace.first() == trace.last()) trace.dropLast(1) else trace, JOIN_STEP_M)
+        val loop = densify(if (trace.first() == trace.last()) trace.dropLast(1) else trace)
         val free = loop.indices.filter { i -> !inside(loop[i]) && tried.all { it.distance(loop[i]) >= OTHER_START_M } }
         if (free.isEmpty()) return null
         fun turn(p: Point): Double {

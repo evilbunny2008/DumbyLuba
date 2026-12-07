@@ -44,6 +44,7 @@ import fr.luba.poc.ui.theme.MammotionColors
 import fr.luba.poc.weather.MowingRainWarning
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 /**
@@ -218,7 +219,7 @@ internal fun AutoRouteComputation(prep: RoutePreparationState, open: Boolean, in
         if (!open) { prep.cancel(); return@LaunchedEffect }
         if (prep.computedFor == inputs) return@LaunchedEffect
         prep.cancel()
-        delay(AUTO_PREPARATION_DELAY_MS)
+        delay(AUTO_PREPARATION_DELAY_MS.milliseconds)
         if (prep.computedFor != inputs) compute()
     }
 }

@@ -21,6 +21,7 @@ import fr.luba.poc.obstacles.*
 import fr.luba.poc.protocol.*
 import fr.luba.poc.simulation.*
 import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -197,7 +198,7 @@ internal class DiagnosticCampaign(private val host: RobotBle) {
                 host.send(commands.stop(), "DIAGNOSTIC_ZERO linear=0 angular=0")
                 nextZero = now + 200 // 5 Hz, no non-zero command.
             }
-            delay(50)
+            delay(50.milliseconds)
         }
         ensureHealthy()
         check(stats.reports > reportsBefore) { tr("No new report during the case", "Aucun nouveau rapport pendant le cas") }
@@ -206,7 +207,7 @@ internal class DiagnosticCampaign(private val host: RobotBle) {
         while (current != null || queue.isNotEmpty()) {
             ensureHealthy()
             check(SystemClock.elapsedRealtime() < deadline) { tr("GATT queue not empty at the end of the case", "File GATT non vidée à la fin du cas") }
-            delay(50)
+            delay(50.milliseconds)
         }
     }
 
@@ -222,20 +223,20 @@ internal class DiagnosticCampaign(private val host: RobotBle) {
         while (gatt != null) {
             campaignFailure?.let { error(it) }
             check(SystemClock.elapsedRealtime() < deadline) { tr("GATT close not observed", "Fermeture GATT non observée") }
-            delay(50)
+            delay(50.milliseconds)
         }
         check(stopAckCount > before) { tr("STOP not confirmed by GATT; campaign interrupted, no reconnection", "STOP non confirmé par GATT ; campagne interrompue, aucune reconnexion") }
     }
     private suspend fun reconnectPlanned(robot: SeenRobot) {
         campaignFailure?.let { error(it) }
         event("planned_reconnect", tr("Reconnection allowed by the test case, after a confirmed STOP", "Reconnexion autorisée par le cas de test, après STOP confirmé"))
-        delay(1000)
+        delay(1000.milliseconds)
         host.connect(robot)
         val deadline = SystemClock.elapsedRealtime() + 20000
         while (!state.value.ready || lastTelemetry == 0L || devicePrevious == 0L) {
             campaignFailure?.let { error(it) }
             check(SystemClock.elapsedRealtime() < deadline) { tr("No telemetry after the planned reconnection", "Télémétrie absente après reconnexion planifiée") }
-            delay(50)
+            delay(50.milliseconds)
         }
         ensureHealthy()
     }
@@ -251,7 +252,7 @@ internal class DiagnosticCampaign(private val host: RobotBle) {
             while (expectedFaultObserved == 0L) {
                 campaignFailure?.let { error(it) }
                 check(SystemClock.elapsedRealtime() < deadline && gatt != null) { tr("Expected stop on exception not observed", "Arrêt sur exception attendu non observé") }
-                delay(50)
+                delay(50.milliseconds)
             }
             awaitClosedWithStop(before)
         } finally { expectedFailure = null }
@@ -269,7 +270,7 @@ internal class DiagnosticCampaign(private val host: RobotBle) {
             while (expectedFaultObserved == 0L) {
                 campaignFailure?.let { error(it) }
                 check(SystemClock.elapsedRealtime() < deadline && gatt != null) { tr("Expected watchdog not observed", "Watchdog attendu non observé") }
-                delay(50)
+                delay(50.milliseconds)
             }
             awaitClosedWithStop(before)
             event("fault_injection_result", tr("Expected watchdog and GATT STOP confirmed", "Watchdog attendu et STOP GATT confirmés"), mapOf("sinceInjectionMs" to expectedFaultObserved - begin))

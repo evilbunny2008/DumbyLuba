@@ -20,6 +20,7 @@ import fr.luba.poc.mowing.*
 import fr.luba.poc.obstacles.*
 import fr.luba.poc.protocol.*
 import fr.luba.poc.simulation.*
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -140,7 +141,7 @@ internal class ObstaclePhotoRunner(private val host: RobotBle) {
                     host.send(commands.errorQuery(), "${prefix}_PHOTO_ERRORS", periodic = true)
                     keepalive = now + 500
                 }
-                delay(100)
+                delay(100.milliseconds)
             }
         } finally { if (photoDone === done) photoDone = null }
         val taken = done.isCompleted && done.getCompleted()

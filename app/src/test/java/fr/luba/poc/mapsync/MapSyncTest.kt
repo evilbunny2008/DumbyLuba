@@ -36,6 +36,8 @@ class MapSyncTest {
     private val raw = RobotMap(listOf(lawn, back, bed), true, "BLE")
     private val half = RobotEnvelope.LUBA2.halfWidthM
     private val inset = half + MapSyncPlanner.TRACE_MARGIN_M
+    /** A no-go zone keeps the former, narrower gap. */
+    private val noGoInset = half + MapSyncPlanner.NARROW_TRACE_MARGIN_M
     private val factory = GeometryFactory()
 
     private val dlZone = AddedZone(1, 0L, "DL zone", "Shed", rect(0.0, 14.0, 8.0, 6.0))
@@ -112,7 +114,7 @@ class MapSyncTest {
         assertEquals(trace.first(), trace.last())
         val distances = trace.map { distanceToRing(it, bed.points) }
         trace.forEach { assertFalse(fr.luba.poc.map.Geometry.inside(it, bed.points)) }
-        assertTrue(distances.toString(), distances.all { it >= inset - 0.03 && it <= inset + 0.05 })
+        assertTrue(distances.toString(), distances.all { it >= noGoInset - 0.03 && it <= noGoInset + 0.05 })
         assertEquals(dlPassage.points, MapSyncPlanner.trace(SyncKind.PASSAGE, dlPassage.points))
     }
 
@@ -165,7 +167,7 @@ class MapSyncTest {
         assertTrue(fr.luba.poc.map.Geometry.inside(inside.first(), lawn.points))
         val around = MapSyncPlanner.trace(SyncKind.NO_GO, bed.points)
         val outside = MapSyncPlanner.approaches(around, SyncKind.NO_GO, bed.points)
-        assertEquals(inset + MapSyncPlanner.APPROACH_M.first(), distanceToRing(outside.first(), bed.points), 0.03)
+        assertEquals(noGoInset + MapSyncPlanner.APPROACH_M.first(), distanceToRing(outside.first(), bed.points), 0.03)
         assertEquals(listOf(dlPassage.points.first()), MapSyncPlanner.approaches(dlPassage.points, SyncKind.PASSAGE, dlPassage.points))
     }
 
