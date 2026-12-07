@@ -248,6 +248,11 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
                     ". Si la synchronisation s'arrête avant son enregistrement, le robot ne l'a plus : le contour corrigé et ce qu'elle contenait restent sur le téléphone, à synchroniser de nouveau."),
                 style = MaterialTheme.typography.bodyMedium, color = colors.Danger)
         }
+        chosen.filter { !it.deletesFirst && it.action == SyncAction.REPLACE && it.kind == SyncKind.ZONE }.forEach { item ->
+            Text(tr("${item.title}: may be deleted from the robot BEFORE it is recorded again, when the only start outside it is more than ${MapSyncRunner.FAR_START_M.toInt()} m out of the robot's way. If the sync then stops, the corrected outline and what lay inside it stay on the phone, to sync again.",
+                "${item.title} : peut être supprimée du robot AVANT d'être enregistrée de nouveau, quand le seul départ hors d'elle est à plus de ${MapSyncRunner.FAR_START_M.toInt()} m du chemin du robot. Si la synchronisation s'arrête alors, le contour corrigé et ce qu'elle contenait restent sur le téléphone, à synchroniser de nouveau."),
+                style = MaterialTheme.typography.bodyMedium, color = colors.Warning)
+        }
         Text(tr("Back up the map in the Mammotion app first: a replaced zone gets a new identifier (its Mammotion schedules must be set again) and nothing written to the robot can be undone from here.",
             "Sauvegardez d'abord la carte dans l'app Mammotion : une zone remplacée reçoit un nouvel identifiant (ses plannings Mammotion sont à refaire) et rien de ce qui est écrit dans le robot ne s'annule d'ici."),
             style = MaterialTheme.typography.bodySmall, color = colors.TextSecondary)

@@ -613,8 +613,25 @@ object MapSyncPlanner {
         val nearest = DistanceOp.nearestPoints(ring, factory.createPoint(Coordinate(start.x, start.y)))[0]
         val dx = start.x - nearest.x; val dy = start.y - nearest.y
         val d = hypot(dx, dy)
-        if (d < 1e-6) return listOf(start)
-        return APPROACH_M.map { m -> Point(start.x + dx / d * m, start.y + dy / d * m) } + start
+        if (d >= 1e-6) return APPROACH_M.map { m -> Point(start.x + dx / d * m, start.y + dy / d * m) } + start
+        // Start on the outline itself (edge placed with the mower, driven exactly): approached from inside a zone,
+        // outside a no-go zone, square to the outline there. 2026-12-08: the only target was the start, on the edge of a
+        // zone deleted first, never safe ground for the planner; its move was refused.
+        val normal = normalAt(outline, start) ?: return listOf(start)
+        val polygon = factory.createPolygon(ring.coordinates)
+        val probe = Point(start.x + normal.x * 0.05, start.y + normal.y * 0.05)
+        val inward = polygon.contains(factory.createPoint(Coordinate(probe.x, probe.y)))
+        val sign = if (inward == (kind == SyncKind.ZONE)) 1.0 else -1.0
+        return APPROACH_M.map { m -> Point(start.x + sign * normal.x * m, start.y + sign * normal.y * m) } + start
+    }
+
+    /** Unit normal (left of the direction of travel) of the edge of closed [outline] nearest to [at]; null if degenerate. */
+    private fun normalAt(outline: List<Point>, at: Point): Point? {
+        val loop = if (outline.first() == outline.last()) outline else outline + outline.first()
+        val (a, b) = loop.zipWithNext().filter { (a, b) -> a.distance(b) > 1e-9 }
+            .minByOrNull { (a, b) -> fr.luba.poc.map.Geometry.distance(at, a, b) } ?: return null
+        val len = a.distance(b)
+        return Point(-(b.y - a.y) / len, (b.x - a.x) / len)
     }
 
     /** Spacing of the candidate join points along a closed outline. */

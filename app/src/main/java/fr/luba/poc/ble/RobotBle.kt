@@ -2237,11 +2237,14 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 
         override suspend fun driveTo(targets: List<Point>, unrecorded: Long?, within: List<Point>?): String? {
             var refusal: String? = null
-            for (target in targets) {
-                val reason = drive(null) { navigation.startMapNavigation(config(null), target, unrecorded = unrecorded, within = within) } ?: return null
+            // A zone not in the robot yet is left out of the planning first (a drawn outline may overlap others), then
+            // counted as ground. 2026-12-08: a zone deleted first then recorded again, kept on the phone, lay 6 m
+            // from the robot; without it every approach crossed unmapped ground past a no-go zone, refused.
+            for (left in listOf(unrecorded, null).distinct()) for (target in targets) {
+                val reason = drive(null) { navigation.startMapNavigation(config(null), target, unrecorded = left, within = within) } ?: return null
                 // Interrupted after it started: no other attempt. Refused before moving: next point.
                 if (started) return reason
-                event("map_sync_approach_refused", reason, mapOf("x" to target.x, "y" to target.y))
+                event("map_sync_approach_refused", reason, mapOf("x" to target.x, "y" to target.y, "zoneLeftOut" to (left != null)))
                 refusal = reason
             }
             return refusal ?: tr("no point to drive to", "aucun point à rejoindre")
@@ -2366,6 +2369,24 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 if (ui.ready && !closing && navJob == null && !ui.navTest.running && lastTelemetry > after &&
                     ui.telemetry.robotState in NavConfig.DRAW_STATES && robotPosition() != null) return true
                 delay(250.milliseconds)
+            }
+            return false
+        }
+
+        override suspend fun awaitLevel(timeoutMs: Long, recording: Boolean): Boolean {
+            val deadline = SystemClock.elapsedRealtime() + timeoutMs
+            var last: Point? = null
+            while (SystemClock.elapsedRealtime() < deadline) {
+                val ui = state.value
+                val here = robotPosition()
+                val level = ui.ready && !closing && navJob == null && here != null && ui.telemetry.selfCheck != LiftResume.LIFTED_SELF_CHECK &&
+                    (!recording || ui.telemetry.robotState in NavConfig.DRAW_STATES)
+                if (level && last != null && here.distance(last) <= LiftResume.STILL_M) {
+                    event("map_sync_level", tr("Robot back on its wheels", "Robot de nouveau sur ses roues"), mapOf("x" to here.x, "y" to here.y))
+                    return true
+                }
+                last = if (level) here else null
+                delay(LiftResume.POLL_MS.milliseconds)
             }
             return false
         }

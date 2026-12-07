@@ -3284,3 +3284,25 @@ Version 1.40.0: exact mowing paths; front-caster transits and recoveries; map sy
   gateway's tracking, as its drive check already was. 2026-12-08: the mower reached the start of such an edge and the
   recording was abandoned at once with "Route outside the safe surface", from obstacles saved beside the edge. The bumper
   and camera still stop the recording. Pilot and gateway.
+Version 1.40.1: map sync waits out a brief lift; no turn-round at the start of an outline.
+- Map sync: a brief lift is waited out. 2026-12-08: the lift sensor (-2801) tripped for about a second while an outline
+  was being recorded. The robot was level again a second later and still recording, but the sync abandoned the
+  recording at once. A drive stopped by a lift the robot reported (on the outline or on the way to it) now waits up to
+  60 s for the robot back on its wheels: not lifted, standing still, still recording for an outline. Then it carries on
+  from where the robot stopped, 3 times per element at most (`MapSyncRunner.liftRetry`, `MapSyncPort.awaitLevel`). A
+  robot still lifted, or no longer recording, after the wait fails the element as before. Pilot only.
+- Map sync: no turn-round at the start. 2026-12-08: driven to the start of a mower-placed edge, the robot stopped
+  11 cm short of it, facing along the outline. The join onto the outline then chose a start again. The points ahead
+  were too near the robot's old copy of the zone, and the near ones needed a turn, so it took a start 0.6 m behind:
+  the robot turned round, drove back, and turned round again before recording. A robot within 20 cm of the start it
+  was driven to now records from there, or joins at that same start when it stands too near the old zone
+  (`MapSyncRunner.AT_START_M`). Pilot only.
+Version 1.40.2: a zone being replaced is deleted first rather than reached across.
+- User: rather the zone deleted first than a failed sync, so that it can be mapped more efficiently. 2026-12-08: a
+  zone made smaller had only one stretch of its outline outside the robot's old copy, where the robot accepts the
+  start of a replacement (−1122). The robot entered 25 cm from the outline and drove 11 m across the zone to that
+  stretch before recording. When the start outside the old copy is more than 3 m further from the robot than the
+  nearest start, or there is none, the old zone is now deleted first and the outline started near the robot
+  (`MapSyncRunner.FAR_START_M`). Its corrected outline and what lay inside it are kept on the phone until recorded
+  again, as before. A run no longer fails when the whole outline lies inside the old zone and that was not shown
+  before the start. The confirmation lists the zones this may happen to. Pilot only.

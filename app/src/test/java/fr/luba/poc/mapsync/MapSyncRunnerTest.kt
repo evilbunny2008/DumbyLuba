@@ -7,6 +7,8 @@ import fr.luba.poc.map.MapShape
 import fr.luba.poc.map.Point
 import fr.luba.poc.map.RobotMap
 import fr.luba.poc.map.ShapeOffset
+import fr.luba.poc.map.ShapePatch
+import fr.luba.poc.map.CorrectionTool
 import fr.luba.poc.obstacles.LocalObstacle
 import fr.luba.poc.obstacles.ObstacleKind
 import kotlinx.coroutines.delay
@@ -85,8 +87,10 @@ class MapSyncRunnerTest {
             if (blindMoves > 0) { blindMoves--; calls += "drive"; return "Gateway camera: no image for 2.7 s while driving, robot stopped" }
             calls += "drive"
             if (turnRefusals > 0) { turnRefusals--; return "Robot error -2804 · The robot control is delayed due to poor Bluetooth connection" }
-            position = targets.first(); return null
+            position = targets.first().let { Point(it.x + shortOfTarget.x, it.y + shortOfTarget.y) }; return null
         }
+        /** Where a move to a point stops, relative to that point (arrival tolerance). */
+        var shortOfTarget = Point(0.0, 0.0)
         override fun firstDrivable(paths: List<List<Point>>): Int? = if (paths.isEmpty()) null else 0
         override suspend fun driveExact(path: List<Point>): String? {
             calls += "join"
@@ -104,6 +108,11 @@ class MapSyncRunnerTest {
                 pauseOnTrace = null; pause(); val half = trace.take(trace.size / 2 + 1)
                 lastTrace = lastTrace + half; position = half.last(); return "Sync paused"
             }
+            if (lifts > 0) {
+                // Brief lift half-way: the robot stops on the outline, still recording.
+                lifts--; val half = trace.take(trace.size / 2 + 1)
+                lastTrace = lastTrace + half; position = half.last(); return "Lift reported by the robot: lift sensor triggered (-2801)"
+            }
             if (stalls > 0) {
                 // Link failure half-way: the robot stops on the outline, still recording.
                 stalls--; links++; val half = trace.take(trace.size / 2 + 1)
@@ -115,6 +124,10 @@ class MapSyncRunnerTest {
         }
         /** Called once half-way through a trace drive (the user's pause), which then stops there. */
         var pauseOnTrace: (() -> Unit)? = null
+        /** Trace drives stopped half-way by a brief lift; [level]: the robot is back on its wheels afterwards. */
+        var lifts = 0
+        var level = true
+        override suspend fun awaitLevel(timeoutMs: Long, recording: Boolean): Boolean { calls += "wait-level:$recording"; return level }
         /** Trace drives stopped half-way by a link failure. */
         var stalls = 0
         var links = 0L
@@ -210,6 +223,25 @@ class MapSyncRunnerTest {
         val failed = runToEnd(blind)
         assertEquals(SyncPhase.FAILED, failed.phase)
         assertTrue(failed.message, failed.message.contains("no image"))
+    }
+
+    /** 2026-12-08: a brief lift (-2801) mid-outline is waited out and the rest driven, recorded once; still lifted: failed. */
+    @Test fun aBriefLiftMidOutlineIsWaitedOutAndResumed() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { lifts = 1 }
+        val run = runToEnd(robot)
+        assertEquals(run.message, SyncPhase.DONE, run.phase)
+        assertEquals(2, robot.calls.count { it == "trace" })
+        assertEquals(1, robot.calls.count { it.startsWith("start:") })
+        assertTrue(robot.calls.contains("wait-level:true"))
+        assertFalse(robot.calls.contains("cancel"))
+        val stuck = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { lifts = 1; level = false }
+        val failed = runToEnd(stuck)
+        assertEquals(SyncPhase.FAILED, failed.phase)
+        assertTrue(failed.message, failed.message.contains("-2801"))
+        val again = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { lifts = 4 }
+        assertEquals(SyncPhase.FAILED, runToEnd(again).phase)
+        assertEquals(4, again.calls.count { it == "trace" })
     }
 
     /** 2026-12-05: a turn on the spot the robot refuses (-2804) is tried again, twice at most. */
@@ -330,6 +362,22 @@ class MapSyncRunnerTest {
     }
 
     /**
+     * 2026-12-08: driven to the start of a mower-placed edge and stopped 11 cm short of it, the robot turned round to a
+     * join 0.6 m behind and back again. Recorded from where it stopped instead; still joined when stopped further away.
+     */
+    @Test fun aRobotStoppedJustShortOfTheStartRecordsFromThere() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { shortOfTarget = Point(-0.08, -0.075) }
+        robot.exact = setOf(runBlocking { robot.differences() }.single().shapeId!!)
+        assertEquals(SyncPhase.DONE, runToEnd(robot).phase)
+        assertFalse(robot.calls.toString(), robot.calls.contains("join"))
+        val far = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { shortOfTarget = Point(-0.3, -0.3) }
+        far.exact = setOf(runBlocking { far.differences() }.single().shapeId!!)
+        assertEquals(SyncPhase.DONE, runToEnd(far).phase)
+        assertTrue(far.calls.toString(), far.calls.contains("join"))
+    }
+
+    /**
      * 2026-12-08: the only start outside the robot's copy of a corrected zone lay past a garden bed, and the mower stalled
      * in the bed. The copy is deleted first and the recording started on the outline near the robot.
      */
@@ -368,8 +416,26 @@ class MapSyncRunnerTest {
         assertTrue(robot.corrections.isEmpty())
     }
 
-    /** Deleting first is listed before the start; a run without it (map changed since) deletes nothing. */
-    @Test fun deletingFirstIsShownBeforeTheStartAndNeverDoneOtherwise() {
+    /**
+     * 2026-12-08, user: rather the zone deleted first than a drive right across it. Made smaller except for a bump at its
+     * far corner: the only start outside the old zone lies 19 m from the robot, 1 m from the nearest start. The zone is
+     * deleted first and the outline started near the robot; with the robot next to the bump, started there, nothing deleted.
+     */
+    @Test fun aFarStartOutsideTheFormerZoneDeletesItFirst() {
+        val patch = ShapePatch(5, 0L, "Lawn edited", 101L, MapCorrections.fingerprint(lawn),
+            add = "POLYGON ((19 10, 21 10, 21 12, 19 12, 19 10))", cut = "POLYGON ((-1 -1, 1 -1, 1 13, -1 13, -1 -1))", tool = CorrectionTool.POINTS)
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(patch)).apply { position = Point(2.0, 6.0) }
+        val run = runToEnd(robot)
+        assertEquals(run.message, SyncPhase.DONE, run.phase)
+        assertTrue(robot.calls.toString(), robot.calls.indexOf("delete:101") in 0 until robot.calls.indexOf("start:0"))
+        assertTrue("started near the robot: ${robot.driveTargets}", robot.driveTargets.first().distance(Point(2.0, 6.0)) < 3.0)
+        val near = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(patch)).apply { position = Point(19.0, 9.0) }
+        assertEquals(SyncPhase.DONE, runToEnd(near).phase)
+        assertTrue(near.calls.toString(), near.calls.indexOf("delete:101") > near.calls.indexOf("start:0"))
+    }
+
+    /** Deleting first is listed before the start when the whole new outline lies inside the old zone. */
+    @Test fun deletingFirstIsShownBeforeTheStartWhenTheWholeOutlineIsInside() {
         val shrunk = ShapeOffset(4, 0L, "Lawn -0.5 m", 101L, MapCorrections.fingerprint(lawn), -0.5)
         val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(shrunk))
         assertTrue(runBlocking { robot.differences() }.single().deletesFirst)

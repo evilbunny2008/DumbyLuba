@@ -78,6 +78,11 @@ interface MapSyncPort {
     fun obstaclesLearnt(): Long = 0
     /** Waits up to [timeoutMs] for the link back with the robot still recording and its position known. */
     suspend fun awaitRecordingLink(timeoutMs: Long): Boolean = false
+    /**
+     * Waits up to [timeoutMs] for the robot back on its wheels after a lift: no longer reporting itself lifted, standing
+     * still with its position known, and still in its recording state when [recording].
+     */
+    suspend fun awaitLevel(timeoutMs: Long, recording: Boolean): Boolean = false
     suspend fun deleteElement(kind: SyncKind, hash: Long): String?
     /** Reads the Mammotion map from the robot again; null if the reading failed. */
     suspend fun readMap(): RobotMap?
@@ -136,13 +141,16 @@ data class MapSyncRun(
  * stops, a recording in progress is abandoned, the elements already done stay in the robot.
  */
 class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineScope, private val now: () -> Long = System::currentTimeMillis,
-                    private val turnRetryWaitMs: Long = TURN_RETRY_WAIT_MS, private val cameraRetryWaitMs: Long = CAMERA_RETRY_WAIT_MS) {
+                    private val turnRetryWaitMs: Long = TURN_RETRY_WAIT_MS, private val cameraRetryWaitMs: Long = CAMERA_RETRY_WAIT_MS,
+                    private val liftWaitMs: Long = LIFT_WAIT_MS) {
     private val mutable = MutableStateFlow(MapSyncRun())
     val state: StateFlow<MapSyncRun> = mutable.asStateFlow()
     private var job: Job? = null
     @Volatile private var recording = false
     /** Drives of the current element stopped by the camera's lost image and tried again ([cameraRetry]). */
     private var cameraRetries = 0
+    /** Drives of the current element stopped by a brief lift and tried again ([liftRetry]). */
+    private var liftRetries = 0
     /** The gateway's robot link was already restarted for the current element ([MapSyncPort.restartRobotLink]). */
     private var relinked = false
     /** Pauses asked so far: a drive that ends after one is waited on and resumed, not failed ([pausable]). */
@@ -436,7 +444,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                     "Robot immobile : nouvel essai dans ${turnRetryWaitMs / 1000} s ($stalls/$STALL_RETRIES)")) }
                 delay(turnRetryWaitMs.milliseconds)
                 mutable.update { it.copy(message = it.phase.label) }
-            } else if (!cameraRetry(result)) break
+            } else if (!cameraRetry(result) && !liftRetry(result, false)) break
             result = move()
         }
         return result
@@ -460,10 +468,30 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         return true
     }
 
+    /**
+     * True once the robot is back on its wheels when [reason] is a lift it reported and the element has retries left
+     * ([LIFT_RETRIES]): the drive is then tried again. 2026-12-08, user: a brief lift (-2801) failed the outline at
+     * once, while the robot reported itself level again a second later and was still recording; a retry would have
+     * succeeded. A robot that stays lifted or leaves its recording state within [liftWaitMs] still fails the element.
+     */
+    private suspend fun liftRetry(reason: String?, recording: Boolean): Boolean {
+        if (reason == null || LIFTED.none { it in reason } || liftRetries >= LIFT_RETRIES) return false
+        liftRetries++
+        port.log("map_sync_lift_retry", tr("Brief lift: waiting for the robot back on its wheels, then tried again ($liftRetries/$LIFT_RETRIES)",
+            "Soulèvement bref : attente du robot de nouveau sur ses roues, puis nouvel essai ($liftRetries/$LIFT_RETRIES)"), mapOf("attempt" to liftRetries, "reason" to reason))
+        mutable.update { it.copy(message = tr("Robot lifted: trying again once it is level ($liftRetries/$LIFT_RETRIES)",
+            "Robot soulevé : nouvel essai une fois de niveau ($liftRetries/$LIFT_RETRIES)")) }
+        val level = port.awaitLevel(liftWaitMs, recording)
+        mutable.update { it.copy(message = it.phase.label) }
+        if (!level) port.log("map_sync_lift_wait_over", tr("Robot not back on its wheels within ${liftWaitMs / 1000} s", "Robot pas de nouveau sur ses roues en ${liftWaitMs / 1000} s"))
+        return level
+    }
+
     /** One element; null after a failure (already reported). */
     private suspend fun sync(item: SyncItem, initial: RobotMap): Synced? {
         mark(item.key, ItemStatus.ACTIVE)
         cameraRetries = 0
+        liftRetries = 0
         relinked = false
         val learnt = port.obstaclesLearnt()
         var before = initial
@@ -482,14 +510,17 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         if (previous != null && item.kind == SyncKind.ZONE) {
             val insideAll = MapSyncPlanner.insideTaskArea(before, item.kind)
             if (insideAll(trace.first())) {
-                val outside = MapSyncPlanner.startNear(item.trace, item.kind.closed, port.robotPosition(), insideAll)
-                if (!insideAll(outside.first())) trace = outside
-                else if (!item.deletesFirst) {
-                    // Only after it was shown before the start: the robot map changed since the differences were listed.
-                    fail(item.key, tr("The new outline lies inside the current zone, where the robot refuses to start: open the sync again to review deleting it first",
-                        "Le nouveau contour est à l'intérieur de la zone actuelle, où le robot refuse de démarrer : rouvrez la synchronisation pour revoir sa suppression préalable"))
-                    return null
-                } else deletedFirst = deleteFirst(item, previous, before) ?: return null
+                val here = port.robotPosition()
+                val outside = MapSyncPlanner.startNear(item.trace, item.kind.closed, here, insideAll)
+                // 2026-12-08, user: rather the zone deleted first than a failed sync or a drive right across the zone to
+                // the only start outside the old one (11 m away, while the outline passed 25 cm from the robot). The
+                // start outside it is kept only when it is not much further than the nearest start.
+                val detourM = here?.let { outside.first().distance(it) - trace.first().distance(it) } ?: 0.0
+                if (!insideAll(outside.first()) && detourM <= FAR_START_M) trace = outside
+                else {
+                    port.log("map_sync_delete_first_chosen", item.title, mapOf("key" to item.key, "detourM" to detourM, "outsideStart" to !insideAll(outside.first())))
+                    deletedFirst = deleteFirst(item, previous, before) ?: return null
+                }
             }
         }
         deletedFirst?.let { before = it.map }
@@ -547,8 +578,15 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         }
         // Join onto the outline before recording, in a straight line at a shallow angle (never facing the boundary).
         val from = port.robotPosition()
-        if (from != null && from.distance(trace.first()) > MapSyncPlanner.JOINED_M) {
+        // Driven to the start and stopped just short of it (arrival tolerance): recorded from there, or joined at that
+        // start first. 2026-12-08, user: the robot drove past the start, turned round, drove back, turned round again
+        // and only then recorded. It had stopped 11 cm from the start, facing along the outline; the join chose the
+        // start again, and with the points ahead too near the old zone and the near ones needing a turn, took one
+        // 0.6 m behind it.
+        val atStart = from != null && from.distance(trace.first()) <= AT_START_M && !inside(trace.first())
+        if (from != null && from.distance(trace.first()) > MapSyncPlanner.JOINED_M && !(atStart && !inside(from))) {
             val options = MapSyncPlanner.joins(trace, item.kind.closed, from, inside, port.robotHeading()).filter { !inside(it.first()) }
+                .let { all -> if (atStart) listOf(trace) + all.filter { it.first() != trace.first() } else all }
             val chosen = port.firstDrivable(options.map { listOf(from) + it.take(2) })?.let { options[it] } ?: run {
                 fail(item.key, tr("No safe way to join the outline from here: record it with the Mammotion app",
                     "Aucun raccord sûr vers le contour depuis ici : enregistrez-le avec l'app Mammotion")); return null
@@ -650,10 +688,10 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 reached = p.coerceIn(0.0, 1.0)
                 mutable.update { it.copy(progress = if (total > 0) ((doneM + reached * restM) / total).coerceIn(0.0, 1.0) else reached) }
             } ?: return null
-            // Paused by the user, or stopped by the camera's lost image (tried again after a wait): the robot kept
+            // Paused by the user, stopped by the camera's lost image or by a brief lift (tried again after a wait): the robot kept
             // recording where it stopped; the rest is driven from there.
             val userPause = pauses != paused
-            if (userPause || cameraRetry(reason)) {
+            if (userPause || cameraRetry(reason) || liftRetry(reason, true)) {
                 if (userPause) state.first { !it.paused || !it.running }
                 val here = port.robotPosition() ?: return reason
                 val left = MapSyncPlanner.remaining(rest, here, reached * restM) ?: return tr("Robot ${"%.1f".format(MapSyncPlanner.offLine(rest, here))} m off the outline after the pause, not resumed",
@@ -718,6 +756,16 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         const val ARRIVED_M = 0.3
         /** Outlines planned again round obstacles the camera saw, per sync. */
         const val MAX_OBSTACLE_RETRIES = 2
+        /**
+         * Robot this close to the start it was driven to: recorded from where it stopped, no other join. Below the
+         * nearest approach point ([MapSyncPlanner.APPROACH_M]), whose join onto the outline is kept.
+         */
+        const val AT_START_M = 0.2
+        /**
+         * Start outside the zone being replaced further than this beyond the nearest start of its outline (from the
+         * robot): the zone is deleted first and the outline started near the robot instead.
+         */
+        const val FAR_START_M = 3.0
     }
 }
 
@@ -743,6 +791,11 @@ private const val STALL_RETRIES = 2
 /** Drives stopped by the gateway camera's lost image tried again, per element, and the wait before each. */
 private const val CAMERA_RETRIES = 3
 private const val CAMERA_RETRY_WAIT_MS = 5_000L
+/** Stop for a lift the robot reported ([fr.luba.poc.ble.RobotBle] lift errors), both languages. */
+private val LIFTED = listOf("Lift reported by the robot", "Soulèvement signalé par le robot")
+/** Drives stopped by a lift tried again, per element, and the longest wait for the robot back on its wheels before each. */
+private const val LIFT_RETRIES = 3
+private const val LIFT_WAIT_MS = 60_000L
 /** Link failures resumed in one outline before it is abandoned. */
 private const val MAX_RESUMES = 10
 /** Wait for the link (automatic reconnection about 8 s in the field) with the robot still recording. */
