@@ -80,6 +80,9 @@ data class PlanningRequest(val map: RobotMap, val zoneIds: List<Long>, val start
     /** DANGER boundary portions kept away from the links ([fr.luba.poc.simulation.TrajectoryPlanner.dangerClearance]);
      * null: those annotated on the phone, filled in by [RoutePlanning.coverage]. */
     val dangerLines: List<List<Point>>? = null,
+    /** WALL boundary portions kept further from the links by a caster robot; null: those annotated on the phone,
+     * filled in by [RoutePlanning.coverage]. */
+    val wallLines: List<List<Point>>? = null,
     /** Typed boundary portions for the border strategy ([BorderStrategy]); null: those annotated on the phone,
      * applied by [RoutePlanning.coverage] (empty once applied). */
     val borders: List<BorderPortion>? = null,
@@ -97,6 +100,7 @@ data class PlanningRequest(val map: RobotMap, val zoneIds: List<Long>, val start
         slopes=slopes.map { it.copy(polygon=it.polygon.toList()) },
         navigation=navigation?.copy(accesses=navigation.accesses.map { it.toList() }),
         dangerLines=dangerLines?.map { it.toList() },
+        wallLines=wallLines?.map { it.toList() },
         orientationMemory=orientationMemory.mapValues { [_,z] -> z.copy(directions=z.directions.toList()) }.toSortedMap())
     val hash: String get() = stableHash(toString())
 }

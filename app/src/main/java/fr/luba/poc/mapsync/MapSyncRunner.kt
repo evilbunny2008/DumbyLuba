@@ -63,6 +63,11 @@ interface MapSyncPort {
     suspend fun saveRecording(): String?
     /** Gateway camera: the zone [shapeId] is recorded through plants when the user chose so ([MapSyncPlants]); null: off. */
     fun recordThroughPlants(shapeId: Long?) {}
+    /**
+     * Edge placed with the mower being recorded ([SyncItem.exact]): driven on its points, the saved obstacles left out
+     * of its plan and of its tracking, as of its drive check ([MapSyncPlanner.differences]); false: off.
+     */
+    fun recordExactly(on: Boolean) {}
     /** Abandons the recording in progress, nothing saved. Never throws. */
     fun cancelRecording()
     /** Robot still in a recording state left by an earlier attempt (cancel lost, app restarted). */
@@ -517,6 +522,27 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 tried += other.first(); trace = other
                 reason = pausable { retryRefusedTurn { port.driveTo(MapSyncPlanner.approaches(trace, item.kind, item.outline), unrecorded(item), within(item)) } }
             }
+            // 2026-12-08: the only part of a corrected zone outside its robot copy, where the recording had to start, lay
+            // past a garden bed; the mower drove into the bed and stalled, twice. The robot cannot reach a start outside
+            // its copy: the copy is deleted first (outline kept on the phone, as for an outline inside it) and the
+            // recording started on the outline near the robot.
+            val stuckPrevious = previous
+            if (reason != null && deletedFirst == null && stuckPrevious != null && item.kind == SyncKind.ZONE && STALLED.any { it in reason!! }) {
+                port.log("map_sync_start_unreachable", tr("Start outside the former zone unreachable: former zone deleted first", "Départ hors de l'ancienne zone inaccessible : ancienne zone d'abord supprimée"),
+                    mapOf("key" to item.key, "x" to trace.first().x, "y" to trace.first().y, "reason" to reason))
+                val deleted = deleteFirst(item, stuckPrevious, before) ?: return null
+                deletedFirst = deleted
+                before = deleted.map
+                val free = MapSyncPlanner.insideTaskArea(before, item.kind)
+                trace = MapSyncPlanner.startNear(item.trace, item.kind.closed, port.robotPosition(), free)
+                if (free(trace.first())) {
+                    fail(item.key, tr("The outline has no point outside the robot's other zones to start from: its corrected outline is kept on the phone as a zone to create",
+                        "Le contour n'a aucun point hors des autres zones du robot pour démarrer : son contour corrigé est gardé sur le téléphone comme zone à créer"))
+                    return null
+                }
+                reason = if (port.robotPosition()?.let { it.distance(trace.first()) <= ARRIVED_M } == true) null
+                    else pausable { retryRefusedTurn { port.driveTo(MapSyncPlanner.approaches(trace, item.kind, item.outline), unrecorded(item), within(item)) } }
+            }
             reason?.let { interrupted(item, learnt, tr("Move to the start refused or interrupted: $it", "Trajet vers le début refusé ou interrompu : $it")); return null }
         }
         // Join onto the outline before recording, in a straight line at a shallow angle (never facing the boundary).
@@ -608,7 +634,8 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
      */
     private suspend fun traceRecorded(item: SyncItem, trace: List<Point>): String? {
         port.recordThroughPlants(item.shapeId.takeIf { item.kind == SyncKind.ZONE })
-        try { return traceRecordedOnce(item, trace) } finally { port.recordThroughPlants(null) }
+        port.recordExactly(item.exact)
+        try { return traceRecordedOnce(item, trace) } finally { port.recordThroughPlants(null); port.recordExactly(false) }
     }
 
     private suspend fun traceRecordedOnce(item: SyncItem, trace: List<Point>): String? {
@@ -709,6 +736,8 @@ private const val OTHER_STARTS = 2
 /** Failures of the move to the start worth another start: refused or blocked turn, no translation, no path (both languages). */
 private val STUCK = listOf(TURN_REFUSED, "Turn blocked", "Rotation bloquée", "no translation for", "aucune translation depuis",
     "No safe path to this point", "Aucun chemin sûr jusqu")
+/** Move to the start stopped with the wheels turning and the robot not moving ([fr.luba.poc.diagnostics.LiftGuard], both languages). */
+private val STALLED = listOf("Wheels commanded without progress", "Roues commandées sans progression")
 /** Moves to the outline tried again after that stop. */
 private const val STALL_RETRIES = 2
 /** Drives stopped by the gateway camera's lost image tried again, per element, and the wait before each. */

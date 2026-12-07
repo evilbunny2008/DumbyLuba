@@ -12,6 +12,13 @@ import org.locationtech.jts.operation.union.UnaryUnionOp
 
 /** Target distance between the centre trajectory and the drawn outline (zones, exclusions) in transit. */
 const val BORDER_CLEARANCE_M = 0.5
+/**
+ * Transit distance kept from the drawn outline by a robot with front casters (Yuka mini): its casters swing the front
+ * corners wide in turns (sweep radius about 0.46 m) and it does not hold a line as exactly as a LUBA. 2026-12-07: the
+ * shortest transit through a narrow choke point hugged the inside corner at the minimum margin and the robot kept
+ * hitting retaining blocks there; user: a slightly longer route is preferable to hitting them and getting stuck.
+ */
+const val CASTER_BORDER_CLEARANCE_M = 0.75
 /** Direct hop already safe kept as is: moving away and back would cost at least 2 × 50 cm. */
 const val SHORT_HOP_M = 2 * BORDER_CLEARANCE_M
 
@@ -99,14 +106,15 @@ internal class PreferredArea(val area: Geometry, private val comfort: Geometry? 
          * bottlenecks (parts of the safe surface far from any comfort surface) and their surroundings,
          * to get through a narrow passage without allowing travel along the edges of large surfaces.
          */
-        fun build(drawn: Geometry, free: Geometry): Pair<PreferredArea, PreferredArea?>? = try {
-            val inner = drawn.buffer(-BORDER_CLEARANCE_M, 4).intersection(free)
+        fun build(drawn: Geometry, free: Geometry, clearance: Double = BORDER_CLEARANCE_M): Pair<PreferredArea, PreferredArea?>? = try {
+            val inner = drawn.buffer(-clearance, 4).intersection(free)
             val comfort = UnaryUnionOp.union((0 until inner.numGeometries).map { inner.getGeometryN(it) }
                 .filter { it is Polygon && it.area >= MIN_COMPONENT_M2 })
             if (comfort == null || comfort.isEmpty) null else {
-                val narrow = free.difference(comfort.buffer(NARROW_M, 4))
+                val reach = NARROW_M + clearance - BORDER_CLEARANCE_M
+                val narrow = free.difference(comfort.buffer(reach, 4))
                 val crossing = if (narrow.isEmpty) null
-                    else comfort.union(narrow.buffer(NARROW_M + 0.05, 4).intersection(free))
+                    else comfort.union(narrow.buffer(reach + 0.05, 4).intersection(free))
                 PreferredArea(comfort) to crossing?.let { PreferredArea(it, comfort) }
             }
         } catch (_: RuntimeException) {

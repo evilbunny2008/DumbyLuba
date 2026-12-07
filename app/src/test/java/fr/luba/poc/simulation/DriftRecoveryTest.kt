@@ -77,6 +77,24 @@ class DriftRecoveryTest {
         assertTrue(plan.rejoinMeters < 1.5)
     }
 
+    /**
+     * Front casters: a robot stopped with its nose against something (retaining blocks inside the zone) backs off along
+     * its trail before turning, even with the chassis still inside; with nothing behind it, it rejoins from where it is.
+     */
+    @Test fun casterRobotBacksOffBeforeTurningEvenWhenInside() {
+        val position = Point(6.0, 1.32)
+        val trail = listOf(Point(4.0, 1.32), Point(5.0, 1.32), position)
+        assertNull(DriftRecovery.plan(routes, routes, edges, null, 0, position, 0.0, trail).backOff)
+        val plan = DriftRecovery.plan(routes, routes, edges, null, 0, position, 0.0, trail, backOffFirst = true)
+        val back = requireNotNull(plan.backOff) { "back-off expected" }
+        assertTrue(position.distance(back) >= DriftRecovery.CASTER_BACK_OFF_M - 1e-9)
+        assertEquals(1.32, back.y, 1e-9)
+        assertTrue("straight back, heading kept", back.x < position.x)
+        assertEquals(back, plan.edges.first().a)
+        // No trail behind: no back-off possible, rejoins from where it stands as before.
+        assertNull(DriftRecovery.plan(routes, routes, edges, null, 0, position, 0.0, emptyList(), backOffFirst = true).backOff)
+    }
+
     /** Heading changes (degrees) from the robot heading along the link, up to the heading of the joined edge. */
     private fun turning(plan: DriftPlan, heading: Double): Double {
         val link = plan.edges.indices.takeWhile { plan.origins[it] == -1 }.map { plan.edges[it] }

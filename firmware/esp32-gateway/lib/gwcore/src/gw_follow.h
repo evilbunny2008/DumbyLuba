@@ -25,6 +25,10 @@ class PathFollower {
  public:
   static constexpr double CORNER_DEGREES = 30.0;
   static constexpr double ARRIVAL_M = 0.15;
+  // Last edge within NEAR_END_ACCEPT_M of its end point: after this many turns there (each change of direction), arrived
+  // (2026-12-07 18:16: pivots back and forth 0.2 m from the start of an outline until the user stopped it).
+  static constexpr int NEAR_END_MAX_TURNS = 3;
+  static constexpr double NEAR_END_ACCEPT_M = 0.4;
   static constexpr double PIVOT_ENTER_DEGREES = 25.0;
   static constexpr double PIVOT_EXIT_DEGREES = 6.0;
   static constexpr int MIN_PIVOT = 35;
@@ -143,6 +147,8 @@ class PathFollower {
   double finalArrivalM_;
   int index_;
   bool turning_ = false;
+  int nearEndTurns_ = 0;
+  int nearEndSign_ = 0;
   std::vector<bool> stops_;
   // Slope trim of the straight line followed (degrees), its heading and the last position summed.
   double slopeTrim_ = 0.0;

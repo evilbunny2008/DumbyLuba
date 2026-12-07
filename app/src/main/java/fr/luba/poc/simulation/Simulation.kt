@@ -25,7 +25,11 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
     /** DANGER boundary portions ([fr.luba.poc.map.BorderType.DANGER], polylines): transits keep the chassis at least
      * [DANGER_TRANSIT_MARGIN_M] away from them whenever the terrain allows it ([dangerClearance]); never an exclusion
      * of the safe surface, the passes and the checks are unchanged. */
-    private val dangerLines: List<List<Point>> = emptyList()) {
+    private val dangerLines: List<List<Point>> = emptyList(),
+    /** WALL boundary portions ([fr.luba.poc.map.BorderType.WALL], polylines): a robot with front casters keeps its
+     * transits [WALL_TRANSIT_MARGIN_M] further from them when the detour stays small ([casterBetween]); never an
+     * exclusion, the passes and the checks are unchanged. */
+    private val wallLines: List<List<Point>> = emptyList()) {
     companion object {
         private val surfaceCache = object : LinkedHashMap<Any,Surfaces>(8,0.75f,true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any,Surfaces>?) = size > 6
@@ -58,11 +62,19 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
         const val AVOID_MARGIN_M = 0.25
         /** Minimum distance between the chassis side and a DANGER boundary portion in transit (m). */
         const val DANGER_TRANSIT_MARGIN_M = 0.8
+        /** Extra distance between the chassis side and a WALL portion in transit, front casters only (m). */
+        const val WALL_TRANSIT_MARGIN_M = 0.35
+        /** Wider transit of a caster robot kept if its length ≤ factor × the usual transit + [CASTER_DETOUR_M]. */
+        const val CASTER_DETOUR_FACTOR = 1.4
+        const val CASTER_DETOUR_M = 3.0
+        /** Robot taking wider transits ([CASTER_BORDER_CLEARANCE_M], walls kept away): front casters. */
+        fun widerTransits(robot: RobotEnvelope): Boolean = robot == RobotEnvelope.YUKA_MINI
         /** Robot centre distance kept from a DANGER portion in transit: half a width plus [DANGER_TRANSIT_MARGIN_M]. */
         fun dangerCenterDistance(robot: RobotEnvelope = RobotEnvelope.active): Double = robot.halfWidthM + DANGER_TRANSIT_MARGIN_M
         fun withDock(map: RobotMap, margin: Double, holes: List<List<Point>>, accesses: List<List<Point>>, base: Point,
                      heading: Double?, distance: Double, robot: RobotEnvelope = RobotEnvelope.active, recordedBoundary: Boolean = false,
-                     avoidAreas: List<List<Point>> = emptyList(), dangerLines: List<List<Point>> = emptyList()): TrajectoryPlanner {
+                     avoidAreas: List<List<Point>> = emptyList(), dangerLines: List<List<Point>> = emptyList(),
+                     wallLines: List<List<Point>> = emptyList()): TrajectoryPlanner {
             val dock = heading?.let {
                 val angle = Math.toRadians(it)
                 listOf(base, Point(base.x-cos(angle)*distance, base.y-sin(angle)*distance))
@@ -71,7 +83,7 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
             // base through the approach point, in front of it, then reverses into the corridor.
             val safety = heading?.let { baseSafetyZone(base, it, distance, robot) }
             return TrajectoryPlanner(map, margin, holes, accesses + listOfNotNull(dock), robot, recordedBoundary,
-                routingExclusions = listOfNotNull(safety), dockLine = dock, avoidAreas = avoidAreas, dangerLines = dangerLines)
+                routingExclusions = listOfNotNull(safety), dockLine = dock, avoidAreas = avoidAreas, dangerLines = dangerLines, wallLines = wallLines)
         }
         /** Safety zone radius: the pivot at the approach point stays just outside. */
         fun baseSafetyRadius(approachDistance: Double, robot: RobotEnvelope = RobotEnvelope.active): Double =
@@ -97,7 +109,9 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
                             /** Union of the difficult areas to avoid in transit, or null. */
                             private val avoid: org.locationtech.jts.geom.Geometry? = null,
                             /** Band kept from the DANGER portions in transit (robot centre), or null. */
-                            private val danger: org.locationtech.jts.geom.Geometry? = null) {
+                            private val danger: org.locationtech.jts.geom.Geometry? = null,
+                            /** Band kept from the WALL portions in transit by a caster robot (centre), or null. */
+                            private val walls: org.locationtech.jts.geom.Geometry? = null) {
         val envelope = TrajectoryEnvelope(physicalFree, robot)
         /** Physical surface shrunk by the tracking tolerance ([FOLLOW_TOLERANCE_M]): check of tight detours. */
         val followEnvelope by lazy { TrajectoryEnvelope(physicalFree.buffer(-FOLLOW_TOLERANCE_M, curveSegments), robot) }
@@ -116,6 +130,19 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
                 val kept = surface.difference(band)
                 if (kept.isEmpty) null else PreferredArea(kept)
             } catch (_: RuntimeException) { null }
+        }
+        /** Caster robot: comfort and crossing at [CASTER_BORDER_CLEARANCE_M], without the DANGER and WALL bands first. */
+        private val wide by lazy { if (widerTransits(robot)) drawn?.let { PreferredArea.build(it, free, CASTER_BORDER_CLEARANCE_M) } else null }
+        private fun without(area: PreferredArea?, band: org.locationtech.jts.geom.Geometry?): PreferredArea? {
+            val surface = area?.area ?: return null
+            if (band == null) return null
+            return try { surface.difference(band).takeIf { !it.isEmpty }?.let { PreferredArea(it) } } catch (_: RuntimeException) { null }
+        }
+        val wideSurfaces: List<PreferredArea> by lazy {
+            val (comfortWide, crossingWide) = wide ?: return@lazy emptyList()
+            val bands = listOfNotNull(danger, walls).takeIf { it.isNotEmpty() }?.let { runCatching { UnaryUnionOp.union(it) }.getOrNull() }
+            listOfNotNull(without(comfortWide, bands), without(crossingWide, bands), without(comfortWide, danger), without(crossingWide, danger),
+                comfortWide, crossingWide)
         }
         /** Comfort and crossing without the DANGER band: first choices for transits, with no detour limit. */
         val guardedComfort: PreferredArea? by lazy { guard(comfort) }
@@ -152,7 +179,7 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
     private data class SurfaceKey(val shapes: List<MapShape>, val margin: Double, val holes: List<List<Point>>,
         val accesses: List<List<Point>>, val robot: RobotEnvelope, val recordedBoundary: Boolean,
         val limitCenter: Point?, val limitRadius: Double?, val curveSegments: Int, val routingExclusions: List<List<Point>>,
-        val avoidAreas: List<List<Point>>, val dangerLines: List<List<Point>>)
+        val avoidAreas: List<List<Point>>, val dangerLines: List<List<Point>>, val wallLines: List<List<Point>>)
     private fun cachedSurfaces(key: SurfaceKey, build: () -> Surfaces): Surfaces {
         synchronized(surfaceCache) { surfaceCache[key] }?.let { return it }
         val built = build()
@@ -165,7 +192,7 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
     private val factory = GeometryFactory()
     private fun polygon(p: List<Point>) = factory.createPolygon((p + p.first()).map { Coordinate(it.x, it.y) }.toTypedArray())
     private val surfaces = cachedSurfaces(SurfaceKey(map.shapes,margin,holes,accesses,robot,recordedBoundary,
-        limitCenter,limitRadius,curveSegments,routingExclusions,avoidAreas,dangerLines)) { buildSurfaces() }
+        limitCenter,limitRadius,curveSegments,routingExclusions,avoidAreas,dangerLines,wallLines)) { buildSurfaces() }
     private fun buildSurfaces(): Surfaces {
         require(margin.isFinite() && margin >= 0) { tr("Invalid margin", "Marge invalide") }
         val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
@@ -209,7 +236,12 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
                 factory.createLineString(line.map { Coordinate(it.x, it.y) }.toTypedArray()).buffer(dangerCenterDistance(robot), 8)
             }) }.getOrNull()?.takeIf { !it.isEmpty }
         }
-        return Surfaces(physicalFree,routed,robot,margin,curveSegments,free,drawn,avoid,danger)
+        val walls = wallLines.filter { it.size >= 2 }.takeIf { it.isNotEmpty() && widerTransits(robot) }?.let { lines ->
+            runCatching { UnaryUnionOp.union(lines.map { line ->
+                factory.createLineString(line.map { Coordinate(it.x, it.y) }.toTypedArray()).buffer(robot.halfWidthM + WALL_TRANSIT_MARGIN_M, 8)
+            }) }.getOrNull()?.takeIf { !it.isEmpty }
+        }
+        return Surfaces(physicalFree,routed,robot,margin,curveSegments,free,drawn,avoid,danger,walls)
     }
     /**
      * Same terrain, same settings (margin, accesses, base, safety zone), with extra exclusions: obstacles discovered
@@ -217,7 +249,7 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
      */
     fun withHoles(extra: List<List<Point>>): TrajectoryPlanner = if (extra.isEmpty()) this else
         TrajectoryPlanner(map, margin, holes + extra, accesses, robot, recordedBoundary, limitCenter, limitRadius,
-            curveSegments, routingExclusions, dockLine, avoidAreas, dangerLines)
+            curveSegments, routingExclusions, dockLine, avoidAreas, dangerLines, wallLines)
     private val physicalFree get() = surfaces.physicalFree
     private val envelope get() = surfaces.envelope
     private val free get() = surfaces.free
@@ -360,7 +392,7 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
     private val entryNodes by lazy { passagePaths.flatMap { listOf(it.first(),it.last()) }.toSet() }
     private val zoneRoutes by lazy { TrajectoryPlanner(map.copy(shapes = map.shapes.filter { it.kind != ShapeKind.PASSAGE }), margin, holes, robot = robot, recordedBoundary = recordedBoundary, limitCenter=limitCenter,limitRadius=limitRadius,curveSegments=curveSegments,
         // Shortcuts and local links: same base safety zone as the routes.
-        routingExclusions=routingExclusions, avoidAreas=avoidAreas, dangerLines=dangerLines) }
+        routingExclusions=routingExclusions, avoidAreas=avoidAreas, dangerLines=dangerLines, wallLines=wallLines) }
     private data class Link(val target: Int, val path: List<Point>)
     private val passageNodes by lazy { passagePaths.flatten().distinct() }
     private val passageGraph by lazy {
@@ -759,6 +791,29 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
      */
     private fun preferredBetween(start: Point, end: Point): List<Point>? {
         if (start.distance(end) <= SHORT_HOP_M && safe(start,end)) return null
+        val usual = usualBetween(start,end)
+        return casterBetween(start,end,usual) ?: usual
+    }
+    /**
+     * Front casters ([widerTransits]): transit at [CASTER_BORDER_CLEARANCE_M] from the outline, away from the WALL
+     * portions, then the same without the walls, centred through the bottlenecks; kept only if it stays within
+     * [CASTER_DETOUR_FACTOR] × [usual] + [CASTER_DETOUR_M] (null: the usual transit).
+     */
+    private fun casterBetween(start: Point, end: Point, usual: List<Point>?): List<Point>? {
+        val surfacesWide = surfaces.wideSurfaces
+        if (surfacesWide.isEmpty()) return null
+        val limit = usual?.let { CASTER_DETOUR_FACTOR * it.length() + CASTER_DETOUR_M } ?: Double.POSITIVE_INFINITY
+        for (area in surfacesWide) {
+            val a = area.attach(start) { p,q -> safe(p,q) } ?: continue
+            val b = area.attach(end) { p,q -> safe(p,q) } ?: continue
+            val middle = try { area.between(a,b) } catch (_: IllegalArgumentException) { continue }
+            val path = (listOf(start) + middle + end).withoutAlignedVertices()
+            if (!path.zipWithNext().all { (p,q) -> safe(p,q) }) continue
+            if (path.length() <= limit) return path
+        }
+        return null
+    }
+    private fun usualBetween(start: Point, end: Point): List<Point>? {
         fun through(area: PreferredArea): List<Point>? {
             val a = area.attach(start) { p,q -> safe(p,q) } ?: return null
             val b = area.attach(end) { p,q -> safe(p,q) } ?: return null

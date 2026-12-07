@@ -111,7 +111,9 @@ data class MapStation(val point: Point, val entryHeadingDegrees: Double?, val or
  * Mammotion drawings (SVG patterns) read with the map, display only (ignored by the planning and the moves).
  */
 data class RobotMap(val shapes: List<MapShape> = emptyList(), val complete: Boolean = false, val source: String = tr("No map", "Aucune carte"), val station: MapStation? = null,
-    val mammotionShapes: List<MapShape>? = null, val drawings: List<MapDrawing> = emptyList()) {
+    val mammotionShapes: List<MapShape>? = null, val drawings: List<MapDrawing> = emptyList(),
+    /** Exact mowing paths kept on this phone ([AddedMowPath]): drawn, never shapes of the map. */
+    val mowPaths: List<AddedMowPath> = emptyList()) {
     /** Boundaries as Mammotion recorded them (same as [shapes] without local correction). */
     val originalShapes: List<MapShape> get() = mammotionShapes ?: shapes
 }

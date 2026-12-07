@@ -47,6 +47,13 @@ object DriftRecovery {
     /** Back-off along the trail: bounds and step (m). */
     const val MIN_BACK_OFF_M = 0.1
     const val MAX_BACK_OFF_M = 1.0
+    /**
+     * Back-off preferred by a robot with front casters ([plan] `backOffFirst`) before it turns to rejoin the route.
+     * 2026-12-07 22:02: a Yuka mini left the corridor with its nose against retaining blocks; its chassis was still
+     * inside the map, so the recovery linked from where it stood, starting with a pivot, and the front-corner sweep
+     * (about 0.46 m radius) kept hitting the blocks for 13 s until the user paused it.
+     */
+    const val CASTER_BACK_OFF_M = 0.3
     const val BACK_OFF_STEP_M = 0.1
     /** Allowed gap between the back-off point and the travelled trail (the robot goes back where it went). */
     const val TRAIL_TOLERANCE_M = 0.2
@@ -277,7 +284,10 @@ object DriftRecovery {
              position: Point, headingDegrees: Double, trail: List<Point>, skipM: Double = 0.0, afterContact: Boolean = false,
              obstacles: List<Point> = emptyList(),
              /** Sweep pattern: rolling joins first, entries further on preferred to pivots ([ROLLING_WINDOW_M]). */
-             rolling: Boolean = false): DriftPlan {
+             rolling: Boolean = false,
+             /** Front casters: back off along the trail (at least [CASTER_BACK_OFF_M] when possible) before turning, even
+              *  with the chassis still inside; rejoining from where it stands only when no back-off works. */
+             backOffFirst: Boolean = false): DriftPlan {
         require(index in path.indices) { tr("Interrupted edge outside the route", "Arête interrompue hors trajet") }
         require(origins == null || origins.size == path.size)
         require(position.x.isFinite() && position.y.isFinite() && headingDegrees.isFinite()) { tr("Invalid robot pose", "Pose du robot invalide") }
@@ -290,6 +300,11 @@ object DriftRecovery {
         val starts: List<Point?> = if (afterContact) limitStarts(physical, position, headingDegrees, trail)
             else starts(physical, position, headingDegrees, trail).filter { it == null || !towardsObstacle(position, it, obstacles) }
                 .let { if (inside) it else it + null }
+                .let { list -> if (!backOffFirst) list else {
+                    val back = list.filterNotNull()
+                    back.filter { it.distance(position) >= CASTER_BACK_OFF_M - 1e-9 } + back.filter { it.distance(position) < CASTER_BACK_OFF_M - 1e-9 } +
+                        list.filter { it == null }
+                } }
         fun noStart() = (if (trail.isEmpty()) tr("Back-off impossible: robot trail missing", "Recul impossible : trace du robot absente")
             else tr("Back-off impossible: chassis outside the zone along the whole trail within %.0f cm behind the robot",
                 "Recul impossible : châssis hors de la zone sur toute la trace à moins de %.0f cm derrière le robot").format(MAX_BACK_OFF_M * 100)) +

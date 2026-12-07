@@ -74,9 +74,10 @@ object RoutePlanning {
     internal fun withBorderStrategy(request: PlanningRequest): PlanningRequest {
         val portions=request.borders ?: BorderTypeRepository.portions(request.map)
         val danger=request.dangerLines ?: portions.filter { it.type==BorderType.DANGER && it.points.size>=2 }.map { it.points }
+        val walls=request.wallLines ?: portions.filter { it.type==BorderType.WALL && it.points.size>=2 }.map { it.points }
         val moved=if(request.config.boundary==BoundaryMeaning.RECORDED_TRACE)
             BorderStrategy.effectiveMap(request.map,portions,request.config.outerOffsetM) else request.map
-        return request.copy(dangerLines=danger,borders=emptyList(),map=moved,
+        return request.copy(dangerLines=danger,wallLines=walls,borders=emptyList(),map=moved,
             navigationMap=if(moved===request.map) request.navigationMap else request.navigationMap ?: request.map)
     }
 
@@ -131,14 +132,15 @@ object RoutePlanning {
         accesses: List<List<Point>> = emptyList(),base: MapBase? = null,
         robot: RobotEnvelope = RobotEnvelope.active,recordedBoundary: Boolean = false,
         limitCenter: Point? = null,limitRadius: Double? = null,curveSegments: Int = 8,
-        avoidAreas: List<List<Point>> = emptyList(),dangerLines: List<List<Point>> = emptyList()): TrajectoryPlanner {
+        avoidAreas: List<List<Point>> = emptyList(),dangerLines: List<List<Point>> = emptyList(),
+        wallLines: List<List<Point>> = emptyList()): TrajectoryPlanner {
         if(base!=null) {
             require(limitCenter==null && limitRadius==null && curveSegments==8)
             return TrajectoryPlanner.withDock(map,margin,holes,accesses,base.point,
-                base.entryHeadingDegrees,base.approachDistanceM,robot,recordedBoundary,avoidAreas,dangerLines)
+                base.entryHeadingDegrees,base.approachDistanceM,robot,recordedBoundary,avoidAreas,dangerLines,wallLines)
         }
         return TrajectoryPlanner(map,margin,holes,accesses,robot,recordedBoundary,
-            limitCenter,limitRadius,curveSegments,avoidAreas=avoidAreas,dangerLines=dangerLines)
+            limitCenter,limitRadius,curveSegments,avoidAreas=avoidAreas,dangerLines=dangerLines,wallLines=wallLines)
     }
 
     /**
@@ -169,7 +171,8 @@ object RoutePlanning {
      */
     fun mission(map: RobotMap,obstacles: List<LocalObstacle>,accesses: List<List<Point>>,base: MapBase,
         recordedBoundary: Boolean = true,avoidAreas: List<List<Point>> = emptyList(),
-        dangerLines: List<List<Point>> = BorderTypeRepository.dangerLines(map)): TrajectoryPlanner {
+        dangerLines: List<List<Point>> = BorderTypeRepository.dangerLines(map),
+        wallLines: List<List<Point>> = BorderTypeRepository.wallLines(map)): TrajectoryPlanner {
         DockClearance.requireReachable(obstacles,base)
         val obstacleHoles=DockClearance.fit(obstacles,base).map { obstacle ->
             (0 until 64).map { i ->
@@ -180,7 +183,7 @@ object RoutePlanning {
         }
         return navigation(map,RobotEnvelope.active.halfWidthM+0.05,
             map.shapes.filter { it.excludes }.map { it.points }+obstacleHoles,
-            accesses,base=base,recordedBoundary=recordedBoundary,avoidAreas=avoidAreas,dangerLines=dangerLines)
+            accesses,base=base,recordedBoundary=recordedBoundary,avoidAreas=avoidAreas,dangerLines=dangerLines,wallLines=wallLines)
     }
 
     /** Physical navigation for escapes and back-offs: no-go zones and learnt obstacles at their physical radius

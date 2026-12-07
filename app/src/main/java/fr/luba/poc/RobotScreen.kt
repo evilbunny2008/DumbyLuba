@@ -127,6 +127,11 @@ internal fun RobotScreen(
     }
     // Mission waiting at the front gate: the prompt opens over any screen.
     GateWaitDialog(shell.gateWaiting, robot::gateOpened)
+    // Run button of the exact mowing paths (corrections list).
+    DisposableEffect(robot) {
+        fr.luba.poc.ui.MowPathActions.run = { path -> robot.runMowPath(path.id) }
+        onDispose { fr.luba.poc.ui.MowPathActions.run = null }
+    }
     LaunchedEffect(mapOpenToken) { if (mapOpenToken > 0) nav.openDevice(DevicePage.MAP) }
     val role = rememberGatewayRole()
     LaunchedEffect(startAt) {
@@ -178,6 +183,8 @@ internal fun RobotScreen(
                 alerts = alerts, onShowAlerts = { showAlerts = true }, me = MeTabSettings(themeMode, onThemeModeChange, onLanguageChange, update))
         }
     }
+    fr.luba.poc.ui.MowPathRunCard(shell.mowPathRun, robot::halt,
+        Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.systemBars).padding(top = 56.dp))
     if (role == GatewayRole.GATEWAY) GatewayNightScreen()
     }
 }

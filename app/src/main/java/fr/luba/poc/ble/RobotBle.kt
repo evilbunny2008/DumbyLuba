@@ -368,6 +368,16 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     private var readOnlyRefused = 0L
     /** Moves without mowing: navigation tests, obstacle courses, move to a point (with resume) and map route tests. */
     internal val navigation = NavigationRunner(this)
+    internal val mowPaths = MowPathRunner(this)
+    /** Drives the exact mowing path [id] ([fr.luba.poc.map.AddedMowPath]): to its start, then along it, blades on. */
+    fun runMowPath(id: Long) {
+        val path = state.value.mapCorrections.filterIsInstance<fr.luba.poc.map.AddedMowPath>().firstOrNull { it.id == id && it.enabled } ?: return
+        mowPaths.start(path)
+    }
+    fun mowPathRefusal(id: Long): String? = state.value.mapCorrections.filterIsInstance<fr.luba.poc.map.AddedMowPath>()
+        .firstOrNull { it.id == id }?.let(mowPaths::refusal) ?: tr("Path not found", "Chemin introuvable")
+    fun mowPathResumable(id: Long): Boolean = mowPaths.resumable(id)
+    fun restartMowPath(id: Long) { mowPaths.forget(id); runMowPath(id) }
     fun startNavTest(config: NavConfig) = navigation.startNavTest(config)
     fun previewObstacleCourse(obstacleId: String) = navigation.previewObstacleCourse(obstacleId)
     fun startObstacleCourse(obstacleId: String) = navigation.startObstacleCourse(obstacleId)
@@ -1831,6 +1841,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         val nativeMission = !external && (state.value.mowing.running || state.value.telemetry.robotState in setOf(13, 14))
         nativeMowing.interruptMowing(reason)
         navigation.abandonNav(reason, userInitiated = intentional)
+        mowPaths.cancel(reason)
         safetyTests.finishObstacle("ABORTED", reason, sendStop = false)
         stopRequestedAt = SystemClock.elapsedRealtime()
         liftGuard.commanded(0, stopRequestedAt)
@@ -2083,6 +2094,9 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     fun setMapSyncPlants(shapeId: Long, on: Boolean) {
         mapSyncPlants.value = fr.luba.poc.mapsync.MapSyncPlants.set(getApplication(), shapeId, on)
     }
+    /** Mower-placed edge being recorded ([MapSyncLink.recordExactly]): the gateway leg gets no saved obstacles. */
+    @Volatile internal var exactRecording = false
+
     private fun mapSyncExactIds(map: RobotMap): Set<Long> = fr.luba.poc.mapsync.MapSyncExact.exactIds(map, mapSyncInset.value)
 
     /** Corrected map for the sync's drive checks: zones driven exactly cover their points plus the chassis reach. */
@@ -2158,7 +2172,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 MapSyncPlanner.differences(ui.mammotionMap, ui.correctedMap, ui.mapCorrections, station = station,
                     check = check(ui.robotMap, ui.obstacles, accesses), stationClearanceM = clearance, obstacles = ui.obstacles,
                     exact = mapSyncExactIds(ui.correctedMap.map), plants = mapSyncPlants.value,
-                    plantCheck = check(ui.robotMap, ui.obstacles.filterNot(fr.luba.poc.mapsync.MapSyncPlants::cameraFixture), accesses))
+                    plantCheck = check(ui.robotMap, ui.obstacles.filterNot(fr.luba.poc.mapsync.MapSyncPlants::cameraFixture), accesses),
+                    exactCheck = check(ui.robotMap, emptyList(), accesses))
             }
         }
 
@@ -2267,7 +2282,17 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         /** Zone being recorded through plants ([recordThroughPlants]): the camera's plant finds are not obstacles. */
         @Volatile private var throughPlants = false
         private fun traceObstacles(): List<LocalObstacle> = state.value.obstacles.let { all ->
-            if (throughPlants) all.filterNot(fr.luba.poc.mapsync.MapSyncPlants::cameraFixture) else all }
+            if (exactRecording) emptyList() else if (throughPlants) all.filterNot(fr.luba.poc.mapsync.MapSyncPlants::cameraFixture) else all }
+
+        /**
+         * 2026-12-08: the drive check of a mower-placed edge left the saved obstacles out, but the drive along it still
+         * planned round them and refused at once ("Route outside the safe surface"), with obstacles saved beside the edge.
+         */
+        override fun recordExactly(on: Boolean) {
+            exactRecording = on
+            if (on) event("map_sync_exact", tr("Edge placed with the mower recorded: saved obstacles left out, bumper and camera still stop",
+                "Bord placé avec le robot enregistré : obstacles enregistrés ignorés, pare-chocs et caméra arrêtent toujours"))
+        }
 
         override fun recordThroughPlants(shapeId: Long?) {
             val on = shapeId != null && shapeId in mapSyncPlants.value

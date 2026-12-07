@@ -36,8 +36,7 @@ class MapSyncTest {
     private val raw = RobotMap(listOf(lawn, back, bed), true, "BLE")
     private val half = RobotEnvelope.LUBA2.halfWidthM
     private val inset = half + MapSyncPlanner.TRACE_MARGIN_M
-    /** A no-go zone keeps the former, narrower gap. */
-    private val noGoInset = half + MapSyncPlanner.NARROW_TRACE_MARGIN_M
+    private val noGoInset = inset
     private val factory = GeometryFactory()
 
     private val dlZone = AddedZone(1, 0L, "DL zone", "Shed", rect(0.0, 14.0, 8.0, 6.0))

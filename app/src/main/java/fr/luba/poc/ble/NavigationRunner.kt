@@ -824,7 +824,9 @@ internal class NavigationRunner(private val host: RobotBle) {
                     watchBattery = false, departure = false, lastArrivalM = null, heightMm = state.value.cutHeights.clamp(navConfig.heightMm),
                     speedPercent = state.value.trajectorySpeedPercent.coerceIn(10, 100), returnPercent = RouteRecharge.RESERVE_PERCENT.coerceIn(10, 80),
                     baseApproach = null, guardId = guardId, physicalGuardId = guardId, calibration = calibration.saved(),
-                    obstacles = state.value.obstacles.map { o -> LegObstacle(o.id, o.x, o.y, o.radiusM, o.exclusionRadiusM, o.id in planned) },
+                    // Mower-placed edge being recorded: driven on its points, saved obstacles left out ([RobotBle.exactRecording]).
+                    obstacles = if (host.exactRecording) emptyList()
+                        else state.value.obstacles.map { o -> LegObstacle(o.id, o.x, o.y, o.radiusM, o.exclusionRadiusM, o.id in planned) },
                     sampling = false, slideField = difficulties.slideFor(path), speedCaps = PathSpeedCaps { routes.speedZones }.of(path).take(LegSpec.MAX_SPEED_CAPS),
                     offMapSections = if (navConfig.pointDestination && !navConfig.tonte) LegSpec.boundedSections(plan.offMap) else emptyList(),
                     latchFree = navConfig.pointDestination && !navConfig.tonte).fitted()

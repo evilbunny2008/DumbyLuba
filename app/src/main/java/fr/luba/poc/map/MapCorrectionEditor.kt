@@ -241,7 +241,7 @@ fun MapCorrectionEditor(
                 }
             }
             // DumbyLuba zone or passage: not reopened (its outline is edited by tapping it on the map, as a new correction).
-            is AddedZone, is AddedPassage -> Unit
+            is AddedZone, is AddedPassage, is AddedMowPath -> Unit
         }
     }
 
@@ -538,13 +538,16 @@ fun MapCorrectionEditor(
                         commit(corrections.map { if (it.id == c.id) it.withEnabled(on) else it }, if (on) tr("Correction enabled again", "Correction réactivée") else tr("Correction disabled", "Correction désactivée"))
                         listOpen = true
                     }, onShow = { c ->
+                        if (c is AddedMowPath) { focus(c.points); return@CorrectionList }
                         val id = MapCorrections.shapeOf(c)
                         corrected.map.shapes.firstOrNull { it.id == id }?.let { focus(it.points) }
                     }, onEdit = { reopen(it) }, onDelete = { c ->
                         val n = MapCorrections.dependents(corrections, c.id)
                         commit(MapCorrections.remove(corrections, c.id), if (n > 1) tr("Correction and ${n - 1} linked edit(s) deleted", "Correction et ${n - 1} retouche(s) liée(s) supprimées") else tr("Correction deleted", "Correction supprimée"), undoable = true)
                         listOpen = true
-                    }, onResetAll = { confirmReset = true }, onRename = { z -> renaming = z; newName = z.name })
+                    }, onResetAll = { confirmReset = true }, onRename = { z -> renaming = z; newName = z.name },
+                        // Run an exact mowing path: the editor closes so the map shows the robot driving it.
+                        onRunPath = fr.luba.poc.ui.MowPathActions.run?.let { run -> { p: AddedMowPath -> onClose(); run(p) } })
                     pendingCreation != null -> CreatePanel(pendingCreation, editing != null, draft, primitive, obstacleKind, freshPreview,
                         onKind = { k -> primitive = primitive?.let { PrimitiveShape(k, it.center, it.widthM, it.heightM, it.rotationDeg) } },
                         onObstacle = { k -> obstacleKind = k; primitive = primitive?.let { it.copy(widthM = k.defaultRadiusM * 2 + 0.2, heightM = k.defaultRadiusM * 2 + 0.2) } },

@@ -17,12 +17,14 @@ import org.locationtech.jts.operation.union.UnaryUnionOp
 import org.locationtech.jts.precision.GeometryPrecisionReducer
 import org.locationtech.jts.simplify.DouglasPeuckerSimplifier
 
-/** What the robot records while it is driven: a zone, a passage or a no-go zone. */
+/** What the robot records while it is driven: a zone, a passage, a no-go zone or an exact mowing path. */
 enum class DrivenKind(private val en: String, private val fr: String) {
-    ZONE("Zone", "Zone"), PASSAGE("Passage", "Passage"), NO_GO("No-go", "No-go");
+    ZONE("Zone", "Zone"), PASSAGE("Passage", "Passage"), NO_GO("No-go", "No-go"), MOW_PATH("Path", "Chemin");
     val label: String get() = tr(en, fr)
-    /** Closed outline (zone, no-go) rather than an open axis (passage). */
-    val closed: Boolean get() = this != PASSAGE
+    /** Closed outline (zone, no-go) rather than an open line (passage, mowing path). */
+    val closed: Boolean get() = this == ZONE || this == NO_GO
+    /** Spacing of the recorded points: a mowing path is driven back exactly, so it keeps more detail. */
+    val stepM: Double get() = if (this == MOW_PATH) DrivenRecording.PATH_STEP_M else DrivenRecording.STEP_M
 }
 
 /**
@@ -76,6 +78,9 @@ sealed interface DrivenOutcome {
     /** Recorded passage: axis, length and number of ends inside a zone (2 = it connects two places). */
     data class Passage(val points: List<Point>, val lengthM: Double, val endsInZones: Int, override val warnings: List<String>) : DrivenOutcome
 
+    /** Recorded mowing path: the published points in driving order, kept as driven. */
+    data class MowPath(val points: List<Point>, val lengthM: Double, override val warnings: List<String>) : DrivenOutcome
+
     /** Recorded no-go zone: area enclosed by the robot, minus half the chassis width. */
     data class NoGo(val points: List<Point>, val areaM2: Double, override val warnings: List<String>) : DrivenOutcome
 }
@@ -91,6 +96,10 @@ sealed interface DrivenOutcome {
 object DrivenRecording {
     /** Minimum spacing between two recorded points. */
     const val STEP_M = 0.15
+    /** Minimum spacing between two points of a mowing path ([DrivenKind.MOW_PATH]). */
+    const val PATH_STEP_M = 0.05
+    /** Simplification of a mowing path: points closer than this to the line are dropped. */
+    private const val PATH_SIMPLIFY_M = 0.02
     /** Straight join beyond which a warning is given (FIX lost while moving). */
     const val GAP_WARN_M = 1.5
     /** Maximum distance between the robot and the starting point to close an outline. */
@@ -116,11 +125,11 @@ object DrivenRecording {
         if (!fix) return trace.copy(withoutFix = trace.withoutFix + 1)
         val p = Point(x, y)
         val last = trace.points.lastOrNull()
-        if (last != null && p.distance(last) < STEP_M) return trace.copy(lastFixAtMs = atMs)
+        if (last != null && p.distance(last) < trace.kind.stepM) return trace.copy(lastFixAtMs = atMs)
         if (trace.points.size >= MAX_POINTS) return trace.copy(lastFixAtMs = atMs)
         val jump = last?.distance(p) ?: 0.0
         return trace.copy(points = trace.points + p, lastFixAtMs = atMs,
-            gaps = if (jump > GAP_WARN_M || (joinAfterPause && jump > STEP_M * 4)) trace.gaps + jump else trace.gaps)
+            gaps = if (jump > GAP_WARN_M || (joinAfterPause && jump > trace.kind.stepM * 4)) trace.gaps + jump else trace.gaps)
     }
 
     /** Removes the last [meters] of the trace (the robot is driven back to retrace them). */
@@ -144,6 +153,7 @@ object DrivenRecording {
         return try {
             when (trace.kind) {
                 DrivenKind.PASSAGE -> passage(trace, map, warnings)
+                DrivenKind.MOW_PATH -> mowPath(trace, warnings)
                 DrivenKind.ZONE, DrivenKind.NO_GO -> {
                     if (!trace.closable) return DrivenOutcome.Refused(closeHint(trace), warnings)
                     val centre = centrePolygon(trace.points) ?: return DrivenOutcome.Refused(
@@ -189,6 +199,9 @@ object DrivenRecording {
             }
             is DrivenOutcome.Passage -> AddedPassage(id, nowMs, tr("DumbyLuba passage · ${MapCorrections.meters(outcome.lengthM)} m",
                 "Passage DumbyLuba · ${MapCorrections.meters(outcome.lengthM)} m"), outcome.points)
+            is DrivenOutcome.MowPath -> name.trim().ifEmpty { defaultPathName(corrections) }.let { title ->
+                AddedMowPath(id, nowMs, tr("Mowing path $title · ${MapCorrections.meters(outcome.lengthM)} m",
+                    "Chemin de tonte $title · ${MapCorrections.meters(outcome.lengthM)} m"), title, outcome.points) }
             is DrivenOutcome.NoGo -> AddedNoGo(id, nowMs, tr("Driven no-go · ${MapCorrections.squareMeters(outcome.areaM2)}",
                 "No-go pilotée · ${MapCorrections.squareMeters(outcome.areaM2)}"), outcome.points, NoGoOrigin.TRACE)
         }
@@ -198,6 +211,13 @@ object DrivenRecording {
     fun defaultZoneName(map: RobotMap): String {
         val names = map.shapes.map { it.name.trim().lowercase() }.toSet()
         val base = tr("DL zone", "Zone DL")
+        return generateSequence(1) { it + 1 }.map { "$base $it" }.first { it.lowercase() !in names }
+    }
+
+    /** "Path n": first number not used by a mowing path. */
+    fun defaultPathName(corrections: List<MapCorrection>): String {
+        val names = corrections.filterIsInstance<AddedMowPath>().map { it.name.trim().lowercase() }.toSet()
+        val base = tr("Path", "Chemin")
         return generateSequence(1) { it + 1 }.map { "$base $it" }.first { it.lowercase() !in names }
     }
 
@@ -294,6 +314,17 @@ object DrivenRecording {
                 "Le passage traverse une no-go : le robot n'y circulera pas"))
         }
         return DrivenOutcome.Passage(points, axis.length, ends, warnings + extra)
+    }
+
+    /** Mowing path: kept as driven (light simplification only), start and end as recorded. */
+    private fun mowPath(trace: DrivenTrace, warnings: List<String>): DrivenOutcome {
+        if (trace.points.size < 2) return DrivenOutcome.Refused(tr("Drive the robot along the path", "Conduisez le robot le long du chemin"), warnings)
+        val simple = DouglasPeuckerSimplifier.simplify(line(trace.points), PATH_SIMPLIFY_M).coordinates.map { Point(it.x, it.y) }
+        val points = when (val r = MapCorrections.checkPath(simple)) {
+            is ShapeResult.Ok -> r.points
+            is ShapeResult.Refused -> return DrivenOutcome.Refused(r.reason, warnings)
+        }
+        return DrivenOutcome.MowPath(points, points.zipWithNext().sumOf { (a, b) -> a.distance(b) }, warnings)
     }
 
     private fun noGo(centre: Polygon, robot: RobotEnvelope, warnings: List<String>): DrivenOutcome {

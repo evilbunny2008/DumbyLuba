@@ -259,6 +259,7 @@ internal fun CorrectionList(
     corrections: List<MapCorrection>, corrected: CorrectedMap,
     onToggle: (MapCorrection, Boolean) -> Unit, onShow: (MapCorrection) -> Unit, onEdit: (MapCorrection) -> Unit,
     onDelete: (MapCorrection) -> Unit, onResetAll: () -> Unit, onRename: (AddedZone) -> Unit = {},
+    onRunPath: ((AddedMowPath) -> Unit)? = null,
 ) {
     val colors = MammotionColors
     val format = remember { SimpleDateFormat("d MMM HH:mm", if (I18n.french) Locale.FRANCE else Locale.ENGLISH) }
@@ -284,6 +285,8 @@ internal fun CorrectionList(
                 val editable = c is ShapeOffset || c is AddedNoGo || (c is ShapePatch && c.primitive != null)
                 if (editable) TextButton(onClick = { onEdit(c) }) { Text(tr("Edit", "Modifier")) }
                 if (c is AddedZone) TextButton(onClick = { onRename(c) }) { Text(tr("Rename", "Renommer")) }
+                if (c is AddedMowPath && c.enabled && status?.applied == true) onRunPath?.let { run ->
+                    TextButton(onClick = { run(c) }) { Text(tr("Run", "Lancer"), color = colors.GreenDeep) } }
                 TextButton(onClick = { onDelete(c) }) { Text(tr("Delete", "Supprimer"), color = colors.Danger) }
             }
         }

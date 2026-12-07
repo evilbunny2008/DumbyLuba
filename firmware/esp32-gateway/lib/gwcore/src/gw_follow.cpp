@@ -259,6 +259,14 @@ PathFollower::Command PathFollower::command(const Point &position, double headin
     if (std::fabs(error) <= PIVOT_EXIT_DEGREES) { turning_ = false; trimSet_ = false; }
   } else if (misaligned > enter || std::fabs(error) > PIVOT_LATERAL_DEGREES)
     turning_ = true;
+  if (turning_ && index_ == end_ - 1 && position.distance(edge.b) <= NEAR_END_ACCEPT_M) {
+    const int sign = error > 0 ? 1 : -1;
+    if (sign != nearEndSign_) { nearEndTurns_++; nearEndSign_ = sign; }
+    if (nearEndTurns_ >= NEAR_END_MAX_TURNS) {
+      turning_ = false;
+      return Command{0, 0, true, edge.b, 0.0};
+    }
+  }
   if (turning_) {
     const int magnitude = coerceIn(roundToInt(std::fabs(error) * PIVOT_GAIN / degreesPerUnit), std::min(MIN_PIVOT, angular), angular);
     return Command{0, error > 0 ? magnitude : -magnitude, false, aim, std::min(stop, horizon)};

@@ -101,13 +101,20 @@ data class SyncItem(
 
 object MapSyncPlanner {
     /** Extra gap between the chassis and the wanted outline: the robot centre keeps the safe surface of the moves. The
-     * Mammotion zone ends up this much smaller (no-go zone: larger) than the corrected outline, never the other way.
-     * 0.25 since 2026-12-07 (was 0.15): a zone recreated round the front tracked its outline within 10 cm, then the casters
-     * swung it 10° against its steering and the chassis left the safe corridor; user: widen the gap at the outer boundary.
-     * Where the wider gap leaves no drivable outline (a narrow part, a bend round the station), [NARROW_TRACE_MARGIN_M]. */
-    const val TRACE_MARGIN_M = 0.25
-    /** Former [TRACE_MARGIN_M], kept for outlines the wider gap cannot drive (area B's narrow part beside the dock). */
-    const val NARROW_TRACE_MARGIN_M = 0.15
+     * Mammotion zone ends up this much smaller (no-go zone: larger) than the corrected outline, never the other way. */
+    const val TRACE_MARGIN_M = 0.15
+    /**
+     * Zone boundary gap of a robot with front casters ([fr.luba.poc.obstacles.RobotEnvelope.YUKA_MINI]); no smaller gap
+     * is tried. 2026-12-07: with 0.15, then 0.25, the Yuka mini left the safe area twice while recording zones round the
+     * front: the casters swung it 10° against its steering on a side, then at a corner pivot its front corners (0.46 m
+     * from the pivot point) reached the edge with the robot on its line. User: at least 50 cm, the casters cannot track
+     * as closely as the LUBA. No-go zones keep [TRACE_MARGIN_M].
+     */
+    const val CASTER_TRACE_MARGIN_M = 0.50
+
+    /** Gap between the chassis side and the wanted outline for [kind] driven by [robot]. */
+    fun traceMargin(kind: SyncKind, robot: RobotEnvelope): Double =
+        if (kind == SyncKind.ZONE && robot == RobotEnvelope.YUKA_MINI) CASTER_TRACE_MARGIN_M else TRACE_MARGIN_M
     /** Minimum distance between the robot centre and the station while it drives an outline, when the base safety zone
      * is not known (otherwise the safety zone of the moves plus [STATION_MARGIN_M]). */
     const val STATION_CLEARANCE_M = 0.7
@@ -173,7 +180,8 @@ object MapSyncPlanner {
     fun differences(raw: RobotMap, corrected: CorrectedMap, corrections: List<MapCorrection>, robot: RobotEnvelope = RobotEnvelope.active,
                     station: Point? = null, check: (List<Point>) -> String? = { null }, stationClearanceM: Double = STATION_CLEARANCE_M,
                     obstacles: List<LocalObstacle> = emptyList(), exact: Set<Long> = emptySet(),
-                    plants: Set<Long> = emptySet(), plantCheck: (List<Point>) -> String? = check): List<SyncItem> {
+                    plants: Set<Long> = emptySet(), plantCheck: (List<Point>) -> String? = check,
+                    exactCheck: (List<Point>) -> String? = check): List<SyncItem> {
         // Zones recorded through plants ([MapSyncPlants]): the camera's plant and furniture finds are not obstacles there.
         val plantFree = obstacles.filterNot(MapSyncPlants::cameraFixture)
         if (!raw.complete || raw.source.contains("DÉMONSTRATION", true)) return emptyList()
@@ -186,7 +194,11 @@ object MapSyncPlanner {
             val shape = current[id] ?: return@mapNotNull null
             val kind = SyncKind.of(shape) ?: return@mapNotNull null
             val through = id in plants && kind == SyncKind.ZONE
-            val zoneCheck = if (through) plantCheck else check
+            // Mower-placed edge: driven on its points, not bent round the saved obstacles ([exactTrace]), so not checked
+            // against them either (2026-12-08: obstacles saved by a shrub beside the edge of a zone refused its sync with
+            // "Route outside the safe surface", leaving the robot's older, smaller copy, which stopped every mowing at its
+            // edge with "outside the task area"). The bumper and camera still stop the recording.
+            val zoneCheck = if (id in exact && kind == SyncKind.ZONE) exactCheck else if (through) plantCheck else check
             val zoneObstacles = if (through) plantFree else obstacles
             if (MapCorrections.isAdded(id)) item("create:$id", SyncAction.CREATE, kind, shape, null, ids, robot, station, zoneCheck, stationClearanceM,
                 driven = applied.any { it is AddedZone && it.shapeId == id && it.driven }, obstacles = zoneObstacles, exact = id in exact)
@@ -248,21 +260,12 @@ object MapSyncPlanner {
             else if (kind == SyncKind.ZONE && driven) add(tr("Driven again where it was recorded by driving",
                 "Parcourue à nouveau là où elle a été enregistrée en pilotant"))
         }
-        fun traced(margin: Double) = if (exactZone) exactTrace(shape.points, station, clearanceM) else trace(kind, shape.points, robot, station, clearanceM, driven, obstacles, margin)
-        fun nearStation(t: List<Point>) = station?.let { s -> distanceTo(t, s) < clearanceM } == true
-        // The wider gap is for zone boundaries; a no-go zone keeps the former one (it only grows the no-go zone).
-        var margin = if (kind == SyncKind.ZONE) TRACE_MARGIN_M else NARROW_TRACE_MARGIN_M
-        var wide = try { traced(margin) } catch (_: IllegalArgumentException) { null }
-        var problem = wide?.let(check)
-        // The wider gap first; where it cannot be driven (or split the outline), the former one.
-        if (!exactZone && !driven && kind == SyncKind.ZONE && (wide == null || problem != null || nearStation(wide))) {
-            margin = NARROW_TRACE_MARGIN_M
-            wide = null; problem = null
-        }
-        var trace = wide ?: try { traced(margin).also { problem = check(it) } }
+        val margin = traceMargin(kind, robot)
+        var trace = try { if (exactZone) exactTrace(shape.points, station, clearanceM) else trace(kind, shape.points, robot, station, clearanceM, driven, obstacles, margin) }
             catch (e: IllegalArgumentException) {
                 return SyncItem(key, action, kind, title, detail, shape.points, previous, ids, emptyList(), e.message, warnings, shapeId = shape.id, exact = exactZone)
             }
+        var problem = check(trace)
         val marginNote = if (kind == SyncKind.ZONE && !exactZone && !driven) listOf(tr("Ends ${Math.round(margin * 100)} cm inside the corrected outline (safety margin of the moves), corners rounded like the border laps",
             "Finit ${Math.round(margin * 100)} cm en retrait du contour corrigé (marge de sécurité des déplacements), angles arrondis comme les tours de bordure")) else emptyList()
         // Mower-placed edge: its points kept, except a corner the robot cannot turn on, curved inside where the check
@@ -454,7 +457,7 @@ object MapSyncPlanner {
      */
     fun trace(kind: SyncKind, outline: List<Point>, robot: RobotEnvelope = RobotEnvelope.active, station: Point? = null,
               stationClearanceM: Double = STATION_CLEARANCE_M, driven: Boolean = false, obstacles: List<LocalObstacle> = emptyList(),
-              margin: Double = if (kind == SyncKind.ZONE) TRACE_MARGIN_M else NARROW_TRACE_MARGIN_M): List<Point> {
+              margin: Double = traceMargin(kind, robot)): List<Point> {
         if (kind == SyncKind.PASSAGE) {
             val axis = outline.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
             require(axis.size >= 2 && length(axis) >= 1.0) { tr("Passage too short", "Passage trop court") }

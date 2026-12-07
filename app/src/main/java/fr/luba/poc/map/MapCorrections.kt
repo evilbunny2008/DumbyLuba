@@ -196,6 +196,24 @@ data class AddedPassage(
     override fun withEnabled(on: Boolean) = copy(enabled = on)
 }
 
+/**
+ * Mowing path that only exists on this phone: the points the robot published while it was driven through a tight place
+ * (a gutter, a culvert) that it may only enter along one line. Not a shape of the robot map: never avoided, never
+ * crossed by other routes, no corridor around it. The robot drives it from the first point to the last, blades on,
+ * exactly ([fr.luba.poc.simulation.ExactPathFollower]).
+ */
+data class AddedMowPath(
+    override val id: Long,
+    override val createdAtMs: Long,
+    override val label: String,
+    val name: String,
+    val points: List<Point>,
+    override val enabled: Boolean = true,
+) : MapCorrection {
+    val lengthM: Double get() = points.zipWithNext().sumOf { (a, b) -> a.distance(b) }
+    override fun withEnabled(on: Boolean) = copy(enabled = on)
+}
+
 /** Effect of a correction on the current map. */
 enum class CorrectionStatus(private val en: String, private val fr: String, val applied: Boolean) {
     APPLIED("Applied", "Appliquée", true),
@@ -242,6 +260,9 @@ object MapCorrections {
     private val factory = GeometryFactory()
 
     fun shapeId(correctionId: Long): Long = -(ADDED_ID_BASE + correctionId)
+    /** Enabled mowing paths with a usable line. */
+    fun mowPaths(corrections: List<MapCorrection>): List<AddedMowPath> =
+        corrections.filterIsInstance<AddedMowPath>().filter { it.enabled && checkPath(it.points) is ShapeResult.Ok }
     fun isAdded(shapeId: Long): Boolean = shapeId <= -ADDED_ID_BASE
     fun nextId(corrections: List<MapCorrection>): Long = (corrections.maxOfOrNull { it.id } ?: 0L) + 1
 
@@ -284,6 +305,11 @@ object MapCorrections {
                         is ShapeResult.Refused -> { status[c.id] = CorrectionStatus.REFUSED; reasons[c.id] = result.reason }
                     }
                 }
+                // Kept beside the map, never one of its shapes: only checked.
+                is AddedMowPath -> when (val r = checkPath(c.points)) {
+                    is ShapeResult.Ok -> status[c.id] = CorrectionStatus.APPLIED
+                    is ShapeResult.Refused -> { status[c.id] = CorrectionStatus.REFUSED; reasons[c.id] = r.reason }
+                }
                 is ShapePatch, is ShapeOffset -> {
                     val targetId = if (c is ShapePatch) c.target else (c as ShapeOffset).target
                     val fingerprint = if (c is ShapePatch) c.baseFingerprint else (c as ShapeOffset).baseFingerprint
@@ -310,7 +336,8 @@ object MapCorrections {
             }
         }
         val changed = status.values.any { it.applied }
-        val map = if (!changed) raw else raw.copy(shapes = shapes.values.toList(), mammotionShapes = raw.originalShapes)
+        val paths = corrections.filterIsInstance<AddedMowPath>().filter { status[it.id] == CorrectionStatus.APPLIED }
+        val map = if (!changed) raw else raw.copy(shapes = shapes.values.toList(), mammotionShapes = raw.originalShapes, mowPaths = paths)
         return CorrectedMap(map, status, reasons, edited)
     }
 
@@ -318,7 +345,7 @@ object MapCorrections {
     fun target(c: MapCorrection): Long? = when (c) {
         is ShapePatch -> c.target
         is ShapeOffset -> c.target
-        is AddedNoGo, is AddedZone, is AddedPassage -> null
+        is AddedNoGo, is AddedZone, is AddedPassage, is AddedMowPath -> null
     }
 
     /** Shape created by an addition (no-go, zone, passage); null for an edit. */
@@ -326,7 +353,7 @@ object MapCorrections {
         is AddedNoGo -> c.shapeId
         is AddedZone -> c.shapeId
         is AddedPassage -> c.shapeId
-        is ShapePatch, is ShapeOffset -> null
+        is ShapePatch, is ShapeOffset, is AddedMowPath -> null
     }
 
     /** Shape created or targeted by [c]. */

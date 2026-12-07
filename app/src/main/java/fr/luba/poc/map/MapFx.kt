@@ -170,6 +170,8 @@ internal fun DrawScope.drawLawnLayers(
             }
         }
     }
+    // Exact mowing paths (phone only): dark green line, white chevrons in the driving direction, start dot and end bar.
+    for (mowPath in map.mowPaths) drawMowPath(mowPath.points, path, unit, colors)
     // Border types (OPEN, CURB, WALL, DANGER) over the outlines; reading the list here redraws the map when it changes.
     if (borders) drawBorderPortions(BorderTypeRepository.portions(map), path, unit)
 }
@@ -202,6 +204,37 @@ internal fun DrawScope.drawPatterns(drawings: List<MapDrawing>, path: (List<Poin
 }
 
 /** Orange hatching (and thin outline) over the surface beyond the Mammotion boundaries. */
+/** Exact mowing path: line in the driving direction, chevrons every metre, filled start dot, end bar. */
+fun DrawScope.drawMowPath(points: List<Point>, path: (List<Point>, Boolean) -> Path, unit: Float, colors: LubaColors) {
+    if (points.size < 2) return
+    drawPath(path(points, false), colors.GreenDeep.copy(alpha = 0.9f), style = Stroke(3f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    val arrow = 0.12
+    var travelled = 0.0
+    var next = 0.5
+    for ((a, b) in points.zipWithNext()) {
+        val len = a.distance(b)
+        if (len < 1e-6) continue
+        val ux = (b.x - a.x) / len; val uy = (b.y - a.y) / len
+        while (next <= travelled + len) {
+            val t = next - travelled
+            val tip = Point(a.x + ux * t, a.y + uy * t)
+            val back = Point(tip.x - ux * arrow, tip.y - uy * arrow)
+            val left = Point(back.x - uy * arrow * 0.7, back.y + ux * arrow * 0.7)
+            val right = Point(back.x + uy * arrow * 0.7, back.y - ux * arrow * 0.7)
+            drawPath(path(listOf(left, tip, right), false), Color.White, style = Stroke(1.5f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            next += 1.0
+        }
+        travelled += len
+    }
+    // Start: dot; end: bar across the line.
+    val s = points.first()
+    drawPath(path((0 until 12).map { i -> val r = Math.toRadians(i * 30.0); Point(s.x + 0.08 * kotlin.math.cos(r), s.y + 0.08 * kotlin.math.sin(r)) }, true), colors.GreenDeep)
+    val e = points.last(); val p = points[points.size - 2]
+    val len = e.distance(p).coerceAtLeast(1e-6)
+    val nx = -(e.y - p.y) / len * 0.12; val ny = (e.x - p.x) / len * 0.12
+    drawPath(path(listOf(Point(e.x - nx, e.y - ny), Point(e.x + nx, e.y + ny)), false), colors.GreenDeep, style = Stroke(3f * unit, cap = StrokeCap.Round))
+}
+
 fun DrawScope.drawBeyondMammotion(beyond: BeyondArea, path: (List<Point>, Boolean) -> Path, unit: Float, colors: LubaColors) {
     if (beyond.rings.isEmpty()) return
     val area = Path().apply {

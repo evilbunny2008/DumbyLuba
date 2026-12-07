@@ -3236,3 +3236,49 @@ Version 1.39.12: no stop before a zone border on the way to the area to mow.
 - No "sheep" stop on a patch of ground. 2026-12-07: a route round area A stopped on "Sheep ahead (61 %)", a box in the
   lower right corner of the frame (81–100 % of the height); user: there are no sheep here. A sheep is taller than the
   camera, so like a horse or a cow its box must now rise above the horizon (`ObstacleRules.TALL`). Gateway.
+- 50 cm gap at zone boundaries when a Yuka mini records a zone in the robot. 2026-12-07: recording zones round the
+  front, the robot left the safe area twice: at 17:38 the casters swung it 10° against its steering on a side (15 cm
+  gap), at 18:04 its front corners (0.46 m from the pivot point) reached the edge in a corner pivot with the robot on
+  its line (25 cm gap). User: at least 50 cm, the casters cannot track as closely as the LUBA. A robot with front
+  casters now keeps 50 cm between its side and a zone's corrected outline (`MapSyncPlanner.CASTER_TRACE_MARGIN_M`),
+  with no smaller fallback: an outline that cannot keep it is refused. The LUBA 2 and no-go zones keep 15 cm; zones
+  recorded by driving and mower-placed edges are unchanged. Pilot only.
+- No endless pivoting next to the end of a move. 2026-12-07 18:16: moving to the start of an outline at full turn
+  speed, the robot stopped 0.2 m from the point and pivoted back and forth (heading 45–120°) for a minute until the
+  user stopped it; with the heading measured once a second each turn overshot by about 30°. Within 0.4 m of the end of
+  the last edge, three changes of turning direction now count as arrived (`PathFollower.NEAR_END_MAX_TURNS`), in the
+  app and in the ESP32 gateway's follower. Pilot and gateway.
+- Exact mowing paths (stage 1). User: some tight spots (a gutter, a culvert) can only be mowed when entered from one
+  exact direction, or the robot can roll over on the side slopes. Record by driving has a new **Path** kind: the
+  published points are kept every 5 cm, in driving order, and saved on the phone only (`AddedMowPath`, never a map
+  shape, no corridor around it). The map draws it with direction chevrons, a start dot and an end bar. Map → Correct the
+  map → Corrections → **Run** drives to its start with a move to a point, then follows it with the blades on
+  (`MowPathRunner`, `ExactPathFollower`): pivots in place wherever needed, no envelope or corridor checks on the path.
+  More than 10 cm off the line, the robot stops, pivots to face the point where it veered off, drives back to it, turns
+  to the path's direction and carries on. A stopped run resumes from where it left the path, not from its start. Still
+  stops on STOP, robot protections, lost link, RTK FIX lost for 20 s, blades not spinning, no progress for 30 s. Not yet
+  part of zone mowings, and points cannot be edited on the map yet. Pilot only.
+- Caster robots back off before turning after leaving the corridor. 2026-12-07 22:02: the Yuka mini stopped with its
+  nose against retaining blocks (an edge marked Wall); its chassis was still inside the map, so the recovery rejoined
+  from where it stood, starting with a pivot, and kept failing to turn against the blocks until the user paused it.
+  Now a robot with front casters backs off along its trail first (`DriftRecovery.CASTER_BACK_OFF_M`, 30 cm when the
+  trail allows), and only rejoins from where it stands when no back-off is possible. Pilot.
+- Wider transits for robots with front casters. 2026-12-07: the Yuka mini's transits hugged the inside corner of a
+  narrow choke point at the minimum margin and it kept hitting retaining blocks there. User: a slightly longer route is
+  preferable to hitting them and getting stuck. A Yuka mini now plans its blades-off transits 75 cm from the outline
+  (`CASTER_BORDER_CLEARANCE_M`, 50 cm before), centred through bottlenecks, and keeps its chassis side 35 cm further
+  from boundary portions typed **Wall** (`WALL_TRANSIT_MARGIN_M`), as long as the route stays within 1.4 × the usual
+  one + 3 m; otherwise the usual transit. LUBA routes are unchanged. Pilot.
+- Map sync: a zone whose edge was placed with the mower is no longer refused because of saved obstacles near it.
+  2026-12-08: obstacles saved beside such an edge refused its sync ("Route outside the safe surface"). The robot kept
+  its older, smaller copy of the zone, and every mowing stopped at that edge with protection 25, "outside the task
+  area". The exact edge is driven on its points and not bent round saved obstacles, so its drive check now ignores them
+  too; the bumper and camera still stop the recording. Pilot.
+- Map sync: when the mower stalls on its way to a start outside the robot's copy of a corrected zone (wheels turning,
+  no progress), that copy is deleted first and the recording starts on the outline near the mower. 2026-12-08: the
+  only part of the corrected outline outside the copy lay past a garden bed, and the mower drove into the bed twice.
+  The corrected outline is kept on the phone as a zone to create until it is recorded. Pilot.
+- Map sync: a zone edge placed with the mower is also recorded without the saved obstacles, in its plan and in the
+  gateway's tracking, as its drive check already was. 2026-12-08: the mower reached the start of such an edge and the
+  recording was abandoned at once with "Route outside the safe surface", from obstacles saved beside the edge. The bumper
+  and camera still stop the recording. Pilot and gateway.

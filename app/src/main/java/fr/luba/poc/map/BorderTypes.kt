@@ -384,6 +384,10 @@ object BorderTypeRepository {
     fun dangerLines(map: RobotMap): List<List<Point>> =
         portions(map).filter { it.type == BorderType.DANGER && it.points.size >= 2 }.map { it.points }
 
+    /** WALL portions of [map], kept further from the transits by a caster robot; empty without annotation. */
+    fun wallLines(map: RobotMap): List<List<Point>> =
+        portions(map).filter { it.type == BorderType.WALL && it.points.size >= 2 }.map { it.points }
+
     /** Reset for tests: memory only ([d] null) or a temporary directory. */
     internal fun resetForTest(list: List<BorderAnnotation> = emptyList(), d: File? = null) {
         dir = d; memo = null; annotations = list; editorOpen = false

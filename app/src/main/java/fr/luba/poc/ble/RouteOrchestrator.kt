@@ -1967,7 +1967,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 DriftRecovery.plan(routesNow,physical,pathNow,originsNow,drift.index.coerceIn(pathNow.indices),position,heading,trail,
                     skipM=if (protection) 0.0 else driftStreak*DriftRecovery.SAME_SPOT_M,
                     obstacles=dockFitted(state.value.obstacles+presumedObstacles+discovered).map { Point(it.x,it.y) },
-                    rolling=engine.preview.rollingLinks) } }
+                    rolling=engine.preview.rollingLinks,backOffFirst=RobotEnvelope.active==RobotEnvelope.YUKA_MINI) } }
                 catch (error: IllegalArgumentException) {
                     // No room to turn where it stands, nose towards the edge: straight back first, then the same recovery.
                     val (escape, escapePhysical) = edgeEscape(engine,physical,position,heading,routesNow)
@@ -1980,7 +1980,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         DriftRecovery.plan(routesNow,physical,pathNow,originsNow,drift.index.coerceIn(pathNow.indices),escape,heading,trail,
                             skipM=if (protection) 0.0 else driftStreak*DriftRecovery.SAME_SPOT_M,
                             obstacles=dockFitted(state.value.obstacles+presumedObstacles+discovered).map { Point(it.x,it.y) },
-                            rolling=engine.preview.rollingLinks) } }
+                            rolling=engine.preview.rollingLinks,backOffFirst=RobotEnvelope.active==RobotEnvelope.YUKA_MINI) } }
                     catch (again: IllegalArgumentException) { throw IllegalStateException(tr("${drift.message}: ${again.message}", "${drift.message} : ${again.message}")) }
                 }
             event("route_drift_recovery",tr("Trajectory exit recovered: back-off then link to the route", "Sortie de trajectoire rattrapée : recul puis raccord au trajet"),mapOf("reason" to drift.message,

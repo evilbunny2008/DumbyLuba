@@ -42,7 +42,11 @@ class MapSyncRunnerTest {
         override fun refusal() = refuse
         override fun robotPosition() = position
         override suspend fun differences(): List<SyncItem> =
-            MapSyncPlanner.differences(map, MapCorrections.apply(map, corrections), corrections, obstacles = obstacles)
+            MapSyncPlanner.differences(map, MapCorrections.apply(map, corrections), corrections, obstacles = obstacles, exact = exact)
+        /** Zones whose edge was placed with the mower; [exactCalls]: what the runner said around each recording. */
+        var exact: Set<Long> = emptySet()
+        val exactCalls = mutableListOf<Boolean>()
+        override fun recordExactly(on: Boolean) { exactCalls += on; if (exact.isNotEmpty()) calls += "exact:$on" }
         /** Local obstacles; [cameraStops] joins stopped by the camera, each saving [cameraSees]. */
         var obstacles: List<LocalObstacle> = emptyList()
         var cameraStops = 0
@@ -56,6 +60,8 @@ class MapSyncRunnerTest {
         var blindMoves = 0
         /** Moves to the start where the robot does not translate before one goes through. */
         var stalledMoves = 0
+        /** Moves to the start where the wheels turn without the robot moving (into a garden bed) before one goes through. */
+        var wheelStalls = 0
         /** Moves to the start where the robot will not spin, before one goes through; first target of each move. */
         var blockedTurns = 0
         val driveTargets = mutableListOf<Point>()
@@ -74,6 +80,7 @@ class MapSyncRunnerTest {
             lastUnrecorded = unrecorded; lastWithin = within
             driveTargets += targets.last()
             if (blockedTurns > 0) { blockedTurns--; calls += "drive"; return "Turn blocked: no rotation in 3 tries of 3 s spinning on the spot (edge 1)" }
+            if (wheelStalls > 0) { wheelStalls--; calls += "drive"; return "Lift or blockage detected: Wheels commanded without progress: 0 cm traveled for 25 cm expected in 3.0 s — robot lifted or stuck" }
             if (stalledMoves > 0) { stalledMoves--; calls += "drive"; return "Presumed blockage: no translation for 3 s, bumper contact not confirmed" }
             if (blindMoves > 0) { blindMoves--; calls += "drive"; return "Gateway camera: no image for 2.7 s while driving, robot stopped" }
             calls += "drive"
@@ -305,6 +312,42 @@ class MapSyncRunnerTest {
         assertFalse(robot.map.shapes.any { it.id == 101L })
         assertTrue(robot.map.shapes.any { it.type == 1 })
         assertTrue(robot.corrections.isEmpty())
+    }
+
+    /** 2026-12-08: a mower-placed edge is recorded with the saved obstacles left out, and only while it is recorded. */
+    @Test fun aMowerPlacedEdgeIsRecordedWithoutTheSavedObstacles() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
+        robot.exact = setOf(runBlocking { robot.differences() }.single().shapeId!!)
+        assertEquals(SyncPhase.DONE, runToEnd(robot).phase)
+        val calls = robot.calls
+        assertTrue(calls.indexOf("exact:true") < calls.indexOf("trace"))
+        assertTrue(calls.indexOf("trace") < calls.lastIndexOf("exact:false"))
+        assertEquals(listOf(true, false), robot.exactCalls)
+        val plain = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
+        assertEquals(SyncPhase.DONE, runToEnd(plain).phase)
+        assertFalse(plain.exactCalls.any { it })
+    }
+
+    /**
+     * 2026-12-08: the only start outside the robot's copy of a corrected zone lay past a garden bed, and the mower stalled
+     * in the bed. The copy is deleted first and the recording started on the outline near the robot.
+     */
+    @Test fun aStartOutsideTheFormerZoneThatCannotBeReachedDeletesItFirst() {
+        val grown = ShapeOffset(4, 0L, "Lawn +1 m", 101L, MapCorrections.fingerprint(lawn), 1.0)
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(grown)).apply { wheelStalls = 1 }
+        val run = runToEnd(robot)
+        assertEquals(run.message, SyncPhase.DONE, run.phase)
+        assertEquals(1, robot.logged.count { it == "map_sync_start_unreachable" })
+        val calls = robot.calls
+        assertEquals(1, calls.count { it == "delete:101" })
+        assertTrue(calls.indexOf("delete:101") < calls.indexOf("start:0"))
+        assertFalse(robot.map.shapes.any { it.id == 101L })
+        assertTrue(robot.corrections.isEmpty())
+        // Any other failure deletes nothing.
+        val other = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(grown)).apply { blindMoves = 10 }
+        assertEquals(SyncPhase.FAILED, runToEnd(other).phase)
+        assertFalse(other.calls.any { it.startsWith("delete") })
     }
 
     /**

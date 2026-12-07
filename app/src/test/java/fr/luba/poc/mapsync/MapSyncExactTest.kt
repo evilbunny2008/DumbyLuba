@@ -1,11 +1,14 @@
 package fr.luba.poc.mapsync
 
+import fr.luba.poc.map.AddedZone
 import fr.luba.poc.map.Geometry
+import fr.luba.poc.map.MapCorrections
 import fr.luba.poc.map.MapShape
 import fr.luba.poc.map.Point
 import fr.luba.poc.map.RobotMap
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -106,5 +109,18 @@ class MapSyncExactTest {
         val long = listOf(Point(0.0, 0.0), Point(8.0, 0.0), Point(8.0, 0.4), Point(0.0, 0.4))
         val e = assertThrows(IllegalArgumentException::class.java) { MapSyncPlanner.exactTrace(long, Point(4.0, 0.9), 1.2) }
         assertTrue(e.message!!.contains("2"))
+    }
+
+    /** 2026-12-08: obstacles saved beside a mower-placed edge refused its sync; that edge is not bent round them, nor checked against them. */
+    @Test fun aMowerPlacedZoneIsCheckedWithoutTheSavedObstacles() {
+        val raw = RobotMap(listOf(MapShape(101L, 0, listOf(Point(0.0, 0.0), Point(20.0, 0.0), Point(20.0, 12.0), Point(0.0, 12.0)), "Lawn")), true, "BLE")
+        val corrections = listOf(AddedZone(1, 0L, "zone", "Area A", listOf(Point(0.0, 14.0), Point(8.0, 14.0), Point(8.0, 20.0), Point(0.0, 20.0))))
+        val corrected = MapCorrections.apply(raw, corrections)
+        val withObstacles = { _: List<Point> -> "Route outside the safe surface" }
+        val withoutObstacles = { _: List<Point> -> null }
+        val id = MapSyncPlanner.differences(raw, corrected, corrections).single().shapeId!!
+        assertFalse(MapSyncPlanner.differences(raw, corrected, corrections, check = withObstacles).single().possible)
+        val exact = MapSyncPlanner.differences(raw, corrected, corrections, check = withObstacles, exact = setOf(id), exactCheck = withoutObstacles).single()
+        assertTrue(exact.refusal ?: "", exact.possible)
     }
 }

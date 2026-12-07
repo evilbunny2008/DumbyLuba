@@ -145,6 +145,6 @@ internal class PlanningTerrain(val request: PlanningRequest) {
         val navigationHoles = if (navigationMap === request.map) holes else navigationMap.shapes.filter { it.excludes }.map { it.points }
         routes = RoutePlanning.navigation(navigationMap,request.robot.halfWidthM+0.05,navigationHoles+extraHoles,
             accesses=navigation?.accesses.orEmpty(),base=navigation?.base,
-            robot=request.robot,recordedBoundary=recorded,dangerLines=request.dangerLines.orEmpty())
+            robot=request.robot,recordedBoundary=recorded,dangerLines=request.dangerLines.orEmpty(),wallLines=request.wallLines.orEmpty())
     }
 }

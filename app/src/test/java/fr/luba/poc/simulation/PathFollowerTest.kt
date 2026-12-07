@@ -527,4 +527,31 @@ class PathFollowerTest {
         assertEquals(0.093902, PathFollower.curveSpeed(164.0, 450, 0.12, rotationCalibrated = false), 1e-6)
         assertEquals(0.21, PathFollower.exitLimit(0.55, 0.12, 0.3), 1e-9)
     }
+
+    /**
+     * 2026-12-07 18:16: move to the start of an outline at full turn speed, the logged poses (rotation centre, relative to
+     * the end point): the robot drove up the edge, ended 0.2 m from the point, then pivoted back and forth (45–120°) for a
+     * minute. After three turns started near the point it has arrived; the drive up the edge is unchanged.
+     */
+    @Test fun `near the end point three turns arrive instead of pivoting forever`() {
+        val edges = listOf(SimEdge(Point(0.9838, -1.2875), Point(0.0, 0.0), false))
+        val poses = listOf(Triple(0.904, -1.288, 180.0), Triple(0.891, -1.282, 175.0), Triple(0.859, -1.262, 152.0),
+            Triple(0.826, -1.229, 140.0), Triple(0.732, -1.131, 135.0), Triple(0.654, -1.031, 133.0), Triple(0.532, -0.892, 131.0),
+            Triple(0.240, -0.577, 130.0), Triple(0.047, -0.356, 130.0), Triple(-0.050, -0.229, 126.0), Triple(-0.098, -0.141, 122.0),
+            Triple(-0.057, -0.123, 66.0), Triple(-0.069, -0.125, 76.0), Triple(-0.139, -0.144, 120.0), Triple(-0.142, -0.135, 116.0),
+            Triple(-0.057, -0.136, 50.0), Triple(-0.074, -0.128, 65.0), Triple(-0.138, -0.144, 105.0), Triple(-0.095, -0.144, 71.0),
+            Triple(-0.125, -0.152, 93.0), Triple(-0.144, -0.154, 103.0), Triple(-0.104, -0.172, 66.0), Triple(-0.164, -0.183, 114.0),
+            Triple(-0.157, -0.183, 108.0), Triple(-0.153, -0.188, 107.0), Triple(-0.114, -0.175, 69.0), Triple(-0.176, -0.189, 120.0),
+            Triple(-0.159, -0.182, 106.0), Triple(-0.121, -0.162, 73.0), Triple(-0.163, -0.168, 105.0), Triple(-0.136, -0.172, 80.0))
+        for (rock in listOf(true, false)) {
+        val follower = PathFollower(edges, 0, 1, 0.15).apply { rocking = rock }
+        val doneAt = poses.indexOfFirst { (x, y, h) -> follower.command(Point(x, y), h, 500, 450).done }
+        assertTrue("rocking $rock: arrived at pose $doneAt", doneAt in 11 until poses.size)
+        }
+        // Far from the end point (0.6 m), turns never end the leg.
+        val far = PathFollower(edges, 0, 1, 0.15)
+        repeat(PathFollower.NEAR_END_MAX_TURNS + 3) { k ->
+            assertFalse(far.command(Point(0.45, -0.4), if (k % 2 == 0) 40.0 else 200.0, 500, 450).done)
+        }
+    }
 }

@@ -35,10 +35,12 @@ data class RobotShellUi(
     val mammotionMapEmpty: Boolean = true,
     /** Mission stopped at the gate, waiting for it to be opened: the prompt opens over any screen. */
     val gateWaiting: GateSide? = null,
+    /** Exact mowing path being driven, or its last outcome ([fr.luba.poc.ble.MowPathRunner]). */
+    val mowPathRun: MowPathRunUi = MowPathRunUi(),
 ) {
     /** Activity that moves or may move the robot or spin the blades. */
     val robotActive: Boolean
-        get() = manualActive || routeRunning || mowingActive || navRunning || bladeTestActive || teachRunning || campaignRunning
+        get() = manualActive || routeRunning || mowingActive || navRunning || bladeTestActive || teachRunning || campaignRunning || mowPathRun.running
 
     companion object {
         fun from(ui: RobotUi) = RobotShellUi(
@@ -60,6 +62,7 @@ data class RobotShellUi(
             manualContactId = ui.manualContactId,
             mammotionMapEmpty = ui.mammotionMap.shapes.isEmpty(),
             gateWaiting = ui.gateWaiting,
+            mowPathRun = ui.mowPathRun,
         )
     }
 }

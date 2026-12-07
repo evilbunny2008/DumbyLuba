@@ -239,6 +239,8 @@ private fun kindText(kind: DrivenKind): String = when (kind) {
         "Longez le contour de la nouvelle zone avec le bord du châssis, puis revenez au départ. Elle devient une zone DumbyLuba, tondue comme les autres.")
     DrivenKind.PASSAGE -> tr("Drive from one zone to the other along the path to use (blades stopped). Start and finish inside the zones it connects.",
         "Conduisez d'une zone à l'autre par le chemin à emprunter (lames arrêtées). Commencez et terminez dans les zones qu'il relie.")
+    DrivenKind.MOW_PATH -> tr("Drive the exact line to mow, from its start to its end, in the only direction that is safe (a gutter, a culvert). The robot will drive it the same way, pivoting where you pivoted, blades on.",
+        "Conduisez la ligne exacte à tondre, de son début à sa fin, dans le seul sens sûr (un caniveau, un ponceau). Le robot la suivra de la même façon, en pivotant là où vous avez pivoté, lames en marche.")
     DrivenKind.NO_GO -> tr("Drive around the obstacle without touching it, then back to the start: the enclosed area, minus half a chassis width, becomes a no-go zone.",
         "Faites le tour de l'obstacle sans le toucher, puis revenez au départ : la surface entourée, moins une demi-largeur de châssis, devient une no-go.")
 }
@@ -419,6 +421,11 @@ private fun ReviewPanel(robot: RobotBle, state: RobotUi, reviewed: DrivenOutcome
                 KeyValueRow(tr("Ends inside a zone", "Extrémités dans une zone"), "${reviewed.endsInZones} / 2")
             }
             is DrivenOutcome.NoGo -> KeyValueRow(tr("Area", "Surface"), MapCorrections.squareMeters(reviewed.areaM2))
+            is DrivenOutcome.MowPath -> {
+                LubaTextField(choices.name, { choices.name = it.take(40) }, tr("Path name", "Nom du chemin"), placeholder = DrivenRecording.defaultPathName(state.mapCorrections))
+                KeyValueRow(tr("Length", "Longueur"), "${MapCorrections.meters(reviewed.lengthM)} m")
+                KeyValueRow(tr("Points", "Points"), "${reviewed.points.size}")
+            }
         }
         reviewed.warnings.forEach { StatusNote(it, tone = NoteTone.WARNING) }
     }
@@ -451,6 +458,7 @@ private fun DrivenFollowMap(map: RobotMap, trace: DrivenTrace?, outcome: DrivenO
         is DrivenOutcome.Zone -> (if (enlarge) outcome.enlargement?.after else outcome.separate ?: outcome.outline)?.let { it to true }
         is DrivenOutcome.NoGo -> outcome.points to true
         is DrivenOutcome.Passage -> outcome.points to false
+        is DrivenOutcome.MowPath -> outcome.points to false
         else -> null
     }
     val framed = outcome != null

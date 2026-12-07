@@ -116,6 +116,8 @@ data class RobotUi(
     val gateOutside: Point? = null,
     /** Side of the gate a mission is stopped at, waiting for it to be opened ([RobotBle.awaitGateOpen]); null otherwise. */
     val gateWaiting: GateSide? = null,
+    /** Exact mowing path being driven ([MowPathRunner]). */
+    val mowPathRun: MowPathRunUi = MowPathRunUi(),
     /** Map shown and used everywhere: the Mammotion map corrected by the local overlay ([mapCorrections]). */
     val robotMap: RobotMap = RobotMap(), val mapLoading: Boolean = false,
     /**

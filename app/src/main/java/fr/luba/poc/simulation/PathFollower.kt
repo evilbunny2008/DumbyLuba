@@ -69,6 +69,15 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
          */
         const val ROCK_MIDPASS_DEGREES = 60.0
         const val ARRIVAL_M = 0.15
+        /**
+         * Last edge within [NEAR_END_ACCEPT_M] of its end point: after this many turns there (each change of turning
+         * direction counts, the first included), the robot has arrived. 2026-12-07 18:16, Yuka mini, move to the start of an outline at full turn speed (450): 0.2 m from the
+         * point it pivoted back and forth (heading 45–120°) for a minute until the user stopped it; every turn overshot
+         * by about 30° with the heading measured once a second, and the bearing of a point that close moved with each
+         * pivot slide.
+         */
+        const val NEAR_END_MAX_TURNS = 3
+        const val NEAR_END_ACCEPT_M = 0.4
         const val PIVOT_ENTER_DEGREES = 25.0
         const val PIVOT_EXIT_DEGREES = 6.0
         /** Survey of 2026-10-10: below ≈ 25 units the LUBA 2 pivot stalls or turns at 1–3 °/s. */
@@ -292,6 +301,9 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
     var index = start
         private set
     private var turning = false
+    /** Turns near the end point ([NEAR_END_MAX_TURNS]) and the direction of the last one (+1 left, -1 right). */
+    private var nearEndTurns = 0
+    private var nearEndSign = 0
     /** Slope trim (°) of the straight line being followed ([SLOPE_TRIM_M]), its heading, and the last position summed. */
     private var slopeTrim = 0.0
     private var trimHeading: Double? = null
@@ -481,6 +493,11 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         val lateralEnter = if (rocking && !atCorner) ROCK_MIDPASS_DEGREES else PIVOT_LATERAL_DEGREES
         if (turning) { if (abs(error) <= (if (rocking && strokes < MAX_STROKES) ROCK_EXIT_DEGREES else PIVOT_EXIT_DEGREES)) endTurn() }
         else if (misaligned > enter || abs(error) > lateralEnter) turning = true
+        if (turning && index == end - 1 && position.distance(edge.b) <= NEAR_END_ACCEPT_M) {
+            val sign = if (error > 0) 1 else -1
+            if (sign != nearEndSign) { nearEndTurns++; nearEndSign = sign }
+            if (nearEndTurns >= NEAR_END_MAX_TURNS) { endTurn(); return Command(0, 0, true, edge.b, 0.0) }
+        }
         if (turning && rocking && strokes < MAX_STROKES) return stroke(position, heading, error, angular, degreesPerUnit, metersPerUnit, aim, min(stop, horizon))
         if (turning) {
             val magnitude = (abs(error) * PIVOT_GAIN / degreesPerUnit).roundToInt().coerceIn(min(MIN_PIVOT, angular), angular)
