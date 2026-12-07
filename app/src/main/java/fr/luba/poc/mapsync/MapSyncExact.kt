@@ -1,6 +1,7 @@
 package fr.luba.poc.mapsync
 
 import android.content.Context
+import androidx.core.content.edit
 import fr.luba.poc.map.RobotMap
 
 /**
@@ -19,7 +20,7 @@ object MapSyncExact {
 
     fun set(context: Context, shapeId: Long, exact: Boolean): Set<Long> {
         val next = loadInset(context).let { if (exact) it - shapeId else it + shapeId }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet(INSET_KEY, next.map { it.toString() }.toSet()).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putStringSet(INSET_KEY, next.map { it.toString() }.toSet()) }
         return next
     }
 

@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -447,7 +448,7 @@ private fun SyncMap(map: RobotMap, items: List<SyncItem>, run: MapSyncRun, focus
     val colors = MammotionColors
     val excluded = MapSyncScreen.excluded
     // Pinch to zoom, drag to pan, double tap to reset, over the framing below (whole map, or the robot while it drives).
-    var scale by remember { mutableStateOf(1f) }
+    var scale by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     Surface(modifier, shape = RoundedCornerShape(18.dp), color = colors.MapBackground) {
         Canvas(Modifier.fillMaxSize().testTag("sync-map")

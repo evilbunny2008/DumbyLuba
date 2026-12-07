@@ -2508,7 +2508,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         // Continuous map: latest measurements (under 30 s) written before the end; the background writer stops with the model.
         signalSurveys.saveOnClose()
         PhoneWifi.unlisten(phoneWifiListener)
-        stopScan(); release(); log.close(); super.onCleared()
+        stopScan(); release(); log.close()
     }
     companion object {
         /** Phone notifications still posted this long after mowing ends: a refused start or a stop is reported. */

@@ -2,6 +2,8 @@ package fr.luba.poc.vision
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Interpreter
 import java.nio.ByteBuffer
@@ -41,7 +43,7 @@ class ObstacleDetector private constructor(private val interpreter: Interpreter,
 
     /** Objects in [frame] (any size: scaled to the model input), boxes normalised to the frame. */
     fun detect(frame: Bitmap): List<Detection> {
-        val scaled = if (frame.width == side && frame.height == side) frame else Bitmap.createScaledBitmap(frame, side, side, true)
+        val scaled = if (frame.width == side && frame.height == side) frame else frame.scale(side, side)
         scaled.getPixels(pixels, 0, side, 0, 0, side, side)
         if (scaled !== frame) scaled.recycle()
         buffer.rewind()
@@ -72,7 +74,7 @@ class ObstacleDetector private constructor(private val interpreter: Interpreter,
             return try {
                 // One run on a blank frame: a model that cannot run fails here, before any drive relies on it.
                 ObstacleDetector(interpreter, labels).also { detector ->
-                    val blank = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+                    val blank = createBitmap(64, 64)
                     try { detector.detect(blank) } finally { blank.recycle() }
                 }
             } catch (refused: Exception) { interpreter.close(); throw refused }

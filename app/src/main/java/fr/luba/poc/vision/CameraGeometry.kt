@@ -1,6 +1,7 @@
 package fr.luba.poc.vision
 
 import android.content.Context
+import androidx.core.content.edit
 import fr.luba.poc.i18n.tr
 import java.util.Locale
 import kotlin.math.abs
@@ -63,7 +64,7 @@ data class CameraGeometry(
         }
 
         fun save(context: Context, geometry: CameraGeometry?) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply { if (geometry == null) remove(KEY) else putString(KEY, geometry.encode()) }.apply()
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { if (geometry == null) remove(KEY) else putString(KEY, geometry.encode()) }
             current = geometry ?: DEFAULT
         }
 

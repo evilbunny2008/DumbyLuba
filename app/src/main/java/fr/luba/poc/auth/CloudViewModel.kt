@@ -623,5 +623,5 @@ class CloudViewModel internal constructor(app:Application,private val api:Mammot
         setFirmware(tracker.value)
         event("firmware_update_end",tracker.value.status,mapOf("phase" to tracker.value.phase.name,"progress" to tracker.value.progress,"target" to tracker.value.target))
     }
-    override fun onCleared(){job?.cancel(); followJob?.cancel(); cameraIo.cancel(); handler.post{log.close()}; super.onCleared()}
+    override fun onCleared(){job?.cancel(); followJob?.cancel(); cameraIo.cancel(); handler.post{log.close()}}
 }

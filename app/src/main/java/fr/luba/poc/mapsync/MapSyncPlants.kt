@@ -1,6 +1,7 @@
 package fr.luba.poc.mapsync
 
 import android.content.Context
+import androidx.core.content.edit
 
 /**
  * Zones whose recording drives through plants (2026-12-05, user: Area A's eastern end has plants weeping to the
@@ -26,7 +27,7 @@ object MapSyncPlants {
 
     fun set(context: Context, shapeId: Long, on: Boolean): Set<Long> {
         val next = load(context).let { if (on) it + shapeId else it - shapeId }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet(KEY, next.map { it.toString() }.toSet()).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putStringSet(KEY, next.map { it.toString() }.toSet()) }
         return next
     }
 }
