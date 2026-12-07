@@ -10,6 +10,7 @@ account, secret or prior pairing is needed.
 | **Code** | `ble/RobotBle.kt`, `ble/RobotLink.kt` (`GattLink`), `protocol/Blufi.kt`, `protocol/Commands.kt`, `protocol/Telemetry.kt`, `protocol/TelemetryWatchdog.kt`, `relay/RobotLinkService.kt`, page `ConnectionPage` in `ui/RobotPanel.kt` |
 | **Reference** | [Mammotion protocol](../MAMMOTION_PROTOCOL.md) |
 
+<!--suppress ALL -->
 <p align="center">
   <img src="../images/connection.png" width="200" alt="Bluetooth connection">
 </p>

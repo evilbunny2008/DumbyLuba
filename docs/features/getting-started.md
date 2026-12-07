@@ -9,6 +9,7 @@ of the chain holds.
 | **Status** | Implemented; JVM tests (verdicts, gateway probe on a simulated gateway); setup on two phones to validate on the robot |
 | **Code** | `onboarding/` (`SetupWizard.kt`, `SetupProgress.kt`, `FirstMowingCard.kt`), `gateway/GatewayPairing.kt`, `gateway/GatewayHomeScreen.kt`, `gateway/GatewayPanel.kt`, `diagnostics/SetupCheck.kt`, `ui/SetupCheckPage.kt`, `gateway/GatewayClient.kt` (`probe`) |
 
+<!--suppress ALL -->
 <p align="center">
   <img src="../images/setup-wizard.png" width="200" alt="First-launch assistant">
   <img src="../images/first-mowing.png" width="200" alt="Before the first mowing">

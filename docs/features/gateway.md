@@ -17,6 +17,7 @@ Pilot phone (map, planning, guards) ── Wi-Fi, TCP 8766 ── Gateway (on th
 | **Code** | `gateway/` (page `GatewayPanel.kt`, home screen `GatewayHomeScreen.kt`, pairing `GatewayPairing.kt`, `QrCode.kt`, `QrScanner.kt`, service `GatewayService.kt`), `autonomy/`, `firmware/esp32-gateway/` |
 | **References** | [Android gateway: how it works and setup](../ANDROID_GATEWAY.md) · [Autonomous tracking](../AUTONOMOUS_GATEWAY.md) · [ESP32 gateway](../../firmware/esp32-gateway/README.md) |
 
+<!--suppress ALL -->
 <p align="center">
   <img src="../images/gateway-home.png" width="200" alt="Home screen of the gateway phone">
   <img src="../images/gateway-robot.png" width="200" alt="Gateway on the robot">

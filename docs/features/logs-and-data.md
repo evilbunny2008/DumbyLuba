@@ -8,6 +8,7 @@ possible to analyze a test and attach material to a ticket.
 | **Access** | Service → **Logs** |
 | **Code** | `EventLog.kt`, Logs page in `ui/RobotPanel.kt` |
 
+<!--suppress ALL -->
 <p align="center">
   <img src="../images/logs.png" width="200" alt="Logs">
 </p>

@@ -11,6 +11,7 @@ another language is chosen in Me → Language ([language](#language)).
 | **Code** | `MainActivity.kt`, `ui/HomeScreen.kt`, `ui/LinkStatus.kt`, `ui/RobotModel.kt`, `ui/RobotPanel.kt` (`ServicePage`), `ui/MeScreen.kt`, `ui/theme/`, `ui/components/`, `ui/brand/DumbyBrand.kt`, `i18n/I18n.kt`, `ui/Format.kt` |
 | **Tests** | `I18nTest`, `FormatPluralTest`, `LinkStatusTest`, `RobotModelTest`, `RobotModelImageTest`, `ChargeStatusTest`; screenshots `UiShotsAccueilTest`, `UiShotsServiceTest` (`-PuiShots`) |
 
+<!--suppress ALL -->
 <p align="center">
   <img src="../images/home.png" width="170" alt="Home">
   <img src="../images/service.png" width="170" alt="Service tab">

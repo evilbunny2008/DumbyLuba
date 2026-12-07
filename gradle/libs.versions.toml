@@ -4,6 +4,8 @@
 agp = "9.5.3"
 kotlin = "2.5.0"
 ktlint-plugin = "14.2.0"
+# Read in app/build.gradle.kts as libs.versions.ktlint.cli, which the IDE does not see.
+# noinspection UnusedVersionCatalogEntry
 ktlint-cli = "1.8.0"
 protobuf = "4.36.2"
 protobuf-plugin = "0.10.1"
@@ -45,7 +47,10 @@ json = { module = "org.json:json", version.ref = "json" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
+# Compose UI test dependencies, commented out in app/build.gradle.kts on this branch; kept to match upstream.
+# noinspection UnusedVersionCatalogEntry
 androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
+# noinspection UnusedVersionCatalogEntry
 androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 
 [plugins]
