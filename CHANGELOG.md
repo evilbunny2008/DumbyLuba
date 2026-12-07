@@ -3227,6 +3227,8 @@ Version 1.39.12: no stop before a zone border on the way to the area to mow.
   far too high: the drive back used under 1 %. The drive back was priced at the mowing drain (blades running); it now
   counts 4 times that autonomy (`ReturnReserve.TRANSIT_AUTONOMY_FACTOR`), in the mowing and in the simulation. Pilot and
   gateway.
+
+Version 1.40.0: exact mowing paths; front-caster transits and recoveries; map sync of mower-placed edges.
 - Mowing from the dock without charging contact. 2026-12-07 17:02: the robot sat on the dock 8 cm off its point,
   turned 15° from its usual rest heading, battery falling; every start was refused with "Link unreachable: base /
   access → Area H". Only a charging robot left through the dock exit; otherwise the route was planned from the pose,
