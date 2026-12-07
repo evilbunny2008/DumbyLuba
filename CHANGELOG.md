@@ -3342,3 +3342,10 @@ Version 1.40.6: an outline that leaves the safe area backs along itself and carr
   straight behind the robot. The rest of the outline is then driven from there, 3 times per outline at most
   (`MapSyncRunner` `map_sync_back_along`, `MapSyncPort.backTo`). A back-off that fails abandons the recording as
   before, with its reason. Pilot only.
+Version 1.40.7: the back-off along an outline lets the robot erase what it backs over.
+- User: still failed rather than retracing and retrying. 2026-12-08: 1 m into the outline, the footprint check stopped
+  the robot and the back-off along the outline began. Two seconds later the robot switched itself from recording (31)
+  to "auto erase" (43): the firmware erases the recorded path the robot backs over. The back-off took that change for
+  a protection and stopped ("Protection / robot state changed during the back-off"), and the recording was abandoned.
+  State 43 is now accepted during that back-off (`NavConfig.ERASE_STATE`). The robot is then waited on for up to 15 s
+  to record again before the outline goes on (`map_sync_back_off_done`). Pilot only.

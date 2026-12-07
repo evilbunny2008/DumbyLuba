@@ -2388,6 +2388,13 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 mapOf("x" to here.x, "y" to here.y, "heading" to heading, "toX" to target.x, "toY" to target.y, "meters" to here.distance(target)))
             return try {
                 safetyTests.reverseStraight(here, target, heading, physical, ui.telemetry.bladeHeightMm ?: 60, "MAP_SYNC", recovering = true, recording = true)
+                // Reversing puts the robot in "auto erase" (43), erasing the path it backs over: recording again before going on.
+                val erasing = state.value.telemetry.robotState == NavConfig.ERASE_STATE
+                if (!waitState(BACK_ALONG_RECORDING_WAIT_MS) { it in NavConfig.DRAW_STATES })
+                    return tr("robot not recording again after the back-off (state ${state.value.telemetry.robotState})",
+                        "robot pas de nouveau en enregistrement après le recul (état ${state.value.telemetry.robotState})")
+                event("map_sync_back_off_done", tr("Backed along the outline, recording again", "Recul le long du contour fait, enregistrement repris"),
+                    mapOf("erasing" to erasing, "x" to robotPosition()?.x, "y" to robotPosition()?.y))
                 null
             } catch (e: CancellationException) { throw e } catch (e: Exception) { e.message ?: e.javaClass.simpleName }
         }
@@ -2606,5 +2613,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 private const val RELINK_TIMEOUT_MS = 45_000L
 /** Map sync back-off along the outline: the point behind the robot within this many degrees of straight back. */
 private const val BACK_ALONG_MAX_DEGREES = 60.0
+/** After that back-off, wait for the robot to leave "auto erase" and record again. */
+private const val BACK_ALONG_RECORDING_WAIT_MS = 15_000L
 /** Wait for the link to drop after the request. */
 private const val RELINK_DROP_MS = 6_000L

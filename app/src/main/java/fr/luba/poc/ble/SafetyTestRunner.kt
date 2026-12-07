@@ -438,7 +438,7 @@ internal class SafetyTestRunner(private val host: RobotBle) {
                 NavSafety.automaticPositionFailure(now-positionPrevious,live.x,live.y)?.let { error(it) }
                 NavSafety.tickFailure(now-devicePrevious,live.battery,host.guardSensors(live.sensorStatus),false,RouteRecharge.RESERVE_PERCENT)?.let { error(it) }
                 // Right after a contact, the collision lock (25) does not prevent moving away from the object ([CollisionLatch]).
-                check(if (recording) live.robotState in NavConfig.DRAW_STATES && SelfCheck.nominal(live.selfCheck)
+                check(if (recording) (live.robotState in NavConfig.DRAW_STATES || live.robotState == NavConfig.ERASE_STATE) && SelfCheck.nominal(live.selfCheck)
                     else CollisionLatch.reverseAllowed(live.robotState,live.selfCheck,afterContact)) { tr("Protection / robot state changed during the back-off", "Protection / état robot changé pendant le recul") }
                 check(((requireNotNull(live.sensorStatus) shr 9) and 7) == 0) { tr("Blades active during the back-off", "Lames actives pendant le recul") }
                 val position = Point(requireNotNull(live.x),requireNotNull(live.y))

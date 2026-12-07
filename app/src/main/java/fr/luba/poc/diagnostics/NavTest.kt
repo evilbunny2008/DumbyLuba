@@ -47,6 +47,11 @@ data class NavConfig(
         const val MAX_DURATION_MS = 600_000L
         /** Robot states while it records a zone (31), a no-go zone (32) or a passage (34) (APK `DeviceWorkState`). */
         val DRAW_STATES = setOf(31, 32, 34)
+        /**
+         * Robot reversing while it records ("auto erase", APK `DeviceWorkState` 43): the firmware erases the recorded path
+         * it backs over. 2026-12-08: entered 2 s into the map sync's back-off along an outline.
+         */
+        const val ERASE_STATE = 43
     }
 }
 
