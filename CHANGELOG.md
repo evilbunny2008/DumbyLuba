@@ -3306,3 +3306,12 @@ Version 1.40.2: a zone being replaced is deleted first rather than reached acros
   (`MapSyncRunner.FAR_START_M`). Its corrected outline and what lay inside it are kept on the phone until recorded
   again, as before. A run no longer fails when the whole outline lies inside the old zone and that was not shown
   before the start. The confirmation lists the zones this may happen to. Pilot only.
+Version 1.40.3: the move to a zone deleted first plans again.
+- User: the sync refused to move before recording again. 2026-12-08: the old zone had been deleted first, and the
+  robot stood in another zone 6 m from it. The edge was placed with the mower, so its start lay on the outline itself,
+  and that start was the only target. A point on a zone's boundary is never safe ground for the planner, so the last
+  stretch was planned as off the map, in a straight line that passed a no-go zone or obstacle: "Navigation refused".
+  The next sync failed the same way, with the zone left out of the planning as any zone being created. A start on
+  the outline is now approached from 0.4 m and 0.25 m inside a zone (outside a no-go zone), square to the outline or
+  along the bisector at a corner (`MapSyncPlanner.approaches`). A move refused with the zone being created left out
+  is planned again with it counted as ground (`map_sync_approach_refused` `zoneLeftOut`). Pilot only.

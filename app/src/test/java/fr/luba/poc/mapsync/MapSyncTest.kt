@@ -172,12 +172,17 @@ class MapSyncTest {
 
     /** 2026-12-08: an edge placed with the mower starts on its outline: approached from inside the zone, outside a no-go zone. */
     @Test fun aStartOnTheOutlineIsApproachedSquareToIt() {
-        listOf(lawn.points, lawn.points.reversed()).forEach { ring ->
+        val p = lawn.points
+        val mid = Point((p[0].x + p[1].x) / 2, (p[0].y + p[1].y) / 2)
+        val edge = listOf(mid) + p.drop(1) + p.first()
+        listOf(edge, listOf(mid) + edge.drop(1).reversed()).forEach { ring ->
             val zone = MapSyncPlanner.approaches(ring, SyncKind.ZONE, ring)
             assertEquals(ring.first(), zone.last())
             assertTrue("${zone.first()}", fr.luba.poc.map.Geometry.inside(zone.first(), lawn.points))
             assertEquals(MapSyncPlanner.APPROACH_M.first(), distanceToRing(zone.first(), lawn.points), 0.03)
         }
+        // Started on a corner: along its bisector, inside.
+        assertTrue(fr.luba.poc.map.Geometry.inside(MapSyncPlanner.approaches(p, SyncKind.ZONE, p).first(), lawn.points))
         val noGo = MapSyncPlanner.approaches(bed.points, SyncKind.NO_GO, bed.points)
         assertFalse(fr.luba.poc.map.Geometry.inside(noGo.first(), bed.points))
         assertEquals(MapSyncPlanner.APPROACH_M.first(), distanceToRing(noGo.first(), bed.points), 0.03)

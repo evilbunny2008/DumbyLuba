@@ -625,13 +625,18 @@ object MapSyncPlanner {
         return APPROACH_M.map { m -> Point(start.x + sign * normal.x * m, start.y + sign * normal.y * m) } + start
     }
 
-    /** Unit normal (left of the direction of travel) of the edge of closed [outline] nearest to [at]; null if degenerate. */
+    /**
+     * Unit normal (left of the direction of travel) of closed [outline] at [at]: of its nearest edge, or the mean of
+     * both edges at a vertex (bisector); null if degenerate.
+     */
     private fun normalAt(outline: List<Point>, at: Point): Point? {
         val loop = if (outline.first() == outline.last()) outline else outline + outline.first()
-        val (a, b) = loop.zipWithNext().filter { (a, b) -> a.distance(b) > 1e-9 }
-            .minByOrNull { (a, b) -> fr.luba.poc.map.Geometry.distance(at, a, b) } ?: return null
-        val len = a.distance(b)
-        return Point(-(b.y - a.y) / len, (b.x - a.x) / len)
+        val edges = loop.zipWithNext().filter { (a, b) -> a.distance(b) > 1e-9 }
+        val best = edges.minOfOrNull { (a, b) -> fr.luba.poc.map.Geometry.distance(at, a, b) } ?: return null
+        val sum = edges.filter { (a, b) -> fr.luba.poc.map.Geometry.distance(at, a, b) <= best + 1e-6 }
+            .fold(Point(0.0, 0.0)) { n, (a, b) -> val len = a.distance(b); Point(n.x - (b.y - a.y) / len, n.y + (b.x - a.x) / len) }
+        val len = hypot(sum.x, sum.y)
+        return if (len < 1e-9) null else Point(sum.x / len, sum.y / len)
     }
 
     /** Spacing of the candidate join points along a closed outline. */

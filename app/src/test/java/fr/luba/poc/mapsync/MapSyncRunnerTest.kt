@@ -87,10 +87,10 @@ class MapSyncRunnerTest {
             if (blindMoves > 0) { blindMoves--; calls += "drive"; return "Gateway camera: no image for 2.7 s while driving, robot stopped" }
             calls += "drive"
             if (turnRefusals > 0) { turnRefusals--; return "Robot error -2804 · The robot control is delayed due to poor Bluetooth connection" }
-            position = targets.first().let { Point(it.x + shortOfTarget.x, it.y + shortOfTarget.y) }; return null
+            position = arrive?.invoke(targets) ?: targets.first(); return null
         }
-        /** Where a move to a point stops, relative to that point (arrival tolerance). */
-        var shortOfTarget = Point(0.0, 0.0)
+        /** Where a move stops, from its targets (default: the first one, reached exactly). */
+        var arrive: ((List<Point>) -> Point)? = null
         override fun firstDrivable(paths: List<List<Point>>): Int? = if (paths.isEmpty()) null else 0
         override suspend fun driveExact(path: List<Point>): String? {
             calls += "join"
@@ -367,11 +367,11 @@ class MapSyncRunnerTest {
      */
     @Test fun aRobotStoppedJustShortOfTheStartRecordsFromThere() {
         val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
-        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { shortOfTarget = Point(-0.08, -0.075) }
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { arrive = { t -> Point(t.last().x - 0.08, t.last().y - 0.075) } }
         robot.exact = setOf(runBlocking { robot.differences() }.single().shapeId!!)
         assertEquals(SyncPhase.DONE, runToEnd(robot).phase)
         assertFalse(robot.calls.toString(), robot.calls.contains("join"))
-        val far = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { shortOfTarget = Point(-0.3, -0.3) }
+        val far = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { arrive = { t -> Point(t.last().x - 0.3, t.last().y - 0.3) } }
         far.exact = setOf(runBlocking { far.differences() }.single().shapeId!!)
         assertEquals(SyncPhase.DONE, runToEnd(far).phase)
         assertTrue(far.calls.toString(), far.calls.contains("join"))
