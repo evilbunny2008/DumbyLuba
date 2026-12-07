@@ -3349,3 +3349,15 @@ Version 1.40.7: the back-off along an outline lets the robot erase what it backs
   a protection and stopped ("Protection / robot state changed during the back-off"), and the recording was abandoned.
   State 43 is now accepted during that back-off (`NavConfig.ERASE_STATE`). The robot is then waited on for up to 15 s
   to record again before the outline goes on (`map_sync_back_off_done`). Pilot only.
+Version 1.40.8: no off-map warning on the map sync's own moves.
+- User: the warning that the mower was outside the mapped area was pointless, since the area was being mapped.
+  2026-12-08: the map sync's move to the start of a zone not yet in the robot raised "Move to a point: … beyond the
+  mapped zones … without border check". That warning is no longer raised while a map sync runs. The move is still
+  logged (`point_off_map`) and its section beyond the map still shown dotted. Other moves are unchanged. Pilot only.
+Version 1.40.9: one notification per failed map sync, none for a stop it retries.
+- User: a critical notification about the lost gateway video feed, while the sync was only waiting to retry.
+  2026-12-08: every stop of a map sync drive raised the critical "Unexpected stop" alert, even though the sync then
+  waited and drove on. That covers a lost camera image, a lift, a refused turn, or the safe area left beside the
+  outline. A drive's own stop no longer raises it during a map sync (`NavigationRunner.finishNav`, `stopNavTest`). The
+  sync raises a single critical alert, "Map sync stopped: <reason>", when it gives up (`MapSyncPort.failed`). The
+  alerts about an unconfirmed physical stop and a lost link are unchanged. Pilot only.

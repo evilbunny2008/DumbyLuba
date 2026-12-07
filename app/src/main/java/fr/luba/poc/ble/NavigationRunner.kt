@@ -346,7 +346,9 @@ internal class NavigationRunner(private val host: RobotBle) {
                 val offMeters = requireNotNull(navMapPlan).offMapMeters
                 event("point_off_map", tr("Move to a point beyond the mapped zones", "Déplacement au point au-delà des zones cartographiées"),
                     mapOf("testId" to navTestId, "offMapM" to offMeters, "sections" to requireNotNull(navMapPlan).offMap.size))
-                host.alerts.alert(AlertKind.OFF_MAP, Severity.WARNING, tr("Move to a point: %.1f m beyond the mapped zones (dotted on the map), without border check",
+                // Map sync: the robot is on its way to ground being mapped, off the map by design; logged and dotted only.
+                // 2026-12-08, user: the warning is pointless while trying to get that area mapped.
+                if (!host.mapSync.state.value.running) host.alerts.alert(AlertKind.OFF_MAP, Severity.WARNING, tr("Move to a point: %.1f m beyond the mapped zones (dotted on the map), without border check",
                     "Déplacement au point : %.1f m au-delà des zones cartographiées (en pointillé sur la carte), sans contrôle des bords")
                     .format(I18n.locale, offMeters))
             }
@@ -363,7 +365,7 @@ internal class NavigationRunner(private val host: RobotBle) {
     /** User stop of the drive: STOP (+ BLADES_OFF when mowing), the link stays open. */
     fun stopNavTest(reason: String = tr("Release / manual stop", "Relâchement / arrêt manuel"), userInitiated: Boolean = false) {
         if (!state.value.navTest.running && navTestId.isBlank()) return
-        if (!userInitiated && state.value.navTest.running) {
+        if (!userInitiated && state.value.navTest.running && !host.mapSync.state.value.running) {
             host.alerts.alertMotionFailure(reason)
             host.alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, reason)
         }
@@ -947,7 +949,10 @@ internal class NavigationRunner(private val host: RobotBle) {
 
     private fun finishNav(outcome: String, detail: String) {
         if (navTestId.isBlank()) return
-        if (outcome in setOf("ABORTED", "FAILED")) {
+        // Map sync: its drives stop to be tried again (camera image, lift, refused turn, back-off along the outline); the
+        // sync raises its own alert if it gives up ([MapSyncPort.failed]). 2026-12-08, user: a critical notification for
+        // a lost camera image while the sync was only waiting to retry.
+        if (outcome in setOf("ABORTED", "FAILED") && !host.mapSync.state.value.running) {
             host.alerts.alertMotionFailure(detail)
             if (host.alerts.linkCaused()) host.alerts.linkStop(detail) else host.alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, detail)
             if(detail.contains(tr("resume", "reprise"),ignoreCase=true)) host.alerts.alert(AlertKind.RESUME_FAILED, Severity.CRITICAL, detail)

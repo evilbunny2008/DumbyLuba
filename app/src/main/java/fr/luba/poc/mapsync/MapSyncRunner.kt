@@ -88,6 +88,8 @@ interface MapSyncPort {
      * there, otherwise why not (no back-off: the recording is abandoned as before).
      */
     suspend fun backTo(target: Point): String? = tr("back-off not available", "recul non disponible")
+    /** The sync gave up ([reason]): the one alert of a sync, its drives' own stops being tried again first. */
+    fun failed(reason: String) {}
     suspend fun deleteElement(kind: SyncKind, hash: Long): String?
     /** Reads the Mammotion map from the robot again; null if the reading failed. */
     suspend fun readMap(): RobotMap?
@@ -777,6 +779,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 items = run.items.map { if (it.status == ItemStatus.PENDING || it.status == ItemStatus.ACTIVE) it.copy(status = ItemStatus.SKIPPED) else it })
         }
         port.log("map_sync_end", message, mapOf("phase" to phase.name, "done" to state.value.done, "items" to state.value.items.map { "${it.item.key}:${it.status.name}" }))
+        if (phase == SyncPhase.FAILED) port.failed(message)
     }
 
     companion object {

@@ -181,6 +181,9 @@ class MapSyncRunnerTest {
         override fun corrections() = corrections
         override fun saveCorrections(corrections: List<MapCorrection>): Boolean { calls += "save:${corrections.size}"; this.corrections = corrections; return true }
         override fun stopMotion(reason: String) { calls += "stop" }
+        /** Alerts of a sync that gave up ([MapSyncPort.failed]). */
+        val alerts = mutableListOf<String>()
+        override fun failed(reason: String) { alerts += reason }
         val logged = mutableListOf<String>()
         override fun log(kind: String, text: String, fields: Map<String, Any?>) { logged += kind }
     }
@@ -266,10 +269,12 @@ class MapSyncRunnerTest {
         assertEquals(1, robot.calls.count { it.startsWith("start:") })
         assertTrue(robot.calls.contains("wait-level:true"))
         assertFalse(robot.calls.contains("cancel"))
+        assertTrue("a stop tried again raises no alert", robot.alerts.isEmpty())
         val stuck = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { lifts = 1; level = false }
         val failed = runToEnd(stuck)
         assertEquals(SyncPhase.FAILED, failed.phase)
         assertTrue(failed.message, failed.message.contains("-2801"))
+        assertEquals("one alert when the sync gives up", 1, stuck.alerts.size)
         val again = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { lifts = 4 }
         assertEquals(SyncPhase.FAILED, runToEnd(again).phase)
         assertEquals(4, again.calls.count { it == "trace" })

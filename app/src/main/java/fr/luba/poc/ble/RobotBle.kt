@@ -2452,6 +2452,9 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         }
 
         override fun log(kind: String, text: String, fields: Map<String, Any?>) = event(kind, text, fields)
+
+        override fun failed(reason: String) =
+            alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, tr("Map sync stopped: $reason", "Synchronisation de carte arrêtée : $reason"))
     }
 
     /**
