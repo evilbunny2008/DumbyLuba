@@ -3361,3 +3361,16 @@ Version 1.40.9: one notification per failed map sync, none for a stop it retries
   outline. A drive's own stop no longer raises it during a map sync (`NavigationRunner.finishNav`, `stopNavTest`). The
   sync raises a single critical alert, "Map sync stopped: <reason>", when it gives up (`MapSyncPort.failed`). The
   alerts about an unconfirmed physical stop and a lost link are unchanged. Pilot only.
+Version 1.40.10: a lift reported as a bare robot error is retried; the camera retry count starts again once the image is back.
+- User: a hard failure, probably because the retry counter did not reset. 2026-12-08: after one lost camera image (1/3)
+  the outline went on, then ended on "Robot error -2801", a lift, without the lift wording that the lift retry
+  (1.40.1) waited for. Any lift code in a robot error now counts as a lift and is waited out (`MapSyncRunner.lifted`).
+- User: once the camera feed is regained, the retry counter should reset to 0. A lost image with the robot 0.5 m or
+  more from where the previous one stopped it now starts the count again (`CAMERA_PROGRESS_M`). A robot that does not
+  get away still fails after 3 tries. Pilot only.
+Version 1.40.11: the back-off along an outline follows the robot's own erase.
+- User: the sync still failed because the robot was a few cm outside the safe area. 2026-12-08: the outline left
+  the safe area 30 cm off the edge, and the back-off along it began. The robot switched to "auto erase" (accepted
+  since 1.40.7), then backed along the path it had recorded, the stray included. The back-off stopped on its 12 cm
+  sideways limit ("Back-off deviation >12 cm (17 cm)"). While recording, that limit is now 40 cm
+  (`RECORDING_BACK_LATERAL_M`). Other back-offs keep 12 cm. Pilot only.

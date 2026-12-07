@@ -444,7 +444,10 @@ internal class SafetyTestRunner(private val host: RobotBle) {
                 val position = Point(requireNotNull(live.x),requireNotNull(live.y))
                 val along = (position.x-from.x)*ux + (position.y-from.y)*uy
                 val lateral = abs((position.x-from.x)*uy - (position.y-from.y)*ux)
-                if (lateral > 0.12) throw BackOffDeviation(tr("Back-off deviation >12 cm (%.0f cm)", "Écart au recul >12 cm (%.0f cm)").format(lateral*100))
+                // Recording: in "auto erase" (43) the firmware backs along the path it recorded, the stray off the outline
+                // included, not along this straight line (2026-12-08: stopped at 17 cm while undoing a 30 cm stray).
+                val maxLateral = if (recording) RECORDING_BACK_LATERAL_M else 0.12
+                if (lateral > maxLateral) throw BackOffDeviation(tr("Back-off deviation >%.0f cm (%.0f cm)", "Écart au recul >%.0f cm (%.0f cm)").format(maxLateral*100,lateral*100))
                 if (along >= length-0.03) break
                 // Longer back-offs ([fr.luba.poc.map.TurnBackOffSetting], up to 2 m): at least 15 s per meter.
                 check(now-began-pivotMs < maxOf(BACK_OFF_TIMEOUT_MS,(length*15_000).toLong())) { tr("Back-off timed out: clearance point not reached", "Recul expiré : point de dégagement non atteint") }
@@ -547,3 +550,6 @@ internal class SafetyTestRunner(private val host: RobotBle) {
         event("route_obstacle_proposed",tr("Fresh 1014 contact after STOP: local proposal to check", "Contact 1014 frais après STOP : proposition locale à vérifier"),mapOf("x" to proposal.estimated.x,"y" to proposal.estimated.y))
     }
 }
+
+/** Sideways drift allowed while backing along an outline being recorded ([SafetyTestRunner.reverseStraight] `recording`). */
+private const val RECORDING_BACK_LATERAL_M = 0.40

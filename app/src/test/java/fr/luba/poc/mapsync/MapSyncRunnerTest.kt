@@ -120,7 +120,12 @@ class MapSyncRunnerTest {
             if (lifts > 0) {
                 // Brief lift half-way: the robot stops on the outline, still recording.
                 lifts--; val half = trace.take(trace.size / 2 + 1)
-                lastTrace = lastTrace + half; position = half.last(); return "Lift reported by the robot: lift sensor triggered (-2801)"
+                lastTrace = lastTrace + half; position = half.last(); return liftText
+            }
+            if (blindTraces > 0) {
+                // Camera image lost half-way on: the robot stops on the outline, still recording.
+                blindTraces--; val part = trace.take(trace.size / 2 + 1)
+                lastTrace = lastTrace + part; position = part.last(); return "Gateway camera: no image for 4.0 s while driving, robot stopped"
             }
             if (stalls > 0) {
                 // Link failure half-way: the robot stops on the outline, still recording.
@@ -139,6 +144,9 @@ class MapSyncRunnerTest {
         override suspend fun backTo(target: Point): String? { calls += "back"; backRefusal?.let { return it }; position = target; return null }
         /** Trace drives stopped half-way by a brief lift; [level]: the robot is back on its wheels afterwards. */
         var lifts = 0
+        var liftText = "Lift reported by the robot: lift sensor triggered (-2801)"
+        /** Trace drives stopped by a lost camera image half-way along the rest. */
+        var blindTraces = 0
         var level = true
         override suspend fun awaitLevel(timeoutMs: Long, recording: Boolean): Boolean { calls += "wait-level:$recording"; return level }
         /** Trace drives stopped half-way by a link failure. */
@@ -275,6 +283,9 @@ class MapSyncRunnerTest {
         assertEquals(SyncPhase.FAILED, failed.phase)
         assertTrue(failed.message, failed.message.contains("-2801"))
         assertEquals("one alert when the sync gives up", 1, stuck.alerts.size)
+        // 2026-12-08: the drive stopped on the bare robot error, without the lift wording.
+        val bare = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { lifts = 1; liftText = "Robot error -2801" }
+        assertEquals(SyncPhase.DONE, runToEnd(bare).phase)
         val again = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { lifts = 4 }
         assertEquals(SyncPhase.FAILED, runToEnd(again).phase)
         assertEquals(4, again.calls.count { it == "trace" })
@@ -292,6 +303,15 @@ class MapSyncRunnerTest {
         val stubborn = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { planRefusals = 50 }
         assertEquals(SyncPhase.FAILED, runToEnd(stubborn).phase)
         assertEquals(9, stubborn.calls.count { it == "drive" })
+    }
+
+    /** 2026-12-08: the camera image came back and the robot drove on: a later loss starts the count again. */
+    @Test fun theCameraRetryCountStartsAgainOnceTheRobotDroveOn() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { blindTraces = 5 }
+        val run = runToEnd(robot)
+        assertEquals(run.message, SyncPhase.DONE, run.phase)
+        assertEquals(6, robot.calls.count { it == "trace" })
     }
 
     /** 2026-12-05: a turn on the spot the robot refuses (-2804) is tried again, twice at most. */

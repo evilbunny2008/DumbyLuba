@@ -156,6 +156,8 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     @Volatile private var recording = false
     /** Drives of the current element stopped by the camera's lost image and tried again ([cameraRetry]). */
     private var cameraRetries = 0
+    /** Where the robot stood at the last lost camera image ([cameraRetry]). */
+    private var lastCameraLoss: Point? = null
     /** Drives of the current element stopped by a brief lift and tried again ([liftRetry]). */
     private var liftRetries = 0
     /** The gateway's robot link was already restarted for the current element ([MapSyncPort.restartRobotLink]). */
@@ -464,7 +466,13 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
      * (the gateway stopped it), and the stream usually comes back within seconds.
      */
     private suspend fun cameraRetry(reason: String?): Boolean {
-        if (!VisionStopWire.staleStop(reason) || cameraRetries >= CAMERA_RETRIES) return false
+        if (!VisionStopWire.staleStop(reason)) return false
+        // Image back and the robot drove on since the last loss: a new loss starts the count again (2026-12-08, user:
+        // once the camera feed is regained the retry counter should reset to 0).
+        val here = port.robotPosition()
+        if (cameraRetries > 0 && here != null && lastCameraLoss?.let { it.distance(here) >= CAMERA_PROGRESS_M } == true) cameraRetries = 0
+        lastCameraLoss = here
+        if (cameraRetries >= CAMERA_RETRIES) return false
         cameraRetries++
         port.log("map_sync_camera_retry", tr("Camera image lost: waiting, then tried again ($cameraRetries/$CAMERA_RETRIES)",
             "Image de la caméra perdue : attente, puis nouvel essai ($cameraRetries/$CAMERA_RETRIES)"), mapOf("attempt" to cameraRetries, "reason" to reason))
@@ -482,7 +490,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
      * succeeded. A robot that stays lifted or leaves its recording state within [liftWaitMs] still fails the element.
      */
     private suspend fun liftRetry(reason: String?, recording: Boolean): Boolean {
-        if (reason == null || LIFTED.none { it in reason } || liftRetries >= LIFT_RETRIES) return false
+        if (reason == null || !lifted(reason) || liftRetries >= LIFT_RETRIES) return false
         liftRetries++
         port.log("map_sync_lift_retry", tr("Brief lift: waiting for the robot back on its wheels, then tried again ($liftRetries/$LIFT_RETRIES)",
             "Soulèvement bref : attente du robot de nouveau sur ses roues, puis nouvel essai ($liftRetries/$LIFT_RETRIES)"), mapOf("attempt" to liftRetries, "reason" to reason))
@@ -498,6 +506,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     private suspend fun sync(item: SyncItem, initial: RobotMap): Synced? {
         mark(item.key, ItemStatus.ACTIVE)
         cameraRetries = 0
+        lastCameraLoss = null
         liftRetries = 0
         relinked = false
         val learnt = port.obstaclesLearnt()
@@ -827,6 +836,15 @@ private const val CAMERA_RETRIES = 3
 private const val CAMERA_RETRY_WAIT_MS = 5_000L
 /** Stop for a lift the robot reported ([fr.luba.poc.ble.RobotBle] lift errors), both languages. */
 private val LIFTED = listOf("Lift reported by the robot", "Soulèvement signalé par le robot")
+/**
+ * A lift, also when the drive stopped on the bare robot error: 2026-12-08, "Robot error -2801" ended an outline
+ * without the lift wording, and was not tried again.
+ */
+private fun lifted(reason: String): Boolean = LIFTED.any { it in reason } ||
+    (("error" in reason.lowercase() || "erreur" in reason.lowercase()) &&
+        fr.luba.poc.diagnostics.LiftGuard.LIFT_CODES.any { code -> Regex("(?<![0-9])-?$code(?![0-9])").containsMatchIn(reason) })
+/** Robot moved this far since the last lost camera image: the image came back, the count starts again. */
+private const val CAMERA_PROGRESS_M = 0.5
 /** Drives stopped by a lift tried again, per element, and the longest wait for the robot back on its wheels before each. */
 private const val LIFT_RETRIES = 3
 private const val LIFT_WAIT_MS = 60_000L
