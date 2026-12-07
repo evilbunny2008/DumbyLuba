@@ -37,8 +37,8 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
         /** Move to a point ([PointPlanner]); [offMap] lets the start or the destination lie beyond the mapped zones. */
         fun pointPlan(map: RobotMap, start: Point, target: Point, obstacles: List<LocalObstacle>,
                       offMap: Boolean = false, base: MapBase? = null, charging: Boolean = false,
-                      accesses: List<List<Point>> = emptyList()): MapNavPlan =
-            PointPlanner.plan(map, start, target, obstacles, offMap, base, charging, accesses)
+                      accesses: List<List<Point>> = emptyList(), direct: Boolean = false): MapNavPlan =
+            PointPlanner.plan(map, start, target, obstacles, offMap, base, charging, accesses, direct)
         /**
          * Tracking tolerance required from detours computed during a mission: the chassis footprint stays this far from
          * the physical outline. The tracking (Fold or gateway) checks the footprint projected 25 cm or more ahead of the

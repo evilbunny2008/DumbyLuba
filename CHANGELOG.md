@@ -3315,3 +3315,30 @@ Version 1.40.3: the move to a zone deleted first plans again.
   the outline is now approached from 0.4 m and 0.25 m inside a zone (outside a no-go zone), square to the outline or
   along the bisector at a corner (`MapSyncPlanner.approaches`). A move refused with the zone being created left out
   is planned again with it counted as ground (`map_sync_approach_refused` `zoneLeftOut`). Pilot only.
+Version 1.40.4: the map sync drives within the existing zones where it can, otherwise straight to the start.
+- User: the sync should drive within existing areas if possible, otherwise go direct. 2026-12-08: the zone being
+  recorded had lost its recorded passage when the robot deleted its old copy, and lay 6 m from the robot. Every move to
+  its start was refused: "No safe path to this point" through the zones, and "The section beyond the map passes too
+  close to a no-go zone or an obstacle" for the single straight section allowed beyond them. The move to the start of
+  an outline now falls back, when the usual planning refuses it, to the cheapest way on a grid. A metre beyond the
+  zones costs twice a metre inside them; no-go zones and saved obstacles are kept out with the chassis margin. Its
+  corridor joins the planner's surface like a section beyond the map, shown dotted with the usual warning, at most
+  30 m beyond the zones (`PointPlanner.plan` `direct`, also used by the replanning after a contact). Other moves are
+  unchanged. Pilot only.
+Version 1.40.5: a start the planning refuses is moved along the outline.
+- User: the sync still failed. 2026-12-08: the start chosen lay in a narrow tip of the outline, overlapping a
+  neighbouring zone. None of its approach points left room for the chassis, so every move to it was refused before the
+  robot moved, the direct way included ("The section beyond the map passes too close to a no-go zone or an
+  obstacle"). Only refusals of the robot itself (no turn, no translation, no path) moved the start elsewhere. A move
+  refused by the planning now does too, and costs no driving, so up to 8 other starts are tried, each at least 1.5 m
+  from those already tried (`MapSyncRunner.PLAN_REFUSED`, `PLANNED_STARTS`). Pilot only.
+Version 1.40.6: an outline that leaves the safe area backs along itself and carries on.
+- User: instead of failing, the robot should retrace back to where it should be and carry on syncing. 2026-12-08:
+  10.7 m into a mower-placed edge, the robot drifted up to 17 cm outside it, heading 23° off the outline, and the
+  footprint check stopped it ("Robot footprint outside the safe area"). The recording was abandoned. On that stop,
+  and on the centre and corridor checks, the robot now backs straight to the outline 0.5 m behind where it had got to.
+  It stays in its recording state: no manual-mode keep-alive, which would end the recording
+  (`SafetyTestRunner.reverseStraight` `recording`). The back-off is refused when that point is not within 60° of
+  straight behind the robot. The rest of the outline is then driven from there, 3 times per outline at most
+  (`MapSyncRunner` `map_sync_back_along`, `MapSyncPort.backTo`). A back-off that fails abandons the recording as
+  before, with its reason. Pilot only.

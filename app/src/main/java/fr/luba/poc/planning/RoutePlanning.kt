@@ -121,8 +121,8 @@ object RoutePlanning {
     /** Move to a point; [offMap]: start or destination allowed beyond the mapped zones (supervised move only);
      * [base]/[charging]: exit from the station first ([fr.luba.poc.simulation.BaseDeparture]). */
     fun point(map: RobotMap,start: Point,target: Point,obstacles: List<LocalObstacle>,offMap: Boolean = false,
-              base: MapBase? = null,charging: Boolean = false,accesses: List<List<Point>> = emptyList()) =
-        TrajectoryPlanner.pointPlan(map,start,target,obstacles,offMap,base,charging,accesses)
+              base: MapBase? = null,charging: Boolean = false,accesses: List<List<Point>> = emptyList(),direct: Boolean = false) =
+        TrajectoryPlanner.pointPlan(map,start,target,obstacles,offMap,base,charging,accesses,direct)
 
     /** Same navigation and same envelope validation for all local missions.
      * Reserves stay explicit: the supervised move keeps its 0.95 m margin,

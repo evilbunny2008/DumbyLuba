@@ -868,6 +868,19 @@ object MapSyncPlanner {
      * segment not far behind [doneM] (a closed loop ends where it starts), then the following points. Null when the
      * robot is more than [RESUME_OFF_LINE_M] from that segment.
      */
+    /** Point [backM] behind [doneM] along [trace] (its start at most); null for a trace of fewer than 2 points. */
+    fun behind(trace: List<Point>, doneM: Double, backM: Double): Point? {
+        if (trace.size < 2) return null
+        val at = (doneM - backM).coerceAtLeast(0.0)
+        var start = 0.0
+        for ((a, b) in trace.zipWithNext()) {
+            val len = a.distance(b)
+            if (start + len >= at && len > 1e-9) { val f = (at - start) / len; return Point(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f) }
+            start += len
+        }
+        return trace.last()
+    }
+
     fun remaining(trace: List<Point>, here: Point, doneM: Double): List<Point>? {
         if (trace.size < 2) return null
         var start = 0.0

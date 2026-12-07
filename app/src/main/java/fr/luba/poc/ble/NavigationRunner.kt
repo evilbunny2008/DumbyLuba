@@ -261,7 +261,8 @@ internal class NavigationRunner(private val host: RobotBle) {
      * 18:35, user: the robot inside "Area C" was taken across its edge (the raised pavers) to reach the start.
      */
     internal fun startMapNavigation(requested: NavConfig, target: Point? = null, preset: MapNavPlan? = null, unrecorded: Long? = null,
-                                    within: List<Point>? = null) {
+                                    within: List<Point>? = null, direct: Boolean = false) {
+        navDirect = direct
         lastRefusal = null
         // Blades stopped (move to a point, bypass, border positioning, map sync, navigation test): no height chosen, the
         // deck stays at the reported height instead of `NavConfig`'s 60 mm ([HoldHeight], DumbyLuba#2). Cutting test: its height.
@@ -312,7 +313,7 @@ internal class NavigationRunner(private val host: RobotBle) {
                     unrecorded != null -> navMap.copy(shapes = navMap.shapes.filterNot { it.id == unrecorded })
                     else -> navMap
                 }, here, target, state.value.obstacles,
-                    offMap = config.pointDestination, base = navBase, charging = charging, accesses = navAccesses)
+                    offMap = config.pointDestination, base = navBase, charging = charging, accesses = navAccesses, direct = direct)
             navPlanObstacles = state.value.obstacles.toSet()
             navStarted = SystemClock.elapsedRealtime()
             navTestId = UUID.randomUUID().toString()
@@ -372,6 +373,8 @@ internal class NavigationRunner(private val host: RobotBle) {
 
     /** Base and manual accesses of the current move (planning and straight exit from the station). */
     private var navBase: MapBase? = null
+    /** Current move may go straight across unmapped ground when the zones give no way ([PointPlanner.plan] `direct`). */
+    private var navDirect = false
     private var navAccesses: List<List<Point>> = emptyList()
 
     /** Fresh state during a straight exit from the base: charging states accepted, as for routes. */
@@ -471,7 +474,7 @@ internal class NavigationRunner(private val host: RobotBle) {
                         if (course != null) ObstacleCoursePlanner.plan(state.value.robotMap, here, requireNotNull(navCourseFar), requireNotNull(navCourseHome),
                             state.value.obstacles, includeFar = plan.labels.drop(index).contains(ObstacleCourse.FAR_LABEL))
                         else RoutePlanning.point(state.value.robotMap, here, plan.points.last(), state.value.obstacles,
-                            offMap = config.pointDestination, base = navBase, charging = t.chargeState in setOf(1,2), accesses = navAccesses) }
+                            offMap = config.pointDestination, base = navBase, charging = t.chargeState in setOf(1,2), accesses = navAccesses, direct = navDirect) }
                         catch (e: Exception) { throw RobotBle.NavAbort(tr("$reason; no safe path from the position reached (${e.message})", "$reason ; aucun chemin sûr depuis la position atteinte (${e.message})")) }
                     navPlanObstacles = state.value.obstacles.toSet()
                     index = 1
@@ -521,7 +524,7 @@ internal class NavigationRunner(private val host: RobotBle) {
                         val options = withContext(Dispatchers.Default) {
                             ObstacleBypass.backOffCandidates(physical, here, contact.heading, trail).mapNotNull { q ->
                                 runCatching { q to RoutePlanning.point(state.value.robotMap, q, destination, obstacles,
-                                    offMap = config.pointDestination, base = navBase, accesses = navAccesses) }.getOrNull()
+                                    offMap = config.pointDestination, base = navBase, accesses = navAccesses, direct = navDirect) }.getOrNull()
                             }
                         }
                         val (back, next) = options.firstOrNull { (q, p) -> p.routes?.supportsPivot(q) == true } ?: options.firstOrNull()

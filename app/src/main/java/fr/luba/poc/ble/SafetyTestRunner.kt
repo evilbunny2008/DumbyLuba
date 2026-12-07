@@ -418,7 +418,9 @@ internal class SafetyTestRunner(private val host: RobotBle) {
      */
     internal suspend fun reverseStraight(from: Point, target: Point, heading: Double, physical: TrajectoryPlanner, heightMm: Int, prefix: String,
                                         recovering: Boolean = false, afterContact: Boolean = false,
-                                        degreesPerUnit: Double = DeadReckoning.DEFAULT_DEGREES_PER_UNIT) {
+                                        degreesPerUnit: Double = DeadReckoning.DEFAULT_DEGREES_PER_UNIT, recording: Boolean = false) {
+        // [recording]: the robot records a map element (map sync) and must stay in that state: no manual-mode keep-alive,
+        // which would end the recording, and its recording state accepted instead of READY / manual.
         val length = from.distance(target)
         if (length < 0.05) return
         val ux = (target.x-from.x)/length; val uy = (target.y-from.y)/length
@@ -436,7 +438,8 @@ internal class SafetyTestRunner(private val host: RobotBle) {
                 NavSafety.automaticPositionFailure(now-positionPrevious,live.x,live.y)?.let { error(it) }
                 NavSafety.tickFailure(now-devicePrevious,live.battery,host.guardSensors(live.sensorStatus),false,RouteRecharge.RESERVE_PERCENT)?.let { error(it) }
                 // Right after a contact, the collision lock (25) does not prevent moving away from the object ([CollisionLatch]).
-                check(CollisionLatch.reverseAllowed(live.robotState,live.selfCheck,afterContact)) { tr("Protection / robot state changed during the back-off", "Protection / état robot changé pendant le recul") }
+                check(if (recording) live.robotState in NavConfig.DRAW_STATES && SelfCheck.nominal(live.selfCheck)
+                    else CollisionLatch.reverseAllowed(live.robotState,live.selfCheck,afterContact)) { tr("Protection / robot state changed during the back-off", "Protection / état robot changé pendant le recul") }
                 check(((requireNotNull(live.sensorStatus) shr 9) and 7) == 0) { tr("Blades active during the back-off", "Lames actives pendant le recul") }
                 val position = Point(requireNotNull(live.x),requireNotNull(live.y))
                 val along = (position.x-from.x)*ux + (position.y-from.y)*uy
@@ -457,7 +460,7 @@ internal class SafetyTestRunner(private val host: RobotBle) {
                 if (pivotWanted) {
                     if (!pivoting) { pivotSince = now; pivots++ }
                     motionProgress.reset()
-                    if (now >= keepalive) { host.send(commands.manualMow(1,0,heightMm),"${prefix}_BACKOFF_BUMPER_OFF",periodic=true); keepalive = now+500 }
+                    if (!recording && now >= keepalive) { host.send(commands.manualMow(1,0,heightMm),"${prefix}_BACKOFF_BUMPER_OFF",periodic=true); keepalive = now+500 }
                     if (now >= queryAt) { host.send(commands.errorQuery(),"${prefix}_BACKOFF_ERRORS",periodic=true); queryAt = now+500 }
                     host.send(commands.movement(0,BackOffSteering.pivotAngular(headingError,degreesPerUnit)),"${prefix}_BACKOFF_PIVOT")
                     delay(200.milliseconds)
@@ -479,7 +482,7 @@ internal class SafetyTestRunner(private val host: RobotBle) {
                 }
                 // Keep-alive and error reads are not stacked: through the gateway (≈ 430 ms per write on 10-14 at
                 // 14:35), they piled up beyond 4 in the queue and the back-off stopped with "BLE interrupted".
-                if (now >= keepalive) { host.send(commands.manualMow(1,0,heightMm),"${prefix}_BACKOFF_BUMPER_OFF",periodic=true); keepalive = now+500 }
+                if (!recording && now >= keepalive) { host.send(commands.manualMow(1,0,heightMm),"${prefix}_BACKOFF_BUMPER_OFF",periodic=true); keepalive = now+500 }
                 if (now >= queryAt) { host.send(commands.errorQuery(),"${prefix}_BACKOFF_ERRORS",periodic=true); queryAt = now+500 }
                 host.send(commands.movement(-BACK_OFF_LINEAR,0),"${prefix}_BACKOFF")
                 delay(200.milliseconds)

@@ -2241,7 +2241,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             // counted as ground. 2026-12-08: a zone deleted first then recorded again, kept on the phone, lay 6 m
             // from the robot; without it every approach crossed unmapped ground past a no-go zone, refused.
             for (left in listOf(unrecorded, null).distinct()) for (target in targets) {
-                val reason = drive(null) { navigation.startMapNavigation(config(null), target, unrecorded = left, within = within) } ?: return null
+                // Zone counted as ground: through the zones where possible, otherwise straight across unmapped ground.
+                val reason = drive(null) { navigation.startMapNavigation(config(null), target, unrecorded = left, within = within, direct = left == null) } ?: return null
                 // Interrupted after it started: no other attempt. Refused before moving: next point.
                 if (started) return reason
                 event("map_sync_approach_refused", reason, mapOf("x" to target.x, "y" to target.y, "zoneLeftOut" to (left != null)))
@@ -2371,6 +2372,24 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 delay(250.milliseconds)
             }
             return false
+        }
+
+        override suspend fun backTo(target: Point): String? {
+            val here = robotPosition() ?: return tr("robot position unknown", "position du robot inconnue")
+            val heading = robotHeading() ?: return tr("robot heading unknown", "cap du robot inconnu")
+            // Straight back only: the outline behind must lie behind the robot (no turn while recording).
+            val bearing = Math.toDegrees(kotlin.math.atan2(target.y - here.y, target.x - here.x))
+            val off = abs(((bearing - heading - 180.0) % 360.0 + 540.0) % 360.0 - 180.0)
+            if (off > BACK_ALONG_MAX_DEGREES) return tr("the outline driven is not behind the robot (%.0f°)", "le contour parcouru n'est pas derrière le robot (%.0f°)").format(off)
+            val ui = state.value
+            val physical = try { fr.luba.poc.planning.RoutePlanning.physical(syncPlanningMap(ui.robotMap), emptyList()) }
+                catch (e: IllegalArgumentException) { return e.message ?: e.javaClass.simpleName }
+            event("map_sync_back_off", tr("Outline left the safe area: backing along it, still recording", "Contour sorti de la surface sûre : recul le long du contour, enregistrement maintenu"),
+                mapOf("x" to here.x, "y" to here.y, "heading" to heading, "toX" to target.x, "toY" to target.y, "meters" to here.distance(target)))
+            return try {
+                safetyTests.reverseStraight(here, target, heading, physical, ui.telemetry.bladeHeightMm ?: 60, "MAP_SYNC", recovering = true, recording = true)
+                null
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { e.message ?: e.javaClass.simpleName }
         }
 
         override suspend fun awaitLevel(timeoutMs: Long, recording: Boolean): Boolean {
@@ -2585,5 +2604,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 
 /** Wait for the robot to come back after the gateway restarted its link ([GatewayLink.relink]). */
 private const val RELINK_TIMEOUT_MS = 45_000L
+/** Map sync back-off along the outline: the point behind the robot within this many degrees of straight back. */
+private const val BACK_ALONG_MAX_DEGREES = 60.0
 /** Wait for the link to drop after the request. */
 private const val RELINK_DROP_MS = 6_000L

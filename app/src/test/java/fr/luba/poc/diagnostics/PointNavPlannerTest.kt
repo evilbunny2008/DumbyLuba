@@ -115,6 +115,28 @@ class PointNavPlannerTest {
         assertTrue(plan.offMap.isEmpty())
         assertEquals(0.0,plan.offMapMeters,1e-9)
     }
+    /**
+     * 2026-12-08, map sync: a zone with no recorded passage to it, a no-go zone on the straight way there. Refused by the
+     * usual planning; `direct` goes through the zones where it can, then across the gap round the no-go zone.
+     */
+    @Test fun directMoveCrossesUnmappedGroundRoundANoGoZone() {
+        val far=MapShape(50,0,rect(26.0,0.0,10.0,20.0))
+        val bed=rect(21.0,9.0,1.5,2.0)
+        val m=RobotMap(map(bed).shapes+far,true,"BLE")
+        val start=Point(3.0,10.0); val target=Point(30.0,10.0)
+        assertThrows(IllegalArgumentException::class.java) { TrajectoryPlanner.pointPlan(m,start,target,emptyList(),offMap=true) }
+        val plan=TrajectoryPlanner.pointPlan(m,start,target,emptyList(),offMap=true,direct=true)
+        assertEquals(start,plan.points.first()); assertEquals(target,plan.points.last())
+        requireNotNull(plan.routes).requirePath(plan.points)
+        val margin=RobotEnvelope.active.halfWidthM
+        plan.points.zipWithNext().forEach { (a,b) -> (0..20).map { i -> Point(a.x+(b.x-a.x)*i/20,a.y+(b.y-a.y)*i/20) }
+            .forEach { q -> assertFalse("$q in the bed",q.x in 21.0-margin..22.5+margin && q.y in 9.0-margin..11.0+margin) } }
+        assertTrue("${plan.offMapMeters}",plan.offMapMeters in 6.0..10.0)
+        assertTrue("${plan.meters}",plan.meters<start.distance(target)+4.0)
+        // Destination inside the no-go zone: still refused.
+        assertThrows(IllegalArgumentException::class.java) { TrajectoryPlanner.pointPlan(m,start,Point(21.5,10.0),emptyList(),offMap=true,direct=true) }
+    }
+
     @Test fun sectionBeyondTheMapKeepsAwayFromNoGoZonesAndObstaclesAndStaysShort() {
         val start=Point(3.0,10.0)
         // No-go zone outside the zones, on the straight section.

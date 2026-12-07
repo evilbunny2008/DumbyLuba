@@ -83,6 +83,11 @@ interface MapSyncPort {
      * still with its position known, and still in its recording state when [recording].
      */
     suspend fun awaitLevel(timeoutMs: Long, recording: Boolean): Boolean = false
+    /**
+     * Backs the robot straight to [target], on the outline already driven behind it, while it keeps recording; null once
+     * there, otherwise why not (no back-off: the recording is abandoned as before).
+     */
+    suspend fun backTo(target: Point): String? = tr("back-off not available", "recul non disponible")
     suspend fun deleteElement(kind: SyncKind, hash: Long): String?
     /** Reads the Mammotion map from the robot again; null if the reading failed. */
     suspend fun readMap(): RobotMap?
@@ -545,11 +550,14 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             }
             val tried = mutableListOf(trace.first())
             val startOk = if (item.previous != null && item.kind == SyncKind.ZONE) MapSyncPlanner.insideTaskArea(before, item.kind) else inside
-            while (reason != null && tried.size <= OTHER_STARTS && STUCK.any { it in reason!! }) {
+            // Refused by the planning before any movement: cheap to try, more starts (2026-12-08: the start chosen lay in
+            // a narrow tip of the outline where no approach point left room for the chassis; every move refused).
+            fun budget(r: String) = if (PLAN_REFUSED.any { it in r }) PLANNED_STARTS else OTHER_STARTS
+            while (reason != null && tried.size <= budget(reason!!) && (STUCK + PLAN_REFUSED).any { it in reason!! }) {
                 val other = MapSyncPlanner.otherStart(item.trace, item.kind.closed, port.robotPosition(), port.robotHeading(), startOk, tried) ?: break
                 port.log("map_sync_other_start", tr("Start moved along the outline after: $reason", "Départ déplacé le long du contour après : $reason"),
                     mapOf("x" to other.first().x, "y" to other.first().y, "attempt" to tried.size, "reason" to reason))
-                mutable.update { it.copy(message = tr("Trying another start on the outline (${tried.size}/$OTHER_STARTS)", "Essai d'un autre départ sur le contour (${tried.size}/$OTHER_STARTS)")) }
+                mutable.update { it.copy(message = tr("Trying another start on the outline (${tried.size}/${budget(reason!!)})", "Essai d'un autre départ sur le contour (${tried.size}/${budget(reason!!)})")) }
                 tried += other.first(); trace = other
                 reason = pausable { retryRefusedTurn { port.driveTo(MapSyncPlanner.approaches(trace, item.kind, item.outline), unrecorded(item), within(item)) } }
             }
@@ -678,7 +686,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
 
     private suspend fun traceRecordedOnce(item: SyncItem, trace: List<Point>): String? {
         val total = MapSyncPlanner.length(trace)
-        var rest = trace; var doneM = 0.0; var resumes = 0
+        var rest = trace; var doneM = 0.0; var resumes = 0; var backs = 0
         while (true) {
             val restM = MapSyncPlanner.length(rest)
             var reached = 0.0
@@ -699,6 +707,26 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 doneM = total - MapSyncPlanner.length(left)
                 rest = left
                 port.log("map_sync_resume", tr("Outline resumed after the stop", "Contour repris après l'arrêt"),
+                    mapOf("x" to here.x, "y" to here.y, "leftM" to MapSyncPlanner.length(left)))
+                continue
+            }
+            // Left the safe area beside the outline: backed straight along the outline already driven, still recording,
+            // then driven on from there. 2026-12-08, user: the robot strayed 17 cm off a mower-placed edge and the whole
+            // outline was abandoned; it should retrace back to where it should be and carry on.
+            if (OUTSIDE.any { it in reason } && backs < MAX_BACKS) {
+                val drivenM = reached * restM
+                val target = MapSyncPlanner.behind(rest, drivenM, BACK_ALONG_M) ?: return reason
+                backs++
+                port.log("map_sync_back_along", tr("Outline left the safe area: backing along it ($backs/$MAX_BACKS)", "Contour sorti de la surface sûre : recul le long du contour ($backs/$MAX_BACKS)"),
+                    mapOf("reason" to reason, "attempt" to backs, "x" to target.x, "y" to target.y))
+                mutable.update { it.copy(message = tr("Off the outline: backing along it ($backs/$MAX_BACKS)", "Hors du contour : recul le long de celui-ci ($backs/$MAX_BACKS)")) }
+                port.backTo(target)?.let { return "$reason; ${tr("back-off", "recul")}: $it" }
+                mutable.update { it.copy(message = it.phase.label) }
+                val here = port.robotPosition() ?: return reason
+                val left = MapSyncPlanner.remaining(rest, here, (drivenM - BACK_ALONG_M).coerceAtLeast(0.0)) ?: return reason
+                doneM = total - MapSyncPlanner.length(left)
+                rest = left
+                port.log("map_sync_resume", tr("Outline resumed after backing along it", "Contour repris après le recul"),
                     mapOf("x" to here.x, "y" to here.y, "leftM" to MapSyncPlanner.length(left)))
                 continue
             }
@@ -781,6 +809,9 @@ private val NO_TRANSLATION = listOf("no translation for", "aucune translation de
 private val IGNORED = listOf(TURN_REFUSED, "Turn blocked", "Rotation bloquée", "no translation for", "aucune translation depuis")
 /** Other starts on the outline tried after the move to the start failed for one of [STUCK]. */
 private const val OTHER_STARTS = 2
+/** Move to the start refused by the planning before any movement (both languages), and the other starts tried then. */
+private val PLAN_REFUSED = listOf("Navigation refused", "Navigation refusée")
+private const val PLANNED_STARTS = 8
 /** Failures of the move to the start worth another start: refused or blocked turn, no translation, no path (both languages). */
 private val STUCK = listOf(TURN_REFUSED, "Turn blocked", "Rotation bloquée", "no translation for", "aucune translation depuis",
     "No safe path to this point", "Aucun chemin sûr jusqu")
@@ -796,6 +827,13 @@ private val LIFTED = listOf("Lift reported by the robot", "Soulèvement signalé
 /** Drives stopped by a lift tried again, per element, and the longest wait for the robot back on its wheels before each. */
 private const val LIFT_RETRIES = 3
 private const val LIFT_WAIT_MS = 60_000L
+/** Stops for leaving the safe area beside the outline (pilot and gateway checks, both languages). */
+private val OUTSIDE = listOf("Robot footprint outside the safe area", "Emprise du robot hors de la surface sûre",
+    "Robot outside the navigable area", "Robot hors de la surface navigable",
+    "Robot envelope outside the safe corridor", "Enveloppe robot hors du couloir sûr")
+/** Back-offs along the outline per outline, and how far back along the outline each one goes. */
+private const val MAX_BACKS = 3
+private const val BACK_ALONG_M = 0.5
 /** Link failures resumed in one outline before it is abandoned. */
 private const val MAX_RESUMES = 10
 /** Wait for the link (automatic reconnection about 8 s in the field) with the robot still recording. */

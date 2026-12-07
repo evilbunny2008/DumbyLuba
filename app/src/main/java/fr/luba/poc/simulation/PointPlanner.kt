@@ -11,6 +11,7 @@ import fr.luba.poc.planning.RoutePlanning
 import fr.luba.poc.protocol.OffMapLatch
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import org.locationtech.jts.geom.Coordinate
 import org.locationtech.jts.geom.Geometry as Area
@@ -49,7 +50,101 @@ object PointPlanner {
      * point ([BaseDeparture], [MapNavPlan.departure]) and the path starts there. Routes never cross the base safety zone.
      */
     fun plan(map: RobotMap, robot: Point, target: Point, obstacles: List<LocalObstacle>, offMap: Boolean = false,
-             base: MapBase? = null, charging: Boolean = false, accesses: List<List<Point>> = emptyList()): MapNavPlan {
+             base: MapBase? = null, charging: Boolean = false, accesses: List<List<Point>> = emptyList(), direct: Boolean = false): MapNavPlan {
+        if (!direct) return mapped(map, robot, target, obstacles, offMap, base, charging, accesses)
+        return try { mapped(map, robot, target, obstacles, true, base, charging, accesses) }
+            catch (e: IllegalArgumentException) { direct(map, robot, target, obstacles, base, charging, accesses, e) }
+            catch (e: IllegalStateException) { direct(map, robot, target, obstacles, base, charging, accesses, e) }
+    }
+
+    /** Cost of a metre beyond the mapped surface against one inside it ([direct]): the zones are kept unless twice as long. */
+    const val DIRECT_OFF_MAP_COST = 2.0
+    /** Grid of the [direct] search, and how far around the robot and the destination it looks. */
+    private const val DIRECT_CELL_M = 0.2
+    private const val DIRECT_SEARCH_M = 6.0
+    private const val DIRECT_MAX_CELLS = 600_000
+    /** Cells this close to the robot or the destination stay usable even beside an exclusion (the robot stands there). */
+    private const val DIRECT_FREE_ENDS_M = 0.4
+
+    /**
+     * Move refused over the mapped zones ([cause]): through the zones where possible, otherwise straight across the
+     * unmapped ground, bending only round the no-go zones and saved obstacles (2026-12-08, user, for the map sync: the
+     * zone being recorded lay 6 m from the robot with no recorded passage to it; "drive within existing areas if
+     * possible, otherwise go direct"). Shortest way on a grid where a metre beyond the zones costs
+     * [DIRECT_OFF_MAP_COST]; its corridor of ±[OFF_MAP_CORRIDOR_M] joins the planner's surface like a section beyond the
+     * map. [cause] is thrown again when there is no such way either.
+     */
+    private fun direct(map: RobotMap, robot: Point, target: Point, obstacles: List<LocalObstacle>, base: MapBase?, charging: Boolean,
+                       accesses: List<List<Point>>, cause: Exception): MapNavPlan {
+        if (!listOf(robot.x, robot.y, target.x, target.y).all { it.isFinite() } || robot.distance(target) <= MapNavFollower.ARRIVAL_M ||
+            BaseDeparture.inSafetyZone(base, target)) throw cause
+        val departure = BaseDeparture.required(base, robot, charging)
+        val start = departure?.approach ?: robot
+        val dock = base?.takeIf { it.entryHeadingDegrees != null }
+        val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
+        val passages = map.shapes.filter { it.kind == ShapeKind.PASSAGE && it.points.size >= 2 }
+        val margin = RobotEnvelope.active.halfWidthM + 0.05
+        val holes = holes(map, obstacles)
+        val surface: Area = if (zones.isEmpty()) factory.createPolygon() else try {
+            RoutePlanning.navigation(map.copy(shapes = zones + passages), margin, holes, accesses, base = dock, recordedBoundary = true).navigableSurface
+        } catch (e: IllegalArgumentException) { factory.createPolygon() }
+        val blocked: Area = UnaryUnionOp.union(holes.map { polygon(it).let { a -> if (a.isValid) a else a.buffer(0.0) }.buffer(margin) })
+            ?: factory.createPolygon()
+        val path = gridPath(start, target, surface, blocked) ?: throw cause
+        val offM = offMapSections(surface, path).sumOf { length(it) }
+        if (offM > MAX_OFF_MAP_M) throw cause
+        val corridor = MapShape(-2000L, 0, corridor(path), tr("Beyond the map", "Hors carte"))
+        return try {
+            val routes = RoutePlanning.navigation(map.copy(shapes = zones + corridor + passages), margin, holes, accesses, base = dock, recordedBoundary = true)
+            if (!routes.safe(start, start) || !routes.safe(target, target)) throw cause
+            build(zones + corridor, passages, holes, margin, routes, start, target, surface).copy(departure = departure)
+        } catch (e: IllegalArgumentException) { throw cause } catch (e: IllegalStateException) { throw cause }
+    }
+
+    /** [direct]'s way from [a] to [b]: cheapest on a grid outside [blocked], a metre beyond [surface] costing more; simplified. */
+    private fun gridPath(a: Point, b: Point, surface: Area, blocked: Area): List<Point>? {
+        val x0 = minOf(a.x, b.x) - DIRECT_SEARCH_M; val y0 = minOf(a.y, b.y) - DIRECT_SEARCH_M
+        val nx = ((kotlin.math.abs(a.x - b.x) + 2 * DIRECT_SEARCH_M) / DIRECT_CELL_M).toInt() + 1
+        val ny = ((kotlin.math.abs(a.y - b.y) + 2 * DIRECT_SEARCH_M) / DIRECT_CELL_M).toInt() + 1
+        if (nx.toLong() * ny > DIRECT_MAX_CELLS) return null
+        val inSurface = org.locationtech.jts.algorithm.locate.IndexedPointInAreaLocator(surface)
+        val inBlocked = org.locationtech.jts.algorithm.locate.IndexedPointInAreaLocator(blocked)
+        fun at(k: Int) = Point(x0 + (k % nx) * DIRECT_CELL_M, y0 + (k / nx) * DIRECT_CELL_M)
+        fun cell(p: Point) = (((p.y - y0) / DIRECT_CELL_M).roundToInt()) * nx + ((p.x - x0) / DIRECT_CELL_M).roundToInt()
+        val outside = org.locationtech.jts.geom.Location.EXTERIOR
+        val free = BooleanArray(nx * ny) { k -> val p = at(k)
+            p.distance(a) <= DIRECT_FREE_ENDS_M || p.distance(b) <= DIRECT_FREE_ENDS_M || inBlocked.locate(Coordinate(p.x, p.y)) == outside }
+        val mapped = BooleanArray(nx * ny) { k -> val p = at(k); inSurface.locate(Coordinate(p.x, p.y)) != outside }
+        val cost = DoubleArray(nx * ny) { Double.POSITIVE_INFINITY }
+        val previous = IntArray(nx * ny) { -1 }
+        val from = cell(a); val to = cell(b)
+        if (from !in free.indices || to !in free.indices) return null
+        val queue = java.util.PriorityQueue<Pair<Double, Int>>(compareBy { it.first })
+        cost[from] = 0.0; queue.add(0.0 to from)
+        while (queue.isNotEmpty()) {
+            val (c, k) = queue.remove()
+            if (c > cost[k]) continue
+            if (k == to) break
+            val i = k % nx; val j = k / nx
+            for (di in -1..1) for (dj in -1..1) {
+                if (di == 0 && dj == 0) continue
+                val ii = i + di; val jj = j + dj
+                if (ii !in 0 until nx || jj !in 0 until ny) continue
+                val n = jj * nx + ii
+                if (!free[n]) continue
+                val step = c + DIRECT_CELL_M * hypot(di.toDouble(), dj.toDouble()) * (if (mapped[k] && mapped[n]) 1.0 else DIRECT_OFF_MAP_COST)
+                if (step < cost[n]) { cost[n] = step; previous[n] = k; queue.add(step to n) }
+            }
+        }
+        if (cost[to].isInfinite()) return null
+        val cells = generateSequence(to) { previous[it].takeIf { p -> p >= 0 } }.map(::at).toList().reversed()
+        val raw = listOf(a) + cells.drop(1).dropLast(1) + b
+        val simple = org.locationtech.jts.simplify.DouglasPeuckerSimplifier.simplify(line(raw), DIRECT_CELL_M / 2)
+        return simple.coordinates.map { Point(it.x, it.y) }
+    }
+
+    private fun mapped(map: RobotMap, robot: Point, target: Point, obstacles: List<LocalObstacle>, offMap: Boolean,
+             base: MapBase?, charging: Boolean, accesses: List<List<Point>>): MapNavPlan {
         require(map.complete && !map.source.contains("DÉMONSTRATION", true)) { tr("A complete real map is required", "Carte réelle complète obligatoire") }
         requireInterpretedLines(map)
         require(listOf(robot.x, robot.y, target.x, target.y).all { it.isFinite() }) { tr("Invalid position", "Position invalide") }

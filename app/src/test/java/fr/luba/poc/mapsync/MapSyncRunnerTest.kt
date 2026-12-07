@@ -81,6 +81,7 @@ class MapSyncRunnerTest {
         override suspend fun driveTo(targets: List<Point>, unrecorded: Long?, within: List<Point>?): String? {
             lastUnrecorded = unrecorded; lastWithin = within
             driveTargets += targets.last()
+            if (planRefusals > 0) { planRefusals--; calls += "drive"; return "Navigation refused: The section beyond the map passes too close to a no-go zone or an obstacle" }
             if (blockedTurns > 0) { blockedTurns--; calls += "drive"; return "Turn blocked: no rotation in 3 tries of 3 s spinning on the spot (edge 1)" }
             if (wheelStalls > 0) { wheelStalls--; calls += "drive"; return "Lift or blockage detected: Wheels commanded without progress: 0 cm traveled for 25 cm expected in 3.0 s — robot lifted or stuck" }
             if (stalledMoves > 0) { stalledMoves--; calls += "drive"; return "Presumed blockage: no translation for 3 s, bumper contact not confirmed" }
@@ -89,6 +90,8 @@ class MapSyncRunnerTest {
             if (turnRefusals > 0) { turnRefusals--; return "Robot error -2804 · The robot control is delayed due to poor Bluetooth connection" }
             position = arrive?.invoke(targets) ?: targets.first(); return null
         }
+        /** Moves to the start refused by the planning, before any movement, before one is accepted. */
+        var planRefusals = 0
         /** Where a move stops, from its targets (default: the first one, reached exactly). */
         var arrive: ((List<Point>) -> Point)? = null
         override fun firstDrivable(paths: List<List<Point>>): Int? = if (paths.isEmpty()) null else 0
@@ -108,6 +111,12 @@ class MapSyncRunnerTest {
                 pauseOnTrace = null; pause(); val half = trace.take(trace.size / 2 + 1)
                 lastTrace = lastTrace + half; position = half.last(); return "Sync paused"
             }
+            if (strays > 0) {
+                // Off the safe area half-way: the robot stops beside the outline, still recording.
+                strays--; val half = trace.take(trace.size / 2 + 1)
+                lastTrace = lastTrace + half; position = Point(half.last().x + 0.17, half.last().y)
+                return "Robot footprint outside the safe area (map limit or no-go zone)"
+            }
             if (lifts > 0) {
                 // Brief lift half-way: the robot stops on the outline, still recording.
                 lifts--; val half = trace.take(trace.size / 2 + 1)
@@ -124,6 +133,10 @@ class MapSyncRunnerTest {
         }
         /** Called once half-way through a trace drive (the user's pause), which then stops there. */
         var pauseOnTrace: (() -> Unit)? = null
+        /** Trace drives stopped half-way beside the outline (safe area left); [backRefusal]: why backing along it fails. */
+        var strays = 0
+        var backRefusal: String? = null
+        override suspend fun backTo(target: Point): String? { calls += "back"; backRefusal?.let { return it }; position = target; return null }
         /** Trace drives stopped half-way by a brief lift; [level]: the robot is back on its wheels afterwards. */
         var lifts = 0
         var level = true
@@ -225,6 +238,24 @@ class MapSyncRunnerTest {
         assertTrue(failed.message, failed.message.contains("no image"))
     }
 
+    /** 2026-12-08: off the safe area mid-outline: backed along the outline, still recording, then driven on; 3 times at most. */
+    @Test fun anOutlineLeavingTheSafeAreaBacksAlongItAndCarriesOn() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { strays = 1 }
+        val run = runToEnd(robot)
+        assertEquals(run.message, SyncPhase.DONE, run.phase)
+        assertEquals(listOf("trace", "back", "trace"), robot.calls.filter { it == "trace" || it == "back" })
+        assertEquals(1, robot.calls.count { it.startsWith("start:") })
+        assertFalse(robot.calls.contains("cancel"))
+        val refused = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { strays = 1; backRefusal = "Back-off blocked for 3 s" }
+        val failed = runToEnd(refused)
+        assertEquals(SyncPhase.FAILED, failed.phase)
+        assertTrue(failed.message, failed.message.contains("Back-off blocked"))
+        val again = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { strays = 4 }
+        assertEquals(SyncPhase.FAILED, runToEnd(again).phase)
+        assertEquals(3, again.calls.count { it == "back" })
+    }
+
     /** 2026-12-08: a brief lift (-2801) mid-outline is waited out and the rest driven, recorded once; still lifted: failed. */
     @Test fun aBriefLiftMidOutlineIsWaitedOutAndResumed() {
         val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
@@ -242,6 +273,20 @@ class MapSyncRunnerTest {
         val again = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { lifts = 4 }
         assertEquals(SyncPhase.FAILED, runToEnd(again).phase)
         assertEquals(4, again.calls.count { it == "trace" })
+    }
+
+    /** 2026-12-08: moves refused by the planning cost nothing: up to 8 other starts, each 1.5 m from those tried. */
+    @Test fun startsRefusedByThePlanningAreMovedAlongTheOutline() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { planRefusals = 5 }
+        val run = runToEnd(robot)
+        assertEquals(run.message, SyncPhase.DONE, run.phase)
+        assertEquals(6, robot.calls.count { it == "drive" })
+        val starts = robot.driveTargets.take(6)
+        assertTrue("$starts", starts.indices.all { i -> (0 until i).all { j -> starts[i].distance(starts[j]) >= 1.4 } })
+        val stubborn = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { planRefusals = 50 }
+        assertEquals(SyncPhase.FAILED, runToEnd(stubborn).phase)
+        assertEquals(9, stubborn.calls.count { it == "drive" })
     }
 
     /** 2026-12-05: a turn on the spot the robot refuses (-2804) is tried again, twice at most. */
