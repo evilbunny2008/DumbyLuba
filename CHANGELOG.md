@@ -3508,3 +3508,11 @@ Version 1.43.1: an old robot error no longer stops a new move.
   from its error history as the recording started.
 - A robot error dated before the current route or map navigation started is now logged (`robot_error_stale`) without
   stopping it. Manual control, mowing and tests still stop on every error.
+
+Version 1.43.2: a sync outline waits for a lost gateway link instead of failing.
+
+- User: an outline recording stopped on a link error; it should be retried before failing. The gateway's Wi-Fi went
+  silent for 2 s while the robot kept recording. The sync resumes an outline after a link failure, but a lost gateway
+  link was not counted as one, so the outline was abandoned at once and the robot's recording cancelled when the link
+  came back 3 s later.
+- A lost link is now counted: the sync waits up to 20 s for it and drives the rest of the outline (up to 10 times).

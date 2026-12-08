@@ -1052,6 +1052,9 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                         else tr("Gateway update: robot stopped, reconnecting when it is back", "Mise à jour de la passerelle : robot arrêté, reconnexion à son retour"))
                 } else if (!closing) {
                     unexpectedLoss = true
+                    // Counted like [fail]: the map sync waits for the link and resumes the outline only on a counted failure
+                    // (2026-12-09 10:34:50: gateway Wi-Fi silent 2 s, robot still recording, outline abandoned instead).
+                    linkFailureCount++
                     if (link is GatewayLink && GatewayLink.gatewayDisconnected(code)) alerts.alertGatewayLost(reason.replaceFirstChar { it.uppercase() })
                     alertLinkFault = alertMonitor.armed
                     alertCommunicationExpected = alertMonitor.armed
