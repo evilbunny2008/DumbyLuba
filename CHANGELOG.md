@@ -3374,3 +3374,18 @@ Version 1.40.11: the back-off along an outline follows the robot's own erase.
   since 1.40.7), then backed along the path it had recorded, the stray included. The back-off stopped on its 12 cm
   sideways limit ("Back-off deviation >12 cm (17 cm)"). While recording, that limit is now 40 cm
   (`RECORDING_BACK_LATERAL_M`). Other back-offs keep 12 cm. Pilot only.
+Version 1.40.12: map sync moves from inside an obstacle's reserve; the map read is retried after a restart.
+- User: the sync keeps refusing to go to the start, or fails on turn errors. 2026-12-08: the robot stood within the
+  tracking reserve of a saved obstacle. The first pivot of the move to the start was refused by the gateway before
+  any movement ("Local obstacle inside the robot envelope"), although the sync's plan allowed it. During a map sync,
+  a move now leaves out of the gateway's guard the saved obstacles whose reserve the robot already stands in
+  (`NavigationRunner.syncStandingIn`, `map_sync_obstacle_released`). The camera and the bumper still stop it.
+- After a restart of the robot (Service → Maintenance), the robot refused every request for its element list
+  ("result 1"), for minutes, and each sync failed at once with "The robot map could not be read". Such refusals were
+  never seen before the restart. The sync now reads the robot map up to 3 times, 10 s apart (`MapSyncRunner.readMap`,
+  `map_sync_read_retry`), which covers a brief refusal only. Pilot only.
+Version 1.40.13: a refused map read reopens the gateway's robot link.
+- User: the map read again once the gateway app was restarted. After the robot restart (1.40.12), the refusals
+  ("result 1") went on until the gateway's Bluetooth link to the robot was reopened. When a map sync's read fails,
+  the gateway now reopens that link (`restartRobotLink`, already used for refused turns) before reading again.
+  Pilot only.

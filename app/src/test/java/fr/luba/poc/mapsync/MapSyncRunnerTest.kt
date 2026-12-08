@@ -70,7 +70,7 @@ class MapSyncRunnerTest {
         /** Link restarts asked; [relinkCures]: the robot obeys again after one. */
         var relinks = 0
         var relinkCures = false
-        override suspend fun restartRobotLink(): String? { relinks++; if (relinkCures) { blockedTurns = 0; stalledMoves = 0 }; return null }
+        override suspend fun restartRobotLink(): String? { relinks++; refusedReads = false; if (relinkCures) { blockedTurns = 0; stalledMoves = 0 }; return null }
         /** Zone left out of the last move's planning. */
         var lastUnrecorded: Long? = null
         /** Outline the last move had to stay inside. */
@@ -185,7 +185,9 @@ class MapSyncRunnerTest {
             map = map.copy(shapes = map.shapes.filter { it.id !in gone })
             return null
         }
-        override suspend fun readMap(): RobotMap { calls += "read"; return map }
+        /** Map reads refused until the gateway's robot link is reopened. */
+        var refusedReads = false
+        override suspend fun readMap(): RobotMap? { calls += "read"; return if (refusedReads) null else map }
         override fun corrections() = corrections
         override fun saveCorrections(corrections: List<MapCorrection>): Boolean { calls += "save:${corrections.size}"; this.corrections = corrections; return true }
         override fun stopMotion(reason: String) { calls += "stop" }
@@ -197,7 +199,7 @@ class MapSyncRunnerTest {
     }
 
     private fun runToEnd(robot: FakeRobot, keys: Set<String>? = null): MapSyncRun = runBlocking {
-        val runner = MapSyncRunner(robot, this, turnRetryWaitMs = 10, cameraRetryWaitMs = 10)
+        val runner = MapSyncRunner(robot, this, turnRetryWaitMs = 10, cameraRetryWaitMs = 10, mapReadWaitMs = 10)
         val chosen = keys ?: robot.differences().map { it.key }.toSet()
         runner.start(chosen)
         withTimeout(5000) { while (runner.state.value.running) delay(5) }
@@ -303,6 +305,15 @@ class MapSyncRunnerTest {
         val stubborn = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { planRefusals = 50 }
         assertEquals(SyncPhase.FAILED, runToEnd(stubborn).phase)
         assertEquals(9, stubborn.calls.count { it == "drive" })
+    }
+
+    /** 2026-12-08: map reads refused after a robot restart, until the gateway's robot link was reopened. */
+    @Test fun aRefusedMapReadReopensTheGatewayLinkAndReadsAgain() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { refusedReads = true }
+        val run = runToEnd(robot)
+        assertEquals(run.message, SyncPhase.DONE, run.phase)
+        assertEquals(1, robot.relinks)
     }
 
     /** 2026-12-08: the camera image came back and the robot drove on: a later loss starts the count again. */

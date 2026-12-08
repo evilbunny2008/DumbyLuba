@@ -149,7 +149,7 @@ data class MapSyncRun(
  */
 class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineScope, private val now: () -> Long = System::currentTimeMillis,
                     private val turnRetryWaitMs: Long = TURN_RETRY_WAIT_MS, private val cameraRetryWaitMs: Long = CAMERA_RETRY_WAIT_MS,
-                    private val liftWaitMs: Long = LIFT_WAIT_MS) {
+                    private val liftWaitMs: Long = LIFT_WAIT_MS, private val mapReadWaitMs: Long = MAP_READ_WAIT_MS) {
     private val mutable = MutableStateFlow(MapSyncRun())
     val state: StateFlow<MapSyncRun> = mutable.asStateFlow()
     private var job: Job? = null
@@ -244,12 +244,12 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     private suspend fun remove(shape: MapShape, kind: SyncKind) {
         val title = MapSyncPlanner.title(shape)
         try {
-            val before = port.readMap() ?: run { fail(null, tr("The robot map could not be read", "La carte du robot n'a pas pu être lue")); return }
+            val before = readMap() ?: run { fail(null, tr("The robot map could not be read", "La carte du robot n'a pas pu être lue")); return }
             if (before.shapes.none { it.id == shape.id }) return finish(SyncPhase.DONE, tr("$title is no longer in the robot map", "$title n'est plus dans la carte du robot"))
             phase(SyncPhase.REMOVING, null)
             port.deleteElement(kind, shape.id)?.let { reason -> fail(null, tr("$title not deleted: $reason", "$title non supprimé : $reason")); return }
             phase(SyncPhase.VERIFYING, null)
-            val after = port.readMap() ?: run {
+            val after = readMap() ?: run {
                 fail(null, tr("The robot map could not be read after the deletion: check it in the Mammotion app",
                     "La carte du robot n'a pas pu être relue après la suppression : vérifiez-la dans l'app Mammotion")); return }
             if (after.shapes.any { it.id == shape.id }) {
@@ -290,7 +290,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 port.cancelRecording()
                 delay(LEFTOVER_CANCEL_WAIT_MS.milliseconds)
             }
-            var before = port.readMap() ?: run { fail(null, tr("The robot map could not be read", "La carte du robot n'a pas pu être lue")); return }
+            var before = readMap() ?: run { fail(null, tr("The robot map could not be read", "La carte du robot n'a pas pu être lue")); return }
             val all = port.differences()
             val chosen = all.filter { it.key in keys }
             val missing = keys - all.map { it.key }.toSet()
@@ -398,7 +398,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             fail(item.key, tr("The former zone was not deleted ($reason): its corrected outline is kept on the phone as a zone to create", "L'ancienne zone n'a pas été supprimée ($reason) : son contour corrigé est gardé sur le téléphone comme zone à créer"))
             return null
         }
-        val cleaned = port.readMap()
+        val cleaned = readMap()
         if (cleaned == null || cleaned.shapes.any { it.id == previous.id }) {
             fail(item.key, tr("The deletion of the former zone could not be checked: check it in the Mammotion app", "La suppression de l'ancienne zone n'a pas pu être vérifiée : vérifiez-la dans l'app Mammotion"))
             return null
@@ -500,6 +500,27 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         mutable.update { it.copy(message = it.phase.label) }
         if (!level) port.log("map_sync_lift_wait_over", tr("Robot not back on its wheels within ${liftWaitMs / 1000} s", "Robot pas de nouveau sur ses roues en ${liftWaitMs / 1000} s"))
         return level
+    }
+
+    /**
+     * The robot map, read up to [MAP_READ_TRIES] times [MAP_READ_WAIT_MS] apart, the gateway's robot link reopened after
+     * the first failure; null if every read failed. 2026-12-08:
+     * after a restart the robot refused its element list ("result 1") and the sync failed on its
+     * first read ("The robot map could not be read").
+     */
+    private suspend fun readMap(): RobotMap? {
+        for (attempt in 1..MAP_READ_TRIES) {
+            port.readMap()?.let { return it }
+            if (attempt == MAP_READ_TRIES) break
+            // 2026-12-08: after a robot restart the refusals went on for minutes and stopped once the gateway's robot
+            // link was reopened (gateway app restarted by the user). First retry: the gateway reopens its link.
+            if (attempt == 1) port.restartRobotLink()?.let { port.log("map_sync_read_relink_failed", tr("Gateway link not restarted: $it", "Liaison de la passerelle non relancée : $it")) }
+            port.log("map_sync_read_retry", tr("Robot map not read: tried again ($attempt/${MAP_READ_TRIES - 1})", "Carte du robot non lue : nouvel essai ($attempt/${MAP_READ_TRIES - 1})"), mapOf("attempt" to attempt))
+            mutable.update { it.copy(message = tr("Robot map not read: trying again in ${mapReadWaitMs / 1000} s", "Carte du robot non lue : nouvel essai dans ${mapReadWaitMs / 1000} s")) }
+            delay(mapReadWaitMs.milliseconds)
+            mutable.update { it.copy(message = it.phase.label) }
+        }
+        return null
     }
 
     /** One element; null after a failure (already reported). */
@@ -628,7 +649,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         val ended = port.endRecording(item.kind)
         recording = false
         phase(SyncPhase.VERIFYING, item.key)
-        val after = port.readMap() ?: run {
+        val after = readMap() ?: run {
             fail(item.key, tr("The robot map could not be read again: check it in the Mammotion app", "La carte du robot n'a pas pu être relue : vérifiez-la dans l'app Mammotion"))
             return null
         }
@@ -639,7 +660,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             port.log("map_sync_save", tr("Element missing after the end of the recording: explicit save", "Élément absent après la fin de l'enregistrement : sauvegarde explicite"),
                 mapOf("key" to item.key, "elements" to read.shapes.size))
             port.saveRecording()
-            read = port.readMap() ?: read
+            read = readMap() ?: read
             created = MapSyncPlanner.created(before, read, item.kind, item.outline)
         }
         if (created == null) {
@@ -658,7 +679,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                     "Nouvel élément enregistré mais l'ancien n'a pas été supprimé ($reason) : supprimez-le dans l'app Mammotion"))
                 return null
             }
-            val cleaned = port.readMap() ?: run {
+            val cleaned = readMap() ?: run {
                 fail(item.key, tr("The robot map could not be read after the deletion: check it in the Mammotion app",
                     "La carte du robot n'a pas pu être relue après la suppression : vérifiez-la dans l'app Mammotion"))
                 return null
@@ -843,6 +864,9 @@ private val LIFTED = listOf("Lift reported by the robot", "Soulèvement signalé
 private fun lifted(reason: String): Boolean = LIFTED.any { it in reason } ||
     (("error" in reason.lowercase() || "erreur" in reason.lowercase()) &&
         fr.luba.poc.diagnostics.LiftGuard.LIFT_CODES.any { code -> Regex("(?<![0-9])-?$code(?![0-9])").containsMatchIn(reason) })
+/** Reads of the robot map before giving up, and the wait between them. */
+private const val MAP_READ_TRIES = 3
+private const val MAP_READ_WAIT_MS = 10_000L
 /** Robot moved this far since the last lost camera image: the image came back, the count starts again. */
 private const val CAMERA_PROGRESS_M = 0.5
 /** Drives stopped by a lift tried again, per element, and the longest wait for the robot back on its wheels before each. */

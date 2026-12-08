@@ -814,6 +814,21 @@ internal class NavigationRunner(private val host: RobotBle) {
      * [fr.luba.poc.autonomy.LegRunner] from point [fromPoint]. Returns the number of edges (route finished), or null if
      * the tracking is too large for one frame (tracked from here). Throws [ObstacleEncounter] or a safety-stop error.
      */
+    /**
+     * Map sync move starting inside the tracking reserve of [o] ([FollowObstacleGuard.reachM], planned): left out of
+     * the gateway's guard for that leg. 2026-12-08: the robot stood within a saved obstacle's reserve; the first pivot
+     * to face the start was refused before any movement ("Local obstacle inside the robot envelope"), whatever the
+     * route. The camera and the bumper still stop the robot.
+     */
+    private fun syncStandingIn(o: fr.luba.poc.obstacles.LocalObstacle, start: Point?): Boolean {
+        if (start == null || !host.mapSync.state.value.running) return false
+        val reach = fr.luba.poc.obstacles.FollowObstacleGuard.reachM(o.radiusM, o.exclusionRadiusM, planned = true, escaping = false)
+        val standing = Point(o.x, o.y).distance(start) < reach + SYNC_STANDING_SLACK_M
+        if (standing) event("map_sync_obstacle_released", tr("Robot standing within a saved obstacle's reserve: left out of this move", "Robot dans la réserve d'un obstacle enregistré : ignoré pour ce trajet"),
+            mapOf("id" to o.id, "x" to o.x, "y" to o.y, "distanceM" to Point(o.x, o.y).distance(start), "reachM" to reach))
+        return standing
+    }
+
     private suspend fun followNavRemote(plan: MapNavPlan, fromPoint: Int, onPoint: (Int) -> Unit): Int? {
         val link = gatt as? GatewayLink ?: error(tr("No gateway link", "Liaison passerelle absente"))
         val path = plan.points.zipWithNext().map { (a, b) -> SimEdge(a, b, false) }
@@ -831,7 +846,8 @@ internal class NavigationRunner(private val host: RobotBle) {
                     baseApproach = null, guardId = guardId, physicalGuardId = guardId, calibration = calibration.saved(),
                     // Mower-placed edge being recorded: driven on its points, saved obstacles left out ([RobotBle.exactRecording]).
                     obstacles = if (host.exactRecording) emptyList()
-                        else state.value.obstacles.map { o -> LegObstacle(o.id, o.x, o.y, o.radiusM, o.exclusionRadiusM, o.id in planned) },
+                        else state.value.obstacles.filterNot { o -> syncStandingIn(o, state.value.telemetry.let { t -> if (t.x != null && t.y != null) Point(t.x, t.y) else null }) }
+                            .map { o -> LegObstacle(o.id, o.x, o.y, o.radiusM, o.exclusionRadiusM, o.id in planned) },
                     sampling = false, slideField = difficulties.slideFor(path), speedCaps = PathSpeedCaps { routes.speedZones }.of(path).take(LegSpec.MAX_SPEED_CAPS),
                     offMapSections = if (navConfig.pointDestination && !navConfig.tonte) LegSpec.boundedSections(plan.offMap) else emptyList(),
                     latchFree = navConfig.pointDestination && !navConfig.tonte).fitted()
@@ -1031,3 +1047,6 @@ internal class NavigationRunner(private val host: RobotBle) {
 
 /** Id of the synced zone's outline when a move is planned inside it ([NavigationRunner.startMapNavigation] `within`). */
 private const val WITHIN_ZONE_ID = -999_001L
+
+/** Margin on the guard's reach for an obstacle the map sync's robot already stands in ([NavigationRunner.syncStandingIn]). */
+private const val SYNC_STANDING_SLACK_M = 0.10
