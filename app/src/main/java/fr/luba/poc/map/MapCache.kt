@@ -8,8 +8,28 @@ import org.json.JSONArray
 import org.json.JSONObject
 class MapCache(private val context:Context) {
     private fun file(id:String):File {val name=MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)}; return File(context.filesDir,"map-$name.json")}
+
+    /**
+     * Copies of the cached maps kept in the app's external files (`map-cache-history/`, readable with adb) before any
+     * overwrite, and once at start. 2026-12-08: a factory reset sent as a "restart" (1.39.5) wiped the robot's map; the
+     * last complete reading survived only in this private cache, at risk of being overwritten by an older backup.
+     */
+    private fun keepCopy(f: File) {
+        if (!f.exists()) return
+        runCatching {
+            val dir = File(context.getExternalFilesDir(null) ?: return, "map-cache-history").apply { mkdirs() }
+            val savedAt = runCatching { JSONObject(f.readText()).getLong("savedAt") }.getOrDefault(f.lastModified())
+            val copy = File(dir, "${f.nameWithoutExtension}-$savedAt.json")
+            if (!copy.exists()) f.copyTo(copy)
+        }
+    }
+
+    /** Copies every cached map to `map-cache-history/` ([keepCopy]). */
+    fun keepCopies() { context.filesDir.listFiles { f -> f.name.startsWith("map-") && f.name.endsWith(".json") }?.forEach(::keepCopy) }
+
     fun save(id:String,map:RobotMap) {
         if(!map.complete)return
+        keepCopy(file(id))
         val shapes=JSONArray(); map.shapes.forEach { s -> val pts=JSONArray(); s.points.forEach{pts.put(JSONArray().put(it.x).put(it.y))}; shapes.put(JSONObject().put("id",s.id.toString()).put("type",s.type).put("name",s.name).put("points",pts)) }
         val json=JSONObject().put("savedAt",Clock.now()).put("source",map.source).put("shapes",shapes)
         if(map.drawings.isNotEmpty()) json.put("drawings",JSONArray().apply { map.drawings.forEach { put(drawingJson(it)) } })
@@ -17,8 +37,18 @@ class MapCache(private val context:Context) {
             .put("headingFrame",2).put("heading",station.entryHeadingDegrees ?: JSONObject.NULL).put("origin",station.origin)) }
         val f=file(id); val tmp=File(f.path+".tmp"); tmp.outputStream().use{it.write(json.toString().toByteArray()); it.fd.sync()}; check(tmp.renameTo(f))
     }
-    fun read(id:String):RobotMap? = try {
-        val f=file(id); if(!f.exists() || f.length()>16*1024*1024)null else {
+    fun read(id:String):RobotMap? = readFile(file(id))
+
+    /** Copies kept by [keepCopy], newest first: file name, save time, map. */
+    fun copies(): List<Triple<String, Long, RobotMap>> {
+        val dir = File(context.getExternalFilesDir(null) ?: return emptyList(), "map-cache-history")
+        return dir.listFiles { f -> f.name.startsWith("map-") && !f.name.startsWith("map-corrections") && f.name.endsWith(".json") }.orEmpty()
+            .mapNotNull { f -> readFile(f)?.let { m -> Triple(f.name, runCatching { JSONObject(f.readText()).getLong("savedAt") }.getOrDefault(f.lastModified()), m) } }
+            .sortedByDescending { it.second }
+    }
+
+    fun readFile(f:File):RobotMap? = try {
+        if(!f.exists() || f.length()>16*1024*1024)null else {
             val json=JSONObject(f.readText()); val shapes=json.getJSONArray("shapes"); require(shapes.length()<=1024)
             val items=(0 until shapes.length()).map {val s=shapes.getJSONObject(it); val pts=s.getJSONArray("points"); require(pts.length()<=100000); MapShape(s.getString("id").toLong(),s.getInt("type"),(0 until pts.length()).map{ i ->val p=pts.getJSONArray(i); Point(p.getDouble(0),p.getDouble(1))},s.optString("name"))}
             // Any element type is kept (ShapeKind.UNKNOWN for the unknown ones): only the coordinates are checked.

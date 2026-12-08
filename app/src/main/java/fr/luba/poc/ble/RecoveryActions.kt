@@ -179,6 +179,12 @@ internal class RecoveryActions(private val host: RobotBle) {
      * Returns the refusal, null once the command is sent.
      */
     fun restartRobot(busy: Boolean = currentlyBusy()): String? {
+        // Withdrawn 2026-12-08: on the Yuka mini, `todev_reset_system` erased the robot's saved Wi-Fi networks and its map
+        // became unreadable over Bluetooth (element list refused, "result 1"), a power cycle did not bring either back.
+        // Nothing is sent any more; use the robot's power switch.
+        event("robot_restart_refused", tr("Robot restart withdrawn: it erased the robot's settings", "Redémarrage du robot retiré : il effaçait les réglages du robot"))
+        return tr("withdrawn: it erased the robot's Wi-Fi settings. Use the robot's power switch.", "retiré : il effaçait les réglages Wi-Fi du robot. Utiliser l'interrupteur du robot.")
+        @Suppress("UNREACHABLE_CODE")
         val ui = state.value
         val refusal = when {
             !ui.ready || gatt == null || closing -> tr("connect the robot first", "connectez d'abord le robot")

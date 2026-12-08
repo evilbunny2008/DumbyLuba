@@ -3398,3 +3398,16 @@ Version 1.41.0: restart the robot's Wi-Fi from the app.
   (`Commands.savedWifiList`, read only), then makes the robot rejoin its saved networks without a reboot
   (`Commands.reconnectWifi`, `DevNet.todev_ConfType` = `ReconnectWifi`; never Disconnect / Forget). Bluetooth driving
   is not affected, and a running activity is left alone. Pilot only.
+Version 1.41.1: "Restart the robot" withdrawn: the command was a factory reset.
+- User: the mower lost all its saved Wi-Fi networks after the restart button, and its map still can't be read over
+  Bluetooth after a power cycle. The button (1.39.5) sent `MctlSys.todev_reset_system = 1`, believed to be a reboot.
+  PyMammotion's `reset_system` sends exactly that, and documents it as a factory reset. After it, the robot dropped
+  its saved Wi-Fi networks, refused its map element list ("result 1"), and no longer reported "outside the task area"
+  where it had before.
+- The button is removed from Service → Maintenance, and `RecoveryActions.restartRobot` refuses without sending
+  anything. A true restart (PyMammotion `remote_restart`, `to_dev_remote_reset`) is not implemented. Pilot only.
+Version 1.41.2: copies of the cached robot map kept where adb can read them.
+- User: no recent backup holds all the current changes. The robot's map was wiped by the factory reset (1.41.1). Its
+  last complete reading is only in the app's private map cache, which the next complete reading (an older backup
+  restored, for instance) would overwrite. Each cached map is now copied to the app's external files
+  (`map-cache-history/`) at start and before any overwrite (`MapCache.keepCopies`). Pilot and gateway.

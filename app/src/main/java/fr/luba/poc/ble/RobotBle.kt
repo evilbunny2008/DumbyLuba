@@ -153,7 +153,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     fun discardMissionCheckpoint() = routes.discardMissionCheckpoint()
     fun baseAction(engine: MowingSimulation, leave: Boolean): Boolean = routes.baseAction(engine, leave)
 
-    private val mapCache = MapCache(app)
+    private val mapCache = MapCache(app).also { cache -> runCatching { cache.keepCopies() } }
     private val obstacleStore = ObstacleStore(app)
     /** Signal surveys: samples of a dedicated survey route and of the continuous signal map, published and saved at intervals. */
     internal val signalSurveys = SignalSurveyRecorder(this)
@@ -2090,6 +2090,38 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     val mapSyncInset = kotlinx.coroutines.flow.MutableStateFlow(fr.luba.poc.mapsync.MapSyncExact.loadInset(getApplication()))
     fun setMapSyncExact(shapeId: Long, on: Boolean) {
         mapSyncInset.value = fr.luba.poc.mapsync.MapSyncExact.set(getApplication(), shapeId, on)
+    }
+
+    /** Saved copies of the robot map ([MapCache.copies]), newest first: name, save time, map. */
+    fun mapRestoreCopies(): List<Triple<String, Long, RobotMap>> = runCatching { mapCache.copies() }.getOrDefault(emptyList())
+
+    /**
+     * What restoring [copy] would add ([fr.luba.poc.mapsync.MapRestore.plan]), against a fresh reading of the robot map
+     * (never the cached one: it may be the copy itself). Null with the reason when the robot map cannot be read.
+     */
+    suspend fun mapRestorePlan(copy: RobotMap): Pair<fr.luba.poc.mapsync.MapRestore.Plan?, String?> {
+        if (mapSync.state.value.running) return null to tr("a sync is running", "une synchronisation est en cours")
+        val fresh = MapSyncLink().readMap() ?: return null to tr("the robot map could not be read", "la carte du robot n'a pas pu être lue")
+        val corrections = state.value.mapCorrections
+        val current = fr.luba.poc.map.MapCorrections.apply(fresh, corrections).map
+        val plan = withContext(Dispatchers.Default) { fr.luba.poc.mapsync.MapRestore.plan(copy, current, fresh, corrections, Clock.now()) }
+        event("map_restore_plan", tr("Restore from a saved map copy: ${plan.added.size} to record, ${plan.present} present, ${plan.changed.size} older version(s), ${plan.extra.size} not in the copy",
+            "Restauration depuis une copie de carte : ${plan.added.size} à enregistrer, ${plan.present} présents, ${plan.changed.size} ancienne(s) version(s), ${plan.extra.size} absents de la copie"),
+            mapOf("added" to plan.added.size, "present" to plan.present, "changed" to plan.changed.size, "extra" to plan.extra.size))
+        return plan to null
+    }
+
+    /**
+     * Adds the restore's corrections ([fr.luba.poc.mapsync.MapRestore.Plan.added]); restored zones are driven on the
+     * chassis side of their saved outline, not exactly on its points (those are the robot's own boundaries).
+     */
+    fun applyMapRestore(plan: fr.luba.poc.mapsync.MapRestore.Plan): Boolean {
+        if (plan.added.isEmpty()) return true
+        val ok = saveMapCorrections(state.value.mapCorrections + plan.added)
+        if (ok) plan.added.filterIsInstance<fr.luba.poc.map.AddedZone>().forEach { setMapSyncExact(it.shapeId, false) }
+        event("map_restore_applied", tr("Restore: ${plan.added.size} element(s) added to the sync", "Restauration : ${plan.added.size} élément(s) ajouté(s) à la synchronisation"),
+            mapOf("added" to plan.added.size, "saved" to ok))
+        return ok
     }
     /** Zones recorded through plants ([fr.luba.poc.mapsync.MapSyncPlants]). */
     val mapSyncPlants = kotlinx.coroutines.flow.MutableStateFlow(fr.luba.poc.mapsync.MapSyncPlants.load(getApplication()))

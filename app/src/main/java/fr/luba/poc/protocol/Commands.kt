@@ -128,8 +128,10 @@ class Commands(private val userAccount: Int = 0, val navReceiver: MsgDevice = Ms
             .build().toByteArray()
 
     /**
-     * Robot restart (`MctlSys.todev_reset_system`, value 1 as PyMammotion's `reset_system`), 2026-12-06 at the user's
-     * request after route legs stopped moving the robot. Never `todev_factor_reset_system` (field 49): factory reset.
+     * NOT a restart: PyMammotion's `reset_system` (`MctlSys.todev_reset_system` = 1) is documented as a FACTORY RESET.
+     * Sent from 1.39.5 as a "restart"; on 2026-12-08 it erased the robot's saved Wi-Fi networks and left its map
+     * unreadable. No longer sent ([fr.luba.poc.ble.RecoveryActions.restartRobot]). A true restart is PyMammotion's
+     * `remote_restart` (`to_dev_remote_reset`), not implemented.
      */
     fun restartRobot(now: Long = Clock.commandNow()): ByteArray =
         envelope(MsgCmdType.MSG_CMD_TYPE_EMBED_SYS, MsgDevice.DEV_MAINCTL, now)

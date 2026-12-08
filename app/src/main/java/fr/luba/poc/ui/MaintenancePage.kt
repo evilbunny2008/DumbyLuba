@@ -94,7 +94,7 @@ internal fun MaintenancePage(state: RobotUi, back: () -> Unit, modifier: Modifie
             }
         }
         if (robotId != null) CasterGroup(robotId)
-        RestartGroup(state.ready, onRestart)
+        // RestartGroup withdrawn 2026-12-08: `todev_reset_system` erased the robot's Wi-Fi networks ([RecoveryActions.restartRobot]).
         WifiGroup(state.ready, state.telemetry, onReconnectWifi)
     }
     if (confirm && m != null && robotId != null) LubaDialog({ confirm = false }, title = tr("Blades replaced?", "Lames changées ?"),
