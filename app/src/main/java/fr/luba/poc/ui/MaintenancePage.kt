@@ -51,7 +51,8 @@ private fun CasterGroup(robotId: String) {
  * reminder. Read only towards the robot: the blade change is noted on the phone, the robot counter is not reset.
  */
 @Composable
-internal fun MaintenancePage(state: RobotUi, back: () -> Unit, modifier: Modifier = Modifier, onRestart: () -> String? = { null }) {
+internal fun MaintenancePage(state: RobotUi, back: () -> Unit, modifier: Modifier = Modifier, onRestart: () -> String? = { null },
+                             onReconnectWifi: () -> String? = { null }) {
     val settings by BladeMaintenanceSettings.flow.collectAsState()
     val robotId = state.selected?.address
     val m = state.telemetry.maintenance
@@ -94,6 +95,7 @@ internal fun MaintenancePage(state: RobotUi, back: () -> Unit, modifier: Modifie
         }
         if (robotId != null) CasterGroup(robotId)
         RestartGroup(state.ready, onRestart)
+        WifiGroup(state.ready, state.telemetry, onReconnectWifi)
     }
     if (confirm && m != null && robotId != null) LubaDialog({ confirm = false }, title = tr("Blades replaced?", "Lames changées ?"),
         content = {
@@ -109,6 +111,36 @@ internal fun MaintenancePage(state: RobotUi, back: () -> Unit, modifier: Modifie
                 }, Modifier.weight(1f))
             }
         })
+}
+
+/**
+ * Robot's own Wi-Fi ([fr.luba.poc.ble.RobotBle.reconnectWifi]): its last reported Wi-Fi and cloud links, its saved
+ * networks once asked, and a button that makes it rejoin them without a reboot.
+ */
+@Composable
+private fun WifiGroup(ready: Boolean, t: fr.luba.poc.protocol.Telemetry, onReconnect: () -> String?) {
+    var note by remember { mutableStateOf<Pair<String, NoteTone>?>(null) }
+    SettingsGroup(title = tr("Robot Wi-Fi", "Wi-Fi du robot")) {
+        val status = when (t.wifiConnected) {
+            null -> tr("Not reported yet (about once a minute)", "Pas encore signalé (environ une fois par minute)")
+            true -> if (t.iotConnected == true) tr("Connected, cloud reachable", "Connecté, cloud joignable") else tr("Connected, cloud not reachable", "Connecté, cloud injoignable")
+            false -> tr("Not connected", "Non connecté")
+        }
+        StatusNote(status, tone = if (t.wifiConnected == true && t.iotConnected == true) NoteTone.INFO else NoteTone.WARNING)
+        t.savedWifi?.let { saved ->
+            Text(if (saved.isEmpty()) tr("No saved network: set the Wi-Fi up again in the Mammotion app.", "Aucun réseau enregistré : reconfigurer le Wi-Fi dans l'app Mammotion.")
+                else tr("Saved networks: ${saved.size}", "Réseaux enregistrés : ${saved.size}"),
+                style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
+        }
+        Text(tr("Makes the robot rejoin its saved Wi-Fi networks, without a restart. Driving through Bluetooth is not affected.",
+            "Fait rejoindre au robot ses réseaux Wi-Fi enregistrés, sans redémarrage. Le pilotage par Bluetooth n'est pas affecté."),
+            style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
+        note?.let { (text, tone) -> StatusNote(text, tone = tone) }
+        SecondaryPillButton(tr("Restart the robot's Wi-Fi", "Relancer le Wi-Fi du robot"), {
+            note = onReconnect()?.let { tr("Not sent: $it", "Pas envoyé : $it") to NoteTone.WARNING }
+                ?: (tr("Sent: the status above updates within a minute or two", "Envoyé : l'état ci-dessus se met à jour d'ici une ou deux minutes") to NoteTone.INFO)
+        }, Modifier.fillMaxWidth(), enabled = ready)
+    }
 }
 
 /**

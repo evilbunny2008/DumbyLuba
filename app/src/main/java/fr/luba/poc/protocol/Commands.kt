@@ -136,6 +136,22 @@ class Commands(private val userAccount: Int = 0, val navReceiver: MsgDevice = Ms
             .setSys(MctlSys.newBuilder().setTodevResetSystem(1))
             .build().toByteArray()
 
+    /**
+     * The robot rejoins its saved Wi-Fi networks (`DevNet.todev_ConfType` = `ReconnectWifi`), without a reboot.
+     * 2026-12-08: Wi-Fi lost after a [restartRobot] and not regained. Never `DisconnectWifi` / `ForgetWifi`.
+     */
+    fun reconnectWifi(now: Long = Clock.commandNow()): ByteArray =
+        envelope(MsgCmdType.MSG_CMD_TYPE_ESP, MsgDevice.DEV_COMM_ESP, now)
+            .setNet(DevNet.newBuilder().setTodevConfType(fr.luba.poc.proto.DevNetProto.WifiConfType.ReconnectWifi))
+            .build().toByteArray()
+
+    /** Saved Wi-Fi networks of the robot (`todev_WifiListUpload`), reply `toapp_ListUpload` / `toapp_allListUpload`. Read only. */
+    fun savedWifiList(now: Long = Clock.commandNow()): ByteArray =
+        envelope(MsgCmdType.MSG_CMD_TYPE_ESP, MsgDevice.DEV_COMM_ESP, now)
+            .setNet(DevNet.newBuilder().setTodevWifiListUpload(fr.luba.poc.proto.DevNetProto.DrvWifiList.newBuilder()
+                .setNvsWifiUpload(1).setVersion(fr.luba.poc.proto.DevNetProto.WifilistVersion.VERSION_1)))
+            .build().toByteArray()
+
     /** Cutter mode query (upstream `get_cutter_mode`); reply expected in
      * `MctlDriver.current_cutter_mode` (current mode, RPM, query result). */
     fun cutterQuery(now: Long = Clock.commandNow()): ByteArray =

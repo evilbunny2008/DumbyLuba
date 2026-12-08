@@ -28,6 +28,10 @@ import kotlin.math.abs
     val baseX: Double? = null, val baseY: Double? = null, val lastBaseAt: Long? = null,
     val positionType: Int? = null,
     val wifiRssi: Int? = null, val bleRssi: Int? = null, val mobileRssi: Int? = null,
+    /** Robot's own Wi-Fi and cloud links (`toapp_wifi_iot_status`, about once a minute), and when last reported. */
+    val wifiConnected: Boolean? = null, val iotConnected: Boolean? = null, val lastWifiStatusAt: Long? = null,
+    /** Saved Wi-Fi networks reported by the robot ([Commands.savedWifiList]); null before any reply. */
+    val savedWifi: List<String>? = null,
     val lastConnectAt: Long? = null, val gpsStars: Int? = null,
     val rtkStatus: Int? = null, val lastRtkAt: Long? = null,
     /** Raw `rtk.pos_level`, no documented meaning (1 recorded in full FIX on 2026-10-15): does not tell whether the position is FIX. */
@@ -65,6 +69,16 @@ class TelemetryReducer {
 
     /** An ACK, a heartbeat or an unknown message is not telemetry. */
     fun accept(message: LubaMsg, wallTime: Long, elapsed: Long): Boolean {
+        if (message.hasNet()) message.net.let { net ->
+            if (net.hasToappWifiIotStatus()) value = value.copy(wifiConnected = net.toappWifiIotStatus.wifiConnected,
+                iotConnected = net.toappWifiIotStatus.iotConnected, lastWifiStatusAt = wallTime)
+            if (net.hasToappAllListUpload()) value = value.copy(savedWifi = net.toappAllListUpload.wifilistList.map { it.memssid }.filter { it.isNotBlank() }.distinct())
+            if (net.hasToappListUpload()) net.toappListUpload.let { item ->
+                // One network per frame (current of sum); the first frame starts a new list.
+                val before = if (item.current <= 1) emptyList() else value.savedWifi.orEmpty()
+                value = value.copy(savedWifi = (before + item.memssid).filter { it.isNotBlank() }.distinct())
+            }
+        }
         if (message.hasNav() && message.nav.hasToappChgpileto()) {
             val base = message.nav.toappChgpileto
             require(base.x.isFinite() && base.y.isFinite()) { tr("Invalid base position", "Position de base invalide") }

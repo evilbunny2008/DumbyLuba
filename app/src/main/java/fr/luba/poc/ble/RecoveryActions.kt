@@ -195,6 +195,24 @@ internal class RecoveryActions(private val host: RobotBle) {
     }
 
     /**
+     * The robot rejoins its saved Wi-Fi networks ([Commands.reconnectWifi]), from Service → Maintenance (2026-12-08,
+     * user: asked for a Wi-Fi restart button after the robot stayed off Wi-Fi following a restart). Its saved list is
+     * asked first ([Commands.savedWifiList]), shown on the page. Any activity is left running. Returns the refusal,
+     * null once sent.
+     */
+    fun reconnectWifi(): String? {
+        val ui = state.value
+        if (!ui.ready || gatt == null || closing) return tr("connect the robot first", "connectez d'abord le robot")
+            .also { event("robot_wifi_reconnect_refused", it) }
+        val t = ui.telemetry
+        event("robot_wifi_reconnect", tr("Robot asked to rejoin its Wi-Fi (ReconnectWifi)", "Robot invité à rejoindre son Wi-Fi (ReconnectWifi)"),
+            mapOf("wifiConnected" to t.wifiConnected, "iotConnected" to t.iotConnected, "savedWifi" to t.savedWifi?.size))
+        host.send(commands.savedWifiList(), "ROBOT_WIFI_LIST")
+        host.send(commands.reconnectWifi(), "ROBOT_WIFI_RECONNECT")
+        return null
+    }
+
+    /**
      * Self-check 29, charging station found elsewhere than the robot's map records it: the station is set again where the
      * docked robot stands ([Commands.resetChargingStation]), without going through the Mammotion app (2026-12-05, user).
      * Only on the station, charging. Successful once a report after the command no longer shows self-check 29; the station

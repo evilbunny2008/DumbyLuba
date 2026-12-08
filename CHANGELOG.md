@@ -3389,3 +3389,12 @@ Version 1.40.13: a refused map read reopens the gateway's robot link.
   ("result 1") went on until the gateway's Bluetooth link to the robot was reopened. When a map sync's read fails,
   the gateway now reopens that link (`restartRobotLink`, already used for refused turns) before reading again.
   Pilot only.
+Version 1.41.0: restart the robot's Wi-Fi from the app.
+- User: asked for a button to restart the robot's Wi-Fi. 2026-12-08: after a restart from Service → Maintenance (1.39.5),
+  the robot dropped off Wi-Fi and stayed off (its `toapp_wifi_iot_status` showed no Wi-Fi for 15+ minutes, none of its
+  saved networks joined).
+- Service → Maintenance → "Robot Wi-Fi": the robot's last reported Wi-Fi and cloud links (`Telemetry.wifiConnected`,
+  `iotConnected`), its saved networks once asked, and "Restart the robot's Wi-Fi". The button asks for the saved list
+  (`Commands.savedWifiList`, read only), then makes the robot rejoin its saved networks without a reboot
+  (`Commands.reconnectWifi`, `DevNet.todev_ConfType` = `ReconnectWifi`; never Disconnect / Forget). Bluetooth driving
+  is not affected, and a running activity is left alone. Pilot only.

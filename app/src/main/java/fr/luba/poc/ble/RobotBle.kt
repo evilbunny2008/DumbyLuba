@@ -561,6 +561,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     fun resetChargingStation() = recovery.resetChargingStation()
     /** Restarts the robot; returns the refusal, null once sent ([RecoveryActions.restartRobot]). */
     fun restartRobot(): String? = recovery.restartRobot()
+    /** Robot asked to rejoin its Wi-Fi; returns the refusal, null once sent ([RecoveryActions.reconnectWifi]). */
+    fun reconnectWifi(): String? = recovery.reconnectWifi()
     fun backOffBeforeResume(engine: MowingSimulation) = recovery.backOffBeforeResume(engine)
     fun stopBackOff() = recovery.stopBackOff()
     fun stopMammotionTask() = recovery.stopMammotionTask()
