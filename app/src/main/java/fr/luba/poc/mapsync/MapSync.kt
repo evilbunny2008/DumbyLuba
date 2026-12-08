@@ -213,6 +213,25 @@ object MapSyncPlanner {
             "Tout son nouveau contour est à l'intérieur de la zone actuelle, où le robot refuse de démarrer un enregistrement : la zone actuelle est d'abord supprimée du robot, avec les passages et zones interdites qu'elle contient, puis enregistrée de nouveau. Si l'enregistrement échoue, le contour corrigé reste sur le téléphone comme zone à créer.")) else item })
     }
 
+    /**
+     * Robot zone that is an older version of the new zone [outline]: overlapping at least [OLDER_OVERLAP] of the smaller of
+     * the two, the largest overlap first. Null when none.
+     */
+    fun olderVersion(raw: RobotMap, outline: List<Point>): MapShape? {
+        if (outline.size < 3) return null
+        val wanted = runCatching { valid(polygon(outline)) }.getOrNull() ?: return null
+        return raw.shapes.filter { SyncKind.of(it) == SyncKind.ZONE && it.points.size >= 3 }.mapNotNull { z ->
+            runCatching {
+                val p = valid(polygon(z.points))
+                val shared = p.intersection(wanted).area
+                z to shared.takeIf { minOf(p.area, wanted.area).let { m -> m > 0 && it >= OLDER_OVERLAP * m } }
+            }.getOrNull()?.let { (z, s) -> s?.let { z to it } }
+        }.maxByOrNull { it.second }?.first
+    }
+
+    /** Share of the smaller outline a robot zone must share with a new zone to be its older version ([olderVersion]). */
+    const val OLDER_OVERLAP = 0.5
+
     /** Replaced zone with no point of its outline outside the robot's zones, its own included ([SyncItem.deletesFirst]). */
     fun needsDeleteFirst(raw: RobotMap, item: SyncItem): Boolean {
         if (item.action != SyncAction.REPLACE || item.kind != SyncKind.ZONE || item.previous == null || item.trace.size < 2) return false

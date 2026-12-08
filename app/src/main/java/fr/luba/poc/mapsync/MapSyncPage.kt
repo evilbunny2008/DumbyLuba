@@ -86,6 +86,7 @@ import fr.luba.poc.ui.components.NoteTone
 import fr.luba.poc.ui.components.PrimaryPillButton
 import fr.luba.poc.ui.components.SecondaryPillButton
 import fr.luba.poc.ui.components.StatusNote
+import kotlinx.coroutines.launch
 import fr.luba.poc.ui.components.TextAction
 import fr.luba.poc.ui.theme.LubaColors
 import fr.luba.poc.ui.theme.MammotionColors
@@ -140,7 +141,79 @@ fun MapSyncPage(robot: RobotBle, state: RobotUi, onClose: () -> Unit) {
         onClose, onStart = { robot.mapSync.start(it) }, onStop = { robot.mapSync.stop() }, onPause = { robot.mapSync.pause() }, onResume = { robot.mapSync.resume() }, onReset = { robot.mapSync.reset() },
         onDelete = { robot.mapSync.delete(it) }, onExact = { item, on -> item.shapeId?.let { robot.setMapSyncExact(it, on) } },
         plants = plants, onPlants = { item, on -> item.shapeId?.let { robot.setMapSyncPlants(it, on) } },
-        driveControls = { fr.luba.poc.manual.CorrectionDrivePanel(robot, state) })
+        driveControls = { fr.luba.poc.manual.CorrectionDrivePanel(robot, state) },
+        restore = { RestorePanel(robot, onDelete = { robot.mapSync.delete(it) }) })
+}
+
+/**
+ * Restore from a saved copy of the robot map ([MapRestore]): the elements the robot lacks become phone corrections, which
+ * this page then records by driving. Older versions of changed elements are offered for deletion first.
+ */
+@Composable
+private fun RestorePanel(robot: RobotBle, onDelete: (MapShape) -> Unit) {
+    val copies = remember { robot.mapRestoreCopies() }
+    var open by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var plan by remember { mutableStateOf<MapRestore.Plan?>(null) }
+    var note by remember { mutableStateOf<Pair<String, NoteTone>?>(null) }
+    var deleting by remember { mutableStateOf<MapShape?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    if (copies.isEmpty()) return
+    val format = remember { java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(java.time.ZoneId.systemDefault()) }
+    Surface(shape = MaterialTheme.shapes.large, color = MammotionColors.Surface, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(tr("Restore from a saved copy", "Restaurer depuis une copie"), style = MaterialTheme.typography.titleSmall)
+            Text(tr("Elements of a saved copy of the robot map that the robot no longer holds are recorded again by driving them.",
+                "Les éléments d'une copie de la carte du robot qu'il n'a plus sont enregistrés de nouveau en les parcourant."),
+                style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
+            if (!open) SecondaryPillButton(tr("Choose a saved copy", "Choisir une copie"), { open = true }, Modifier.fillMaxWidth())
+            else copies.take(12).forEach { (name, savedAt, map) ->
+                val counts = SyncKind.entries.mapNotNull { k -> map.shapes.count { SyncKind.of(it) == k }.takeIf { it > 0 }?.let { "$it ${k.label.lowercase()}" } }
+                SecondaryPillButton("${format.format(java.time.Instant.ofEpochMilli(savedAt))} · ${counts.joinToString(", ")}", {
+                    busy = true; plan = null; note = null
+                    scope.launch {
+                        val (p, why) = robot.mapRestorePlan(map)
+                        plan = p; busy = false
+                        if (why != null) note = tr("Not compared: $why", "Pas comparé : $why") to NoteTone.WARNING
+                    }
+                }, Modifier.fillMaxWidth().testTag("restore-$name"), enabled = !busy)
+            }
+            if (busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Text(tr("Reading the robot map…", "Lecture de la carte du robot…"), style = MaterialTheme.typography.bodyMedium)
+            }
+            plan?.let { p ->
+                StatusNote(tr("${p.added.size} to record again · ${p.present} already in the robot · ${p.extra.size} in the robot but not in the copy",
+                    "${p.added.size} à réenregistrer · ${p.present} déjà dans le robot · ${p.extra.size} dans le robot mais pas dans la copie"), tone = NoteTone.INFO)
+                if (p.changed.isNotEmpty()) {
+                    Text(tr("Older versions of changed elements: delete them first, the robot refuses to record a zone inside its older copy.",
+                        "Anciennes versions d'éléments modifiés : supprimez-les d'abord, le robot refuse d'enregistrer une zone dans son ancienne copie."),
+                        style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
+                    p.changed.forEach { shape ->
+                        DangerPillButton(tr("Delete ${MapSyncPlanner.title(shape)}", "Supprimer ${MapSyncPlanner.title(shape)}"), { deleting = shape }, Modifier.fillMaxWidth())
+                    }
+                }
+                if (p.added.isNotEmpty()) PrimaryPillButton(tr("Add ${p.added.size} element(s) to the sync list", "Ajouter ${p.added.size} élément(s) à la liste"), {
+                    val ok = robot.applyMapRestore(p)
+                    note = if (ok) tr("Added: they now show in the list above, ready to sync.", "Ajoutés : ils apparaissent dans la liste ci-dessus, prêts à synchroniser.") to NoteTone.INFO
+                        else tr("Not saved on the phone", "Pas enregistré sur le téléphone") to NoteTone.DANGER
+                    plan = null; open = false
+                }, Modifier.fillMaxWidth().testTag("restore-apply"))
+            }
+            note?.let { (text, tone) -> StatusNote(text, tone = tone) }
+        }
+    }
+    deleting?.let { shape ->
+        LubaDialog(onDismissRequest = { deleting = null }, title = tr("Delete ${MapSyncPlanner.title(shape)} from the robot?", "Supprimer ${MapSyncPlanner.title(shape)} du robot ?"), content = {
+            Text(tr("Its newer version from the copy is recorded again by the sync.", "Sa version plus récente de la copie est réenregistrée par la synchronisation."),
+                style = MaterialTheme.typography.bodyMedium)
+        }, footer = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryPillButton(tr("Cancel", "Annuler"), { deleting = null }, Modifier.weight(1f))
+                DangerPillButton(tr("Delete", "Supprimer"), { deleting = null; onDelete(shape); plan = plan?.let { it.copy(changed = it.changed - shape) } }, Modifier.weight(1f))
+            }
+        })
+    }
 }
 
 /**
@@ -153,7 +226,8 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
                    robotPoint: Point?, heading: Double?, trail: List<Point>, onClose: () -> Unit, onStart: (Set<String>) -> Unit,
                    onStop: () -> Unit, onReset: () -> Unit, onDelete: (MapShape) -> Unit = {}, onExact: (SyncItem, Boolean) -> Unit = { _, _ -> },
                    driveControls: (@Composable () -> Unit)? = null, onPause: () -> Unit = {}, onResume: () -> Unit = {},
-                   plants: Set<Long> = emptySet(), onPlants: (SyncItem, Boolean) -> Unit = { _, _ -> }) {
+                   plants: Set<Long> = emptySet(), onPlants: (SyncItem, Boolean) -> Unit = { _, _ -> },
+                   restore: (@Composable () -> Unit)? = null) {
     val colors = MammotionColors
     var confirm by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<MapShape?>(null) }
@@ -213,6 +287,7 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
                         "Lancer la synchronisation · ${chosen.size} élément(s) · ${MapCorrections.meters(meters)} m · ≈ $minutes min"),
                     { confirm = true }, Modifier.fillMaxWidth().testTag("sync-start"), enabled = chosen.isNotEmpty() && refusal == null, icon = Icons.Rounded.Sync)
             }
+            if (run.phase == SyncPhase.IDLE) restore?.invoke()
             if (run.phase == SyncPhase.IDLE && map.complete) RobotElementList(map, refusal) { deleting = it }
         }
     }

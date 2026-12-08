@@ -344,7 +344,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     private class Synced(val map: RobotMap, val lost: List<MapShape>, val kept: Map<Long, Long> = emptyMap())
 
     /** Zone replaced by deleting the old one first: map after the deletion, elements it took, phone zone kept meanwhile. */
-    private class DeletedFirst(val map: RobotMap, val lost: List<MapShape>, val keptZone: Long, val kept: Map<Long, Long>)
+    private class DeletedFirst(val map: RobotMap, val lost: List<MapShape>, val keptZone: Long?, val kept: Map<Long, Long>)
 
     /**
      * Elements the robot removed with a deleted zone, kept on the phone at once as corrections (zone drawn there, no-go
@@ -383,11 +383,13 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
      */
     private suspend fun deleteFirst(item: SyncItem, previous: MapShape, before: RobotMap): DeletedFirst? {
         val corrections = port.corrections()
-        val id = MapCorrections.nextId(corrections)
+        // A zone to create already lives on the phone as its own correction: nothing to keep in its place.
+        val creating = item.action == SyncAction.CREATE
+        val id = if (creating) null else MapCorrections.nextId(corrections)
         val name = MapCorrections.shapeName(previous)
-        val zone = AddedZone(id, Clock.now(), tr("DumbyLuba zone $name (being replaced in the robot)", "Zone DumbyLuba $name (en cours de remplacement dans le robot)"),
-            name, item.outline, driven = false)
-        if (!port.saveCorrections(MapSyncPlanner.remaining(corrections, item) + zone)) {
+        val zone = id?.let { AddedZone(it, Clock.now(), tr("DumbyLuba zone $name (being replaced in the robot)", "Zone DumbyLuba $name (en cours de remplacement dans le robot)"),
+            name, item.outline, driven = false) }
+        if (!creating && !port.saveCorrections(MapSyncPlanner.remaining(corrections, item) + listOfNotNull(zone))) {
             fail(item.key, tr("The corrected outline could not be kept on the phone: the former zone was not deleted", "Le contour corrigé n'a pas pu être gardé sur le téléphone : l'ancienne zone n'a pas été supprimée"))
             return null
         }
@@ -532,8 +534,24 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         relinked = false
         val learnt = port.obstaclesLearnt()
         var before = initial
-        val inside = MapSyncPlanner.insideTaskArea(before, item.kind, item.previous?.id)
+        var inside = MapSyncPlanner.insideTaskArea(before, item.kind, item.previous?.id)
         var trace = MapSyncPlanner.startNear(item.trace, item.kind.closed, port.robotPosition(), inside)
+        // New zone whose whole outline lies inside an older version of it in the robot (2026-12-08: a month-old backup
+        // restored brought back the robot's former copy of a zone the phone held as a zone to create, and the sync stopped
+        // on "no point outside the robot's existing zones"). User: delete the existing area first. That older version is
+        // deleted first, like a replaced zone ([deleteFirst]).
+        val older = if (inside(trace.first()) && item.action == SyncAction.CREATE && item.previous == null && item.kind == SyncKind.ZONE)
+            MapSyncPlanner.olderVersion(before, item.outline) else null
+        var deletedFirst: DeletedFirst? = null
+        if (older != null) {
+            port.log("map_sync_delete_older", tr("Older version of the zone in the robot deleted first: the robot refuses a start inside it",
+                "Ancienne version de la zone dans le robot supprimée d'abord : le robot refuse un départ à l'intérieur"),
+                mapOf("key" to item.key, "older" to older.id, "olderName" to older.name))
+            deletedFirst = deleteFirst(item, older, before) ?: return null
+            before = deletedFirst.map
+            inside = MapSyncPlanner.insideTaskArea(before, item.kind)
+            trace = MapSyncPlanner.startNear(item.trace, item.kind.closed, port.robotPosition(), inside)
+        }
         if (inside(trace.first())) {
             fail(item.key, tr("The outline has no point outside the robot's existing zones to start from: the robot refuses a new zone started inside them. Extend it beyond them, or record it with the Mammotion app",
                 "Le contour n'a aucun point hors des zones existantes du robot pour démarrer : le robot refuse une nouvelle zone commencée à l'intérieur. Prolongez-le au-delà, ou enregistrez-la avec l'app Mammotion"))
@@ -542,7 +560,6 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         // The firmware also refuses a start inside the zone being replaced (-1122, 2026-12-02 16:44: "Area B" made
         // smaller, its whole new outline inside the old one). Started outside it when the outline leaves
         // it, otherwise the old zone is deleted first, its corrected outline kept on the phone as a zone until recorded.
-        var deletedFirst: DeletedFirst? = null
         val previous = item.previous
         if (previous != null && item.kind == SyncKind.ZONE) {
             val insideAll = MapSyncPlanner.insideTaskArea(before, item.kind)

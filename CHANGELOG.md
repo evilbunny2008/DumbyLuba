@@ -3411,3 +3411,30 @@ Version 1.41.2: copies of the cached robot map kept where adb can read them.
   last complete reading is only in the app's private map cache, which the next complete reading (an older backup
   restored, for instance) would overwrite. Each cached map is now copied to the app's external files
   (`map-cache-history/`) at start and before any overwrite (`MapCache.keepCopies`). Pilot and gateway.
+Version 1.42.0: restore the robot map from a saved copy.
+- User: no recent backup holds the latest changes; asked for the app to rebuild them. The robot's map was wiped by
+  the factory reset (1.41.1), then a month-old Mammotion backup was restored.
+- Sync page → "Restore from a saved copy": pick a copy kept by 1.41.2 (`map-cache-history/`). The robot map is read
+  fresh (never the cached one) and compared with the copy (`MapRestore.plan`):
+  - Each zone, no-go zone or passage of the copy that the robot lacks becomes a phone correction (`AddedZone` driven,
+    `AddedNoGo`, `AddedPassage`). The sync list then records it by driving, like any created element.
+  - Restored zones are driven on the chassis side of the saved outline (the robot's own boundary), not exactly on
+    its points.
+  - Older versions of changed elements (same kind, overlapping) are listed with a delete button: the robot refuses
+    to start recording a zone inside its older copy (-1122).
+  - Elements in the robot but not in the copy are counted, never deleted by the restore.
+  - Pressing again adds nothing already in the robot or among the phone corrections.
+  Pilot only.
+Version 1.42.1: a new zone inside its older copy in the robot deletes that copy first.
+- User: the changed area does not sync; the existing area is not deleted first, and the sync fails because the new
+  one is inside the old one. 2026-12-08: a month-old backup restored brought back the robot's older copy of a zone
+  the phone held as a zone to create. Its whole outline lay inside that copy, and the sync stopped at once with "no
+  point outside the robot's existing zones".
+- A zone to create whose start lies inside the robot's zones now looks for its older copy: a robot zone sharing at
+  least half of the smaller of the two outlines (`MapSyncPlanner.olderVersion`). That copy is deleted first, as for a
+  replaced zone (`map_sync_delete_older`). Elements the robot removes with it are kept on the phone and recorded
+  again. Without such a copy the sync still refuses. Pilot only.
+Version 1.42.2: each saved map copy listed once.
+- User: the copy to restore was not offered. Nine copies of two maps were kept, and the restore listed the six newest,
+  all of the restored backup. Copies with the same elements are now listed once, at their oldest save time, with their
+  element counts. A copy identical to the newest one is no longer kept (`MapCache.copies`, `keepCopy`). Pilot only.

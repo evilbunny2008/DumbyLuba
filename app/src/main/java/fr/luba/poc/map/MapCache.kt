@@ -20,7 +20,11 @@ class MapCache(private val context:Context) {
             val dir = File(context.getExternalFilesDir(null) ?: return, "map-cache-history").apply { mkdirs() }
             val savedAt = runCatching { JSONObject(f.readText()).getLong("savedAt") }.getOrDefault(f.lastModified())
             val copy = File(dir, "${f.nameWithoutExtension}-$savedAt.json")
-            if (!copy.exists()) f.copyTo(copy)
+            // Same elements as the newest copy of this map: nothing new to keep (2026-12-08: nine copies of two maps).
+            val shapes = runCatching { JSONObject(f.readText()).getJSONArray("shapes").toString() }.getOrNull()
+            val newest = dir.listFiles { c -> c.name.startsWith("${f.nameWithoutExtension}-") }?.maxByOrNull { it.lastModified() }
+            val same = shapes != null && newest != null && runCatching { JSONObject(newest.readText()).getJSONArray("shapes").toString() == shapes }.getOrDefault(false)
+            if (!copy.exists() && !same) f.copyTo(copy)
         }
     }
 
@@ -39,11 +43,16 @@ class MapCache(private val context:Context) {
     }
     fun read(id:String):RobotMap? = readFile(file(id))
 
-    /** Copies kept by [keepCopy], newest first: file name, save time, map. */
+    /**
+     * Copies kept by [keepCopy], newest first: file name, save time, map. Copies with the same elements are listed once,
+     * at their oldest save time.
+     */
     fun copies(): List<Triple<String, Long, RobotMap>> {
         val dir = File(context.getExternalFilesDir(null) ?: return emptyList(), "map-cache-history")
         return dir.listFiles { f -> f.name.startsWith("map-") && !f.name.startsWith("map-corrections") && f.name.endsWith(".json") }.orEmpty()
             .mapNotNull { f -> readFile(f)?.let { m -> Triple(f.name, runCatching { JSONObject(f.readText()).getLong("savedAt") }.getOrDefault(f.lastModified()), m) } }
+            .groupBy { (_, _, m) -> m.shapes.map { s -> Triple(s.type, s.name, s.points) } }.values
+            .map { same -> same.minBy { it.second } }
             .sortedByDescending { it.second }
     }
 

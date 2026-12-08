@@ -515,6 +515,24 @@ class MapSyncRunnerTest {
         assertTrue(near.calls.toString(), near.calls.indexOf("delete:101") > near.calls.indexOf("start:0"))
     }
 
+    /**
+     * 2026-12-08: a restored backup brought back the robot's older copy of a zone the phone holds as a zone to create, whose
+     * whole outline lies inside it: that older copy is deleted first, then the zone recorded.
+     */
+    @Test fun aNewZoneInsideItsOlderCopyInTheRobotDeletesThatCopyFirst() {
+        val older = MapShape(201L, 0, listOf(Point(16.0, 0.0), Point(28.0, 0.0), Point(28.0, 10.0), Point(16.0, 10.0)), "Shed")
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn, older), true, "BLE"), listOf(zone))
+        val run = runToEnd(robot)
+        assertEquals(run.message, SyncPhase.DONE, run.phase)
+        assertTrue(robot.calls.toString(), robot.calls.indexOf("delete:201") in 0 until robot.calls.indexOf("start:0"))
+        // Another robot zone barely touched by the new one is not an older copy: the sync still refuses it.
+        val other = MapShape(202L, 0, listOf(Point(10.0, 0.0), Point(40.0, 0.0), Point(40.0, 40.0), Point(10.0, 40.0)), "Big")
+        assertEquals(older, MapSyncPlanner.olderVersion(RobotMap(listOf(older), true, "BLE"), zone.points))
+        assertEquals(null, MapSyncPlanner.olderVersion(RobotMap(listOf(lawn), true, "BLE"), zone.points))
+        assertEquals(other, MapSyncPlanner.olderVersion(RobotMap(listOf(other), true, "BLE"), zone.points))
+    }
+
     /** Deleting first is listed before the start when the whole new outline lies inside the old zone. */
     @Test fun deletingFirstIsShownBeforeTheStartWhenTheWholeOutlineIsInside() {
         val shrunk = ShapeOffset(4, 0L, "Lawn -0.5 m", 101L, MapCorrections.fingerprint(lawn), -0.5)
