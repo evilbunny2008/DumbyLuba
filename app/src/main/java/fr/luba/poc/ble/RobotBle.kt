@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION")
 package fr.luba.poc.ble
 
+import fr.luba.poc.map.PlacedOutlines
 import fr.luba.poc.weather.WeatherService
 import android.annotation.SuppressLint
 import android.app.Application
@@ -180,7 +181,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     private val productPreferences = app.getSharedPreferences("robot_product_type", 0)
     private fun storedProductType(id: String?): String? = id?.let { productPreferences.getString(it, null) }
     /** Local map corrections: phone overlay, never sent to the robot nor written to the Mammotion cache. */
-    private val correctionStore = MapCorrectionStore(app.filesDir)
+    private val correctionStore = MapCorrectionStore(app.filesDir).also { PlacedOutlines.load(app.filesDir) }
     private val mutable = MutableStateFlow(RobotUi(signalSurvey = restoredId?.let(signalSurveys::stored) ?: SignalSurvey(), lastKnown = restoredPosition,
         missionCheckpoint = restoredId?.let(checkpointStore::read), pointResume = restoredId?.let(pointResumeStore::read),
         motorWatchdog = watchdogResult(restoredId), productType = storedProductType(restoredId),
@@ -1329,7 +1330,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     internal fun cacheMammotionMap(map: RobotMap) {
         val id = state.value.selected?.address ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { mapCache.save(id, map) }.onFailure { handler.post { event("map_cache_error", tr("Cache failure: ${it.javaClass.simpleName}", "Échec du cache : ${it.javaClass.simpleName}")) } }
+            runCatching { mapCache.save(id, PlacedOutlines.robotOwn(map)) }.onFailure { handler.post { event("map_cache_error", tr("Cache failure: ${it.javaClass.simpleName}", "Échec du cache : ${it.javaClass.simpleName}")) } }
         }
     }
     /** Camera state, robot perception map and sensor probe slots carried by [message]. */
@@ -2166,7 +2167,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             val ui = state.value
             return when {
                 // Only for a known robot: with the mower off nothing is selected, and "connect" is the real reason (2026-12-05).
-                ui.selected != null && !ModelSupport.motionValidated(ui.selected?.name) -> tr("Writing to the robot map is reserved for a validated LUBA 2 (Luba-VS, Luba-VP)",
+                ui.selected != null && !ModelSupport.motionValidated(ui.selected.name) -> tr("Writing to the robot map is reserved for a validated LUBA 2 (Luba-VS, Luba-VP)",
                     "L'écriture dans la carte du robot est réservée à un LUBA 2 validé (Luba-VS, Luba-VP)")
                 ui.selected == null || gatt == null || !ui.ready || closing -> tr("Connect the robot (Bluetooth or gateway) first", "Connectez d'abord le robot (Bluetooth ou passerelle)")
                 !ui.mammotionMap.complete || ui.mammotionMap.source.contains("DÉMONSTRATION", true) -> tr("Read the robot map first", "Lisez d'abord la carte du robot")
@@ -2492,6 +2493,14 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         override fun corrections(): List<MapCorrection> = state.value.mapCorrections
 
         override fun saveCorrections(corrections: List<MapCorrection>): Boolean = saveMapCorrections(corrections)
+
+        override fun keepOutline(hash: Long, points: List<Point>, replaced: Collection<Long>) {
+            val ok = PlacedOutlines.keep(hash, points, replaced)
+            event("map_sync_outline_kept", if (ok) tr("Synced points kept on the phone for the recorded zone", "Points synchronisés gardés sur le téléphone pour la zone enregistrée")
+                else tr("Synced points could not be kept on the phone", "Les points synchronisés n'ont pas pu être gardés sur le téléphone"),
+                mapOf("hash" to hash, "points" to points.size, "replaced" to replaced.toList(), "ok" to ok))
+            if (ok) update { it.withMammotionMap(it.mammotionMap) }
+        }
 
         override fun stopMotion(reason: String) {
             if (state.value.navTest.running || navJob != null) stopNavTest(reason, userInitiated = true)

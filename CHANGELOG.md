@@ -3491,3 +3491,12 @@ Version 1.42.8: a corrected zone split by its former copy is deleted first.
   current copy would split the new outline that way, but deleting it leaves one piece
   (`MapSyncPlanner.splitUnlessDeleted`), the copy is now deleted first, as for an outline wholly inside it. The sync
   screen says so before the start. A restored zone's older copy in the robot is handled the same way.
+
+Version 1.43.0: a synced zone keeps the points it was synced from.
+
+- User: zones are made of points placed with the mower, more exact than the path the robot records while driving
+  round them; those points should stay after the sync and be the base of every later sync. Once the robot holds a
+  synced zone, the outline it was synced from is kept on the phone under the zone's new identifier
+  (`PlacedOutlines`, `MapSyncPort.keepOutline`) and its former identifier is forgotten. The map shows each kept zone
+  with those points, and edits and later syncs start from them. The robot's own outlines stay beside them
+  (`RobotMap.mammotionShapes`), and the Mammotion map cache still saves the robot's own map.

@@ -322,7 +322,6 @@ object MapCorrections {
                     val result = when (c) {
                         is ShapePatch -> patched(target, c.add, c.cut)
                         is ShapeOffset -> offset(target, c.distanceM)
-                        else -> error("unreachable")
                     }
                     when (result) {
                         is ShapeResult.Ok -> {

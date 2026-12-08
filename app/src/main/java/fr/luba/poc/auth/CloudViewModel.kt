@@ -307,7 +307,7 @@ class CloudViewModel internal constructor(app:Application,private val api:Mammot
                     val map=transfer.snapshot().copy(source="Cloud ${robot.name} · ${transfer.snapshot().source}")
                     mutable.value=mutable.value.copy(map=map)
                     status(tr("Map: ${transfer.read}/${transfer.announced ?: "?"} elements read", "Carte : ${transfer.read}/${transfer.announced ?: "?"} éléments lus"))
-                    if(map.complete){cache.save(robot.id,map); preferences.edit { putString("robot",robot.id) }; status(if(map.station?.entryHeadingDegrees != null) tr("Cloud map and base received", "Carte et base cloud reçues") else tr("Map received · base axis waiting for the robot to charge", "Carte reçue · axe de base en attente du robot en recharge")); if(completedAt==null) completedAt=Clock.now(); if(map.station?.entryHeadingDegrees != null || completedAt?.let { Clock.now()-it >= 10000 } == true) break}
+                    if(map.complete){cache.save(robot.id,map); preferences.edit { putString("robot",robot.id) }; status(if(map.station?.entryHeadingDegrees != null) tr("Cloud map and base received", "Carte et base cloud reçues") else tr("Map received · base axis waiting for the robot to charge", "Carte reçue · axe de base en attente du robot en recharge")); if(completedAt==null) completedAt=Clock.now(); if(map.station?.entryHeadingDegrees != null || completedAt.let { Clock.now()-it >= 10000 } == true) break}
                 }
             }
         } catch(e:TimeoutCancellationException) {val paused=if(robot.cloud==CloudKind.ALIYUN) (aliyun.pauseMs()+999)/1000 else 0

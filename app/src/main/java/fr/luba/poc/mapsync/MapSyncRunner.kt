@@ -95,6 +95,11 @@ interface MapSyncPort {
     suspend fun readMap(): RobotMap?
     fun corrections(): List<MapCorrection>
     fun saveCorrections(corrections: List<MapCorrection>): Boolean
+    /**
+     * Keeps on the phone the points [hash], a zone just recorded, was synced from, its former identifiers [replaced]
+     * forgotten (PlacedOutlines, in the app).
+     */
+    fun keepOutline(hash: Long, points: List<Point>, replaced: Collection<Long>) {}
     /** Immediate stop of any movement. Never throws. */
     fun stopMotion(reason: String)
     fun log(kind: String, text: String, fields: Map<String, Any?> = emptyMap())
@@ -446,7 +451,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 port.log("map_sync_turn_retry", tr("Turn refused by the robot (-2804): tried again ($attempt/$TURN_RETRIES)",
                     "Virage refusé par le robot (-2804) : nouvel essai ($attempt/$TURN_RETRIES)"), mapOf("attempt" to attempt))
                 delay(turnRetryWaitMs.milliseconds)
-            } else if (NO_TRANSLATION.any { it in result!! } && stalls < STALL_RETRIES) {
+            } else if (NO_TRANSLATION.any { it in result } && stalls < STALL_RETRIES) {
                 // 2026-12-05 16:15, user: the move to "Area C" failed after 3 s. The robot was asked to drive forward
                 // (not a turn) and did not move a millimetre, twice, with no bumper contact; it is stopped and the
                 // move asked again from standstill, like a refused turn.
@@ -599,7 +604,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             // needing the least turning from where the robot faces, up to [OTHER_STARTS] times.
             // Robot ignoring the gateway's drive commands (no rotation, no translation, -2804): the gateway's link to it is
             // restarted once and the same start tried again before others (2026-12-05, cured by restarting the gateway).
-            if (reason != null && !relinked && IGNORED.any { it in reason!! }) {
+            if (reason != null && !relinked && IGNORED.any { it in reason }) {
                 relinked = true
                 mutable.update { it.copy(message = tr("Robot ignoring drive commands: restarting the gateway's link to it", "Robot sourd aux ordres de déplacement : relance de la liaison de la passerelle")) }
                 val failed = port.restartRobotLink()
@@ -613,11 +618,13 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             // Refused by the planning before any movement: cheap to try, more starts (2026-12-08: the start chosen lay in
             // a narrow tip of the outline where no approach point left room for the chassis; every move refused).
             fun budget(r: String) = if (PLAN_REFUSED.any { it in r }) PLANNED_STARTS else OTHER_STARTS
-            while (reason != null && tried.size <= budget(reason!!) && (STUCK + PLAN_REFUSED).any { it in reason!! }) {
+            while (reason != null && tried.size <= budget(reason) && (STUCK + PLAN_REFUSED).any { it in reason }) {
                 val other = MapSyncPlanner.otherStart(item.trace, item.kind.closed, port.robotPosition(), port.robotHeading(), startOk, tried) ?: break
                 port.log("map_sync_other_start", tr("Start moved along the outline after: $reason", "Départ déplacé le long du contour après : $reason"),
                     mapOf("x" to other.first().x, "y" to other.first().y, "attempt" to tried.size, "reason" to reason))
-                mutable.update { it.copy(message = tr("Trying another start on the outline (${tried.size}/${budget(reason!!)})", "Essai d'un autre départ sur le contour (${tried.size}/${budget(reason!!)})")) }
+                mutable.update { it.copy(message = tr("Trying another start on the outline (${tried.size}/${budget(reason)})", "Essai d'un autre départ sur le contour (${tried.size}/${budget(
+                    reason
+                )})")) }
                 tried += other.first(); trace = other
                 reason = pausable { retryRefusedTurn { port.driveTo(MapSyncPlanner.approaches(trace, item.kind, item.outline), unrecorded(item), within(item)) } }
             }
@@ -626,7 +633,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             // its copy: the copy is deleted first (outline kept on the phone, as for an outline inside it) and the
             // recording started on the outline near the robot.
             val stuckPrevious = previous
-            if (reason != null && deletedFirst == null && stuckPrevious != null && item.kind == SyncKind.ZONE && STALLED.any { it in reason!! }) {
+            if (reason != null && deletedFirst == null && stuckPrevious != null && item.kind == SyncKind.ZONE && STALLED.any { it in reason }) {
                 port.log("map_sync_start_unreachable", tr("Start outside the former zone unreachable: former zone deleted first", "Départ hors de l'ancienne zone inaccessible : ancienne zone d'abord supprimée"),
                     mapOf("key" to item.key, "x" to trace.first().x, "y" to trace.first().y, "reason" to reason))
                 val deleted = deleteFirst(item, stuckPrevious, before) ?: return null
@@ -703,6 +710,9 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             return null
         }
         port.log("map_sync_recorded", tr("Element recorded by the robot", "Élément enregistré par le robot"), mapOf("key" to item.key, "hash" to created.id, "points" to created.points.size))
+        // User: zones are made of placed points, more exact than the path the robot records round them. Those points
+        // stay the zone's outline on the phone, the base of every later edit and sync.
+        if (item.kind == SyncKind.ZONE) port.keepOutline(created.id, item.outline, listOfNotNull(previous?.id, older?.id))
         var map = read
         var lost = deletedFirst?.lost ?: emptyList()
         var keptLost = deletedFirst?.kept ?: emptyMap()

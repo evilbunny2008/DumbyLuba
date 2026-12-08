@@ -191,6 +191,9 @@ class MapSyncRunnerTest {
         override fun corrections() = corrections
         override fun saveCorrections(corrections: List<MapCorrection>): Boolean { calls += "save:${corrections.size}"; this.corrections = corrections; return true }
         override fun stopMotion(reason: String) { calls += "stop" }
+        /** Outlines kept on the phone ([MapSyncPort.keepOutline]): hash, points, replaced. */
+        val keptOutlines = mutableListOf<Triple<Long, List<Point>, Collection<Long>>>()
+        override fun keepOutline(hash: Long, points: List<Point>, replaced: Collection<Long>) { keptOutlines += Triple(hash, points, replaced) }
         /** Alerts of a sync that gave up ([MapSyncPort.failed]). */
         val alerts = mutableListOf<String>()
         override fun failed(reason: String) { alerts += reason }
@@ -567,6 +570,33 @@ class MapSyncRunnerTest {
         assertTrue(MapSyncPlanner.splitUnlessDeleted(RobotMap(listOf(lawn, west, east), true, "BLE"), trace, 101L))
         assertFalse(MapSyncPlanner.splitUnlessDeleted(RobotMap(listOf(lawn), true, "BLE"), trace, 101L))
         assertFalse(MapSyncPlanner.splitUnlessDeleted(RobotMap(listOf(lawn, west), true, "BLE"), trace, 101L))
+    }
+
+    /**
+     * User: zones are made of placed points, more exact than the path the robot records round them. Once recorded, the
+     * points a zone was synced from are kept on the phone under the robot's new identifier, its former one forgotten.
+     */
+    @Test fun theSyncedPointsOfAZoneAreKeptUnderItsNewIdentifier() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val created = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
+        val synced = runBlocking { created.differences() }.single().outline
+        assertEquals(zone.points.toSet(), synced.toSet())
+        assertEquals(SyncPhase.DONE, runToEnd(created).phase)
+        val (hash, points, replaced) = created.keptOutlines.single()
+        assertTrue(created.map.shapes.any { it.id == hash && it.type == 0 })
+        assertEquals(synced, points)
+        assertTrue(replaced.isEmpty())
+        val grown = ShapeOffset(4, 0L, "Lawn +1 m", 101L, MapCorrections.fingerprint(lawn), 1.0)
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(grown))
+        val outline = runBlocking { robot.differences() }.single { it.kind == SyncKind.ZONE }.outline
+        assertEquals(SyncPhase.DONE, runToEnd(robot).phase)
+        val kept = robot.keptOutlines.single()
+        assertEquals(outline, kept.second)
+        assertEquals(listOf(101L), kept.third.toList())
+        // A failed recording keeps nothing.
+        val failed = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { failTrace = "Bumper" }
+        assertEquals(SyncPhase.FAILED, runToEnd(failed).phase)
+        assertTrue(failed.keptOutlines.isEmpty())
     }
 
     /** Deleting first is listed before the start when the whole new outline lies inside the old zone. */

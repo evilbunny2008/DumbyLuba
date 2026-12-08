@@ -324,7 +324,7 @@ internal class NavigationRunner(private val host: RobotBle) {
             navPlanObstacles = state.value.obstacles.toSet()
             navStarted = SystemClock.elapsedRealtime()
             navTestId = UUID.randomUUID().toString()
-            navStart = t.x?.let { x -> t.y?.let { y -> NavSample(x, y, t.heading, 0) } }
+            navStart = t.x.let { x -> t.y.let { y -> NavSample(x, y, t.heading, 0) } }
             bladeHeightRequest = config.heightMm
             if (config.tonte) { bladeOffWrittenAt = 0L; bladeStopVerified = false }
             val cutMeters = if (config.tonte) requireNotNull(navMapPlan).cuttingMeters else 0.0

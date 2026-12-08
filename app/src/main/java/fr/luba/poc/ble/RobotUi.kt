@@ -1,5 +1,6 @@
 package fr.luba.poc.ble
 
+import fr.luba.poc.map.PlacedOutlines
 import fr.luba.poc.camera.CameraRobotState
 import fr.luba.poc.camera.ObstaclePhotoUi
 import fr.luba.poc.diagnostics.CampaignUi
@@ -87,9 +88,15 @@ data class TeachUi(
     val results: List<TestResult> = emptyList(), val proposal: TeachProposal? = null,
 )
 
-/** Mammotion map [raw] published with its local corrections: [RobotUi.robotMap] becomes the corrected map. */
-fun RobotUi.withMammotionMap(raw: RobotMap, corrections: List<MapCorrection> = mapCorrections): RobotUi =
-    withCorrectedMap(raw, MapCorrections.apply(raw, corrections), corrections)
+/**
+ * Mammotion map [raw] published with its local corrections: [RobotUi.robotMap] becomes the corrected map. Zones the sync
+ * recorded from points kept on the phone show those points ([PlacedOutlines]), in [RobotUi.mammotionMap]
+ * too: edits and later syncs start from them.
+ */
+fun RobotUi.withMammotionMap(raw: RobotMap, corrections: List<MapCorrection> = mapCorrections): RobotUi {
+    val shown = PlacedOutlines.over(raw)
+    return withCorrectedMap(shown, MapCorrections.apply(shown, corrections), corrections)
+}
 
 /**
  * Same as [withMammotionMap] with the corrections already applied ([corrected] = `MapCorrections.apply(raw,
