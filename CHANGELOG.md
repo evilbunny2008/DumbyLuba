@@ -3500,3 +3500,11 @@ Version 1.43.0: a synced zone keeps the points it was synced from.
   (`PlacedOutlines`, `MapSyncPort.keepOutline`) and its former identifier is forgotten. The map shows each kept zone
   with those points, and edits and later syncs start from them. The robot's own outlines stay beside them
   (`RobotMap.mammotionShapes`), and the Mammotion map cache still saves the robot's own map.
+
+Version 1.43.1: an old robot error no longer stops a new move.
+
+- User: a zone could not be re-mapped, the sync stopped with error -1100 (robot outside a task area). The robot had
+  accepted the recording; the error was the one it gave a minute earlier when a return to base was refused, read
+  from its error history as the recording started.
+- A robot error dated before the current route or map navigation started is now logged (`robot_error_stale`) without
+  stopping it. Manual control, mowing and tests still stop on every error.

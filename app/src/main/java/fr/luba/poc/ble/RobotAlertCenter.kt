@@ -192,6 +192,16 @@ internal class RobotAlertCenter(private val host: RobotBle) {
         alert(AlertKind.OBSTACLE, Severity.WARNING, tr("Bumper contact (${request.code})$where · $outcome", "Contact pare-chocs (${request.code})$where · $outcome"), photo?.absolutePath)
     }
     /** Activity that moves or may move the robot or spin the blades. */
+    /**
+     * Start (Unix ms) of the route or map navigation in progress when it is the only movement; 0 otherwise (manual
+     * control, mowing or a test: every error stops them).
+     */
+    private fun motionStartedAt(): Long {
+        val s = state.value
+        if (s.manualActive || s.mowing.running || s.teach.running || s.silenceTest.running || s.bladeTestActive || s.heightSequence.running) return 0L
+        return listOfNotNull(host.routes.routeStartedAt.takeIf { s.robotRoute.running }, host.navStartedAtMs.takeIf { s.navTest.running })
+            .filter { it > 0L }.minOrNull() ?: 0L
+    }
     internal fun motionActive(): Boolean {
         val s = state.value
         return s.robotRoute.running || s.navTest.running || s.manualActive || s.teach.running || s.silenceTest.running ||
@@ -222,6 +232,15 @@ internal class RobotAlertCenter(private val host: RobotBle) {
                 if (host.remoteLegActive && error.code == TurnStart.CODE) {
                     host.status(tr("Robot refused to turn (${info.summary}): the gateway stopped it, recovery follows",
                         "Le robot a refusé de tourner (${info.summary}) : la passerelle l'a arrêté, la reprise suit"))
+                    return false
+                }
+                // Error dated before this route or navigation started, read late from the robot's history: it does not
+                // concern this move. 2026-12-09: a -1100 from a refused return to base, read 59 s later as the map sync
+                // started recording, stopped the outline although the robot had accepted the recording.
+                val since = motionStartedAt()
+                if (since > 0L && RobotErrorAge.predatesMotion(error, since)) {
+                    event("robot_error_stale", tr("Robot error ${info.summary} dated before this move: not stopped", "Erreur robot ${info.summary} antérieure à ce déplacement : pas d'arrêt"),
+                        mapOf("code" to error.code, "robotErrorTime" to error.timestamp, "motionStartedAt" to since))
                     return false
                 }
                 val active = motionActive()

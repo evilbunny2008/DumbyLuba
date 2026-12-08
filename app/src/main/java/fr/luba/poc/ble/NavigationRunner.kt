@@ -323,6 +323,7 @@ internal class NavigationRunner(private val host: RobotBle) {
             }
             navPlanObstacles = state.value.obstacles.toSet()
             navStarted = SystemClock.elapsedRealtime()
+            host.navStartedAtMs = Clock.now()
             navTestId = UUID.randomUUID().toString()
             navStart = t.x.let { x -> t.y.let { y -> NavSample(x, y, t.heading, 0) } }
             bladeHeightRequest = config.heightMm

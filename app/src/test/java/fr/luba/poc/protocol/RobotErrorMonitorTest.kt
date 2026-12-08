@@ -17,6 +17,20 @@ class RobotErrorMonitorTest {
         assertFalse(BumperEvents.placedLate(RobotError(-1014, "direct"), (at + 63) * 1000))
     }
 
+    /** 2026-12-09: a "not in a task area" error from a refused return, read 59 s later as an outline recording started. */
+    @Test fun historyErrorDatedBeforeTheMoveStartedDoesNotConcernIt() {
+        val started = 1796739469_000L
+        assertTrue(RobotErrorAge.predatesMotion(RobotError(-1100, "systemUpdateBuf", 1796739410), started))
+        // Dated during the move, or within the clock tolerance of its start: it stops it.
+        assertFalse(RobotErrorAge.predatesMotion(RobotError(-1100, "systemUpdateBuf", 1796739469), started))
+        assertFalse(RobotErrorAge.predatesMotion(RobotError(-1100, "systemUpdateBuf", 1796739468), started))
+        assertFalse(RobotErrorAge.predatesMotion(RobotError(-1100, "systemUpdateBuf", 1796739480), started))
+        // Undated, robot internal clock, or an instant error: always current.
+        assertFalse(RobotErrorAge.predatesMotion(RobotError(-1100, "toapp_err_code"), started))
+        assertFalse(RobotErrorAge.predatesMotion(RobotError(-1100, "systemUpdateBuf", 137498), started))
+        assertFalse(RobotErrorAge.predatesMotion(RobotError(-1100, "systemUpdateBuf", 1796739410), 0L))
+    }
+
     @org.junit.Test fun signedFirmwareCollisionStillConfirmsContact() {
         org.junit.Assert.assertTrue(BumperEvents.confirmsContact(RobotError(-1014,"systemUpdateBuf",1791460131)))
         org.junit.Assert.assertFalse(BumperEvents.confirmsContact(RobotError(-1207,"direct")))

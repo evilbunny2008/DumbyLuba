@@ -561,6 +561,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     internal var preparationJob: Job? = null
     internal var navJob: Job? = null
     internal var navStarted = 0L
+    /** Start of the current map navigation, phone clock (Unix ms): robot errors dated before it do not stop it. */
+    internal var navStartedAtMs = 0L
     /** Recovery after a stop: local incident capture, collision latch unlock, back-off before resuming, Mammotion task stop and native return. */
     internal val recovery = RecoveryActions(this)
     fun unlockAfterStop() = recovery.unlockAfterStop()

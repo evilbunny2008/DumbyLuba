@@ -1,5 +1,6 @@
 package fr.luba.poc.protocol
 
+import fr.luba.poc.diagnostics.LiftResume
 import fr.luba.poc.proto.LubaMsgProto.LubaMsg
 
 data class RobotError(val code: Int, val source: String, val timestamp: Long? = null)
@@ -46,6 +47,16 @@ class RobotErrorMonitor {
         baseline = true; historyCount = count; seen.addAll(pairs)
         return fresh.map { [code,time] -> RobotError(code,"systemUpdateBuf",time) }
     }
+}
+
+/** Age of a robot error against the movement it could stop. */
+object RobotErrorAge {
+    /**
+     * Error from the robot's history ([RobotError.source] "systemUpdateBuf") dated (Unix s) before [sinceMs] (Unix ms),
+     * with [LiftResume.CLOCK_TOLERANCE_S]: it happened before the movement started. Undated or robot-clock errors: false.
+     */
+    fun predatesMotion(error: RobotError, sinceMs: Long): Boolean = error.source == HISTORY && LiftResume.predates(error.timestamp, sinceMs)
+    const val HISTORY = "systemUpdateBuf"
 }
 
 /** 1207 is a continuous-trigger fault: it never confirms a normal contact. */
