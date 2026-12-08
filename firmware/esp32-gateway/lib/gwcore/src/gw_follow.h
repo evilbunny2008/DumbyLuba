@@ -73,6 +73,8 @@ class PathFollower {
   static constexpr double LOOKAHEAD_S = 1.2;
   static constexpr double LAG_M = 1.0;
   static constexpr double GOVERNOR_START_M = 0.12;
+  // Off the line by more than this, a correction towards it may use the whole rotation, not half (PathFollower.kt).
+  static constexpr double DRIFT_FULL_STEER_M = 0.12;
   static constexpr double GOVERNOR_FULL_M = 0.25;
   static constexpr double MAX_SLIDE_SHIFT_M = 0.15;
   static constexpr double PIVOT_SETTLE_S = 0.8;

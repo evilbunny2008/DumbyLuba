@@ -3456,3 +3456,29 @@ Version 1.42.4: zones re-traced on their driven edge get the ground of an exact 
   The restore now takes only elements the robot can record (`MapRestore.recordable`: 3 points for a closed outline,
   2 points and 1 m for a passage). Unreadable saved corrections are now logged at start (`map_corrections_unreadable`,
   `MapCorrectionJson.lastDropped`).
+Version 1.42.5: restored zones are driven like mower-placed edges.
+- User: the first restored zone would not sync, "outside the safe surface". Restored zones were still checked against,
+  and bent round, the saved obstacles. Their outline is the robot's own former boundary, often beside shrubs or walls
+  where obstacles were saved. Restored zones (`AddedZone.restored`; earlier ones recognised by their label) are now
+  checked and driven without the saved obstacles, the join and the recording included (`SyncItem.drivenEdge`), like
+  mower-placed edges. The bumper and camera still stop the robot. Zones recorded by driving keep the obstacles. Pilot
+  only.
+Version 1.42.6: drifting off the line, the follower may steer back with the whole rotation.
+- User: a restored zone along a paver edge still went wide at the end, a wheel on the lawn. The log showed the right
+  line (23 cm inside the edge), followed to a median 3 cm, then the mower curving outwards for 15 s, 28 cm off it,
+  with the straight-line steering bound (half the rotation, -50 of 100) held all along; a front caster that grabbed
+  played a part. Beyond `DRIFT_FULL_STEER_M` (0.12 m, where the speed governor starts), a correction towards the line
+  may use the whole rotation; steering away from it keeps the usual bound. Same change in the ESP32 gateway's
+  `gw_follow.cpp` (test `test_follower_drifted_off_steers_back_with_the_whole_rotation`). Gateway and pilot.
+- User: tapping an element of the sync list should highlight its area. It was only drawn a little thicker. The element
+  tapped (while no sync drives) is now filled and outlined in blue over the others, which fade, with its driven trace
+  dashed, and the map frames it (1.5 m around); tapping it again shows the whole map. Pinch and pan restart per element.
+Version 1.42.7: a sync no longer drives a long straight line off the map to an outline.
+- User: going to an area to sync, the mower took a short cut straight into retaining blocks. The older copy of the
+  zone had just been deleted and the zone being recorded is left out of the plan, so no mapped ground led to its
+  start: the way was planned 23.5 m off the map, a straight line without border check, and the robot climbed the
+  blocks (lift alarms). During a sync, a way to an outline more than `SYNC_OFF_MAP_LIMIT_M` (3 m) off the mapped
+  ground is now refused, asking for the mower to be driven near the start first.
+- The same run then failed with "List is empty": single-point "passages" removed with the former zone were recreated
+  and their trace crashed the sync after the zone was recorded. Only elements the robot can record are recreated
+  (`MapRestore.recordable`).

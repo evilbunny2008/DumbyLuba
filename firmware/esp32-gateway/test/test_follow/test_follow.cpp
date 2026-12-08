@@ -470,6 +470,21 @@ void test_follower_arrives_at_the_corner_at_approach_speed() {
   TEST_ASSERT_EQUAL(RangeArrival::APPROACH_MIN_LINEAR, close.linear);
 }
 
+// PathFollowerTest "drifted off the line, the correction towards it may use the whole rotation".
+void test_follower_drifted_off_steers_back_with_the_whole_rotation() {
+  const std::vector<SimEdge> edges = {edge(Point(0, 0), Point(10, 0))};
+  auto steer = [&](double deviation, double heading) {
+    PathFollower f(edges, 0, 1, 0.15);
+    return f.command(Point(2.0, 0.2), heading, 180, 100, 0.12, 0.00095, PathFollower::MIN_LINEAR, deviation);
+  };
+  const auto nearCmd = steer(0.05, 0.0);
+  TEST_ASSERT_TRUE(nearCmd.angular >= -50 && nearCmd.angular <= -1);
+  const auto far = steer(0.2, 0.0);
+  TEST_ASSERT_TRUE(far.angular >= -100 && far.angular <= -51 && far.linear > 0);
+  const auto away = steer(0.2, -20.0);
+  TEST_ASSERT_TRUE(away.angular >= -50 && away.angular <= 50);
+}
+
 void test_follower_governor_slows_down_without_going_below_half() {
   const std::vector<SimEdge> edges = {edge(Point(0, 0), Point(10, 0))};
   auto speed = [&](double deviation) {
@@ -1526,6 +1541,7 @@ int main(int, char **) {
   RUN_TEST(test_follower_tight_rounded_turn_becomes_a_single_stop);
   RUN_TEST(test_follower_arrives_at_the_corner_at_approach_speed);
   RUN_TEST(test_follower_governor_slows_down_without_going_below_half);
+  RUN_TEST(test_follower_drifted_off_steers_back_with_the_whole_rotation);
   RUN_TEST(test_follower_careful_in_curves_until_rotation_calibrated);
   RUN_TEST(test_follower_finishes_at_the_last_point_with_the_requested_tolerance);
   RUN_TEST(test_follower_invalid_range_refused);

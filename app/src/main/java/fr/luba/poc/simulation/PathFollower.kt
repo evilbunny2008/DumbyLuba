@@ -207,6 +207,13 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
          * measurable while driving.
          */
         const val GOVERNOR_START_M = 0.12
+
+        /**
+         * Off the line by more than this, a correction towards it may use the whole rotation, not half (straight and
+         * gentle lines). 2026-12-08, a zone outline along a paver edge: the mower kept curving outwards for 15 s with
+         * the half bound (-50 of 100) held, 28 cm off its line and a wheel on the lawn; a caster that grabbed played a part.
+         */
+        const val DRIFT_FULL_STEER_M = 0.12
         const val GOVERNOR_FULL_M = 0.25
         /**
          * Pivot on a slope ([slide]): the vertex of a sharp corner is targeted earlier (or later) by the share of the
@@ -521,8 +528,12 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         val forward = (min(linear.toDouble(), allowed) * cos(Math.toRadians(error)).coerceAtLeast(0.0))
             .roundToInt().coerceIn(min(minLinear, linear), linear)
         if (!curved) {
-            val bound = if (straight) min(angular / 2, (STRAIGHT_MAX_RATE / degreesPerUnit).roundToInt()) else angular / 2
-            val steer = (error * (if (straight) STRAIGHT_STEER_GAIN else STEER_GAIN) / degreesPerUnit).roundToInt().coerceIn(-bound, bound)
+            val usual = if (straight) min(angular / 2, (STRAIGHT_MAX_RATE / degreesPerUnit).roundToInt()) else angular / 2
+            val raw = (error * (if (straight) STRAIGHT_STEER_GAIN else STEER_GAIN) / degreesPerUnit).roundToInt()
+            // Drifting off ([DRIFT_FULL_STEER_M]) and steering back towards the line: the whole rotation allowed.
+            val back = deviationM > DRIFT_FULL_STEER_M && raw != 0 && sign(raw.toDouble()) == -sign(lateralM)
+            val bound = if (back) angular else usual
+            val steer = raw.coerceIn(-bound, bound)
             return Command(forward, steer, false, aim, min(stop, horizon))
         }
         // Feed-forward: rotation of the curve at the commanded speed, plus the proportional correction.

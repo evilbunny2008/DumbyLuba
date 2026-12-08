@@ -314,6 +314,13 @@ internal class NavigationRunner(private val host: RobotBle) {
                     else -> navMap
                 }, here, target, state.value.obstacles,
                     offMap = config.pointDestination, base = navBase, charging = charging, accesses = navAccesses, direct = direct)
+            // Map sync: a way to an outline mostly off the mapped ground is a straight line blind to everything there.
+            // 2026-12-08: the zone being re-recorded (left out of the plan) had just had its older copy deleted, and the
+            // way to its start was 23.5 m off the map, straight across retaining blocks the robot climbed.
+            if (target != null && host.mapSync.state.value.running) requireNotNull(navMapPlan).offMapMeters.takeIf { it > SYNC_OFF_MAP_LIMIT_M }?.let { off ->
+                throw IllegalStateException(tr("the way to the outline is %.1f m beyond the mapped ground (straight, without border check): drive the mower near its start, then sync again",
+                    "le chemin vers le contour passe %.1f m hors des zones cartographiées (en ligne droite, sans contrôle des bords) : amenez le robot près de son départ, puis relancez").format(I18n.locale, off))
+            }
             navPlanObstacles = state.value.obstacles.toSet()
             navStarted = SystemClock.elapsedRealtime()
             navTestId = UUID.randomUUID().toString()
@@ -1050,3 +1057,5 @@ private const val WITHIN_ZONE_ID = -999_001L
 
 /** Margin on the guard's reach for an obstacle the map sync's robot already stands in ([NavigationRunner.syncStandingIn]). */
 private const val SYNC_STANDING_SLACK_M = 0.10
+/** Map sync: longest part of the way to an outline allowed beyond the mapped ground (straight line, no border check). */
+private const val SYNC_OFF_MAP_LIMIT_M = 3.0

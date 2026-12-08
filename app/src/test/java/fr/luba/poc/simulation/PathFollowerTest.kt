@@ -102,6 +102,19 @@ class PathFollowerTest {
         assertEquals(RangeArrival.APPROACH_MIN_LINEAR, close.linear)
     }
 
+    /** 2026-12-08: 28 cm off with the half bound held for 15 s; beyond DRIFT_FULL_STEER_M a return uses the whole rotation. */
+    @Test fun `drifted off the line, the correction towards it may use the whole rotation`() {
+        val edges = listOf(SimEdge(Point(0.0, 0.0), Point(10.0, 0.0), false))
+        fun steer(deviation: Double, heading: Double = 0.0) =
+            PathFollower(edges, 0, 1, 0.15).command(Point(2.0, 0.2), heading, 180, 100, deviationM = deviation)
+        val near = steer(0.05)
+        assertTrue("usual bound ${near.angular}", near.angular in -50..-1)
+        val far = steer(0.2)
+        assertTrue("whole rotation ${far.angular}", far.angular in -100..-51 && far.linear > 0)
+        // Steering away from the line (already heading back steeply): the usual bound.
+        assertTrue(steer(0.2, -20.0).angular in -50..50)
+    }
+
     @Test fun `slows down when the measured deviation grows without going below half`() {
         val edges = listOf(SimEdge(Point(0.0, 0.0), Point(10.0, 0.0), false))
         fun speed(deviation: Double) = PathFollower(edges, 0, 1, 0.15).command(Point(1.0, 0.0), 0.0, 500, 300, deviationM = deviation).linear

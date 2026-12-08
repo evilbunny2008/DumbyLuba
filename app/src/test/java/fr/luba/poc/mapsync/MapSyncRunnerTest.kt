@@ -409,6 +409,18 @@ class MapSyncRunnerTest {
         assertEquals(null, robot.plantCalls.last())
     }
 
+    /** 2026-12-08: single-point "passages" removed with the former zone crashed the sync ("List is empty") once recreated. */
+    @Test fun aLostElementTheRobotCannotRecordIsNotRecreated() {
+        val grown = ShapeOffset(4, 0L, "Lawn +1 m", 101L, MapCorrections.fingerprint(lawn), 1.0)
+        val dot = MapShape(301L, 2, listOf(Point(5.0, 5.0)), "")
+        val robot = FakeRobot(RobotMap(listOf(lawn, bed, dot), true, "BLE"), listOf(grown))
+        robot.dropWith = mapOf(101L to listOf(201L, 301L))
+        val run = runToEnd(robot)
+        assertEquals(run.message, SyncPhase.DONE, run.phase)
+        assertEquals(listOf(ItemStatus.DONE, ItemStatus.DONE), run.items.map { it.status })
+        assertFalse(run.items.any { it.item.key == "recreate:301" })
+    }
+
     @Test fun aCorrectedZoneIsRecordedFirstThenTheFormerOneIsDeleted() {
         // Grown by 1 m: its outline passes outside the old zone, where the recording starts (never inside it, -1122).
         val grown = ShapeOffset(4, 0L, "Lawn +1 m", 101L, MapCorrections.fingerprint(lawn), 1.0)

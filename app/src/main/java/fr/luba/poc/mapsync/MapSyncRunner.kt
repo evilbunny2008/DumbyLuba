@@ -324,7 +324,9 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                     return
                 }
                 before = after.map
-                after.lost.mapNotNull { shape -> port.recreate(shape)?.let { extra -> after.kept[shape.id]?.let { extra.copy(correctionIds = listOf(it)) } ?: extra } }.forEach { extra ->
+                // Only what the robot can record: it also lists single-point "passages", and their trace crashed the sync
+                // ("List is empty", 2026-12-08) after the zone itself was recorded.
+                after.lost.filter { MapRestore.recordable(it) }.mapNotNull { shape -> port.recreate(shape)?.let { extra -> after.kept[shape.id]?.let { extra.copy(correctionIds = listOf(it)) } ?: extra } }.forEach { extra ->
                     queue.addLast(extra)
                     mutable.update { it.copy(items = it.items + SyncRunItem(extra, if (extra.possible) ItemStatus.PENDING else ItemStatus.SKIPPED, extra.refusal)) }
                 }

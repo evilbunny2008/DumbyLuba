@@ -292,8 +292,12 @@ PathFollower::Command PathFollower::command(const Point &position, double headin
   const int forward = coerceIn(roundToInt(std::min((double)linear, allowed) * std::max(std::cos(toRadians(error)), 0.0)),
                                std::min(minLinear, linear), linear);
   if (!curved) {
-    const int bound = straight ? std::min(angular / 2, roundToInt(STRAIGHT_MAX_RATE / degreesPerUnit)) : angular / 2;
-    const int steer = coerceIn(roundToInt(error * (straight ? STRAIGHT_STEER_GAIN : STEER_GAIN) / degreesPerUnit), -bound, bound);
+    const int usual = straight ? std::min(angular / 2, roundToInt(STRAIGHT_MAX_RATE / degreesPerUnit)) : angular / 2;
+    const int raw = roundToInt(error * (straight ? STRAIGHT_STEER_GAIN : STEER_GAIN) / degreesPerUnit);
+    // Drifting off (DRIFT_FULL_STEER_M) and steering back towards the line: the whole rotation allowed.
+    const bool back = deviationM > DRIFT_FULL_STEER_M && raw != 0 && lateralM != 0.0 && ((raw > 0) == (lateralM < 0));
+    const int bound = back ? angular : usual;
+    const int steer = coerceIn(raw, -bound, bound);
     return Command{forward, steer, false, aim, std::min(stop, horizon)};
   }
   // Feed-forward: rotation of the curve at the commanded speed (curvature CURVE_LEAD_S of travel ahead), plus the

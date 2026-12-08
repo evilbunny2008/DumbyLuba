@@ -528,11 +528,11 @@ private fun SyncMap(map: RobotMap, items: List<SyncItem>, run: MapSyncRun, focus
     val colors = MammotionColors
     val excluded = MapSyncScreen.excluded
     // Pinch to zoom, drag to pan, double tap to reset, over the framing below (whole map, or the robot while it drives).
-    var scale by remember { mutableFloatStateOf(1f) }
-    var pan by remember { mutableStateOf(Offset.Zero) }
+    var scale by remember(focused) { mutableFloatStateOf(1f) }
+    var pan by remember(focused) { mutableStateOf(Offset.Zero) }
     Surface(modifier, shape = RoundedCornerShape(18.dp), color = colors.MapBackground) {
         Canvas(Modifier.fillMaxSize().testTag("sync-map")
-            .pointerInput(Unit) {
+            .pointerInput(focused) {
                 detectTransformGestures { centroid, drag, zoom, _ ->
                     val next = (scale * zoom).coerceIn(MIN_ZOOM, MAX_ZOOM)
                     val factor = next / scale
@@ -542,8 +542,12 @@ private fun SyncMap(map: RobotMap, items: List<SyncItem>, run: MapSyncRun, focus
                     scale = next
                 }
             }
-            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { scale = 1f; pan = Offset.Zero }) }) {
-            val all = map.shapes.flatMap { it.points } + items.flatMap { it.outline } + listOfNotNull(robot)
+            .pointerInput(focused) { detectTapGestures(onDoubleTap = { scale = 1f; pan = Offset.Zero }) }) {
+            // Element tapped in the list, while no sync drives: framed on it, highlighted (2026-12-08, user request).
+            val picked = items.firstOrNull { it.key == focused }?.takeIf { run.currentKey == null && it.outline.isNotEmpty() }
+            val all = picked?.outline?.let { o -> o + listOf(Point(o.minOf { it.x } - PICK_MARGIN_M, o.minOf { it.y } - PICK_MARGIN_M),
+                Point(o.maxOf { it.x } + PICK_MARGIN_M, o.maxOf { it.y } + PICK_MARGIN_M)) }
+                ?: (map.shapes.flatMap { it.points } + items.flatMap { it.outline } + listOfNotNull(robot))
             if (all.isEmpty()) return@Canvas
             val minX = all.minOf { it.x }; val maxX = all.maxOf { it.x }
             val minY = all.minOf { it.y }; val maxY = all.maxOf { it.y }
@@ -563,13 +567,20 @@ private fun SyncMap(map: RobotMap, items: List<SyncItem>, run: MapSyncRun, focus
             map.shapes.filter { it.points.size >= 2 }.sortedBy { it.type }.forEach { shape -> drawShape(shape, ::path, thin, colors) }
             val active = run.currentKey ?: focused
             items.forEach { item ->
-                val faded = item.key in excluded && run.items.isEmpty()
+                val faded = (item.key in excluded && run.items.isEmpty()) || (picked != null && item.key != picked.key)
                 val color = (if (item.action == SyncAction.CREATE) colors.Green else colors.Warning).copy(alpha = if (faded) 0.3f else 1f)
                 item.previous?.let { drawPath(path(it.points, true), colors.TextSecondary, style = Stroke(1.5.dp.toPx(),
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))) }
                 drawPath(path(item.outline, item.kind.closed), color, style = Stroke((if (item.key == active) 3.5 else 2.5).dp.toPx(),
                     cap = StrokeCap.Round, join = StrokeJoin.Round))
                 if (item.key == active && item.trace.size >= 2) drawPath(path(item.trace, false), colors.Info,
+                    style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f))))
+            }
+            picked?.let { item ->
+                val outline = path(item.outline, item.kind.closed)
+                if (item.kind.closed) drawPath(outline, colors.Info.copy(alpha = 0.25f))
+                drawPath(outline, colors.Info, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                if (item.trace.size >= 2) drawPath(path(item.trace, false), colors.TextPrimary,
                     style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f))))
             }
             MapSyncScreen.focusedShape?.let { id -> map.shapes.firstOrNull { it.id == id } }?.takeIf { it.points.size >= 2 }?.let { s ->
@@ -598,5 +609,7 @@ private const val MM_PER_UNIT = 0.96
 private val FOLLOWED_PHASES = setOf(SyncPhase.TRANSIT, SyncPhase.STARTING, SyncPhase.RECORDING)
 /** Width of ground shown around the robot while it drives (along the shorter side of the map). */
 private const val FOLLOW_SPAN_M = 8.0
+/** Ground shown around an element tapped in the list. */
+private const val PICK_MARGIN_M = 1.5
 private const val MIN_ZOOM = 0.5f
 private const val MAX_ZOOM = 20f
