@@ -3482,3 +3482,12 @@ Version 1.42.7: a sync no longer drives a long straight line off the map to an o
 - The same run then failed with "List is empty": single-point "passages" removed with the former zone were recreated
   and their trace crashed the sync after the zone was recorded. Only elements the robot can record are recreated
   (`MapRestore.recordable`).
+
+Version 1.42.8: a corrected zone split by its former copy is deleted first.
+
+- User: a corrected zone was driven in full twice but never saved. The robot keeps only the part of a new zone outside
+  its existing zones and refuses it when that part falls into several pieces (-1130, "divided into multiple sections").
+  Outside the zone's current copy and its neighbours, the new outline left a main piece and a 0.06 m² sliver. When the
+  current copy would split the new outline that way, but deleting it leaves one piece
+  (`MapSyncPlanner.splitUnlessDeleted`), the copy is now deleted first, as for an outline wholly inside it. The sync
+  screen says so before the start. A restored zone's older copy in the robot is handled the same way.

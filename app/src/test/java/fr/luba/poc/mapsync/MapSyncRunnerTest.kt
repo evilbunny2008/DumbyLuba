@@ -546,6 +546,29 @@ class MapSyncRunnerTest {
         assertEquals(other, MapSyncPlanner.olderVersion(RobotMap(listOf(other), true, "BLE"), zone.points))
     }
 
+    /**
+     * 2026-12-08: a corrected zone driven in full twice was never saved (-1130, "divided into multiple sections"): outside
+     * its current copy and its neighbours, the new outline fell into two pieces. The current copy is deleted first, and
+     * the sync screen says so before the start. Without the neighbours splitting it, it is replaced as before.
+     */
+    @Test fun aFormerZoneThatWouldSplitTheNewOutlineIsDeletedFirst() {
+        val grown = ShapeOffset(4, 0L, "Lawn +1 m", 101L, MapCorrections.fingerprint(lawn), 1.0)
+        val west = MapShape(102L, 0, rect(-3.0, -3.0, 3.5, 18.0), "West")
+        val east = MapShape(103L, 0, rect(19.5, -3.0, 3.5, 18.0), "East")
+        val robot = FakeRobot(RobotMap(listOf(lawn, west, east), true, "BLE"), listOf(grown))
+        val item = runBlocking { robot.differences() }.single { it.previous?.id == 101L }
+        assertTrue(item.deletesFirst)
+        val run = runToEnd(robot)
+        assertEquals(run.message, SyncPhase.DONE, run.phase)
+        assertTrue(robot.logged.toString(), robot.logged.contains("map_sync_delete_first_split"))
+        assertTrue(robot.calls.toString(), robot.calls.indexOf("delete:101") in 0 until robot.calls.indexOf("start:0"))
+        assertFalse(robot.map.shapes.any { it.id == 101L })
+        val trace = item.trace
+        assertTrue(MapSyncPlanner.splitUnlessDeleted(RobotMap(listOf(lawn, west, east), true, "BLE"), trace, 101L))
+        assertFalse(MapSyncPlanner.splitUnlessDeleted(RobotMap(listOf(lawn), true, "BLE"), trace, 101L))
+        assertFalse(MapSyncPlanner.splitUnlessDeleted(RobotMap(listOf(lawn, west), true, "BLE"), trace, 101L))
+    }
+
     /** Deleting first is listed before the start when the whole new outline lies inside the old zone. */
     @Test fun deletingFirstIsShownBeforeTheStartWhenTheWholeOutlineIsInside() {
         val shrunk = ShapeOffset(4, 0L, "Lawn -0.5 m", 101L, MapCorrections.fingerprint(lawn), -0.5)

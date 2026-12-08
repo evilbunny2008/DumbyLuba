@@ -217,8 +217,35 @@ object MapSyncPlanner {
         }
         return ordered(items.map { item -> if (needsDeleteFirst(raw, item)) item.copy(deletesFirst = true, warnings = item.warnings + tr(
             "Its whole new outline lies inside the current zone, where the robot refuses to start recording: the current zone is deleted from the robot first, with the passages and no-go zones inside it, then recorded again. If the recording fails, the corrected outline stays on the phone as a zone to create.",
-            "Tout son nouveau contour est à l'intérieur de la zone actuelle, où le robot refuse de démarrer un enregistrement : la zone actuelle est d'abord supprimée du robot, avec les passages et zones interdites qu'elle contient, puis enregistrée de nouveau. Si l'enregistrement échoue, le contour corrigé reste sur le téléphone comme zone à créer.")) else item })
+            "Tout son nouveau contour est à l'intérieur de la zone actuelle, où le robot refuse de démarrer un enregistrement : la zone actuelle est d'abord supprimée du robot, avec les passages et zones interdites qu'elle contient, puis enregistrée de nouveau. Si l'enregistrement échoue, le contour corrigé reste sur le téléphone comme zone à créer."))
+            else if (item.action == SyncAction.REPLACE && item.kind == SyncKind.ZONE && item.previous != null && splitUnlessDeleted(raw, item.trace, item.previous.id))
+                item.copy(deletesFirst = true, warnings = item.warnings + tr(
+                    "The current zone would split the new outline into separate pieces, which the robot refuses to save: the current zone is deleted from the robot first, with the passages and no-go zones inside it, then recorded again. If the recording fails, the corrected outline stays on the phone as a zone to create.",
+                    "La zone actuelle couperait le nouveau contour en plusieurs morceaux, ce que le robot refuse d'enregistrer : la zone actuelle est d'abord supprimée du robot, avec les passages et zones interdites qu'elle contient, puis enregistrée de nouveau. Si l'enregistrement échoue, le contour corrigé reste sur le téléphone comme zone à créer."))
+            else item })
     }
+
+    /**
+     * The robot keeps only the part of a new zone outside its existing zones, and refuses it when that part falls into
+     * several pieces (-1130 "the new perimeter is divided into multiple sections by other perimeters"; 2026-12-08: a
+     * corrected zone recorded twice, never saved: outside its older copy and its neighbours, a 5.3 m² piece and a 0.06 m²
+     * sliver between the older copy and a neighbour). True when [trace] is split that way by the robot's zones, but in one
+     * piece once the zone [deleted] is gone: deleting it first lets the robot save the new one.
+     */
+    fun splitUnlessDeleted(map: RobotMap, trace: List<Point>, deleted: Long): Boolean =
+        outsidePieces(map, trace, null) > 1 && outsidePieces(map, trace, deleted) == 1
+
+    /** Pieces of [SPLIT_PIECE_M2] or more of the [trace] outline outside the robot's zones, [left] out. */
+    internal fun outsidePieces(map: RobotMap, trace: List<Point>, left: Long?): Int = runCatching {
+        if (trace.size < 3) return 0
+        val wanted = valid(polygon(trace))
+        val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 && it.id != left }.map { valid(polygon(it.points)) }
+        val rest = if (zones.isEmpty()) wanted else OverlayNGRobust.overlay(wanted, OverlayNGRobust.union(factory.buildGeometry(zones)), OverlayNG.DIFFERENCE)
+        (0 until rest.numGeometries).count { rest.getGeometryN(it).area >= SPLIT_PIECE_M2 }
+    }.getOrDefault(0)
+
+    /** Smallest piece of a new zone outside the others counted as a separate section ([outsidePieces]). */
+    const val SPLIT_PIECE_M2 = 0.01
 
     /**
      * Robot zone that is an older version of the new zone [outline]: overlapping at least [OLDER_OVERLAP] of the smaller of

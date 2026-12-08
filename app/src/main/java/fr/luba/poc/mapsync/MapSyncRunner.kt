@@ -542,8 +542,11 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         // restored brought back the robot's former copy of a zone the phone held as a zone to create, and the sync stopped
         // on "no point outside the robot's existing zones"). User: delete the existing area first. That older version is
         // deleted first, like a replaced zone ([deleteFirst]).
-        val older = if (inside(trace.first()) && item.action == SyncAction.CREATE && item.previous == null && item.kind == SyncKind.ZONE)
-            MapSyncPlanner.olderVersion(before, item.outline) else null
+        // Also when the older version would split the new outline into pieces the robot refuses to save (-1130,
+        // [MapSyncPlanner.splitUnlessDeleted]).
+        val older = if (item.action == SyncAction.CREATE && item.previous == null && item.kind == SyncKind.ZONE)
+            MapSyncPlanner.olderVersion(before, item.outline)?.takeIf { inside(trace.first()) || MapSyncPlanner.splitUnlessDeleted(before, item.trace, it.id) }
+        else null
         var deletedFirst: DeletedFirst? = null
         if (older != null) {
             port.log("map_sync_delete_older", tr("Older version of the zone in the robot deleted first: the robot refuses a start inside it",
@@ -565,7 +568,13 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         val previous = item.previous
         if (previous != null && item.kind == SyncKind.ZONE) {
             val insideAll = MapSyncPlanner.insideTaskArea(before, item.kind)
-            if (insideAll(trace.first())) {
+            // 2026-12-08: a corrected zone driven in full twice, never saved (-1130): outside its current copy and its
+            // neighbours, the new outline fell into two pieces. The current copy is deleted first.
+            if (MapSyncPlanner.splitUnlessDeleted(before, item.trace, previous.id)) {
+                port.log("map_sync_delete_first_split", tr("The current zone would split the new outline: deleted first", "La zone actuelle couperait le nouveau contour : supprimée d'abord"),
+                    mapOf("key" to item.key, "previous" to previous.id))
+                deletedFirst = deleteFirst(item, previous, before) ?: return null
+            } else if (insideAll(trace.first())) {
                 val here = port.robotPosition()
                 val outside = MapSyncPlanner.startNear(item.trace, item.kind.closed, here, insideAll)
                 // 2026-12-08, user: rather the zone deleted first than a failed sync or a drive right across the zone to
