@@ -192,6 +192,11 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     /** Elapsed time when mowing (attempted or under way) last ended; 0 before any. */
     @Volatile private var mowingEndedAt = 0L
     init {
+        // Corrections the store could not read are dropped at the next save: said, with the copy kept at start (MapCache.keepCopies).
+        fr.luba.poc.map.MapCorrectionJson.lastDropped.takeIf { it > 0 }?.let { n ->
+            event("map_corrections_unreadable", tr("$n saved map correction(s) could not be read and were left out (a copy of the file is in map-cache-history)",
+                "$n correction(s) de carte enregistrée(s) illisible(s), ignorée(s) (une copie du fichier est dans map-cache-history)"), mapOf("dropped" to n))
+        }
         fr.luba.poc.vision.CameraGeometry.load(getApplication())
         viewModelScope.launch {
             state.map { mowingUnderWay(it) }.distinctUntilChanged().collect { if (!it) mowingEndedAt = SystemClock.elapsedRealtime() }

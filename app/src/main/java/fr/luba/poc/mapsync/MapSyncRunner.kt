@@ -651,7 +651,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             // Mower-placed edge: the join onto it leaves the saved obstacles out too, as its recording does (2026-12-08: the
             // join to an edge beside a shrub stopped 2 s in, "Local obstacle inside the robot envelope"). Bumper and camera
             // still stop the robot.
-            port.recordExactly(item.exact)
+            port.recordExactly(item.exact || item.drivenEdge)
             val joined = try { pausable { retryRefusedTurn { port.driveExact(listOf(port.robotPosition() ?: from, chosen.first())) } } }
                 finally { port.recordExactly(false) }
             joined?.let { interrupted(item, learnt, tr("Join onto the outline interrupted: $it", "Raccord au contour interrompu : $it")); return null }
@@ -735,7 +735,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
      */
     private suspend fun traceRecorded(item: SyncItem, trace: List<Point>): String? {
         port.recordThroughPlants(item.shapeId.takeIf { item.kind == SyncKind.ZONE })
-        port.recordExactly(item.exact)
+        port.recordExactly(item.exact || item.drivenEdge)
         try { return traceRecordedOnce(item, trace) } finally { port.recordThroughPlants(null); port.recordExactly(false) }
     }
 

@@ -31,6 +31,20 @@ import org.locationtech.jts.geom.GeometryFactory
 class MapSyncTest {
     private fun rect(x: Double, y: Double, w: Double, h: Double) = listOf(Point(x, y), Point(x + w, y), Point(x + w, y + h), Point(x, y + h))
     private val lawn = MapShape(101L, 0, rect(0.0, 0.0, 20.0, 12.0), "Lawn")
+
+    /** 2026-12-08: a restored zone is checked like a mower-placed edge, without the saved obstacles; a driven one is not. */
+    @Test fun aDrivenZoneIsCheckedWithoutTheSavedObstacles() {
+        val zone = fr.luba.poc.map.AddedZone(1, 0L, "Restored", "Shed", rect(30.0, 0.0, 8.0, 6.0), driven = true, restored = true)
+        val raw = RobotMap(listOf(lawn), true, "BLE")
+        val corrected = fr.luba.poc.map.MapCorrections.apply(raw, listOf(zone))
+        val withObstacles: (List<Point>) -> String? = { "Route outside the safe surface" }
+        val item = MapSyncPlanner.differences(raw, corrected, listOf(zone), check = withObstacles, exactCheck = { null }).single()
+        org.junit.Assert.assertTrue(item.refusal, item.possible)
+        org.junit.Assert.assertTrue(item.drivenEdge)
+        val drawn = zone.copy(restored = false)
+        val other = MapSyncPlanner.differences(raw, fr.luba.poc.map.MapCorrections.apply(raw, listOf(drawn)), listOf(drawn), check = withObstacles, exactCheck = { null }, exact = emptySet()).single()
+        org.junit.Assert.assertFalse(other.possible)
+    }
     private val back = MapShape(102L, 0, rect(30.0, 0.0, 10.0, 10.0), "Back")
     private val bed = MapShape(201L, 1, rect(14.0, 4.0, 2.0, 2.0), "Bed")
     private val raw = RobotMap(listOf(lawn, back, bed), true, "BLE")

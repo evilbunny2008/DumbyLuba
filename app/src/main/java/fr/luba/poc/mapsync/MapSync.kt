@@ -94,6 +94,8 @@ data class SyncItem(
     val shapeId: Long? = null,
     /** Zone whose points are where the mower stood: [trace] is the points themselves ([MapSyncPlanner.exactTrace]). */
     val exact: Boolean = false,
+    /** Restored zone retraced on its edge ([fr.luba.poc.map.AddedZone.restored]): driven without the saved obstacles, like [exact]. */
+    val drivenEdge: Boolean = false,
 ) {
     val possible: Boolean get() = refusal == null && trace.size >= 2
     val traceM: Double get() = trace.zipWithNext().sumOf { (a, b) -> a.distance(b) }
@@ -198,10 +200,15 @@ object MapSyncPlanner {
             // against them either (2026-12-08: obstacles saved by a shrub beside the edge of a zone refused its sync with
             // "Route outside the safe surface", leaving the robot's older, smaller copy, which stopped every mowing at its
             // edge with "outside the task area"). The bumper and camera still stop the recording.
-            val zoneCheck = if (id in exact && kind == SyncKind.ZONE) exactCheck else if (through) plantCheck else check
-            val zoneObstacles = if (through) plantFree else obstacles
+            // Zone to create whose outline is where the chassis side went (driven, or restored from a saved copy of the robot
+            // map): like a mower-placed edge, not checked against nor bent round the saved obstacles (2026-12-08: a restored
+            // zone refused with "Route outside the safe surface" beside saved obstacles). Bumper and camera still stop.
+            val drivenZone = kind == SyncKind.ZONE && MapCorrections.isAdded(id) && applied.any { it is AddedZone && it.shapeId == id && it.driven }
+            val restoredZone = drivenZone && applied.any { it is AddedZone && it.shapeId == id && it.restored }
+            val zoneCheck = if ((id in exact || restoredZone) && kind == SyncKind.ZONE) exactCheck else if (through) plantCheck else check
+            val zoneObstacles = if (restoredZone) emptyList() else if (through) plantFree else obstacles
             if (MapCorrections.isAdded(id)) item("create:$id", SyncAction.CREATE, kind, shape, null, ids, robot, station, zoneCheck, stationClearanceM,
-                driven = applied.any { it is AddedZone && it.shapeId == id && it.driven }, obstacles = zoneObstacles, exact = id in exact)
+                driven = drivenZone, obstacles = zoneObstacles, exact = id in exact).let { if (restoredZone && !it.exact) it.copy(drivenEdge = true) else it }
             else {
                 val before = original[id] ?: return@mapNotNull null
                 if (kind == SyncKind.PASSAGE || changedArea(before.points, shape.points) < MIN_CHANGE_M2) null

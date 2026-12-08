@@ -3450,3 +3450,9 @@ Version 1.42.4: zones re-traced on their driven edge get the ground of an exact 
   outside the navigable area" as its recording started: with the chassis on the outline, its footprint reached past
   the zone's ground. Zones to create that were driven (`AddedZone.driven`, restored ones included) now widen the
   sync's planning ground like mower-placed edges (`MapSyncPlanner.withExactGround`). Pilot only.
+- User: did not delete anything, yet 12 restored items vanished. The robot map lists single-point "passages". 13 of
+  them were restored (1.42.0) and saved, could not be read back at the next start (a passage needs 2 points), and
+  were dropped without a word, then the shortened list was saved. The 10 restored zones and 2 no-go zones were kept.
+  The restore now takes only elements the robot can record (`MapRestore.recordable`: 3 points for a closed outline,
+  2 points and 1 m for a passage). Unreadable saved corrections are now logged at start (`map_corrections_unreadable`,
+  `MapCorrectionJson.lastDropped`).

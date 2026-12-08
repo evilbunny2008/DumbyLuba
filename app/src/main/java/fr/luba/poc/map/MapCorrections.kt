@@ -176,6 +176,8 @@ data class AddedZone(
      * sync replaces it in the robot ([fr.luba.poc.mapsync.MapSyncRunner]): an outline drawn on the phone.
      */
     val driven: Boolean = true,
+    /** Restored from a saved copy of the robot map ([fr.luba.poc.mapsync.MapRestore]): the robot's own boundary. */
+    val restored: Boolean = false,
 ) : MapCorrection {
     val shapeId: Long get() = MapCorrections.shapeId(id)
     override fun withEnabled(on: Boolean) = copy(enabled = on)

@@ -49,7 +49,9 @@ object MapRestore {
      * [corrections]: the phone's corrections, for the new identifiers.
      */
     fun plan(saved: RobotMap, current: RobotMap, robot: RobotMap, corrections: List<MapCorrection>, now: Long): Plan {
-        val wanted = saved.shapes.filter { SyncKind.of(it) != null }
+        // Only elements the robot can record: the robot map lists single-point "passages" (2026-12-08: 13 of them
+        // restored, unreadable once saved, dropped from the phone at the next start).
+        val wanted = saved.shapes.filter { recordable(it) }
         val have = current.shapes.filter { SyncKind.of(it) != null }
         var nextId = MapCorrections.nextId(corrections)
         val added = mutableListOf<MapCorrection>()
@@ -59,7 +61,7 @@ object MapRestore {
             val name = s.name.ifBlank { SyncKind.of(s)!!.label }
             val label = tr("Restored: $name", "Restauré : $name")
             added += when (SyncKind.of(s)!!) {
-                SyncKind.ZONE -> AddedZone(nextId, now, label, name, open(s.points), driven = true)
+                SyncKind.ZONE -> AddedZone(nextId, now, label, name, open(s.points), driven = true, restored = true)
                 SyncKind.NO_GO -> AddedNoGo(nextId, now, label, open(s.points), NoGoOrigin.SHAPE)
                 SyncKind.PASSAGE -> AddedPassage(nextId, now, label, s.points)
             }
@@ -69,6 +71,15 @@ object MapRestore {
         val changed = extra.filter { r -> wanted.any { SyncKind.of(it) == SyncKind.of(r) && overlaps(it, r) } }
         return Plan(added, present, extra, changed)
     }
+
+    /** A zone or no-go zone of 3 points or more, or a passage of 2 points or more and [MIN_PASSAGE_M] long. */
+    fun recordable(s: MapShape): Boolean = when (SyncKind.of(s)) {
+        null -> false
+        SyncKind.PASSAGE -> s.points.size >= 2 && s.points.zipWithNext().sumOf { (a, b) -> a.distance(b) } >= MIN_PASSAGE_M
+        else -> s.points.distinct().size >= 3
+    }
+
+    const val MIN_PASSAGE_M = 1.0
 
     /** Same kind and the same place ([SAME_OVERLAP], [SAME_PASSAGE_M]). */
     fun same(a: MapShape, b: MapShape): Boolean {

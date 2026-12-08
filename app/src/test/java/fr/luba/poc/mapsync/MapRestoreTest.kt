@@ -35,6 +35,19 @@ class MapRestoreTest {
         assertEquals(listOf(103L), plan.changed.map { it.id })
     }
 
+    /** 2026-12-08: the robot map lists single-point "passages"; restored, they could not be read back and were dropped. */
+    @Test fun elementsTheRobotCannotRecordAreNotRestored() {
+        val dot = MapShape(6, 2, listOf(Point(1.0, 1.0)), "")
+        val stub = MapShape(7, 2, listOf(Point(1.0, 1.0), Point(1.5, 1.0)), "")
+        val line = MapShape(8, 2, listOf(Point(1.0, 1.0), Point(4.0, 1.0)), "")
+        val robot = RobotMap(emptyList(), true, "robot")
+        val plan = MapRestore.plan(RobotMap(listOf(dot, stub, line), true, "copy"), robot, robot, emptyList(), 0L)
+        assertEquals(1, plan.added.size)
+        val text = fr.luba.poc.map.MapCorrectionJson.encode(plan.added)
+        assertEquals(1, fr.luba.poc.map.MapCorrectionJson.decode(text).size)
+        assertEquals(0, fr.luba.poc.map.MapCorrectionJson.lastDropped)
+    }
+
     @Test fun aRestoreAlreadyAddedIsNotAddedTwice() {
         val zone = rect(2, 0, 20.0, 0.0, 6.0, 6.0, "Area B")
         val saved = RobotMap(listOf(zone), true, "copy")

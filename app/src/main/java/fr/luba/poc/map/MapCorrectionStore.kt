@@ -20,7 +20,12 @@ object MapCorrectionJson {
         return JSONObject().put("schemaVersion", SCHEMA_VERSION).put("corrections", items).toString()
     }
 
+    /** Entries the last [decode] could not read (logged at start: 2026-12-08, 13 entries dropped without a word). */
+    @Volatile var lastDropped: Int = 0
+        private set
+
     fun decode(text: String?): List<MapCorrection> {
+        lastDropped = 0
         if (text.isNullOrBlank()) return emptyList()
         val root = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
         if (root.optInt("schemaVersion", 0) > SCHEMA_VERSION) return emptyList()
@@ -28,6 +33,7 @@ object MapCorrectionJson {
         val out = (0 until minOf(items.length(), MAX_CORRECTIONS)).mapNotNull { i ->
             runCatching { correction(items.getJSONObject(i)) }.getOrNull()
         }
+        lastDropped = minOf(items.length(), MAX_CORRECTIONS) - out.size
         // Unique identifiers: a duplicated entry is discarded.
         return out.distinctBy { it.id }
     }
@@ -49,7 +55,10 @@ object MapCorrectionJson {
                 o.put("type", "nogo").put("origin", c.origin.name).put("points", points(c.points))
                 c.primitive?.let { o.put("primitive", primitive(it)) }
             }
-            is AddedZone -> o.put("type", "zone").put("name", c.name).put("points", points(c.points)).also { if (!c.driven) it.put("driven", false) }
+            is AddedZone -> o.put("type", "zone").put("name", c.name).put("points", points(c.points)).also {
+                if (!c.driven) it.put("driven", false)
+                if (c.restored) it.put("restored", true)
+            }
             is AddedPassage -> o.put("type", "passage").put("points", points(c.points))
             is AddedMowPath -> o.put("type", "mowpath").put("name", c.name).put("points", points(c.points))
         }
@@ -73,7 +82,9 @@ object MapCorrectionJson {
             "offset" -> ShapeOffset(id, created, label, o.getString("target").toLong(), fingerprint, o.getDouble("distanceM"), enabled)
             "nogo" -> AddedNoGo(id, created, label, points(o.getJSONArray("points")), NoGoOrigin.valueOf(o.getString("origin")),
                 o.optJSONObject("primitive")?.let(::primitive), enabled).also { require(it.points.size >= 3) }
-            "zone" -> AddedZone(id, created, label, o.optString("name", label), points(o.getJSONArray("points")), enabled, o.optBoolean("driven", true))
+            "zone" -> AddedZone(id, created, label, o.optString("name", label), points(o.getJSONArray("points")), enabled, o.optBoolean("driven", true),
+                // Zones restored by 1.42.x before this flag: recognised by their label.
+                o.optBoolean("restored", label.startsWith("Restored: ") || label.startsWith("Restauré : ")))
                 .also { require(it.points.size >= 3) }
             "passage" -> AddedPassage(id, created, label, points(o.getJSONArray("points")), enabled).also { require(it.points.size >= 2) }
             "mowpath" -> AddedMowPath(id, created, label, o.optString("name", label), points(o.getJSONArray("points")), enabled)
