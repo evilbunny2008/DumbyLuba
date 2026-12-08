@@ -185,20 +185,20 @@ private fun RestorePanel(robot: RobotBle, onDelete: (MapShape) -> Unit) {
             plan?.let { p ->
                 StatusNote(tr("${p.added.size} to record again · ${p.present} already in the robot · ${p.extra.size} in the robot but not in the copy",
                     "${p.added.size} à réenregistrer · ${p.present} déjà dans le robot · ${p.extra.size} dans le robot mais pas dans la copie"), tone = NoteTone.INFO)
-                if (p.changed.isNotEmpty()) {
-                    Text(tr("Older versions of changed elements: delete them first, the robot refuses to record a zone inside its older copy.",
-                        "Anciennes versions d'éléments modifiés : supprimez-les d'abord, le robot refuse d'enregistrer une zone dans son ancienne copie."),
-                        style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
-                    p.changed.forEach { shape ->
-                        DangerPillButton(tr("Delete ${MapSyncPlanner.title(shape)}", "Supprimer ${MapSyncPlanner.title(shape)}"), { deleting = shape }, Modifier.fillMaxWidth())
-                    }
-                }
                 if (p.added.isNotEmpty()) PrimaryPillButton(tr("Add ${p.added.size} element(s) to the sync list", "Ajouter ${p.added.size} élément(s) à la liste"), {
                     val ok = robot.applyMapRestore(p)
                     note = if (ok) tr("Added: they now show in the list above, ready to sync.", "Ajoutés : ils apparaissent dans la liste ci-dessus, prêts à synchroniser.") to NoteTone.INFO
                         else tr("Not saved on the phone", "Pas enregistré sur le téléphone") to NoteTone.DANGER
                     plan = null; open = false
                 }, Modifier.fillMaxWidth().testTag("restore-apply"))
+                if (p.changed.isNotEmpty()) {
+                    Text(tr("Older versions of changed elements. No need to delete them: the sync deletes each older zone just before recording its new version. Delete one here only if you want it gone now.",
+                        "Anciennes versions d'éléments modifiés. Inutile de les supprimer : la synchronisation supprime chaque ancienne zone juste avant d'enregistrer sa nouvelle version. N'en supprimez une ici que pour la retirer tout de suite."),
+                        style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
+                    p.changed.forEach { shape ->
+                        DangerPillButton(tr("Delete ${MapSyncPlanner.title(shape)}", "Supprimer ${MapSyncPlanner.title(shape)}"), { deleting = shape }, Modifier.fillMaxWidth())
+                    }
+                }
             }
             note?.let { (text, tone) -> StatusNote(text, tone = tone) }
         }

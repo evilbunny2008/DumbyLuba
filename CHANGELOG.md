@@ -3438,3 +3438,15 @@ Version 1.42.2: each saved map copy listed once.
 - User: the copy to restore was not offered. Nine copies of two maps were kept, and the restore listed the six newest,
   all of the restored backup. Copies with the same elements are now listed once, at their oldest save time, with their
   element counts. A copy identical to the newest one is no longer kept (`MapCache.copies`, `keepCopy`). Pilot only.
+Version 1.42.3: the join onto a mower-placed edge ignores saved obstacles; restore button first.
+- 2026-12-08: the join from the start point onto a mower-placed edge stopped 2 s in, "Local obstacle inside the
+  robot envelope" (a saved obstacle beside the edge). The recording of such an edge already leaves the saved obstacles
+  out (1.39.x); the join now does too (`recordExactly` around the join). The bumper and camera still stop the robot.
+- User: the restore still only synced one area; "Add to the sync list" was below the delete buttons and was not
+  pressed. It now comes first. The older versions are marked optional: the sync deletes each older zone just before
+  recording its new version (1.42.1). Pilot only.
+Version 1.42.4: zones re-traced on their driven edge get the ground of an exact edge.
+- 2026-12-08: a zone restored from a saved copy (driven, retraced 2.5 cm inside its edge) stopped twice on "Robot
+  outside the navigable area" as its recording started: with the chassis on the outline, its footprint reached past
+  the zone's ground. Zones to create that were driven (`AddedZone.driven`, restored ones included) now widen the
+  sync's planning ground like mower-placed edges (`MapSyncPlanner.withExactGround`). Pilot only.

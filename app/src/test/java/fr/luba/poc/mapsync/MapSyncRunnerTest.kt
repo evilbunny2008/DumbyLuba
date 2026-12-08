@@ -436,7 +436,8 @@ class MapSyncRunnerTest {
         val calls = robot.calls
         assertTrue(calls.indexOf("exact:true") < calls.indexOf("trace"))
         assertTrue(calls.indexOf("trace") < calls.lastIndexOf("exact:false"))
-        assertEquals(listOf(true, false), robot.exactCalls)
+        // Join onto the edge, then its recording (1.42.3): both without the saved obstacles.
+        assertEquals(listOf(true, false, true, false), robot.exactCalls)
         val plain = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
         assertEquals(SyncPhase.DONE, runToEnd(plain).phase)
         assertFalse(plain.exactCalls.any { it })

@@ -648,7 +648,13 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 fail(item.key, tr("No safe way to join the outline from here: record it with the Mammotion app",
                     "Aucun raccord sûr vers le contour depuis ici : enregistrez-le avec l'app Mammotion")); return null
             }
-            pausable { retryRefusedTurn { port.driveExact(listOf(port.robotPosition() ?: from, chosen.first())) } }?.let { interrupted(item, learnt, tr("Join onto the outline interrupted: $it", "Raccord au contour interrompu : $it")); return null }
+            // Mower-placed edge: the join onto it leaves the saved obstacles out too, as its recording does (2026-12-08: the
+            // join to an edge beside a shrub stopped 2 s in, "Local obstacle inside the robot envelope"). Bumper and camera
+            // still stop the robot.
+            port.recordExactly(item.exact)
+            val joined = try { pausable { retryRefusedTurn { port.driveExact(listOf(port.robotPosition() ?: from, chosen.first())) } } }
+                finally { port.recordExactly(false) }
+            joined?.let { interrupted(item, learnt, tr("Join onto the outline interrupted: $it", "Raccord au contour interrompu : $it")); return null }
             trace = chosen
         }
         phase(SyncPhase.STARTING, item.key)

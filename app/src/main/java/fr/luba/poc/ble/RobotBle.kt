@@ -2134,7 +2134,15 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     private fun mapSyncExactIds(map: RobotMap): Set<Long> = fr.luba.poc.mapsync.MapSyncExact.exactIds(map, mapSyncInset.value)
 
     /** Corrected map for the sync's drive checks: zones driven exactly cover their points plus the chassis reach. */
-    private fun syncPlanningMap(map: RobotMap): RobotMap = MapSyncPlanner.withExactGround(map, mapSyncExactIds(map))
+    private fun syncPlanningMap(map: RobotMap): RobotMap = MapSyncPlanner.withExactGround(map, mapSyncExactIds(map) + drivenZoneIds())
+
+    /**
+     * Zones to create whose outline is where the chassis side went ([fr.luba.poc.map.AddedZone.driven], restored ones
+     * included): retraced 2.5 cm inside their edge, so their ground reaches a chassis beyond it like an exact edge.
+     * 2026-12-08: a restored zone stopped twice on "Robot outside the navigable area" as its recording started.
+     */
+    private fun drivenZoneIds(): Set<Long> = state.value.mapCorrections.filterIsInstance<fr.luba.poc.map.AddedZone>()
+        .filter { it.enabled && it.driven }.map { it.shapeId }.toSet()
 
     /** Last reply of the robot to a map writing command (logged, shown by the sync page). */
     private fun mapSyncReply(nav: MctrlNavProto.MctlNav) {
