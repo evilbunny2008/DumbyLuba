@@ -246,6 +246,11 @@ private fun MapQuickCard(
     onOpenManual: () -> Unit,
 ) {
     val colors = MammotionColors
+    // Share of the cutting stripes mowed over the whole mowing ([fr.luba.poc.simulation.RobotRouteUi.cutProgress]), as the
+    // mowing bar shows it. 2026-12-09: the plan position (links and the way home included, counted again from each resume)
+    // read 78 % when every stripe was mowed. The plan position only without cutting progress (a drive, a return).
+    val routeShare: Float? = state.robotRoute.cutProgress?.toFloat()?.coerceIn(0f, 1f)
+        ?: state.robotRoute.takeIf { it.count > 0 }?.let { (it.index.toFloat() / it.count).coerceIn(0f, 1f) }
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.Surface,
         border = BorderStroke(1.dp, colors.Hairline)) {
         Column(Modifier.padding(Dimens.Lg), verticalArrangement = Arrangement.spacedBy(Dimens.Lg)) {
@@ -259,7 +264,7 @@ private fun MapQuickCard(
                     Text(if (map.complete) Format.plural(zones.size, "zone", "zones") else tr("No map", "Aucune carte"),
                         style = MaterialTheme.typography.titleLarge)
                     Text(when {
-                        working && state.robotRoute.count > 0 -> tr("${state.robotRoute.index * 100 / state.robotRoute.count} % mowed · tap to open", "${state.robotRoute.index * 100 / state.robotRoute.count} % tondu · touchez pour ouvrir")
+                        working && routeShare != null -> tr("${(routeShare * 100).toInt()} % mowed · tap to open", "${(routeShare * 100).toInt()} % tondu · touchez pour ouvrir")
                         map.complete -> tr("${Format.num(area, 0)} m² · tap to open", "${Format.num(area, 0)} m² · touchez pour ouvrir")
                         localOnly -> tr("Read the map from the robot", "Lisez la carte du robot")
                         else -> tr("Read the map from the robot or the account", "Lisez la carte du robot ou du compte")
@@ -268,8 +273,8 @@ private fun MapQuickCard(
                 }
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.TextTertiary)
             }
-            if (working && state.robotRoute.count > 0)
-                LubaProgress(state.robotRoute.index.toFloat() / state.robotRoute.count, Modifier.fillMaxWidth().clip(CircleShape))
+            if (working && routeShare != null)
+                LubaProgress(routeShare, Modifier.fillMaxWidth().clip(CircleShape))
             // Quick mowing: zones are chosen directly on the map.
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm), verticalAlignment = Alignment.CenterVertically) {
                 PrimaryPillButton(if (working) tr("Follow mowing", "Suivre la tonte") else tr("Start mowing", "Démarrer une tonte"), onStartMowing,

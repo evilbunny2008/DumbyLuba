@@ -3618,3 +3618,10 @@ Version 1.43.14: a start refused with the chassis over the area's edge drives th
   blades stopped, to the nearest point 0.75 m inside the area (`PointPlanner.wellInside`, `route_edge_drive_in`), then
   starts again. Replayed on the saved map: the move plans a straight 0.66 m line in. A refusal by a guard does not move
   the robot.
+
+Version 1.43.15: the home screen's "% mowed" counts the stripes mowed.
+
+- A weed mow had covered every stripe while the home screen read 78 % mowed. That figure was the robot's position
+  along its current plan, which includes the links and the way home and starts again from zero after each resume.
+  The home screen now shows the share of cutting stripes mowed over the whole mowing (`cutProgress`), as the mowing
+  bar already did; the plan position only for a drive without cutting.
