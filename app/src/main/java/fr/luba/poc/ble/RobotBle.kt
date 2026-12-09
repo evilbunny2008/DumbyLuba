@@ -2236,10 +2236,11 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 stationClearanceM = stationClearance(ui.robotMap), obstacles = ui.obstacles)
         }
 
-        private fun config(drawState: Int?) = NavConfig(pointDestination = true, linearSpeed = PathFollower.linearFor(state.value.trajectorySpeedPercent)
+        private fun config(drawState: Int?, lengthM: Double = 0.0) = NavConfig(pointDestination = true, linearSpeed = PathFollower.linearFor(state.value.trajectorySpeedPercent)
             .let { if (drawState != null) minOf(it, MapSyncPlanner.TRACE_LINEAR) else it },
             angularSpeed = PathFollower.angularLimit(state.value.trajectorySpeedPercent)
-                .let { if (drawState != null) minOf(it, MapSyncPlanner.TRACE_ANGULAR) else it }, automatic = true, maxDurationMs = 600_000, maxRadiusM = 200.0,
+                .let { if (drawState != null) minOf(it, MapSyncPlanner.TRACE_ANGULAR) else it }, automatic = true,
+            maxDurationMs = if (drawState != null) NavConfig.recordingDurationMs(lengthM) else NavConfig.MAX_DURATION_MS, maxRadiusM = 200.0,
             batteryFloor = SYNC_BATTERY_FLOOR - 5, drawState = drawState, keepHeading = true)
 
         /**
@@ -2372,7 +2373,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             // check, outline abandoned): 53 failures out of 300 draws of the bench before, 35 after ([MapSyncSweepTest]; 1 with
             // the heading kept from the join, [NavHeadingMemory]).
             // A pivot on the spot adds no recorded point.
-            return drive(progress, recording = true) { navigation.startMapNavigation(config(kind.drawState), preset = plan.copy(alignAtStart = true)) }
+            return drive(progress, recording = true) { navigation.startMapNavigation(config(kind.drawState, plan.points.zipWithNext { a, b -> a.distance(b) }.sum()),
+                preset = plan.copy(alignAtStart = true)) }
         }
 
         override suspend fun endRecording(kind: SyncKind): String? {

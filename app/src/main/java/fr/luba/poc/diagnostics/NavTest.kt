@@ -37,7 +37,8 @@ data class NavConfig(
         require(linearSpeed in 1..Commands.MAX_LINEAR_SPEED) { tr("Linear speed outside 1–${Commands.MAX_LINEAR_SPEED}", "Vitesse linéaire hors bornes 1–${Commands.MAX_LINEAR_SPEED}") }
         require(angularSpeed in 1..Commands.MAX_ANGULAR_SPEED) { tr("Angular speed outside 1–${Commands.MAX_ANGULAR_SPEED}", "Vitesse angulaire hors bornes 1–${Commands.MAX_ANGULAR_SPEED}") }
         CutHeightRange.ANY.requireHeight(heightMm)
-        require(maxDurationMs in 10_000..MAX_DURATION_MS) { tr("Duration outside the 10–600 s range", "Durée hors plage 10–600 s") }
+        if (drawState != null) require(maxDurationMs in 10_000..MAX_RECORDING_DURATION_MS) { tr("Duration outside the 10–${MAX_RECORDING_DURATION_MS / 1000} s range", "Durée hors plage 10–${MAX_RECORDING_DURATION_MS / 1000} s") }
+        else require(maxDurationMs in 10_000..MAX_DURATION_MS) { tr("Duration outside the 10–600 s range", "Durée hors plage 10–600 s") }
         require(maxRadiusM in 1.0..(if (pointDestination) 200.0 else 20.0)) { tr("Radius outside the 1–20 m range", "Rayon hors plage 1–20 m") }
         require(batteryFloor in 10..80) { tr("Battery floor outside the 10–80 % range", "Plancher batterie hors plage 10–80 %") }
         require(drawState == null || (drawState in DRAW_STATES && !tonte)) { tr("Recording drive: blades stopped, state 31, 32 or 34", "Tracé enregistré : lames arrêtées, état 31, 32 ou 34") }
@@ -45,6 +46,18 @@ data class NavConfig(
     companion object {
         /** The map course (≈ 20–30 m, pivots included) often exceeds 2 min at reduced speed. */
         const val MAX_DURATION_MS = 600_000L
+        /**
+         * Recorded outline (map sync): slowest average kept for its time limit. 2026-12-09: a 51 m outline at trace
+         * speed with many pivots averaged 0.084 m/s and hit the 600 s limit 3 points from its end, so the recording was
+         * abandoned. Half that average leaves room for slow patches.
+         */
+        const val RECORDING_MIN_SPEED_MPS = 0.04
+        /** Upper bound for a recorded outline (about 140 m at [RECORDING_MIN_SPEED_MPS]). */
+        const val MAX_RECORDING_DURATION_MS = 3_600_000L
+
+        /** Time limit of a recorded outline of [lengthM]: never under [MAX_DURATION_MS], at most [MAX_RECORDING_DURATION_MS]. */
+        fun recordingDurationMs(lengthM: Double): Long =
+            (lengthM / RECORDING_MIN_SPEED_MPS * 1000).toLong().coerceIn(MAX_DURATION_MS, MAX_RECORDING_DURATION_MS)
         /** Robot states while it records a zone (31), a no-go zone (32) or a passage (34) (APK `DeviceWorkState`). */
         val DRAW_STATES = setOf(31, 32, 34)
         /**

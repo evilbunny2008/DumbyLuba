@@ -3532,3 +3532,11 @@ Version 1.43.4: the Obstacles screen's map stays at the top and zooms to the tou
   The map is now fixed below the title bar (`PushedPage` `pinned` slot) while the lists scroll under it. Touching an
   obstacle zooms and centres the map on it (`MapLive` `focus`), the ring at about a quarter of the map's width; touching
   it again clears the highlight and shows the whole map.
+
+Version 1.43.5: a long sync outline gets time to finish.
+
+- User: a zone sync stopped on "maximum duration reached" when it was close to finishing. Every move had a fixed
+  10-minute limit; the 51 m outline, recorded at trace speed with many pivots, averaged 0.084 m/s and reached the
+  limit 3 points from its end, so the robot's recording was abandoned.
+- A recorded outline's limit now scales with its length (`NavConfig.recordingDurationMs`): length at 0.04 m/s, never
+  under 10 minutes, at most 60 minutes. Other moves keep the 10-minute limit.
