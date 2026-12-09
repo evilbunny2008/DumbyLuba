@@ -332,6 +332,14 @@ object PointPlanner {
      */
     fun backInside(map: RobotMap, p: Point?): Point? {
         if (p == null || !beyondMapped(map, p)) return null
+        return wellInside(map, p)
+    }
+
+    /**
+     * Nearest point to [p] [OffMapLatch.INSIDE_TOLERANCE_M] + [BACK_INSIDE_M] inside the zones of [map], clear of its
+     * no-go zones, wherever [p] is: also for a robot whose centre is inside but whose chassis sticks out over an edge.
+     */
+    fun wellInside(map: RobotMap, p: Point): Point? {
         return runCatching {
             val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
             val noGos = map.shapes.filter { it.kind == ShapeKind.NO_GO && it.points.size >= 3 }

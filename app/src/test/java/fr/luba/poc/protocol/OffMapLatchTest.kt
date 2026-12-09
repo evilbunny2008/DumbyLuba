@@ -51,6 +51,14 @@ class OffMapLatchTest {
         assertNull("no position", PointPlanner.backInside(map, null))
     }
 
+    @Test fun wellInsideAlsoServesARobotWhoseChassisIsOverTheEdge() {
+        // 2026-12-09: centre 13 cm inside the edge, chassis out, every start refused; driven in first.
+        val target = requireNotNull(PointPlanner.wellInside(map, Point(19.87, 10.0)))
+        assertEquals(20.0 - OffMapLatch.INSIDE_TOLERANCE_M - PointPlanner.BACK_INSIDE_M, target.x, 0.01)
+        assertEquals(10.0, target.y, 0.01)
+        assertNull("well inside already: nowhere to go", PointPlanner.wellInside(map, Point(10.0, 10.0))?.takeIf { it.distance(Point(10.0, 10.0)) > 0.01 })
+    }
+
     @Test fun noGoZoneCountsAsAnEdgeOfTheTaskArea() {
         val noGo = MapShape(3, 1, listOf(Point(8.0, 8.0), Point(12.0, 8.0), Point(12.0, 12.0), Point(8.0, 12.0)))
         val withNoGo = map.copy(shapes = map.shapes + noGo)

@@ -430,7 +430,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
      * (border, painted zone) prepare without them.
      */
     fun startRobotRoute(engine: MowingSimulation, cutting: Boolean, heightMm: Int, avoidance: MissionAvoidance? = null): Boolean =
-        startOrDriveIn { startRoute(engine,RobotRoute.cuttingAllowed(engine.preview,cutting),heightMm,RouteIntent.FOLLOW,planningAvoidance=avoidance) }
+        startOrDriveIn(engine) { startRoute(engine,RobotRoute.cuttingAllowed(engine.preview,cutting),heightMm,RouteIntent.FOLLOW,planningAvoidance=avoidance) }
 
     /**
      * Resume of the interrupted mowing: [engine] must be re-prepared from the saved preview.
@@ -439,10 +439,32 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     fun resumeRobotRoute(engine: MowingSimulation, skipTo: MissionResume? = null): Boolean {
         val checkpoint = state.value.missionCheckpoint
         if (checkpoint == null) { update { it.copy(robotRoute = it.robotRoute.copy(status = tr("Start refused: no mowing to resume", "Départ refusé : aucune tonte à reprendre"))) }; return false }
-        return startOrDriveIn { startRoute(engine, checkpoint.cutting, checkpoint.heightMm, RouteIntent.FOLLOW, checkpoint, skipTo) }
+        return startOrDriveIn(engine) { startRoute(engine, checkpoint.cutting, checkpoint.heightMm, RouteIntent.FOLLOW, checkpoint, skipTo) }
     }
 
     private var backInsideJob: Job? = null
+    /** Why the last [startRoute] was refused, null when it started: only a planning refusal drives the robot in. */
+    private var startRefusal: Exception? = null
+
+    /**
+     * Where to drive the robot before starting again when its chassis sticks out over the edge of its area (centre
+     * inside or just outside), away from the base: [PointPlanner.wellInside]. Null when the chassis is inside, the robot
+     * is docked or near the base, or no such place exists.
+     */
+    private fun edgeTarget(engine: MowingSimulation): Point? {
+        val t = state.value.telemetry
+        val x = t.x ?: return null; val y = t.y ?: return null; val heading = t.heading ?: return null
+        if (t.chargeState in setOf(1, 2)) return null
+        val here = Point(x, y)
+        val base = MapBase(engine.base, "route", entryHeadingDegrees = engine.config.baseEntryHeadingDegrees, approachDistanceM = engine.config.baseApproachMeters)
+        if (BaseDeparture.inSafetyZone(base, here)) return null
+        val physical = RoutePlanning.physical(state.value.robotMap, state.value.planningObstacles)
+        if (DriftRecovery.bodyInside(physical, here, heading)) return null
+        val target = PointPlanner.wellInside(state.value.robotMap, here) ?: return null
+        event("route_edge_drive_in", tr("Start refused with the chassis over the edge: robot driven into the area first", "Départ refusé, châssis au-delà du bord : robot ramené dans la zone d'abord"),
+            mapOf("x" to x, "y" to y, "heading" to heading, "targetX" to target.x, "targetY" to target.y, "meters" to here.distance(target)))
+        return target
+    }
 
     /**
      * Where to drive the robot before a start: it stopped beyond its task area (self-check 25 with the bumper and lift
@@ -471,9 +493,17 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         return DriftRecovery.reverseEscape(routes, tolerant, position, heading)?.let { it to tolerant }
     }
 
-    private fun startOrDriveIn(start: () -> Boolean): Boolean {
-        val target = offMapTarget() ?: return start()
+    private fun startOrDriveIn(engine: MowingSimulation, start: () -> Boolean): Boolean {
         if (backInsideJob?.isActive == true) return false
+        val target = offMapTarget() ?: run {
+            startRefusal = null
+            if (start()) return true
+            // Refused by the planning (not by a guard) with the chassis over the edge of the area: driven in first, then
+            // started again. 2026-12-09, user: a weed mow stopped with the robot 13 cm inside an edge, its chassis out, and
+            // every start was refused ("Link unreachable … No safe local link"); "if the mower is out of bounds like that
+            // the app should drive it into the area first". The drive in above only ran on the robot's own self-check 25.
+            (startRefusal as? IllegalArgumentException)?.let { edgeTarget(engine) } ?: return false
+        }
         backInsideJob = host.viewModelScope.launch {
             val failure = driveBackInside(target)
             if (failure == null) start()
@@ -809,6 +839,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             }
             return true
         } catch (error: Exception) {
+            startRefusal = error
             update { it.copy(robotRoute=it.robotRoute.copy(status=tr("Start refused: ${error.message}", "Départ refusé : ${error.message}"))) }
             event("robot_route_refused",error.message ?: tr("Start refused", "Départ refusé"))
             host.status(tr("Mowing refused: ${error.message}", "Tonte refusée : ${error.message}"))

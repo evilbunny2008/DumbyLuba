@@ -173,6 +173,15 @@ robot inside the reserve of an obstacle the route is already bypassing): the rob
 ([below](#leaving-the-trajectory-back-off-and-resume)). Nor does a transient robot protection: the mission waits for it
 to clear ([below](#transient-protection-pause-then-resume)).
 
+## Starting with the chassis over an edge
+
+A mowing or a resume whose start is refused by the planning (for example "Link unreachable … No safe local link")
+while the robot's chassis sticks out over the edge of its area, away from the base, first drives the robot, blades
+stopped, to the nearest point 0.75 m inside the area (clear of no-go zones) with the usual move to a point, then
+starts again (`route_edge_drive_in`, then `route_back_inside`). A robot stopped beyond its task area (self-check 25)
+is driven back in the same way before the start is even tried. A refusal by a guard (battery, link, robot state) does
+not move the robot.
+
 ## Leaving the trajectory: back-off and resume
 
 When tracking (Fold or gateway) stops because the robot strays from the route or its chassis leaves, or is about to

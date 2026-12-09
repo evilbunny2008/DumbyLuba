@@ -3607,3 +3607,14 @@ Version 1.43.13: a map sync backs along the robot's own track when it has drifte
   The first back-off worked; on the second the outline point 0.5 m back lay beside the robot (80°) rather than behind
   it, the straight back-off was refused and the outline abandoned. The robot now backs along the positions it actually
   drove (`map_sync_back_track`), which are behind it, then carries on along the outline.
+
+Version 1.43.14: a start refused with the chassis over the area's edge drives the robot in first.
+
+- A weed mow stopped on "Robot envelope outside the safe corridor" with the robot 13 cm inside the edge of its
+  area, its chassis out; no back-off fitted, and every start after that was refused ("Link unreachable … No safe local
+  link") until the robot was moved by hand; it should be driven into the area first. The drive back inside only ran when
+  the robot itself reported self-check 25.
+- A start or resume refused by the planning, with the chassis over an edge away from the base, now drives the robot,
+  blades stopped, to the nearest point 0.75 m inside the area (`PointPlanner.wellInside`, `route_edge_drive_in`), then
+  starts again. Replayed on the saved map: the move plans a straight 0.66 m line in. A refusal by a guard does not move
+  the robot.
