@@ -3597,3 +3597,9 @@ Version 1.43.12: joystick on a slow gateway link, and old lift errors.
 - The robot's error list, read as a joystick drive starts, held a lift from before the drive that had already been
   cleared on the robot; it stopped the drive with a lift pop-up. A lift dated before the drive, with the robot not
   reporting itself lifted, is now only logged (`lift_stale`), as routes already did.
+
+Version 1.43.13: a map sync backs along the robot's own track when it has drifted off the outline.
+- On loose gravel the robot drifted left off an outline being recorded and left the safe area twice at the same spot.
+  The first back-off worked; on the second the outline point 0.5 m back lay beside the robot (80°) rather than behind
+  it, the straight back-off was refused and the outline abandoned. The robot now backs along the positions it actually
+  drove (`map_sync_back_track`), which are behind it, then carries on along the outline.
