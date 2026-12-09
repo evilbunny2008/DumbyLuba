@@ -175,6 +175,16 @@ object GatewayVision {
         private set
     private val track = MotionTrack()
 
+    /** Gateway log ([VisionDriveStats]): what the watch saw on each drive. */
+    @Volatile var tracer: ((event: String, detail: String, fields: Map<String, Any?>) -> Unit)? = null
+    private val drive = VisionDriveStats()
+    private var skippedAtArm = LongArray(4)
+    private fun skipped() = longArrayOf(plannedSkipped, besideSkipped, outsideSkipped, plantsSkipped)
+    private fun trace(event: String, detail: String, fields: Map<String, Any?>) {
+        val target = tracer ?: return
+        worker.execute { runCatching { target(event, detail, fields) } }
+    }
+
     /** Stop written by the gateway's robot link (wire text for the pilot). */
     @Volatile var stopper: ((wire: String, reason: String) -> Unit)? = null
     private var disarmedAt = 0L
@@ -203,8 +213,18 @@ object GatewayVision {
     @Synchronized fun refresh(now: Long = Clock.now()) {
         val s = mutable.value
         val armed = s.enabled && armedNow
-        if (armed && !s.armed) { watch.arm(now); track.clear(); darkRun = 0; darkAsked = false }
-        if (!armed && s.armed) disarmedAt = now
+        if (armed && !s.armed) {
+            watch.arm(now); track.clear(); darkRun = 0; darkAsked = false
+            drive.arm(now); skippedAtArm = skipped()
+            trace("vision_armed", "Camera watch armed for a drive", mapOf("live" to s.live))
+        }
+        if (!armed && s.armed) {
+            disarmedAt = now
+            val delta = skipped().mapIndexed { i, v -> v - skippedAtArm[i] }
+            trace("vision_drive", "Camera watch over the drive", drive.summary(now) + mapOf("live" to s.live,
+                "plannedSkipped" to delta[0], "besideSkipped" to delta[1], "outsideSkipped" to delta[2], "plantsSkipped" to delta[3]))
+        }
+        if (armed && s.armed && drive.windowDue(now)) trace("vision_window", "Camera watch, last seconds", drive.window(now) + mapOf("live" to s.live))
         val wanted = s.enabled && (armed || (disarmedAt != 0L && now - disarmedAt < LINGER_MS))
         if (armed != s.armed || wanted != s.wanted) mutable.value = s.copy(armed = armed, wanted = wanted,
             text = when {
@@ -220,6 +240,7 @@ object GatewayVision {
         if (!s.live) liveSince = now
         mutable.value = s.copy(live = true, inferenceMs = inferenceMs)
         if (!s.armed) return
+        drive.frame(detections, now)
         if (luma != null && dark(luma)) darkReporter?.let { report -> worker.execute { runCatching { report() } } }
         // An object ahead matters while the robot drives: standing or pivoting in front of a known chair (a map sync
         // planned again round it, 2026-12-03) is not a reason to stop. Unknown position: watched as before.
@@ -329,6 +350,7 @@ object GatewayVision {
     }
 
     private fun stop(wire: String, reason: String) {
+        drive.stopped()
         mutable.value = mutable.value.copy(lastStop = reason, text = reason)
         val target = stopper ?: return
         worker.execute { runCatching { target(wire, reason) } }

@@ -3583,3 +3583,10 @@ Version 1.43.10: the joystick no longer surges and stops on a slow gateway link.
 - The lift guard counted a gap in the writes as expected distance, so the stop that followed ended as "wheels
   commanded without progress". A written setpoint now counts for 800 ms at most, as the robot stops by itself after
   about a second without one.
+
+Version 1.43.11: the gateway logs what its camera watch saw on each drive.
+- A route drove into a pot and nothing showed whether the watch was armed, received frames, or saw the pot and
+  scored it too low. The gateway's log now has `vision_armed` when a drive starts, `vision_window` every 20 s and
+  `vision_drive` at the end: frames analysed, delay to the first frame, stops, the detections set aside (saved
+  furniture, beside the route, outside the outline, plants) and the best score of each kind the watch stops for,
+  weak ones included.
