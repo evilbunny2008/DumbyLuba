@@ -367,6 +367,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     internal var writeTimes = TimingStats()
     /** Latency of the last GATT write: the joystick spaces its background reads out on a slow link. */
     internal var lastWriteLatencyMs = 0L
+    /** Recent positions, for a map sync back-off along the track actually driven ([fr.luba.poc.mapsync.BackTrack]). */
+    private val backTrack = fr.luba.poc.mapsync.BackTrack()
     internal var logicalCommandsCompleted = 0L
     internal var zeroCommandsQueued = 0L
     /** Motion setpoint frames removed from the queue, replaced by a more recent setpoint. */
@@ -1420,6 +1422,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     private fun recordTrails(message: LubaMsg, previousTelemetry: Telemetry, t: Telemetry) {
         telemetryStats.observe(previousTelemetry, t)
         if (t.x != null && t.y != null) {
+            backTrack.add(Point(t.x, t.y))
             // Applied to the trace current at update time: a pause or an erase requested meanwhile is kept.
             if (message.sys.toappReportData.locationsCount > 0 && state.value.driven?.paused == false) {
                 val at = Clock.now()
@@ -2444,9 +2447,21 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             val here = robotPosition() ?: return tr("robot position unknown", "position du robot inconnue")
             val heading = robotHeading() ?: return tr("robot heading unknown", "cap du robot inconnu")
             // Straight back only: the outline behind must lie behind the robot (no turn while recording).
-            val bearing = Math.toDegrees(kotlin.math.atan2(target.y - here.y, target.x - here.x))
-            val off = abs(((bearing - heading - 180.0) % 360.0 + 540.0) % 360.0 - 180.0)
-            if (off > BACK_ALONG_MAX_DEGREES) return tr("the outline driven is not behind the robot (%.0f°)", "le contour parcouru n'est pas derrière le robot (%.0f°)").format(off)
+            fun offBehind(p: Point): Double {
+                val bearing = Math.toDegrees(kotlin.math.atan2(p.y - here.y, p.x - here.x))
+                return abs(((bearing - heading - 180.0) % 360.0 + 540.0) % 360.0 - 180.0)
+            }
+            var target = target
+            val off = offBehind(target)
+            if (off > BACK_ALONG_MAX_DEGREES) {
+                // Drifted off the outline (gravel, slope): back along the robot's own track instead, as far as the outline point.
+                val tracked = fr.luba.poc.mapsync.BackTrack.behind(backTrack.snapshot(), here, maxOf(BACK_TRACK_MIN_M, here.distance(target)))
+                    ?.takeIf { offBehind(it) <= BACK_ALONG_MAX_DEGREES }
+                    ?: return tr("the outline driven is not behind the robot (%.0f°)", "le contour parcouru n'est pas derrière le robot (%.0f°)").format(off)
+                event("map_sync_back_track", tr("Outline beside the robot (%.0f°): backing along its own track".format(off), "Contour à côté du robot (%.0f°) : recul le long de sa propre trace".format(off)),
+                    mapOf("outlineX" to target.x, "outlineY" to target.y, "toX" to tracked.x, "toY" to tracked.y, "offDeg" to off))
+                target = tracked
+            }
             val ui = state.value
             val physical = try { fr.luba.poc.planning.RoutePlanning.physical(syncPlanningMap(ui.robotMap), emptyList()) }
                 catch (e: IllegalArgumentException) { return e.message ?: e.javaClass.simpleName }
@@ -2690,6 +2705,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 private const val RELINK_TIMEOUT_MS = 45_000L
 /** Map sync back-off along the outline: the point behind the robot within this many degrees of straight back. */
 private const val BACK_ALONG_MAX_DEGREES = 60.0
+/** Shortest back-off along the robot's own track: the outline point can be only a few centimetres away, beside it. */
+private const val BACK_TRACK_MIN_M = 0.4
 /** After that back-off, wait for the robot to leave "auto erase" and record again. */
 private const val BACK_ALONG_RECORDING_WAIT_MS = 15_000L
 /** Wait for the link to drop after the request. */
