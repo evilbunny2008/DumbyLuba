@@ -127,14 +127,21 @@ class MowingSimulation private constructor(val routes: TrajectoryPlanner, val ba
                     val heading=(Math.toDegrees(atan2(a.y-b.y,a.x-b.x))+360.0)%360.0
                     listOf(heading,(heading+180.0)%360.0)
                 } + (0 until 8).map { it*45.0 })
+            // Why each candidate failed, kept for the log (2026-12-09: every zone refused with only this message, the
+            // cause could not be told from the log).
+            val refused=mutableListOf<String>()
             val approach=candidates.firstNotNullOfOrNull { heading ->
                 val rad=Math.toRadians(heading)
                 val p=Point(base.x-cos(rad)*config.baseApproachMeters,base.y-sin(rad)*config.baseApproachMeters)
-                if(!routes.maneuverSafe(base,p) || !routes.safe(p,p)) null else try { routes.between(p,edges.first().a,(heading+180)%360,edgeHeading(edges.first())); heading to p }
-                    catch(_:IllegalArgumentException) { null }
+                val at=String.format(java.util.Locale.ROOT,"%.0f° (%.2f; %.2f)",heading,p.x,p.y)
+                if(!routes.maneuverSafe(base,p)) { refused+="$at: reversing out of the base unsafe"; null }
+                else if(!routes.safe(p,p)) { refused+="$at: point off the safe surface"; null }
+                else try { routes.between(p,edges.first().a,(heading+180)%360,edgeHeading(edges.first())); heading to p }
+                    catch(e:IllegalArgumentException) { refused+="$at: no link to the start ${String.format(java.util.Locale.ROOT,"(%.2f; %.2f)",edges.first().a.x,edges.first().a.y)}: ${e.message}"; null }
             }
-            require(approach!=null) { tr("Base entry axis outside the reachable passage: turn the base or adjust its access.",
-                "Axe d’entrée de la base hors du passage accessible : tournez la base ou ajustez son accès.") }
+            if(approach==null) throw IllegalArgumentException(tr("Base entry axis outside the reachable passage: turn the base or adjust its access.",
+                "Axe d’entrée de la base hors du passage accessible : tournez la base ou ajustez son accès."),
+                IllegalStateException("Base approach ${config.baseApproachMeters} m · " + refused.distinct().take(12).joinToString(" | ")))
             dockEntryHeading=approach.first; baseApproach=approach.second
             require(routes.maneuverSafe(baseApproach,base)) { tr("Reversing outside the safe surface", "Recul hors de la surface sûre") }
             require(routes.motionCollision(RobotPose(baseApproach,(dockEntryHeading+180)%360),RobotPose(base,(dockEntryHeading+180)%360)) == null) { tr("Chassis collision while reversing towards the base", "Collision du châssis pendant le recul vers la base") }

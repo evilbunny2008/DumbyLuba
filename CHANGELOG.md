@@ -3540,3 +3540,12 @@ Version 1.43.5: a long sync outline gets time to finish.
   limit 3 points from its end, so the robot's recording was abandoned.
 - A recorded outline's limit now scales with its length (`NavConfig.recordingDurationMs`): length at 0.04 m/s, never
   under 10 minutes, at most 60 minutes. Other moves keep the 10-minute limit.
+
+Version 1.43.6: a refused base entry says why in the log.
+
+- User: no route could be prepared for any zone or route mode ("Base entry axis outside the reachable passage"). The
+  log only held that sentence, so the cause could not be told apart: the reversing point in front of the base off the
+  safe surface, reversing out of the base unsafe, or no link from that point to the route's start.
+- The refusal now carries, for each entry direction tried, the point and which of those checks failed (with the
+  link's own reason), and the preparation log adds the base approach distance, the numbers of accesses, obstacles
+  and avoided areas, and the route's start. The message on screen is unchanged.

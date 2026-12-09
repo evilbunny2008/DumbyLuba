@@ -308,7 +308,9 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
         val diagnostic = mapOf("selectedZoneIds" to plan.zoneIds,
             "transitZoneIds" to map.shapes.filter { it.kind==ShapeKind.ZONE }.map { it.id },
             "baseX" to base.point.x,"baseY" to base.point.y,"baseHeading" to base.entryHeadingDegrees,
-            "passagePointCounts" to map.shapes.filter { it.kind==ShapeKind.PASSAGE }.map { it.points.size })
+            "passagePointCounts" to map.shapes.filter { it.kind==ShapeKind.PASSAGE }.map { it.points.size },
+            "baseApproachM" to base.approachDistanceM,"accesses" to accesses.size,"obstacles" to localObstacles.size,
+            "avoidAreas" to transitAvoid.size,"startX" to plan.cuttingPaths.firstOrNull()?.firstOrNull()?.x,"startY" to plan.cuttingPaths.firstOrNull()?.firstOrNull()?.y)
         try {
             preparedSimulation=withContext(Dispatchers.Default) {
                 val context=currentCoroutineContext()
