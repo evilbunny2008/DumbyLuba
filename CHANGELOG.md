@@ -3590,3 +3590,10 @@ Version 1.43.11: the gateway logs what its camera watch saw on each drive.
   `vision_drive` at the end: frames analysed, delay to the first frame, stops, the detections set aside (saved
   furniture, beside the route, outside the outline, plants) and the best score of each kind the watch stops for,
   weak ones included.
+
+Version 1.43.12: joystick on a slow gateway link, and old lift errors.
+- With gateway writes of 400-550 ms, the bumper-mode and error reads still took every other write slot. They now go
+  out every 1.5 s instead of 0.5 s while the last write took 300 ms or more.
+- The robot's error list, read as a joystick drive starts, held a lift from before the drive that had already been
+  cleared on the robot; it stopped the drive with a lift pop-up. A lift dated before the drive, with the robot not
+  reporting itself lifted, is now only logged (`lift_stale`), as routes already did.

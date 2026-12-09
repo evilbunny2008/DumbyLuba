@@ -74,6 +74,8 @@ internal class ManualDrive(private val host: RobotBle) {
      */
     internal companion object {
         const val JOYSTICK_BATTERY_FLOOR = 5
+        /** GATT write latency from which the joystick spaces its background reads out. */
+        const val SLOW_WRITE_MS = 300L
         /** Blades on while driving. 30 % (the blade test's floor, [BladeController]) until 2026-12-05 (user: 15 %). */
         const val BLADE_BATTERY_FLOOR = 15
     }
@@ -81,6 +83,8 @@ internal class ManualDrive(private val host: RobotBle) {
     private var manualJob: Job? = null
     private var manualCommand = 0 to 0
     private var manualInputAt = 0L
+    /** Wall-clock start of the current joystick drive (0: none): lift errors dated before it are old ([fr.luba.poc.diagnostics.LiftResume.stale]). */
+    internal var startedAt = 0L
     private var manualBlocked = true
     /** Joystick held straight back while recording by driving: the robot retraces the trace, which is erased ([DrivenRetrace]). */
     @Volatile internal var retracing = false
@@ -255,6 +259,7 @@ internal class ManualDrive(private val host: RobotBle) {
                 update { it.copy(manualActive = true, manualStatus = if (trial) tr("Model trial: low-speed control — release to stop", "Essai du modèle : pilotage lent — relâchez pour arrêter")
                     else if (mowing) tr("Mowing while driving — release to stop the robot; untick \"Mow while driving\" to stop the blades", "Tonte en pilotant — relâchez pour arrêter le robot ; décochez « Tondre en pilotant » pour arrêter les lames")
                     else tr("Control active — release to stop", "Pilotage actif — relâchez pour arrêter")) }
+                startedAt = fr.luba.poc.Clock.now()
                 event("manual_start", tr("Joystick control, blades OFF", "Pilotage joystick, lames OFF"), if (trial) mapOf("modelTrial" to true, "robotName" to robotName,
                     "maxLinear" to ModelTrial.MAX_LINEAR, "maxAngular" to ModelTrial.MAX_ANGULAR) else emptyMap())
                 manualJob = host.viewModelScope.launch {
@@ -293,12 +298,15 @@ internal class ManualDrive(private val host: RobotBle) {
                                 val sent = drivenCommand(manualCommand, currentTelemetry)
                                 host.send(commands.movement(sent.first, sent.second), "MANUAL_JOYSTICK")
                             }
+                            // Slow link (gateway writes of 400-550 ms, 2026-12-09 14:13): the reads every 1.5 s, not 0.5 s,
+                            // so the joystick gets most of the write slots.
+                            val readGap = if (host.lastWriteLatencyMs >= SLOW_WRITE_MS) 1500L else 500L
                             val idle = queue.none { (it as? RobotBle.Operation.Write)?.label != "MANUAL_JOYSTICK" }
                             // Mow while driving: the blade session sends the manual mowing mode itself ([mowSession]).
                             if (idle && !mowing && now >= bumperModeAt && currentTelemetry.robotState in listOf(11, 20) && !bladeMayBeOn) {
                                 host.send(commands.manualMow(1, 0, host.holdHeightMm()), "MANUAL_BUMPER_MODE", periodic = true)
-                                bumperModeAt = now + 500 }
-                            else if (idle && now >= errorsAt) { host.send(commands.errorQuery(), "MANUAL_ERRORS", periodic = true); errorsAt = now + 500 }
+                                bumperModeAt = now + readGap }
+                            else if (idle && now >= errorsAt) { host.send(commands.errorQuery(), "MANUAL_ERRORS", periodic = true); errorsAt = now + readGap }
                             delay(200.milliseconds)
                         }
                     } catch (cancel: CancellationException) { throw cancel }

@@ -365,6 +365,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     internal var positionPrevious = 0L
     internal var devicePrevious = 0L
     internal var writeTimes = TimingStats()
+    /** Latency of the last GATT write: the joystick spaces its background reads out on a slow link. */
+    internal var lastWriteLatencyMs = 0L
     internal var logicalCommandsCompleted = 0L
     internal var zeroCommandsQueued = 0L
     /** Motion setpoint frames removed from the queue, replaced by a more recent setpoint. */
@@ -1135,6 +1137,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             val op = current as? Operation.Write ?: return@dispatch
             val latency = SystemClock.elapsedRealtime() - operationStarted
             writeTimes.add(latency)
+            lastWriteLatencyMs = latency
             event("gatt_write_callback", tr("Write delay ${op.label}", "Délai écriture ${op.label}"), mapOf("statusCode" to code, "latencyMs" to latency,
                 "label" to op.label, "batchId" to op.batch, "finalStop" to op.finalStop))
             if (code != BluetoothGatt.GATT_SUCCESS) { fail(tr("GATT write: $code", "Écriture GATT : $code")); return@dispatch }
@@ -1241,6 +1244,14 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         if (LiftGuard.liftCode(error.code) && state.value.robotRoute.running && LiftResume.stale(error.timestamp, routes.routeStartedAt, state.value.telemetry.selfCheck)) {
             event("lift_stale", tr("Lift dated before the start ignored: ${LiftGuard.liftLabel(error.code)} (${error.code})", "Soulèvement antérieur au départ ignoré : ${LiftGuard.liftLabel(error.code)} (${error.code})"),
                 mapOf("code" to error.code, "robotErrorTime" to error.timestamp, "routeStartedAt" to routes.routeStartedAt, "selfCheck" to state.value.telemetry.selfCheck))
+            return
+        }
+        // Same for the joystick (2026-12-09): the error list read as a drive starts held a lift from 20 s earlier, already
+        // cleared on the robot, and it stopped the drive with a lift pop-up.
+        if (LiftGuard.liftCode(error.code) && state.value.manualActive && !state.value.robotRoute.running &&
+            LiftResume.stale(error.timestamp, manualDrive.startedAt, state.value.telemetry.selfCheck)) {
+            event("lift_stale", tr("Lift dated before the joystick drive ignored: ${LiftGuard.liftLabel(error.code)} (${error.code})", "Soulèvement antérieur au pilotage ignoré : ${LiftGuard.liftLabel(error.code)} (${error.code})"),
+                mapOf("code" to error.code, "robotErrorTime" to error.timestamp, "manualStartedAt" to manualDrive.startedAt, "selfCheck" to state.value.telemetry.selfCheck))
             return
         }
         // STOP button pressed on the robot: no automatic resume after a lift.
