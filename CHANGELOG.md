@@ -3563,3 +3563,14 @@ Version 1.43.8: route preparation inputs are saved when it starts.
 
 - A calculation that runs for minutes without ending left nothing to replay. The inputs are now also saved when a
   calculation starts (same `files/planning-dumps`, stage `begin`).
+
+Version 1.43.9: routes plan on the robot's outlines again.
+
+- User: no zone could be mowed; the route calculation stalled or failed ("Base entry axis outside the reachable
+  passage", "Empty free domain or target"). Since 1.43.0 the zones synced from placed points were planned on those
+  points. They stand inside the robot's recorded outline, which the planner reads as the chassis side, so each kept
+  zone shrank again and neighbouring zones no longer touched; the robot's joins between zones are single points, so
+  with six kept zones the base reached no zone. Replaying the phone's saved inputs: no link with the placed points,
+  a link with the robot's outlines; the avoided areas made no difference.
+- The map every route, drive and simulation plans on (`RobotUi.robotMap`) keeps the robot's own outlines with the
+  local corrections. The placed points stay the base of edits and later syncs (`mammotionMap`, `correctedMap`).

@@ -89,21 +89,29 @@ data class TeachUi(
 )
 
 /**
- * Mammotion map [raw] published with its local corrections: [RobotUi.robotMap] becomes the corrected map. Zones the sync
- * recorded from points kept on the phone show those points ([PlacedOutlines]), in [RobotUi.mammotionMap]
- * too: edits and later syncs start from them.
+ * Mammotion map [raw] published with its local corrections. Zones the sync recorded from points kept on the phone
+ * ([PlacedOutlines]) keep those points in [RobotUi.mammotionMap] and [RobotUi.correctedMap]: edits and later syncs
+ * start from them. [RobotUi.robotMap], which every route, drive and simulation plans on, keeps the robot's own
+ * outlines with the same corrections: the placed points stand inside the robot's recorded (chassis-side) outline, so
+ * planning on them shrank each zone again and left neighbouring zones apart. 2026-12-09: with six kept zones, the
+ * robot's single-point joins no longer linked any zone to the base ("Base entry axis outside the reachable passage",
+ * "Empty free domain or target", "No reachable safe entry" for every zone).
  */
 fun RobotUi.withMammotionMap(raw: RobotMap, corrections: List<MapCorrection> = mapCorrections): RobotUi {
     val shown = PlacedOutlines.over(raw)
-    return withCorrectedMap(shown, MapCorrections.apply(shown, corrections), corrections)
+    val own = PlacedOutlines.robotOwn(shown)
+    val corrected = MapCorrections.apply(shown, corrections)
+    return withCorrectedMap(shown, corrected, corrections,
+        travel = if (own === shown) corrected.map else MapCorrections.apply(own, corrections).map)
 }
 
 /**
  * Same as [withMammotionMap] with the corrections already applied ([corrected] = `MapCorrections.apply(raw,
  * corrections)`): a screen keeps that result across state emissions instead of rebuilding the map every second.
  */
-fun RobotUi.withCorrectedMap(raw: RobotMap, corrected: CorrectedMap, corrections: List<MapCorrection> = mapCorrections): RobotUi =
-    copy(mammotionMap = raw, robotMap = corrected.map, mapCorrections = corrections, correctedMap = corrected)
+fun RobotUi.withCorrectedMap(raw: RobotMap, corrected: CorrectedMap, corrections: List<MapCorrection> = mapCorrections,
+                             travel: RobotMap = corrected.map): RobotUi =
+    copy(mammotionMap = raw, robotMap = travel, mapCorrections = corrections, correctedMap = corrected)
 
 data class RobotUi(
     val signalSurvey: SignalSurvey = SignalSurvey(), val surveySaveError: Boolean = false,
