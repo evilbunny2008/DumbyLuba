@@ -195,7 +195,10 @@ slip**, lift, lack of progress, deviation from the route) are recorded too, at t
 Data and tests are kept apart:
 
 - Service → Garden and history → **Obstacles** (no robot command):
-  - **Map** of the saved obstacles (avoided at radius + margin + robot turning 0.43 m);
+  - **Map** of the saved obstacles (avoided at radius + margin + robot turning 0.43 m), fixed under the title bar
+    while the lists scroll beneath it. Touching a saved or presumed obstacle's text rings its keep-out area in orange,
+    tints the row and zooms the map onto it (a presumed obstacle is drawn while it is highlighted); touching it again
+    clears the ring and shows the whole map;
   - **Saved obstacles**: position, distance to the robot, radius, margin, incident count. **Edit** (type — Swing leg,
     Tree, Pole, Hole, Low branch, Other; **East offset (+x)** and **North offset (+y)** from −5 to +5 m in 10 cm
     steps; **Obstacle radius** 0.05 to 2 m and **Safety margin** 0 to 2 m in 5 cm steps; the avoided area is shown),

@@ -66,7 +66,11 @@ in every mode controlled by the app:
 
 1. Mammotion lift or tilt codes (1004, 1030, 2502, 2801, 11131, 11133);
 2. a change in bits 3 to 8 of `sensor_status` while moving;
-3. wheels without progress: less than 25 % of the expected distance over 2.5 s (at least 20 cm expected).
+3. wheels without progress: less than 25 % of the expected distance over 2.5 s (at least 20 cm expected). A written
+   command counts for 800 ms at most, so a gap in the writes on a slow link is not expected distance.
+
+A lift error dated before the current route or joystick drive started, with the robot not reporting itself lifted, is
+only logged (`lift_stale`).
 
 When triggered: critical "Robot lifted" alert, STOP and end of the activity. Detection by progress takes about 3 s and
 cannot see a carried robot moving at the commanded speed.

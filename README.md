@@ -235,6 +235,12 @@ have, as of 1.39.12. Bug fixes are not listed here: see the [CHANGELOG](CHANGELO
   - Starts down to 20 % battery (was 40 %).
   - An outline recording left running in the robot (after a lost link) is cancelled by itself, instead of blocking the
     joystick with "Robot not ready".
+  - **Off the outline: back along it and carry on.** When the robot leaves the safe area beside an outline it is
+    recording, it reverses along it (along its own track if it drifted, on gravel for instance) and goes on, up to 3
+    times per outline. A lost gateway link is waited for, and a long outline gets time to finish (its time limit
+    scales with its length, up to an hour).
+  - **Points placed with the mower are kept** after a zone is synced, as the base of edits and later syncs; routes,
+    drives and simulations still plan on the robot's own outlines.
 - **Drive the mower while correcting the map**: the map correction editor shows the mower live (a dot with a line for
   its heading). A "Drive the mower" button opens a compact joystick deck (same supervision tick and stop rules as the
   Manual control page), and a boundary point dragged within a fingertip of the mower lands exactly on its position:
@@ -255,6 +261,8 @@ have, as of 1.39.12. Bug fixes are not listed here: see the [CHANGELOG](CHANGELO
     lying outside that outline. People and animals stop it wherever they are.
   - **Camera calibration** (Camera page): four marks on the ground tapped in the live view set where detections lie.
   - Never used for the joysticks or the firmware's own mowing; a switch on the gateway screen turns it off.
+  - The gateway's log says what the watch saw on each drive (frames analysed, stops, best score of each kind of
+    object, weak ones included), so a miss can be told apart from a watch that was not running.
 - **Black screen when idle** on the gateway phone: after a minute without a touch the whole screen turns black at
   minimum brightness, so it does not light up the garden at night; a touch brings it back. The camera watch keeps
   working underneath.
@@ -290,11 +298,13 @@ have, as of 1.39.12. Bug fixes are not listed here: see the [CHANGELOG](CHANGELO
   gate). The robot drives there blades stopped, and on arrival the phone notifies you to open the gate, with sound
   every time, even outside mowing. Shown as amber markers on the map. A mowing, return or resume going through the gate
   stops at the stop on its side and waits for "Gate open" (notification button or a prompt over any screen).
-- **Restart the robot** (Service → Maintenance), connected and idle, after a confirmation: what cleared a robot stuck
-  refusing every move. Never the factory reset.
 - **"I am supervising the robot" lasts 5 minutes** after the last joystick input, shared by every manual control screen.
 - **On-screen STOP keeps the link**, so the robot can be resumed at once.
 - **Joystick down to 5 % battery** (was 30 %), to drive the robot home by hand.
+- **Smooth joystick on a slow gateway link**: the joystick's command always goes next, and the robot's background
+  reads are spaced out while writes are slow, so the robot no longer surges and stops. A gap in the writes is no
+  longer taken for "wheels commanded without progress", and a lift the robot logged before the drive (already cleared
+  on the robot) no longer stops it.
 - **Outage notifications** can be turned off, and clear themselves on reconnection. RTK loss notifications are a
   separate setting, off by default.
 

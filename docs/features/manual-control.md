@@ -92,7 +92,13 @@ arrives with a slight delay: keep the speed moderate.
 - A joystick input not refreshed for 500 ms, a protection, a bumper or lift alert, a robot error, a stale state, a
   link loss or a saturated send queue (more than 4 commands) stops control with a critical alert; it only resumes
   with a new press.
-- Joystick movements feed the [lift detection](safety.md#lift) and the signal surveys.
+- Joystick movements feed the [lift detection](safety.md#lift) and the signal surveys. A lift error the robot dated
+  before the drive started, while it does not report itself lifted now, is only logged (`lift_stale`): the error list
+  read as a drive starts can hold a lift already cleared on the robot.
+- **Slow link (gateway).** The joystick's command is sent every 200 ms and always waits next in line; the robot's
+  background reads (manual mode for the bumper, error list) only go out when nothing else is queued, every 500 ms, or
+  every 1.5 s while the last write took 300 ms or more. Before 1.43.10 the joystick was only sent on an empty queue:
+  with writes of 300-1200 ms through the gateway the robot got no command for up to 4 s, stopped, then surged.
 - Going to the background and the global STOP use the usual stop ([safety](safety.md)).
 
 ## Recording a zone, a passage or a no-go zone by driving

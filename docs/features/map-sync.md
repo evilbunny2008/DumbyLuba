@@ -94,8 +94,18 @@ closer tracking on tight curves, evenly spaced points.
    Recording started (`todev_get_commondata` action 0, type 0 zone / 1 no-go zone / 2 passage); the robot must enter
    its recording state within 10 s (31, 32 or 34, APK `DeviceWorkState`).
 5. The outline is driven exactly from the join point, in recording mode: the manual mode is never sent (it would end the recording), and
-   no recovery, bypass or replanning is done (it would draw a detour into the element): a contact, a deviation or a
-   robot state that changes stops the drive. The robot first faces the first edge of the outline in place: the join
+   no bypass or replanning is done (it would draw a detour into the element). Only these stops are recovered, the
+   robot still recording:
+   - a user pause, a lost camera image or a brief lift: the rest is driven from where the robot stopped;
+   - a link failure, including a lost gateway link: the sync waits up to 20 s for the link, then drives the rest
+     (up to 10 times);
+   - the robot leaving the safe area beside the outline: it reverses straight back 0.5 m along the outline and drives
+     on from there, up to 3 times per outline. If it has drifted off the outline (loose gravel, a slope) so that the
+     outline point lies beside it rather than behind, it reverses along its own recorded track instead
+     (`map_sync_back_track`).
+
+   Any other stop (contact, another deviation, a robot state that changes) ends the drive. A recorded outline's time
+   limit scales with its length (length at 0.04 m/s, between 10 and 60 minutes); other moves keep 10 minutes. The robot first faces the first edge of the outline in place: the join
    leaves it up to 25° off, and the arc that corrected it while driving took the chassis about 15 cm towards the
    element (footprint check, outline abandoned). A pivot on the spot adds no recorded point.
    The heading gap measured by the previous drive (move to the outline, then join) is kept when it was measured over
@@ -115,6 +125,10 @@ drive to the next only for the drives of the sync tracked by the phone).
    removed other elements with it (a no-go zone attached to the zone), they are recorded again from their former
    outline, at the end of the queue.
 9. The corrections the robot now holds are removed from the phone.
+10. A zone synced from points placed with the mower keeps those points on the phone, under the zone's new identifier:
+    the map shows them, and edits and later syncs start from them. Routes, drives to a point and simulations still plan
+    on the robot's own recorded outline (with the local corrections): the placed points stand inside it, and planning
+    on them shrank each zone until neighbouring zones no longer touched and no route could be found (1.43.9).
 
 **Stop and failures.** STOP, or any failure, stops the robot, abandons a recording in progress (action 7: nothing is
 saved) and ends the sync; the elements already done stay in the robot and disappear from the list. The former element
@@ -181,4 +195,5 @@ STOP within reach; every step and every robot reply is in the log (`map_sync_*`)
 `map_sync_start`, `map_sync_item`, `map_sync_approach_refused`, `map_sync_join_refused`, `map_sync_record_start`,
 `nav_trace_mode`, `map_sync_record_end`, `map_sync_save`, `map_sync_save_sent`,
 `map_sync_reply` (robot replies to the map commands), `map_sync_border_state`, `map_sync_recorded`, `map_sync_delete`,
-`map_sync_lost`, `map_sync_record_cancel`, `map_sync_end`.
+`map_sync_lost`, `map_sync_record_cancel`, `map_sync_back_along`, `map_sync_back_off`, `map_sync_back_track`,
+`map_sync_back_off_done`, `map_sync_link_wait`, `map_sync_resume`, `map_sync_end`.

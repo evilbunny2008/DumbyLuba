@@ -89,6 +89,8 @@ and the raw archive are not filtered.
 |---|---|---|
 | Logs and test reports | `diagnostics/` | see [Logs](#logs); obstacle photos in `diagnostics/obstacle-photos/` |
 | Robot map | `map-<sha256>.json` | one per geometry, complete maps only |
+| Route preparation inputs | `planning-dumps/` in the app's external folder | last 10: map as planned, zones, start, base, accesses, obstacles, avoided areas and settings, saved when a calculation starts and when it fails, to replay it on a computer |
+| Gateway camera watch | `vision/` (private), `vision_cart/` | frames that stopped the robot; per drive the gateway's log has `vision_armed`, `vision_window` (every 20 s) and `vision_drive`: frames analysed, delay to the first frame, stops, detections set aside and best score of each kind the watch stops for |
 | Local map corrections | `map-corrections.json` | ([map corrections](map.md#correcting-the-map-local-corrections)) |
 | Manual base and access | `map-bases` preferences | per map geometry |
 | Last known position | `last-position-<sha256>.json` | per robot, local frame |

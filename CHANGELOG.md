@@ -3576,6 +3576,7 @@ Version 1.43.9: routes plan on the robot's outlines again.
   local corrections. The placed points stay the base of edits and later syncs (`mammotionMap`, `correctedMap`).
 
 Version 1.43.10: the joystick no longer surges and stops on a slow gateway link.
+
 - Joystick setpoints were only written when the command queue was empty. When the gateway took 300-1200 ms per
   write, the bumper-mode and error reads kept the queue busy: no setpoint for up to 4 s, the robot stopped, then
   surged on the next one. One joystick setpoint now always waits next in line, and the reads only go out when
@@ -3585,6 +3586,7 @@ Version 1.43.10: the joystick no longer surges and stops on a slow gateway link.
   about a second without one.
 
 Version 1.43.11: the gateway logs what its camera watch saw on each drive.
+
 - A route drove into a pot and nothing showed whether the watch was armed, received frames, or saw the pot and
   scored it too low. The gateway's log now has `vision_armed` when a drive starts, `vision_window` every 20 s and
   `vision_drive` at the end: frames analysed, delay to the first frame, stops, the detections set aside (saved
@@ -3592,6 +3594,7 @@ Version 1.43.11: the gateway logs what its camera watch saw on each drive.
   weak ones included.
 
 Version 1.43.12: joystick on a slow gateway link, and old lift errors.
+
 - With gateway writes of 400-550 ms, the bumper-mode and error reads still took every other write slot. They now go
   out every 1.5 s instead of 0.5 s while the last write took 300 ms or more.
 - The robot's error list, read as a joystick drive starts, held a lift from before the drive that had already been
@@ -3599,6 +3602,7 @@ Version 1.43.12: joystick on a slow gateway link, and old lift errors.
   reporting itself lifted, is now only logged (`lift_stale`), as routes already did.
 
 Version 1.43.13: a map sync backs along the robot's own track when it has drifted off the outline.
+
 - On loose gravel the robot drifted left off an outline being recorded and left the safe area twice at the same spot.
   The first back-off worked; on the second the outline point 0.5 m back lay beside the robot (80°) rather than behind
   it, the straight back-off was refused and the outline abandoned. The robot now backs along the positions it actually

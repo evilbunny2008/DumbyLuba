@@ -88,6 +88,28 @@ The live view (map thumbnail, large view in manual control) reconnects on its ow
 Before Oct 15, the stream was only requested at the start of the move or the press: if it had been stopped in the
 meantime, the view kept loading until it was hidden.
 
+## Obstacle watch on the gateway
+
+During the pilot's automatic drives (routes, drives to a point, map sync) the gateway phone takes the robot's front
+camera stream through the Mammotion account signed in on it and runs an on-device detector (EfficientDet-Lite0, COCO
+classes) a few times a second. Switch: **Camera obstacle watch → Stop the robot when the camera sees an obstacle** on
+the gateway's home screen, which also shows the state, the analysis time, the last stop and the detections set aside.
+Never used for the joysticks or the firmware's own mowing.
+
+- **Stops for** people, animals, vehicles and furniture (bench, chair, couch, suitcase, ball, skateboard, potted plant,
+  vase, fire hydrant, backpack: `ObstacleRules.LABELS`), scored at least 0.45 and close ahead, seen in 2 of 3 frames;
+  also for the image being lost while the robot drives. The frame that stopped it is kept on the gateway (`vision/`).
+- **Set aside**: furniture standing on a saved obstacle the plan already goes round, objects beside the route ahead,
+  fixtures outside an outline being recorded, and, in a zone recorded through plants, everything but people, animals
+  and vehicles. People and animals stop the robot wherever they are.
+- **Log** (gateway's diagnostics): `vision_armed` when a drive starts, `vision_window` every 20 s and `vision_drive` at
+  the end, with the frames analysed, the delay to the first frame, the stops, the detections set aside, and the best
+  score of each kind the watch stops for, weak ones included; `vision_stop` for each stop. A missed object can then be
+  told apart from a watch that was off or had no image.
+- **Known weakness**: a large pot seen close up, its plant above the frame, has scored as low as 0.26 as "potted
+  plant", below the stop threshold. The watch does not replace the bumper; temporary objects in a narrow strip are
+  best moved.
+
 ## Limitations
 
 - The player runs the **Agora Web SDK** 4.24.3 (proprietary license) vendored in the APK (`assets/camera`), served to
