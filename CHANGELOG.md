@@ -3558,3 +3558,8 @@ Version 1.43.7: a failed route preparation saves its inputs.
 - A failed coverage or route preparation now saves the map as planned (corrections and kept outlines applied), the
   zones, start, base, accesses, obstacles, avoided areas and settings in `files/planning-dumps` (last 10), to replay it
   on a computer, and a coverage failure is logged too (`simulation_preparation`, result `PLAN_FAILED`).
+
+Version 1.43.8: route preparation inputs are saved when it starts.
+
+- A calculation that runs for minutes without ending left nothing to replay. The inputs are now also saved when a
+  calculation starts (same `files/planning-dumps`, stage `begin`).

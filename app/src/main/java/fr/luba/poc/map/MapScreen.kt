@@ -444,6 +444,10 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
             .put("demo", mapView.demo).put("baseX", mapBase?.point?.x).put("baseY", mapBase?.point?.y)
             .put("baseHeading", mapBase?.entryHeadingDegrees).put("startSource", startRequest.source.name).toString()
         Log.i("PathPreparationTiming", JSONObject(prep.preparationTimingInputs).put("event", "BEGIN").toString())
+        // Inputs saved at the start too: a calculation that never ends leaves them to replay ([PlanningDump]).
+        PlanningDump.json("begin", "", calculationMap, zones.map { it.id }, startRequest.point, mapBase,
+            accesses.map { it.toList() }, calculationObstacles, transitAvoid, prep.preparationTimingInputs)
+            .let { dump -> scope.launch(Dispatchers.IO) { PlanningDump.save(context, dump) } }
         // Seek weeds: a sweep scout with wide passes and one perimeter loop, at a single height ([WeedSeek]).
         val seek = form.mode == CoverageMode.SEEK
         val planSpacing = if (form.mode == CoverageMode.SURVEY_GRID) form.signalGridSpacing.toDouble() else if (seek) WeedSeek.SCOUT_SPACING_M else form.spacing.toDouble()
