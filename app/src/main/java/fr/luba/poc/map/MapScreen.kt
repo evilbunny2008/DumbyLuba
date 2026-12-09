@@ -325,6 +325,9 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
         catch(e: Exception) {
             prep.error=e.message ?: tr("Route preparation failed", "Préparation du trajet impossible")
             args.onSimulationPreparation(prep.error,diagnostic + mapOf("result" to "FAILED","exception" to e.stackTraceToString()))
+            val dump = PlanningDump.json("simulation", prep.error, map, plan.zoneIds, plan.cuttingPaths.firstOrNull()?.firstOrNull(), base,
+                accesses.map { it.toList() }, localObstacles, transitAvoid, prep.preparationTimingInputs)
+            withContext(Dispatchers.IO) { PlanningDump.save(context, dump) }
         }
         finally { prep.simBuilding=false }
     }
@@ -517,6 +520,13 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
                 throw e
             } catch (e: Exception) {
                 prep.error = e.message ?: tr("Computation failed", "Calcul impossible")
+                // Inputs saved to replay the failure on a computer ([PlanningDump]), and the failure logged.
+                val dump = PlanningDump.json("coverage", prep.error, calculationMap, zones.map { it.id }, startRequest.point, planMapBase,
+                    planAccesses, calculationObstacles, transitAvoid, prep.preparationTimingInputs)
+                withContext(Dispatchers.IO) { PlanningDump.save(context, dump) }
+                args.onSimulationPreparation(prep.error, mapOf("result" to "PLAN_FAILED", "zoneIds" to zones.map { it.id },
+                    "accesses" to planAccesses.size, "obstacles" to calculationObstacles.size, "avoidAreas" to transitAvoid.size,
+                    "exception" to e.stackTraceToString().take(4000)))
             } finally {
                 prep.end(coroutineContext[Job])
             }

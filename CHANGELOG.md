@@ -3549,3 +3549,12 @@ Version 1.43.6: a refused base entry says why in the log.
 - The refusal now carries, for each entry direction tried, the point and which of those checks failed (with the
   link's own reason), and the preparation log adds the base approach distance, the numbers of accesses, obstacles
   and avoided areas, and the route's start. The message on screen is unchanged.
+
+Version 1.43.7: a failed route preparation saves its inputs.
+
+- User: no route could be prepared for any zone, first "Base entry axis outside the reachable passage", then "Empty
+  free domain or target", and the calculation ran for minutes. The same robot map planned at once on a computer; the
+  accesses, obstacles and avoided areas the phone adds could not be seen.
+- A failed coverage or route preparation now saves the map as planned (corrections and kept outlines applied), the
+  zones, start, base, accesses, obstacles, avoided areas and settings in `files/planning-dumps` (last 10), to replay it
+  on a computer, and a coverage failure is logged too (`simulation_preparation`, result `PLAN_FAILED`).
