@@ -108,4 +108,24 @@ class LiftGuardTest {
         assertFalse(LiftGuard.liftCode(1014))
         assertEquals("capteur de soulèvement déclenché", LiftGuard.liftLabel(2801))
     }
+
+    /** 2026-12-09: joystick writes held up 4 s by the gateway link; the robot stops 1 s after the last one. Not a lift. */
+    @Test fun gapInTheWritesIsNotExpectedDistance() {
+        val guard = LiftGuard()
+        val unit = 420 * 0.00095 / 1000
+        var x = 0.0; var reason: String? = null
+        var t = 0L
+        while (t <= 12_000) {
+            val writing = t < 5_000 || t >= 9_000
+            if (writing) guard.commanded(420, t)
+            if (t % 1000 == 0L) guard.position(Point(x, 0.0), t)?.let { reason = it }
+            // Moves while a setpoint is less than 800 ms old (position 600 ms late ignored: worse case for the guard).
+            if (writing || t < 5_800) x += 200 * unit
+            t += 200
+        }
+        assertNull(reason)
+        // Writes keep coming but the robot is frozen: still caught.
+        val lifted = LiftGuard()
+        assertNotNull(drive(lifted, 420, 12_000) { tt -> Point(minOf(tt, 5000L) * unit, 0.0) })
+    }
 }

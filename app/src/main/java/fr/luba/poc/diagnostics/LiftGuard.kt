@@ -30,6 +30,7 @@ class LiftGuard(
     private val metersPerUnit: Double = DeadReckoning.DEFAULT_METERS_PER_UNIT,
     private val activeMs: Long = 1500,
     private val deadbandUnits: Int = LOW_SPEED_DEADBAND,
+    private val holdMs: Long = COMMAND_HOLD_MS,
 ) {
     private data class Command(val at: Long, val linear: Int)
     private data class Fix(val at: Long, val position: Point)
@@ -92,8 +93,12 @@ class LiftGuard(
         var expected = 0.0
         var cursor = from
         var speed = before.linear
-        for (c in during) { expected += effective(speed) * metersPerUnit * (c.at - cursor) / 1000.0; cursor = c.at; speed = c.linear }
-        expected += effective(speed) * metersPerUnit * (to - cursor) / 1000.0
+        // A written setpoint only drives the robot for [holdMs]: past that the firmware stops by itself, so a gap in
+        // the writes (slow gateway link) is not expected distance.
+        var writtenAt = before.at
+        fun driven(until: Long) = maxOf(0L, minOf(until, writtenAt + holdMs) - cursor)
+        for (c in during) { expected += effective(speed) * metersPerUnit * driven(c.at) / 1000.0; cursor = c.at; writtenAt = c.at; speed = c.linear }
+        expected += effective(speed) * metersPerUnit * driven(to) / 1000.0
         if (expected < minExpectedM) return null
         val observed = position.distance(reference.position)
         val progress = observed / expected
@@ -132,6 +137,12 @@ class LiftGuard(
         val LIFT_CODES = setOf(1004, 1030, 2502, 2801, 11131, 11133)
         /** Slipping: progress below this fraction of the usual progress. */
         const val SLIP_FRACTION = 0.55
+        /**
+         * How long one written setpoint keeps the robot moving. 2026-12-09: joystick writes held up 4 s by a slow gateway
+         * link; the robot stopped about 1 s after the last one, yet the whole gap was counted as expected distance and
+         * ended as "Wheels commanded without progress".
+         */
+        const val COMMAND_HOLD_MS = 800L
         const val SLIP_HISTORY = 40
         const val SLIP_MIN_SAMPLES = 6
         /** Command units that barely move the LUBA 2 (≈ 60 measured, margin for grass and slopes). */

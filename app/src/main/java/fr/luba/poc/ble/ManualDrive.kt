@@ -285,15 +285,20 @@ internal class ManualDrive(private val host: RobotBle) {
                             check(currentTelemetry.robotState in listOf(11,20)) { tr("Incompatible robot state (${currentTelemetry.robotState})", "État robot incompatible (${currentTelemetry.robotState})") }
                             check(state.value.ready && !closing && log.healthy) { tr("Link unavailable", "Liaison indisponible") }
                             check(queue.size <= 4) { tr("BLE queue saturated", "File BLE saturée") }
-                            if (current == null && queue.isEmpty()) {
+                            // 2026-12-09: sent only on an empty queue, the joystick waited behind the bumper-mode and
+                            // error reads whenever the gateway wrote slowly (300-1200 ms): no setpoint for up to 4 s,
+                            // the robot stopped, then surged on the next one. Now one joystick setpoint is always pending,
+                            // and the reads only go out when nothing else waits, so they never queue ahead of it.
+                            if (!MotionSetpoints.periodicPending(queue, current, "MANUAL_JOYSTICK") { (it as? RobotBle.Operation.Write)?.label }) {
                                 val sent = drivenCommand(manualCommand, currentTelemetry)
                                 host.send(commands.movement(sent.first, sent.second), "MANUAL_JOYSTICK")
                             }
+                            val idle = queue.none { (it as? RobotBle.Operation.Write)?.label != "MANUAL_JOYSTICK" }
                             // Mow while driving: the blade session sends the manual mowing mode itself ([mowSession]).
-                            if (!mowing && now >= bumperModeAt && currentTelemetry.robotState in listOf(11, 20) && !bladeMayBeOn) {
+                            if (idle && !mowing && now >= bumperModeAt && currentTelemetry.robotState in listOf(11, 20) && !bladeMayBeOn) {
                                 host.send(commands.manualMow(1, 0, host.holdHeightMm()), "MANUAL_BUMPER_MODE", periodic = true)
                                 bumperModeAt = now + 500 }
-                            if (now >= errorsAt) { host.send(commands.errorQuery(), "MANUAL_ERRORS", periodic = true); errorsAt = now + 500 }
+                            else if (idle && now >= errorsAt) { host.send(commands.errorQuery(), "MANUAL_ERRORS", periodic = true); errorsAt = now + 500 }
                             delay(200.milliseconds)
                         }
                     } catch (cancel: CancellationException) { throw cancel }

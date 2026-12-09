@@ -3574,3 +3574,12 @@ Version 1.43.9: routes plan on the robot's outlines again.
   a link with the robot's outlines; the avoided areas made no difference.
 - The map every route, drive and simulation plans on (`RobotUi.robotMap`) keeps the robot's own outlines with the
   local corrections. The placed points stay the base of edits and later syncs (`mammotionMap`, `correctedMap`).
+
+Version 1.43.10: the joystick no longer surges and stops on a slow gateway link.
+- Joystick setpoints were only written when the command queue was empty. When the gateway took 300-1200 ms per
+  write, the bumper-mode and error reads kept the queue busy: no setpoint for up to 4 s, the robot stopped, then
+  surged on the next one. One joystick setpoint now always waits next in line, and the reads only go out when
+  nothing else is queued.
+- The lift guard counted a gap in the writes as expected distance, so the stop that followed ended as "wheels
+  commanded without progress". A written setpoint now counts for 800 ms at most, as the robot stops by itself after
+  about a second without one.
