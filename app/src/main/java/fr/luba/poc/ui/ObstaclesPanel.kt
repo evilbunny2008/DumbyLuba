@@ -6,8 +6,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -46,7 +44,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Tabs of Service → Obstacle tests: bumper, learning, real bypass, border (the list has its own page). */
@@ -128,8 +125,15 @@ internal fun ObstaclesPage(robot: RobotBle, state: RobotUi, back: () -> Unit, he
  */
 @Composable
 internal fun ObstacleListPage(robot: RobotBle, state: RobotUi, back: () -> Unit, openSimulation: () -> Unit) {
-    PushedPage(ServicePage.OBSTACLES.title, back) {
-        ObstacleListBench(robot, state, openSimulation)
+    // Touching an obstacle's text (saved or presumed) rings it and zooms the map on it; the map stays fixed at the top.
+    var highlightedId by remember { mutableStateOf<String?>(null) }
+    val highlighted = (state.obstacles + state.difficulties.presumed).firstOrNull { it.id == highlightedId }
+    PushedPage(ServicePage.OBSTACLES.title, back, pinned = {
+        // A presumed obstacle is not drawn on this map otherwise: drawn while it is highlighted.
+        ObstacleMap(state, state.obstacles + listOfNotNull(highlighted?.takeIf { h -> state.obstacles.none { it.id == h.id } }),
+            highlight = highlighted, height = 260)
+    }) {
+        ObstacleListBench(robot, state, openSimulation, highlightedId) { id -> highlightedId = if (highlightedId == id) null else id }
     }
 }
 
@@ -295,32 +299,24 @@ private fun ObstacleMap(state: RobotUi, obstacles: List<LocalObstacle>, planned:
                         highlight: LocalObstacle? = null, modifier: Modifier = Modifier) {
     val t = state.telemetry
     var cameraReset by remember { mutableIntStateOf(0) }
+    // Highlight cleared: back to the whole map.
+    LaunchedEffect(highlight == null) { if (highlight == null) cameraReset++ }
     Box(modifier.fillMaxWidth().height(height.dp).clip(MaterialTheme.shapes.medium).background(MammotionColors.MapBackground)) {
         MapLive(map = state.robotMap, x = t.x, y = t.y, heading = t.heading, trail = trail, start = trail.firstOrNull(),
             obstacles = obstacles, planned = planned, interactive = true, cameraReset = cameraReset, modifier = Modifier.fillMaxSize(),
-            overlays = listOfNotNull(highlight?.let { highlightRing(it, MammotionColors.Warning) }))
+            overlays = listOfNotNull(highlight?.let { highlightRing(it, MammotionColors.Warning) }),
+            focus = highlight?.let { Point(it.x, it.y) }, focusExtentM = highlight?.let { (ObstacleBypass.keepOutM(it) + 0.15) * 2 * 2.5 } ?: 4.0,
+            focusKey = highlight?.id)
         MapSideButton(Icons.Rounded.CenterFocusStrong, tr("Recenter", "Recentrer"), { cameraReset++ }, Modifier.align(Alignment.TopEnd).padding(8.dp))
     }
 }
 
 @Composable
-private fun ObstacleListBench(robot: RobotBle, state: RobotUi, openSimulation: () -> Unit) {
+private fun ObstacleListBench(robot: RobotBle, state: RobotUi, openSimulation: () -> Unit, highlightedId: String?, highlight: (String) -> Unit) {
     var editing by remember { mutableStateOf<LocalObstacle?>(null) }
     var deleting by remember { mutableStateOf<LocalObstacle?>(null) }
     var incidentFor by remember { mutableStateOf<LocalObstacle?>(null) }
-    // Touching an obstacle's text (saved or presumed) rings it on the map and scrolls the map back into view.
-    var highlightedId by remember { mutableStateOf<String?>(null) }
-    val highlighted = (state.obstacles + state.difficulties.presumed).firstOrNull { it.id == highlightedId }
-    val mapView = remember { BringIntoViewRequester() }
-    val scope = rememberCoroutineScope()
-    val highlight: (String) -> Unit = { id ->
-        highlightedId = if (highlightedId == id) null else id
-        if (highlightedId != null) scope.launch { mapView.bringIntoView() }
-    }
     SettingsGroup(title = tr("Map", "Carte")) {
-        // A presumed obstacle is not drawn on this map otherwise: drawn while it is highlighted.
-        ObstacleMap(state, state.obstacles + listOfNotNull(highlighted?.takeIf { h -> state.obstacles.none { it.id == h.id } }),
-            highlight = highlighted, modifier = Modifier.bringIntoViewRequester(mapView))
         InfoNote(tr("Avoided by all local routes at radius + margin + robot turning (${Format.num(RobotEnvelope.active.turnClearanceM, 2)} m).", "Évité par tous les trajets locaux à rayon + marge + rotation du robot (${Format.num(RobotEnvelope.active.turnClearanceM, 2)} m)."))
     }
     SettingsGroup(title = tr("Saved obstacles (${state.obstacles.size})", "Obstacles enregistrés (${state.obstacles.size})")) {

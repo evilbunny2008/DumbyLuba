@@ -3525,3 +3525,10 @@ Version 1.43.3: touching an obstacle in the list rings it on the map.
 - Touching a saved or presumed obstacle's text now draws an orange ring around its keep-out reserve, tints the row,
   and scrolls the map back into view. A presumed obstacle (not otherwise drawn on that map) is drawn while it is
   highlighted. Touching it again clears the highlight.
+
+Version 1.43.4: the Obstacles screen's map stays at the top and zooms to the touched obstacle.
+
+- User: the map on the Obstacles screen scrolled away with the list, and touching an obstacle's text should zoom to it.
+  The map is now fixed below the title bar (`PushedPage` `pinned` slot) while the lists scroll under it. Touching an
+  obstacle zooms and centres the map on it (`MapLive` `focus`), the ring at about a quarter of the map's width; touching
+  it again clears the highlight and shows the whole map.

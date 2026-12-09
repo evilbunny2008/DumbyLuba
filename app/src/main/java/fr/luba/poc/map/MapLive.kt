@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -93,6 +94,10 @@ fun MapLive(
     publishedPosition: Boolean = true,
     /** Real coverage layer and its image ([fr.luba.poc.history.CoverageLayerStyle.image]), over the planned stripes. */
     coverage: Pair<CoverageMap, ImageBitmap>? = null,
+    /** Point to zoom on, about [focusExtentM] across the view's width; applied again each time [focusKey] changes. */
+    focus: Point? = null,
+    focusExtentM: Double = 4.0,
+    focusKey: Any? = null,
 ) {
     val colors = MammotionColors
     val robot = if (x != null && y != null) Point(x, y) else null
@@ -107,8 +112,20 @@ fun MapLive(
     val currentFrame by rememberUpdatedState(fitPoints)
     val geometry = remember { LiveGeometry() }
     val tapped by rememberUpdatedState(onTap)
+    var viewSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    LaunchedEffect(focusKey, focus != null, viewSize) {
+        val target = focus ?: return@LaunchedEffect
+        val frame = currentFrame
+        if (frame.size < 2 || viewSize.width == 0 || viewSize.height == 0) return@LaunchedEffect
+        val w = viewSize.width.toFloat(); val h = viewSize.height.toFloat()
+        val fit = liveFit(frame, w, h)
+        val layer = fit.screen(target)
+        val center = Point(w / 2.0, h / 2.0)
+        val zoom = (w * 0.6 / (focusExtentM.coerceAtLeast(0.5) * fit.scale)).coerceIn(0.5, 20.0)
+        camera = MapCamera(zoom, camera.rotation).following(Point(layer.x.toDouble(), layer.y.toDouble()), center, center)
+    }
     // Compass outside the gesture area: a tap on it neither draws nor moves the map.
-    Box(modifier) {
+    Box(modifier.onSizeChanged { viewSize = it }) {
     Box(Modifier.matchParentSize().clipToBounds().mapAppear(map.shapes).then(if (onPaint != null) Modifier.pointerInput(map, cameraHolder, "paint") {
         paintGestures(cameraHolder, { currentFrame }, { painter })
     } else if (interactive) Modifier.pointerInput(map, cameraHolder) {

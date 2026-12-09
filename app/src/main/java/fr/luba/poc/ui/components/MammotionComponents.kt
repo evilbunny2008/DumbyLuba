@@ -302,6 +302,8 @@ fun PushedPage(
     contentPadding: Dp = Dimens.Lg,
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: (@Composable ColumnScope.() -> Unit)? = null,
+    /** Content kept fixed below the title bar (e.g. a map), above the scrolling [content]. */
+    pinned: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Insets not already consumed by the shell (full-screen dialog, page without the tab bar): header below the
@@ -314,6 +316,8 @@ fun PushedPage(
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 actions()
             }
+            if (pinned != null) Column(Modifier.fillMaxWidth().padding(start = contentPadding, end = contentPadding, bottom = Dimens.Sm),
+                verticalArrangement = Arrangement.spacedBy(Dimens.Sm), content = pinned)
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = contentPadding),
                 verticalArrangement = Arrangement.spacedBy(Dimens.Md)) {
                 content()
