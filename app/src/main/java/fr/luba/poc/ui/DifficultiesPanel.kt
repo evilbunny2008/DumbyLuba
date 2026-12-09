@@ -1,5 +1,6 @@
 package fr.luba.poc.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -7,6 +8,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import fr.luba.poc.ble.RobotBle
 import fr.luba.poc.ble.RobotUi
@@ -28,7 +31,7 @@ import java.util.UUID
  * difficulty heatmap, with how they are used in later routes.
  */
 @Composable
-internal fun DifficultiesGroup(robot: RobotBle, state: RobotUi) {
+internal fun DifficultiesGroup(robot: RobotBle, state: RobotUi, highlightedId: String? = null, highlight: ((String) -> Unit)? = null) {
     val ui = state.difficulties
     val layers by MapExtraLayers.flow.collectAsState()
     var clearing by remember { mutableStateOf(false) }
@@ -46,7 +49,9 @@ internal fun DifficultiesGroup(robot: RobotBle, state: RobotUi) {
             Text(tr("Presumed obstacles (${ui.presumed.size})", "Obstacles présumés (${ui.presumed.size})"), style = MaterialTheme.typography.titleSmall)
             ui.presumed.forEach { o ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).clip(MaterialTheme.shapes.small)
+                        .background(if (o.id == highlightedId) MammotionColors.Warning.copy(alpha = 0.15f) else Color.Transparent)
+                        .then(if (highlight != null) Modifier.clickable { highlight(o.id) } else Modifier)) {
                         Text(o.label, style = MaterialTheme.typography.bodyMedium)
                         Text(tr("${Format.num(o.x, 1)} / ${Format.num(o.y, 1)} m · radius ${Format.num(o.radiusM, 2)} m", "${Format.num(o.x, 1)} / ${Format.num(o.y, 1)} m · rayon ${Format.num(o.radiusM, 2)} m"),
                             style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)

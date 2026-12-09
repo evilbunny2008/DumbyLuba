@@ -3516,3 +3516,12 @@ Version 1.43.2: a sync outline waits for a lost gateway link instead of failing.
   link was not counted as one, so the outline was abandoned at once and the robot's recording cancelled when the link
   came back 3 s later.
 - A lost link is now counted: the sync waits up to 20 s for it and drives the rest of the outline (up to 10 times).
+
+Version 1.43.3: touching an obstacle in the list rings it on the map.
+
+- User: on the Obstacles screen, touching an obstacle's text should highlight it on the map. A sync stopped on
+  "Local obstacle inside the robot envelope" with nothing visible on the camera, and the list gave no quick way to
+  see which marker was the one in the way.
+- Touching a saved or presumed obstacle's text now draws an orange ring around its keep-out reserve, tints the row,
+  and scrolls the map back into view. A presumed obstacle (not otherwise drawn on that map) is drawn while it is
+  highlighted. Touching it again clears the highlight.

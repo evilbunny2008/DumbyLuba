@@ -6,6 +6,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -14,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -33,7 +36,9 @@ import fr.luba.poc.map.MapLive
 import fr.luba.poc.map.Point
 import fr.luba.poc.map.RecordedBoundary
 import fr.luba.poc.obstacles.*
+import fr.luba.poc.map.MapOverlay
 import fr.luba.poc.protocol.BumperRest
+import fr.luba.poc.simulation.ObstacleBypass
 import fr.luba.poc.ui.components.*
 import fr.luba.poc.ui.theme.Dimens
 import fr.luba.poc.ui.theme.MammotionColors
@@ -41,6 +46,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Tabs of Service → Obstacle tests: bumper, learning, real bypass, border (the list has its own page). */
@@ -280,13 +286,19 @@ private fun ColumnScope.LearnActions(robot: RobotBle, state: RobotUi, supervised
 
 // ───────────────────────────── List ─────────────────────────────
 
+/** Ring drawn around [obstacle] (keep-out reserve plus a little) when its row is touched in the list. */
+private fun highlightRing(obstacle: LocalObstacle, color: Color): MapOverlay =
+    MapOverlay(ObstacleBypass.circle(Point(obstacle.x, obstacle.y), ObstacleBypass.keepOutM(obstacle) + 0.15), color, widthDp = 3f, closed = true)
+
 @Composable
-private fun ObstacleMap(state: RobotUi, obstacles: List<LocalObstacle>, planned: List<Point> = emptyList(), trail: List<Point> = emptyList(), height: Int = 300) {
+private fun ObstacleMap(state: RobotUi, obstacles: List<LocalObstacle>, planned: List<Point> = emptyList(), trail: List<Point> = emptyList(), height: Int = 300,
+                        highlight: LocalObstacle? = null, modifier: Modifier = Modifier) {
     val t = state.telemetry
     var cameraReset by remember { mutableIntStateOf(0) }
-    Box(Modifier.fillMaxWidth().height(height.dp).clip(MaterialTheme.shapes.medium).background(MammotionColors.MapBackground)) {
+    Box(modifier.fillMaxWidth().height(height.dp).clip(MaterialTheme.shapes.medium).background(MammotionColors.MapBackground)) {
         MapLive(map = state.robotMap, x = t.x, y = t.y, heading = t.heading, trail = trail, start = trail.firstOrNull(),
-            obstacles = obstacles, planned = planned, interactive = true, cameraReset = cameraReset, modifier = Modifier.fillMaxSize())
+            obstacles = obstacles, planned = planned, interactive = true, cameraReset = cameraReset, modifier = Modifier.fillMaxSize(),
+            overlays = listOfNotNull(highlight?.let { highlightRing(it, MammotionColors.Warning) }))
         MapSideButton(Icons.Rounded.CenterFocusStrong, tr("Recenter", "Recentrer"), { cameraReset++ }, Modifier.align(Alignment.TopEnd).padding(8.dp))
     }
 }
@@ -296,8 +308,19 @@ private fun ObstacleListBench(robot: RobotBle, state: RobotUi, openSimulation: (
     var editing by remember { mutableStateOf<LocalObstacle?>(null) }
     var deleting by remember { mutableStateOf<LocalObstacle?>(null) }
     var incidentFor by remember { mutableStateOf<LocalObstacle?>(null) }
+    // Touching an obstacle's text (saved or presumed) rings it on the map and scrolls the map back into view.
+    var highlightedId by remember { mutableStateOf<String?>(null) }
+    val highlighted = (state.obstacles + state.difficulties.presumed).firstOrNull { it.id == highlightedId }
+    val mapView = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    val highlight: (String) -> Unit = { id ->
+        highlightedId = if (highlightedId == id) null else id
+        if (highlightedId != null) scope.launch { mapView.bringIntoView() }
+    }
     SettingsGroup(title = tr("Map", "Carte")) {
-        ObstacleMap(state, state.obstacles)
+        // A presumed obstacle is not drawn on this map otherwise: drawn while it is highlighted.
+        ObstacleMap(state, state.obstacles + listOfNotNull(highlighted?.takeIf { h -> state.obstacles.none { it.id == h.id } }),
+            highlight = highlighted, modifier = Modifier.bringIntoViewRequester(mapView))
         InfoNote(tr("Avoided by all local routes at radius + margin + robot turning (${Format.num(RobotEnvelope.active.turnClearanceM, 2)} m).", "Évité par tous les trajets locaux à rayon + marge + rotation du robot (${Format.num(RobotEnvelope.active.turnClearanceM, 2)} m)."))
     }
     SettingsGroup(title = tr("Saved obstacles (${state.obstacles.size})", "Obstacles enregistrés (${state.obstacles.size})")) {
@@ -306,10 +329,10 @@ private fun ObstacleListBench(robot: RobotBle, state: RobotUi, openSimulation: (
             "ou enregistrez un obstacle rencontré ci-dessous."))
         state.obstacles.forEachIndexed { index, obstacle ->
             if (index > 0) LubaDivider()
-            ObstacleRow(state, obstacle, { editing = obstacle }, { incidentFor = obstacle }, { deleting = obstacle })
+            ObstacleRow(state, obstacle, obstacle.id == highlightedId, { highlight(obstacle.id) }, { editing = obstacle }, { incidentFor = obstacle }, { deleting = obstacle })
         }
     }
-    DifficultiesGroup(robot, state)
+    DifficultiesGroup(robot, state, highlightedId, highlight)
     ObstaclePhotosGroup(robot, state)
     SettingsGroup(title = "Simulation") {
         NavRow(ServicePage.OBSTACLE_SIM.title, icon = Icons.Rounded.Science, subtitle = tr("Contact and back-off on the map, without the robot", "Contact et recul sur la carte, sans robot"), onClick = openSimulation)
@@ -321,10 +344,12 @@ private fun ObstacleListBench(robot: RobotBle, state: RobotUi, openSimulation: (
 }
 
 @Composable
-private fun ObstacleRow(state: RobotUi, obstacle: LocalObstacle, edit: () -> Unit, incident: () -> Unit, delete: () -> Unit) {
+private fun ObstacleRow(state: RobotUi, obstacle: LocalObstacle, highlighted: Boolean, highlight: () -> Unit, edit: () -> Unit, incident: () -> Unit, delete: () -> Unit) {
     val colors = MammotionColors
     val t = state.telemetry
     Column(Modifier.padding(top = Dimens.Xs), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(if (highlighted) colors.Warning.copy(alpha = 0.15f) else Color.Transparent)
+          .clickable(onClick = highlight), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(obstacle.label.ifBlank { obstacle.kind.label }.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.weight(1f))
@@ -335,6 +360,7 @@ private fun ObstacleRow(state: RobotUi, obstacle: LocalObstacle, edit: () -> Uni
             style = MaterialTheme.typography.bodySmall, color = colors.TextSecondary)
         Text(Format.plural(obstacle.incidents.size, "incident", "incidents") + (obstacle.incidents.lastOrNull()?.let { tr(" · last: ${incidentKindLabel(it.kind)}", " · dernier : ${incidentKindLabel(it.kind)}") } ?: ""),
             style = MaterialTheme.typography.bodySmall, color = colors.TextSecondary)
+      }
         if (obstacle.incidents.size >= 3) StatusNote(tr("Recurring incidents: adjust the position or the margin.", "Incidents récurrents : ajustez la position ou la marge."), tone = NoteTone.WARNING)
         // Row actions, offset so the button text lines up with the record text.
         Row(Modifier.fillMaxWidth().offset(x = (-12).dp)) {
@@ -535,10 +561,10 @@ internal fun PhotoImage(photo: ObstaclePhoto, modifier: Modifier, maxSide: Int) 
             }.getOrNull()
         }
     }
-    Box(modifier.clip(MaterialTheme.shapes.small).background(androidx.compose.ui.graphics.Color.Black), contentAlignment = Alignment.Center) {
+    Box(modifier.clip(MaterialTheme.shapes.small).background(Color.Black), contentAlignment = Alignment.Center) {
         bitmap?.let { Image(it, contentDescription = tr("Obstacle photo", "Photo de l'obstacle"), modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Fit) }
-            ?: Text("…", color = androidx.compose.ui.graphics.Color.White)
+            ?: Text("…", color = Color.White)
     }
 }
 
