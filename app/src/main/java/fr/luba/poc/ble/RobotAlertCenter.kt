@@ -16,6 +16,7 @@ import fr.luba.poc.diagnostics.*
 import fr.luba.poc.difficulty.DifficultyClassifier
 import fr.luba.poc.gateway.EMERGENCY_STOP_EVENT
 import fr.luba.poc.gateway.GatewayHealthStore
+import fr.luba.poc.gateway.GatewayHealthText
 import fr.luba.poc.gateway.GatewayProtocol
 import fr.luba.poc.gateway.GatewayStartReport
 import fr.luba.poc.gateway.GatewayStopReport
@@ -288,6 +289,7 @@ internal class RobotAlertCenter(private val host: RobotBle) {
         // Robot's own Wi-Fi level, compared with the gateway's in the weak Wi-Fi advice.
         if (ui.viaGateway) t.wifiRssi?.let { GatewayHealthStore.robotWifi(it) }
         observeGatewayBattery(ui)
+        observeGatewayTemperature(ui)
     }
     /**
      * Working hours ([fr.luba.poc.mowing.WorkWindowSetting]), checked every second. Outside them: a mowing in progress
@@ -363,6 +365,21 @@ internal class RobotAlertCenter(private val host: RobotBle) {
         alertMonitor.condition(AlertKind.GATEWAY_BATTERY, level) { kind, severity ->
             alert(kind, severity, tr("Gateway at ${health.batteryPercent} % on battery", "Passerelle à ${health.batteryPercent} % sur batterie") +
                 if (severity == Severity.CRITICAL) tr(": shutdown imminent, robot link at risk", " : extinction proche, liaison robot menacée") else "")
+        }
+    }
+    /** Gateway phone too hot or too cold (fresh HEALTH frame, pilot through a gateway); cleared with direct Bluetooth. */
+    private fun observeGatewayTemperature(ui: RobotUi) {
+        if (!alertMonitor.armed) return
+        if (!ui.viaGateway) { if (ui.ready) alertMonitor.condition(AlertKind.GATEWAY_TEMPERATURE, null) { _, _ -> }; return }
+        val health = GatewayHealthStore.latest.value?.takeIf { it.fresh() }?.health ?: return
+        val level = GatewayAlertPolicy.temperature(health.batteryTempDeciC, health.thermalStatus, alertMonitor.severity(AlertKind.GATEWAY_TEMPERATURE))
+        alertMonitor.condition(AlertKind.GATEWAY_TEMPERATURE, level) { kind, severity ->
+            val shown = GatewayHealthText.temperature(health)
+            val cold = health.batteryTempDeciC != GatewayAlertPolicy.TEMPERATURE_UNKNOWN && health.batteryTempDeciC <= GatewayAlertPolicy.COLD_WARNING_DECI_C
+            alert(kind, severity, (if (cold) tr("Gateway battery cold: $shown", "Batterie de la passerelle froide : $shown")
+                else tr("Gateway battery hot: $shown", "Batterie de la passerelle chaude : $shown") +
+                    if (health.thermalStatus >= 3) tr(" (heating ${GatewayHealthText.thermal(health)})", " (échauffement ${GatewayHealthText.thermal(health)})") else "") +
+                if (severity == Severity.CRITICAL) tr(": the phone may switch off, robot link at risk", " : le téléphone peut s'éteindre, liaison robot menacée") else "")
         }
     }
     /**

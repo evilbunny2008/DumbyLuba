@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luba.poc.BuildConfig
 import fr.luba.poc.Clock
+import fr.luba.poc.alerts.GatewayAlertPolicy
 import fr.luba.poc.i18n.I18n
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.ui.components.InfoNote
@@ -226,6 +227,7 @@ private fun batteryTone(h: GatewayHealth): Color = when {
 @Composable
 private fun temperatureTone(h: GatewayHealth): Color = when {
     h.thermalStatus >= 2 || h.batteryTempDeciC >= 450 -> MammotionColors.Warning
+    h.batteryTempDeciC != GatewayAlertPolicy.TEMPERATURE_UNKNOWN && h.batteryTempDeciC <= GatewayAlertPolicy.COLD_WARNING_DECI_C -> MammotionColors.Warning
     else -> MammotionColors.Info
 }
 
@@ -242,7 +244,7 @@ object GatewayHealthText {
     fun wifiLabel(h: GatewayHealth): String = "Wi-Fi · " + SignalQuality.of(h.wifiRssiDbm).label
     fun rate(h: GatewayHealth): String = if (h.wifiMbps > 0) "${h.wifiMbps} Mb/s" else "—"
     fun temperature(h: GatewayHealth, decimals: Boolean = true): String = when {
-        h.batteryTempDeciC <= 0 -> "—"
+        h.batteryTempDeciC == GatewayAlertPolicy.TEMPERATURE_UNKNOWN -> "—"
         decimals -> "${MowingNum.one(h.batteryTempDeciC / 10.0)} °C"
         else -> "${Math.round(h.batteryTempDeciC / 10.0)} °C"
     }

@@ -65,6 +65,23 @@ class LiftResumeTest {
         assertTrue(urgent.orEmpty(), urgent.orEmpty().contains("2801"))
     }
 
+    /**
+     * 2026-12-10: a -8000032 (platform service core dump) re-read 61 s later failed the resumed leg on the gateway, though
+     * the pilot had recognised it as stale. Dated before the leg: ignored; during it: still stops.
+     */
+    @Test fun gatewayTrackingIgnoresAnyStopErrorDatedBeforeItStarted() {
+        var wall = 1_796_888_326_000L
+        var urgent: String? = null
+        val observer = RobotObserver({ 0L }, { wall }, { reason, _ -> urgent = reason })
+        observer.accept(history(2, 23, 1, 1014, 1_796_888_000L)) // baseline
+        observer.active = true
+        observer.accept(history(2, 23, 2, -8000032, 1_796_888_264L, 1014, 1_796_888_000L))
+        assertNull(urgent)
+        wall += 5_000
+        observer.accept(history(2, 23, 3, -8000032, 1_796_888_330L, -8000032, 1_796_888_264L, 1014, 1_796_888_000L))
+        assertTrue(urgent.orEmpty(), urgent.orEmpty().contains("8000032"))
+    }
+
     /** 2026-12-01 13:32: lifted 1.3 m from a spot resumed six minutes (well over 3 m of mowing) earlier: a new lift. */
     @Test fun `a resumed spot no longer counts once the robot has mowed away from it`() {
         val spot = LiftResume.Spot(Point(-26.0, -20.52), doneMeters = 100.0)

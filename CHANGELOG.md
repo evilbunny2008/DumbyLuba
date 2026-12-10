@@ -3760,3 +3760,25 @@ Version 1.43.28: no pass turns next to a Wall edge.
   radius from a 10 cm band along it (about 0.58 m from the edge for the Yuka mini) and the U-turns are checked against
   that band (`CoveragePlanner.WALL_BAND_M`). The border lap along the wall is unchanged: it drives along the wall
   without turning. Mark the blocks side as Wall in the border types for this to apply.
+
+Version 1.44.1: gateway too hot or too cold alert on the pilot.
+
+- User: the gateway phone left in a freezer reached 1 °C with no warning. The pilot (through a gateway) now notifies
+  when the gateway battery is at 5 °C or below (critical at 0 °C or below) or at 45 °C or above (critical at 50 °C,
+  or Android's thermal status severe/critical), with 2 °C of hysteresis (`GatewayAlertPolicy.temperature`).
+- Temperatures at or below 0 °C were shown as "—"; only an unreported temperature is now. The health card shows a
+  cold battery in the warning colour and lists it among the gateway warnings.
+
+Version 1.44.2: caster transits keep off the edges; stale robot errors no longer fail a gateway leg.
+
+- User: transits still ran too close to the boundary edges and the front casters took the robot over them far too
+  easily; a few extra metres are fine. A replay of the planned mission showed the base ↔ area transits with the
+  chassis side 0 to 16 cm from the outline over about 27 m each way where much more room was available: through narrow
+  parts the transit fell back to the shortest path, which hugs one side. For a robot with front casters, each transit
+  is now also routed on a grid weighted by its clearance from the outline (`ClearanceRoutes`: a metre against the edge
+  costs up to five metres in the open, DANGER and WALL bands cost more) and kept when it is clearly clearer for at most
+  1.5 × the length + 6 m. On the replayed plan: about 7 m less along the edges each way for about 9 m more; the centre
+  stays 0.6 to 1.7 m from the edges wherever the room allows, and goes down the middle of narrow strips.
+- A robot error read late from the robot's history and dated before the gateway's leg started no longer fails that
+  leg (the pilot already ignored it): a platform service core dump (-8000032) re-read 61 s later had failed the resumed
+  leg and left the mowing interrupted.

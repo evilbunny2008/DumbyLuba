@@ -283,6 +283,7 @@ data class GatewayHealth(val batteryPercent: Int = -1, val charging: Boolean = f
         else if (batteryPercent in 15..24 && !charging) add(tr("gateway battery low ($batteryPercent %)", "batterie de la passerelle faible ($batteryPercent %)"))
         if (thermalStatus >= 2) add(tr("gateway overheating (level $thermalStatus)", "passerelle en surchauffe (niveau $thermalStatus)"))
         else if (batteryTempDeciC >= 450) add(tr("gateway battery hot (${batteryTempDeciC / 10} °C)", "batterie de la passerelle chaude (${batteryTempDeciC / 10} °C)"))
+        else if (batteryTempDeciC != -1 && batteryTempDeciC <= 50) add(tr("gateway battery cold (${batteryTempDeciC / 10} °C)", "batterie de la passerelle froide (${batteryTempDeciC / 10} °C)"))
         if (wifiRssiDbm in -127..WIFI_WEAK_DBM) add(tr("gateway Wi-Fi weak ($wifiRssiDbm dBm)", "Wi-Fi de la passerelle faible ($wifiRssiDbm dBm)"))
         if (powerSave) add(tr("battery saver active on the gateway", "économiseur d'énergie actif sur la passerelle"))
         if (!batteryExempt) add(tr("gateway not exempted from battery optimization", "passerelle non exemptée de l'optimisation batterie"))

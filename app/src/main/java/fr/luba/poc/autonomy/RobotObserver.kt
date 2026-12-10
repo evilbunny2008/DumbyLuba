@@ -7,6 +7,7 @@ import fr.luba.poc.map.Point
 import fr.luba.poc.proto.LubaMsgProto.LubaMsg
 import fr.luba.poc.protocol.RobotErrorCatalog
 import fr.luba.poc.protocol.RobotErrorMonitor
+import fr.luba.poc.protocol.RobotErrorAge
 import fr.luba.poc.protocol.RobotErrorResponse
 import fr.luba.poc.protocol.Telemetry
 import fr.luba.poc.protocol.TelemetryReducer
@@ -60,7 +61,7 @@ class RobotObserver(
         errors.accept(message).forEach { error ->
             // Lift dated before this tracking started, robot not lifted now: it happened while stopped.
             if (active && LiftGuard.liftCode(error.code) && LiftResume.stale(error.timestamp, activeSince, reducer.value.selfCheck)) return@forEach
-            handle(error.code, now)
+            handle(error.code, now, stale = active && RobotErrorAge.predatesMotion(error, activeSince))
         }
         val accepted = reducer.accept(message, wall(), now)
         val positioned = accepted && message.sys.toappReportData.locationsCount > 0
@@ -74,7 +75,8 @@ class RobotObserver(
         (sensorLift ?: wheelLift)?.let { urgent(tr("Lift or blockage detected: $it", "Soulèvement ou blocage détecté : $it")) }
     }
 
-    private fun handle(code: Int, now: Long) {
+    /** [stale]: error from the robot's history dated before this tracking started ([RobotErrorAge.predatesMotion]). */
+    private fun handle(code: Int, now: Long, stale: Boolean = false) {
         val info = RobotErrorCatalog.describe(code)
         if (LiftGuard.liftCode(code)) {
             val reason = tr("Lift reported by the robot: ${LiftGuard.liftLabel(code)} ($code)", "Soulèvement signalé par le robot : ${LiftGuard.liftLabel(code)} ($code)")
@@ -95,7 +97,10 @@ class RobotObserver(
         if (code in setOf(1207, -1207)) {
             urgent(tr("Bumper fault ($code): robot stopped, blades OFF", "Défaut bumper ($code) : robot arrêté, lames OFF")); return
         }
-        if (info.response == RobotErrorResponse.STOP) urgent(tr("Robot error ${info.summary}", "Erreur robot ${info.summary}"))
+        // Error read late from the robot's history, dated before this tracking: it does not concern it, as on the pilot
+        // ([RobotAlertCenter]). 2026-12-10: a -8000032 (platform service core dump) re-read 61 s later failed the resumed
+        // leg on the gateway although the pilot had recognised it as stale, and the mowing stayed interrupted.
+        if (info.response == RobotErrorResponse.STOP && !stale) urgent(tr("Robot error ${info.summary}", "Erreur robot ${info.summary}"))
     }
 
     private fun contactPose(code: Int): LegContact? {

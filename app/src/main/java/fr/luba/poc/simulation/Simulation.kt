@@ -67,6 +67,11 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
         /** Wider transit of a caster robot kept if its length ≤ factor × the usual transit + [CASTER_DETOUR_M]. */
         const val CASTER_DETOUR_FACTOR = 1.4
         const val CASTER_DETOUR_M = 3.0
+        /** Clearance-weighted transit of a caster robot kept if its length ≤ factor × the other one + [CLEARANCE_DETOUR_M]. */
+        const val CLEARANCE_DETOUR_FACTOR = 1.5
+        const val CLEARANCE_DETOUR_M = 6.0
+        /** Weighted cost a clearance-weighted transit must save to be kept ([ClearanceRoutes.cost]). */
+        const val CLEARANCE_GAIN_M = 0.5
         /** Robot taking wider transits ([CASTER_BORDER_CLEARANCE_M], walls kept away): front casters. */
         fun widerTransits(robot: RobotEnvelope): Boolean = robot == RobotEnvelope.YUKA_MINI
         /** Robot centre distance kept from a DANGER portion in transit: half a width plus [DANGER_TRANSIT_MARGIN_M]. */
@@ -143,6 +148,13 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
             val bands = listOfNotNull(danger, walls).takeIf { it.isNotEmpty() }?.let { runCatching { UnaryUnionOp.union(it) }.getOrNull() }
             listOfNotNull(without(comfortWide, bands), without(crossingWide, bands), without(comfortWide, danger), without(crossingWide, danger),
                 comfortWide, crossingWide)
+        }
+        /** Caster robot: transits weighted by their clearance from the outline ([ClearanceRoutes]). */
+        val clearanceRoutes: ClearanceRoutes? by lazy {
+            if (!widerTransits(robot)) null else drawn?.let { outline ->
+                ClearanceRoutes.build(outline, free, CASTER_BORDER_CLEARANCE_M, RecordedBoundary.centerInsetM(robot),
+                    listOfNotNull(danger?.let { it to ClearanceRoutes.DANGER_FACTOR }, walls?.let { it to ClearanceRoutes.WALL_FACTOR }))
+            }
         }
         /** Comfort and crossing without the DANGER band: first choices for transits, with no detour limit. */
         val guardedComfort: PreferredArea? by lazy { guard(comfort) }
@@ -792,7 +804,25 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
     private fun preferredBetween(start: Point, end: Point): List<Point>? {
         if (start.distance(end) <= SHORT_HOP_M && safe(start,end)) return null
         val usual = usualBetween(start,end)
-        return casterBetween(start,end,usual) ?: usual
+        val chosen = casterBetween(start,end,usual) ?: usual
+        return clearerBetween(start,end,chosen) ?: chosen
+    }
+    /**
+     * Front casters: the clearance-weighted route ([ClearanceRoutes]) when it keeps clearly further from the outlines
+     * than [chosen] (or the shortest safe path) for at most [CLEARANCE_DETOUR_FACTOR] × its length +
+     * [CLEARANCE_DETOUR_M]; null otherwise.
+     */
+    private fun clearerBetween(start: Point, end: Point, chosen: List<Point>?): List<Point>? {
+        val grid = surfaces.clearanceRoutes ?: return null
+        val reference = chosen ?: try { shortest.between(start,end) } catch (_: IllegalArgumentException) { return null }
+        val referenceCost = grid.cost(reference)
+        val referenceLength = reference.length()
+        // Already clear of the outlines all along: nothing to gain.
+        if (referenceCost <= referenceLength + CLEARANCE_GAIN_M) return null
+        val path = grid.between(start,end) { p,q -> safe(p,q) }?.withoutAlignedVertices() ?: return null
+        if (!path.zipWithNext().all { (p,q) -> safe(p,q) }) return null
+        if (path.length() > CLEARANCE_DETOUR_FACTOR * referenceLength + CLEARANCE_DETOUR_M) return null
+        return path.takeIf { grid.cost(it) < referenceCost - CLEARANCE_GAIN_M }
     }
     /**
      * Front casters ([widerTransits]): transit at [CASTER_BORDER_CLEARANCE_M] from the outline, away from the WALL
