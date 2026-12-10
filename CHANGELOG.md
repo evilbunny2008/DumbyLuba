@@ -3749,3 +3749,14 @@ Version 1.43.27: a wheel stalled against something during the mowing backs off a
   gentle restart; a second one at the same spot stops the mowing as stuck. Wheel motor hardware faults (Hall sensor,
   phase loss, voltage, temperature) still stop at once, and so does a stall outside gateway tracking or one the
   tracking does not take over within 3 s.
+
+Version 1.43.28: no pass turns next to a Wall edge.
+
+- User: the robot got stuck turning next to retaining blocks along one side of an area. The planner lets the chassis
+  overhang a recorded outline by up to 15 cm in a manoeuvre; the pass ends there were 0.40 m from the outline, so the
+  pivot swung the front corners over it into the blocks and the right wheel stalled (-395). The Wall border type only
+  moved the border lap away from the edge, not the turns.
+- Along a portion marked Wall, the pass turns no longer swing the chassis over the edge: pass ends keep a whole pivot
+  radius from a 10 cm band along it (about 0.58 m from the edge for the Yuka mini) and the U-turns are checked against
+  that band (`CoveragePlanner.WALL_BAND_M`). The border lap along the wall is unchanged: it drives along the wall
+  without turning. Mark the blocks side as Wall in the border types for this to apply.

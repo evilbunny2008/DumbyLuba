@@ -173,7 +173,7 @@ internal object AutomaticPlanner {
                         val geometry=try { CoveragePlanner.plan(zone.points,t.holes,c.spacingM,c.marginM,mode,c.borders,
                             c.borderPasses,c.noGoPasses,t.obstacleDiscs,request.robot,
                             c.boundary==BoundaryMeaning.RECORDED_TRACE,entry,
-                            sweepOptions=if(mode.isSurvey) null else SweepOptions(angles),continuous=true,outerOffsetM=c.outerOffsetM,facingObstacleClearanceM=c.facingObstacleClearanceM,lawnCostTolerance=c.lawnCostTolerance,turnStyle=c.turnStyle,speedMps=c.speedMps,cutWidthM=c.cutWidthM,zamboniOptions=c.zamboniOptions,
+                            sweepOptions=if(mode.isSurvey) null else SweepOptions(angles),continuous=true,outerOffsetM=c.outerOffsetM,facingObstacleClearanceM=c.facingObstacleClearanceM,lawnCostTolerance=c.lawnCostTolerance,turnStyle=c.turnStyle,speedMps=c.speedMps,cutWidthM=c.cutWidthM,zamboniOptions=c.zamboniOptions,wallLines=request.wallLines.orEmpty(),
                             orientationRule=rule,observeAutomatic=if(rule==null) null else { p -> automatic=p },
                             observeCandidate=if(mode.isSurvey) null else { preview ->
                                 // Historical reference chosen in the order of the orientations.
@@ -197,7 +197,7 @@ internal object AutomaticPlanner {
                                 CoveragePlanner.plan(zone.points,t.holes,c.spacingM,c.marginM,mode,c.borders,
                                     c.borderPasses,c.noGoPasses,t.obstacleDiscs,request.robot,
                                     c.boundary==BoundaryMeaning.RECORDED_TRACE,entry,sweepOptions=SweepOptions(listOf(r.angle)),
-                                    continuous=true,outerOffsetM=c.outerOffsetM,facingObstacleClearanceM=c.facingObstacleClearanceM,lawnCostTolerance=c.lawnCostTolerance,turnStyle=c.turnStyle,speedMps=c.speedMps,cutWidthM=c.cutWidthM,zamboniOptions=c.zamboniOptions)
+                                    continuous=true,outerOffsetM=c.outerOffsetM,facingObstacleClearanceM=c.facingObstacleClearanceM,lawnCostTolerance=c.lawnCostTolerance,turnStyle=c.turnStyle,speedMps=c.speedMps,cutWidthM=c.cutWidthM,zamboniOptions=c.zamboniOptions,wallLines=request.wallLines.orEmpty())
                                     .takeUnless { sameCoveragePaths(it.runs,r.runs) }
                             } catch(e: IllegalArgumentException) { null }
                             catch(e: org.locationtech.jts.geom.TopologyException) { null }
@@ -209,7 +209,7 @@ internal object AutomaticPlanner {
                             CoveragePlanner.plan(zone.points,t.holes,c.spacingM,c.marginM,mode,c.borders,
                                 c.borderPasses,c.noGoPasses,t.obstacleDiscs,request.robot,
                                 c.boundary==BoundaryMeaning.RECORDED_TRACE,entry,sweepOptions=SweepOptions(listOf(auto.angle),rule.phase),
-                                continuous=true,outerOffsetM=c.outerOffsetM,facingObstacleClearanceM=c.facingObstacleClearanceM,lawnCostTolerance=c.lawnCostTolerance,turnStyle=c.turnStyle,speedMps=c.speedMps,cutWidthM=c.cutWidthM,zamboniOptions=c.zamboniOptions,
+                                continuous=true,outerOffsetM=c.outerOffsetM,facingObstacleClearanceM=c.facingObstacleClearanceM,lawnCostTolerance=c.lawnCostTolerance,turnStyle=c.turnStyle,speedMps=c.speedMps,cutWidthM=c.cutWidthM,zamboniOptions=c.zamboniOptions,wallLines=request.wallLines.orEmpty(),
                                 candidateCost=rank,checkpoint=checkpoint)
                         }
                         // Spiral from the centre: the same zone planned from the edge, used if no order from the centre has safe
@@ -218,7 +218,7 @@ internal object AutomaticPlanner {
                             CoveragePlanner.plan(zone.points,t.holes,c.spacingM,c.marginM,mode,c.borders,
                                 c.borderPasses,c.noGoPasses,t.obstacleDiscs,request.robot,
                                 c.boundary==BoundaryMeaning.RECORDED_TRACE,entry,sweepOptions=SweepOptions(angles),
-                                continuous=true,outerOffsetM=c.outerOffsetM,facingObstacleClearanceM=c.facingObstacleClearanceM,lawnCostTolerance=c.lawnCostTolerance,turnStyle=c.turnStyle,speedMps=c.speedMps,cutWidthM=c.cutWidthM,zamboniOptions=c.zamboniOptions,
+                                continuous=true,outerOffsetM=c.outerOffsetM,facingObstacleClearanceM=c.facingObstacleClearanceM,lawnCostTolerance=c.lawnCostTolerance,turnStyle=c.turnStyle,speedMps=c.speedMps,cutWidthM=c.cutWidthM,zamboniOptions=c.zamboniOptions,wallLines=request.wallLines.orEmpty(),
                                 candidateCost=rank,checkpoint=checkpoint,spiralDirection=SpiralDirection.FROM_EDGE)
                                 .let { p -> p.copy(zoneReorderedCells=listOf(if(p.zoneModes==listOf(CoverageMode.SPIRAL)) -1 else 0)) }
                         }

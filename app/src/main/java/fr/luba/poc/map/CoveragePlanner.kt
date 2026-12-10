@@ -50,6 +50,14 @@ data class SweepOptions(val angles: List<Int>, val phase: Double = 0.5,
 
 /** Metric computation only: never a robot command. */
 object CoveragePlanner {
+    /**
+     * Band along a WALL portion the chassis never enters, manoeuvres included. 2026-12-10, user: the robot turned at a pass
+     * end next to retaining blocks along one side of an area, its corners swung over the recorded outline (the planner
+     * tolerates [RecordedBoundary.PHYSICAL_TOLERANCE_M] there) into the blocks and the right wheel stalled (-395).
+     * Slightly under [BorderStrategy.WALL_OFFSET_M], the side gap of the border lap along a wall, so that the lap fits.
+     */
+    const val WALL_BAND_M = 0.10
+
     private val factory = GeometryFactory()
     private const val OBSTACLE_SEGMENTS = 64
     /** Cost of a pass that cannot be joined to the previous one ([TurnPlan.score] units): a transit between two runs. */
@@ -196,7 +204,9 @@ object CoveragePlanner {
              /** Spiral mode: chains driven from the edge inwards (as built) or from the centre outwards. */
              spiralDirection: SpiralDirection = SpiralDirection.FROM_EDGE,
              /** Zamboni: oblique U-turns along the slanted borders, blocks ordered ([ZamboniOptions]). */
-             zamboniOptions: ZamboniOptions = ZamboniOptions(), facingObstacleClearanceM: Double = 0.0, lawnCostTolerance: Double = LAWN_COST_TOLERANCE): Preview {
+             zamboniOptions: ZamboniOptions = ZamboniOptions(), facingObstacleClearanceM: Double = 0.0, lawnCostTolerance: Double = LAWN_COST_TOLERANCE,
+             /** WALL portions of the boundaries ([BorderType.WALL]): no manoeuvre swings the chassis over them ([WALL_BAND_M]). */
+             wallLines: List<List<Point>> = emptyList()): Preview {
         fun planWith(bendable: List<ObstacleDisc>): Preview {
             val tour = mode == CoverageMode.TOUR
             val withBorders = mode.isSurvey || includeBorders
@@ -223,10 +233,19 @@ object CoveragePlanner {
                 f.difference(factory.createPoint(Coordinate(disc.x, disc.y)).buffer(radius / cos(Math.PI / 64), 16))
             }
             physicalFree = withoutPhysical(physicalFree, holeObstacles)
+            // Wall portions (retaining blocks, wall, fence): the pass turns may not swing the chassis over them. Pass ends keep
+            // a whole pivot radius from this band (pivotFree below) and the U-turns are checked against it ([turnEnvelope]);
+            // the border lap along the wall keeps its own check (it drives along the wall, its margin set by [BorderStrategy]).
+            var turnFree = physicalFree
+            wallLines.filter { it.size >= 2 }.forEach { line ->
+                turnFree = turnFree.difference(factory.createLineString(line.map { Coordinate(it.x, it.y) }.toTypedArray()).buffer(WALL_BAND_M, 16))
+            }
             // Where a pass may end and pivot: the bent-round obstacles do not cut the passes, the envelope still checks them.
-            val pivotFree = physicalFree
+            val pivotFree = turnFree
             physicalFree = withoutPhysical(physicalFree, bendable)
             val envelope = TrajectoryEnvelope(physicalFree, robot)
+            val turnEnvelope = if (wallLines.none { it.size >= 2 }) envelope
+                else TrajectoryEnvelope(withoutPhysical(turnFree, bendable), robot)
             var free: JtsGeometry = area
             allHoles.forEach { free = free.difference(polygon(it)) }
             // Extra reserve: the chords of the buffer arcs stay outside the requested margin.
@@ -428,7 +447,7 @@ object CoveragePlanner {
                 ({ p: Point -> swath.covers(factory.createPoint(Coordinate(p.x, p.y))) })
             } else null
             val turnContext = TurnOptimizer.TurnContext(spacing, speedMps.coerceIn(0.05, 1.0),
-                drivable = { path -> valid(path) && envelope.pathCollision(path) == null },
+                drivable = { path -> valid(path) && turnEnvelope.pathCollision(path) == null },
                 roomy = { path -> roomyEnvelope.pathCollision(path) == null }, robot = robot, cutWidthM = max(spacing, cutWidthM),
                 // Zamboni and Lawn friendly (2026-12-01): oblique U-turns along slanted borders ([TurnOptimizer.OBLIQUE_UNSWEPT_M]).
                 obliqueUnsweptM = if (if (mode == CoverageMode.ZAMBONI) zamboniOptions.obliqueTurns else turnStyle.rolling) TurnOptimizer.OBLIQUE_UNSWEPT_M else 0.0,
@@ -444,7 +463,7 @@ object CoveragePlanner {
             fun verifiedTurn(aFrom: Point, aEnd: Point, run: List<Point>, passA: Double = aFrom.distance(aEnd),
                              passB: Double = run[0].distance(run[1])): TurnPlan? =
                 TurnOptimizer.candidates(aFrom, aEnd, run[0], run[1], turnContext, passA, passB)
-                    .filter { it.possible }.sortedBy { it.score(style) }.firstOrNull { plan -> joinsSafely(plan, aFrom, run, ::safe, envelope) }
+                    .filter { it.possible }.sortedBy { it.score(style) }.firstOrNull { plan -> joinsSafely(plan, aFrom, run, ::safe, turnEnvelope) }
             // Zamboni: the same U-turn is asked by the zigzag ranking, the order search and the final join, from orientations
             // evaluated in parallel (concurrent table; a double computation gives the same result).
             val turns = ConcurrentHashMap<Triple<Point, Point, List<Point>>, Optional<TurnPlan>>()
