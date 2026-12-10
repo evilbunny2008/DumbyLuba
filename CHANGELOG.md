@@ -3690,3 +3690,12 @@ Version 1.43.22: Sweep passes bend round a small obstacle as close as the chassi
   turning). The pass ends, where the robot may pivot, still keep the whole turning reserve.
 - Replay of an area with a 10 cm pole (22 cm with the planning margin): passes 0.49 m from its centre instead of
   0.70 m, 6 pivots instead of 14, preparation accepted, no stop from the tracking guard.
+
+Version 1.43.23: maps and obstacle screens show the gap the routes really keep.
+
+- User: a 10 cm pole looked far larger on the mowing preview. The dashed circle round each obstacle was the turning
+  reserve of a pivot on the spot (1.1 m across for a 10 cm pole with no margin), and the obstacle screens gave it as
+  the "avoided area" (0.56 m). The light fill is now the margin the route planning really keeps (at least 12 cm,
+  `LocalObstacle.planningMarginM`) and the dashed circle the edge the mower's side stays outside when it drives past
+  (5 cm further). The obstacle screens show "Gap kept": the side gap when driving past, the robot centre's distance
+  then, and the distance kept where it may pivot.
