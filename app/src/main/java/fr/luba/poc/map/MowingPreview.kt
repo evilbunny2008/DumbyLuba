@@ -66,7 +66,11 @@ fun MowingPreview(map: RobotMap, plan: Preview?, obstacles: List<LocalObstacle>,
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
         PreviewMetric(Icons.Rounded.Schedule, tr("Total time", "Temps total"), estimate?.let { "≈ ${durationLabel(it.totalSeconds)}" } ?: simplified?.let { "≈ ${durationLabel(it.totalSeconds)}" } ?: "…",
             Modifier.weight(1f), loading = computing)
-        PreviewMetric(Icons.Rounded.BatteryChargingFull, "Recharges", estimate?.recharges?.let { "≈ $it" } ?: simplified?.let { "≈ ${it.recharges}" } ?: "…",
+        // Charge the job needs, in % of one full battery (150 % = one full charge and half of another), rather than a
+        // recharge count; the count only when the charge is not known.
+        val used = estimate ?: simplified
+        PreviewMetric(Icons.Rounded.BatteryChargingFull, tr("Charge needed", "Charge nécessaire"),
+            used?.let { e -> e.energyPercent?.let { "≈ ${Format.num(it, 0)} %" } ?: "≈ ${e.recharges} recharge(s)" } ?: "…",
             Modifier.weight(1f), loading = computing)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {

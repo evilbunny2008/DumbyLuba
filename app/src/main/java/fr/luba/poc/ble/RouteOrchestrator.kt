@@ -52,6 +52,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import fr.luba.poc.maintenance.CasterDrift
 import fr.luba.poc.vision.WeedScan
+import android.app.Application
+import fr.luba.poc.autonomy.TiltMountSpec
+import fr.luba.poc.map.PhoneMount
+import fr.luba.poc.map.ReliefSettings
 
 /**
  * Route missions (mowing, surveys, station trips): preparation, tracking from the phone or by the gateway, recharge and resume, checkpoints and gateway update resume.
@@ -468,6 +472,17 @@ internal class RouteOrchestrator(private val host: RobotBle) {
      * start then refuses as before). 2026-12-10: re-docked 8 cm from the base, the station was observed again and the
      * map changed, so the rain resume was refused ("The route must use the connected robot's map").
      */
+    /**
+     * Gateway phone on the robot as set in the terrain settings ([ReliefSettings]): mount angle (saved with
+     * the flat-ground reference, or chosen by hand) and the reference itself; null when neither is known.
+     */
+    private fun tiltMount(): TiltMountSpec? = runCatching {
+        val app = host.getApplication<Application>()
+        val mount = ReliefSettings.mount(app); val calibration = ReliefSettings.calibration(app)
+        val angle = (if (mount == PhoneMount.CALIBRATED || mount == PhoneMount.AUTO) calibration?.angle else null) ?: mount.angle
+        if (angle == null && calibration == null) null else TiltMountSpec(angle, calibration?.reference)
+    }.getOrNull()
+
     internal suspend fun reprepared(engine: MowingSimulation): MowingSimulation {
         val map = state.value.robotMap
         if (engine.map == map || !map.complete) return engine
@@ -1081,7 +1096,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             // Slip map re-read on every range: pivots already measured during the mission are used right away.
             // Mowing ranges turn by strokes rather than pivots in place ([PathFollower.rocking]); the transits to and from the
             // station keep their pivots (strokes drifted into the base safety zone).
-            val follower=PathFollower(path,from,to,finalArrivalM).also { it.slide = difficulties.slideVelocity(); routeReckoning.slide = it.slide; it.rocking = blades && PathFollower.ROCKING_ENABLED }
+            val follower=PathFollower(path,from,to,finalArrivalM).also { it.slide = difficulties.slideVelocity(); it.slope = difficulties.slopeMemory; routeReckoning.slide = it.slide; it.rocking = blades && PathFollower.ROCKING_ENABLED }
             // First motion command of the range: rotation started progressively from standstill ([TurnStart]).
             var motionStart=-1L
             val pivotStall=PivotStall()
@@ -1347,7 +1362,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         calibration.saved(), knownObstacles(), sampling = shown && signalSurveys.surveyContours.isNotEmpty(), baseZone = routeBaseZone,
                         slideField = difficulties.slideFor(path), speedCaps = speedCaps.of(path).take(LegSpec.MAX_SPEED_CAPS),
                         fixedHeight = ModelSupport.fixedCutHeight(state.value.selected?.name), gentleStart = gentleStartNext,
-                        returnCost = if (watchBattery) returnCost() else null, rocking = PathFollower.ROCKING_ENABLED).fitted {
+                        returnCost = if (watchBattery) returnCost() else null, rocking = PathFollower.ROCKING_ENABLED, tiltMount = tiltMount()).fitted {
                         event("gateway_speed_caps_dropped", tr("Speed limits too large for the gateway: set speed everywhere", "Limites de vitesse trop volumineuses pour la passerelle : vitesse réglée partout")) }
                     // Obstacle list too long for one frame: tracked from here rather than a send that would cut the link.
                     if (spec.encode().size > LegFrames.MAX_PAYLOAD) {

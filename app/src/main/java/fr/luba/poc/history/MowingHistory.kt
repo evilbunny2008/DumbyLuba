@@ -224,7 +224,8 @@ object MowingForecaster {
     fun estimate(meters: Double, speedMps: Double, autonomyMinutes: Double, chargeMinutes: Double, battery: Double,
                  lowerPercent: Double, upperPercent: Double, calibration: MowingCalibration?): MowingEstimate =
         forecast(meters, speedMps, autonomyMinutes, chargeMinutes, battery, lowerPercent, upperPercent, calibration)
-            .let { MowingEstimate(it.totalSeconds, it.recharges) }
+            // Charge needed (1.44.12, the preview shows it): calibrated driving time over the calibrated autonomy.
+            .let { MowingEstimate(it.totalSeconds, it.recharges, it.travelSeconds * it.timeFactor * 100 / (it.autonomyMinutes * 60)) }
 
     /** Sentence giving the source of the estimate, shown under the preview. */
     fun note(calibration: MowingCalibration?): String = if (calibration == null || calibration.empty)

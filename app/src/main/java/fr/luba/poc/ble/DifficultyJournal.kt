@@ -26,6 +26,7 @@ import fr.luba.poc.weather.WeatherService
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import fr.luba.poc.simulation.SlopeMemory
 
 /**
  * Difficulties met by the robot (contacts, slides, blockages, presumed obstacles): recording, learning of the slide field and route costs.
@@ -71,6 +72,9 @@ internal class DifficultyJournal(private val host: RobotBle) {
      * rescaled to the current grass for tracking.
      */
     internal fun wetSlideFactor(): Double = grassWetness()?.let { GrassWetness.slideFactor(it.index) } ?: 1.0
+
+    /** Slip remembered by place while driving straight, for the routes tracked by the phone ([PathFollower.slope]). */
+    internal val slopeMemory = SlopeMemory()
 
     /** Expected pivot slide at a point, or null: map empty or without enough samples. */
     internal fun slideVelocity(): ((Point) -> Point?)? = slideField.takeUnless { it.isEmpty }?.scaled(wetSlideFactor())?.let { field -> field::velocity }

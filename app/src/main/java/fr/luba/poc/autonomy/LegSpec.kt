@@ -1,5 +1,6 @@
 package fr.luba.poc.autonomy
 
+import fr.luba.poc.map.PhoneGravity
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.Point
 import fr.luba.poc.protocol.CutHeightRange
@@ -124,6 +125,13 @@ data class LegSpec(
      * Optional trailing field, after [latchFree]: an older gateway ignores it (pivots, as before).
      */
     val rocking: Boolean = false,
+    /**
+     * How the gateway phone lies on the robot, from the pilot's terrain settings: top of the phone from the front, to the
+     * left (°, null: unknown), and the flat-ground reference. The gateway turns its tilt into the sideways slope under the
+     * robot ([fr.luba.poc.simulation.TiltSlip]). Optional trailing field, after [rocking]: an older gateway ignores it,
+     * an older pilot does not send it (the slope is then learnt from the slips alone).
+     */
+    val tiltMount: TiltMountSpec? = null,
 ) {
     init {
         // Decoded on the gateway: the messages go back to the pilot in the refusal, in the gateway phone's language.
@@ -182,6 +190,12 @@ data class LegSpec(
             dockRestHeading?.let { out.writeDouble(it) }
             out.writeBoolean(latchFree)
             out.writeBoolean(rocking)
+            out.writeBoolean(tiltMount != null)
+            tiltMount?.let { m ->
+                out.writeBoolean(m.angle != null); out.writeDouble(m.angle ?: 0.0)
+                out.writeBoolean(m.reference != null)
+                out.writeDouble(m.reference?.x ?: 0.0); out.writeDouble(m.reference?.y ?: 0.0); out.writeDouble(m.reference?.z ?: 0.0)
+            }
         }
     }.toByteArray()
 
@@ -210,13 +224,18 @@ data class LegSpec(
             val dockRestHeading = if (input.available() > 0 && input.readBoolean()) input.readDouble() else null
             val latchFree = input.available() > 0 && input.readBoolean()
             val rocking = input.available() > 0 && input.readBoolean()
+            val tiltMount = if (input.available() > 0 && input.readBoolean()) {
+                val hasAngle = input.readBoolean(); val angle = input.readDouble()
+                val hasReference = input.readBoolean(); val rx = input.readDouble(); val ry = input.readDouble(); val rz = input.readDouble()
+                TiltMountSpec(angle.takeIf { hasAngle && it.isFinite() }, PhoneGravity(rx, ry, rz).takeIf { hasReference && it.norm.isFinite() && it.norm > 1.0 })
+            } else null
             LegSpec(legId, routeId, from, cutting = flags and 1 != 0, shown = flags and 2 != 0, watchBattery = flags and 4 != 0,
                 departure = flags and 8 != 0, lastArrivalM = arrival.takeIf { hasArrival }, heightMm = height, speedPercent = speed,
                 returnPercent = low, baseApproach = if (hasBase) Point(bx, by) else null, guardId = guard, physicalGuardId = physical,
                 calibration = if (hasCalibration) DeadReckoning.Calibration(mpu, dpu) else null, obstacles = obstacles,
                 sampling = flags and 16 != 0, dockExit = flags and 32 != 0, baseZone = baseZone, slideField = slideField,
                 offMapSections = offMap, speedCaps = speedCaps, adaptiveSpeed = adaptiveSpeed, fixedHeight = flags and 64 != 0,
-                gentleStart = flags and 128 != 0, returnCost = returnCost, dockRestHeading = dockRestHeading, latchFree = latchFree, rocking = rocking)
+                gentleStart = flags and 128 != 0, returnCost = returnCost, dockRestHeading = dockRestHeading, latchFree = latchFree, rocking = rocking, tiltMount = tiltMount)
         }
 
         const val MAX_OFF_MAP_SECTIONS = 8
@@ -337,3 +356,6 @@ data class LegProgress(val legId: Int, val index: Int, val total: Int, val statu
         }
     }
 }
+
+/** Gateway phone on the robot ([LegSpec.tiltMount]): mount angle (° to the left, null: unknown) and flat-ground reference. */
+data class TiltMountSpec(val angle: Double?, val reference: PhoneGravity?)

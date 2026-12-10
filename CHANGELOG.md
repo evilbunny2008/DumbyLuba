@@ -3836,3 +3836,15 @@ Version 1.44.5: a re-synced area keeps its app name.
   stopped outside its corridor (5 of the 6 corridor stops of a mowing, all just before a U-turn). Each bend within
   braking distance now sets the speed reached 0.2 m before it, at the usual 0.25 m/s² deceleration (≈ 0.2 s more per
   U-turn). Same change in the ESP32 gateway follower, parity vectors updated on both sides.
+
+- 1.44.10: the mower turns uphill on slopes, more on steeper ones, from the start of each pass. The slope trim of a
+  straight line started from zero at every pass, built up over metres and stopped at 12°: short passes across the slope
+  by a footpath drifted downhill onto the outline. Now, on the gateway, each line starts from the slope expected from
+  the tilt of the gateway phone on the robot (mount and flat-ground reference sent by the pilot with the leg; the slip
+  per degree of slope, and an unknown mount, fitted to what the passes measure), otherwise from the slip remembered at
+  that place; within the line, the slip it measures itself (sideways movement its heading does not explain, once
+  settled on the line, beyond 4 %) takes over. Trim limit 25°. Same per-line measurement and limit in the ESP32 gateway.
+
+- 1.44.11: the route preview shows the charge the mowing needs, in % of one full battery (150 % = one full charge and
+  half of another), instead of a recharge count ("≈ 1" said nothing about how much charging). From the full route
+  simulation, every battery drop summed, or from the distance and the configured autonomy.

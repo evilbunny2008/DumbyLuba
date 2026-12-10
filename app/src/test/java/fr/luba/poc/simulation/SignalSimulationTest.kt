@@ -54,6 +54,9 @@ class SignalSimulationTest {
         assertEquals(SimPhase.COMPLETE,state.phase)
         assertTrue(state.signalSamples.isEmpty())
         assertEquals(estimate.totalSeconds,state.elapsed,1e-6)
+        // Charge needed (1.44.11): the battery the job used, here without recharge.
+        if (state.cycles == 0) assertEquals(engine.config.initialBattery - state.battery, estimate.energyPercent!!, 0.5)
+        assertTrue(estimate.energyPercent!! > 0)
     }
     @Test fun realTourUsesSurveyContourAndSafeTransitBackToBaseWithBladesOff() {
         val engine = engine(CoverageMode.TOUR)

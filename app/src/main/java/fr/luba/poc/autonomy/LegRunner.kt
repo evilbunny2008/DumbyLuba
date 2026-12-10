@@ -17,6 +17,8 @@ import fr.luba.poc.protocol.SelfCheck
 import fr.luba.poc.simulation.AdaptiveSpeed
 import fr.luba.poc.simulation.BladeSpinUp
 import fr.luba.poc.simulation.DeadReckoning
+import fr.luba.poc.simulation.SlopeMemory
+import fr.luba.poc.simulation.TiltSlip
 import fr.luba.poc.simulation.DockExit
 import fr.luba.poc.simulation.DriftRecovery
 import fr.luba.poc.simulation.PathFollower
@@ -57,6 +59,10 @@ class LegRunner(
     private val guard: EnvelopeGuard?,
     /** Physical surface for escapes (`escape` edges); null: the main surface. */
     private val physicalGuard: EnvelopeGuard?,
+    /** Slip remembered by place, kept by the gateway from one leg to the next ([PathFollower.slope]). */
+    private val slopeMemory: SlopeMemory? = null,
+    /** Sideways slip expected from the phone's tilt ([PathFollower.slipSensor]), kept by the gateway across legs. */
+    private val tiltSlip: TiltSlip? = null,
 ) {
     private val commands = Commands()
 
@@ -371,7 +377,7 @@ class LegRunner(
         var motionStart = -1L
         val pivotStall = PivotStall()
         val escapeLatch = FollowObstacleGuard.EscapeLatch()
-        val follower = PathFollower(path, from, to, finalArrivalM).also { it.slide = slideVelocity; it.rocking = spec.rocking && blades }
+        val follower = PathFollower(path, from, to, finalArrivalM).also { it.slide = slideVelocity; it.slope = slopeMemory; it.slipSensor = tiltSlip; it.rocking = spec.rocking && blades }
         val returnFrom = ReturnDrift.returnFrom(path, spec.baseApproach)
         // End of range confirmed by a position measured after the stop (except the base approach, followed by docking).
         val arrival = if (atBase) null else RangeArrival(DeadReckoning.ROUTE_COMMAND_DELAY_MS)

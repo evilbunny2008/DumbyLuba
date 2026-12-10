@@ -10,6 +10,15 @@ class MowingEstimateTest {
         assertEquals(2000.0,result.totalSeconds,1e-6)
         assertThrows(IllegalArgumentException::class.java) { MowingEstimate.fromDistance(600.0,0.3,60.0,30.0,100.0,80.0,80.0) }
     }
+    /**
+     * 2026-12-10, user: show the charge the job needs (150 % = one full battery and half another) rather than a recharge
+     * count. 6,000 s of driving with 60 min of autonomy: 167 %, whatever the battery at the start and the recharges.
+     */
+    @Test fun chargeNeededIsTheDrivingInFullBatteries() {
+        assertEquals(1800.0 / 0.3 * 100 / 3600, MowingEstimate.fromDistance(1800.0, 0.3, 60.0, 30.0, 100.0).energyPercent!!, 1e-9)
+        assertEquals(1800.0 / 0.3 * 100 / 3600, MowingEstimate.fromDistance(1800.0, 0.3, 60.0, 30.0, 40.0).energyPercent!!, 1e-9)
+        assertEquals(50.0, MowingEstimate.fromDistance(540.0, 0.3, 60.0, 30.0, 100.0).energyPercent!!, 1e-9)
+    }
     @Test fun shortMissionNeedsNoCharge() {
         val result = MowingEstimate.fromDistance(180.0, 0.3, 60.0, 30.0, 100.0)
         assertEquals(0, result.recharges)

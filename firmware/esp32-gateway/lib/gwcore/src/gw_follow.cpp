@@ -244,20 +244,20 @@ PathFollower::Command PathFollower::command(const Point &position, double headin
   // Straight line ahead, robot aligned with it, no bend just behind: gentle steering and slope trim.
   const bool straight = !curved && !overshoot && curveDegrees < STRAIGHT_BEND_DEGREES && stop > STRAIGHT_CORNER_M &&
                         (index_ == start_ || turnDegrees(edges_[index_ - 1], edge) < STRAIGHT_BEND_DEGREES || t * edge.meters() > STRAIGHT_CORNER_M) &&
-                        std::fabs(wrap(reference - heading)) < STRAIGHT_ALIGNED_DEGREES;
-  if (!straight) trimSet_ = false;
+                        std::fabs(wrap(reference - (trimSet_ ? lastTrim_ : 0.0) - heading)) < STRAIGHT_ALIGNED_DEGREES;
+  if (!straight) { trimSet_ = false; lastTrim_ = 0.0; }
   // Target heading: route reference corrected by the lateral offset, convergence damped over CONVERGE_M.
   const double desired =
       overshoot ? toDegrees(std::atan2(edge.b.y - position.y, edge.b.x - position.x))
       : straight ? reference - toDegrees(std::atan(lateral(position, edge) / std::max(STRAIGHT_CONVERGE_M, speed * STRAIGHT_CONVERGE_S))) -
-                       trim(position, reference, lateral(position, edge), speed)
+                       trim(position, reference, lateral(position, edge), speed, heading)
                  : reference - toDegrees(std::atan(lateral(position, curved ? edges_[near] : edge) / std::max(CONVERGE_M, speed * CONVERGE_S)));
   const double error = wrap(desired - heading);
   const double misaligned = std::fabs(wrap(reference - heading));
   const double lateralM = lateral(position, edges_[near]);
   const double enter = curved && std::fabs(lateralM) < CURVE_PIVOT_LATERAL_M ? CURVE_PIVOT_DEGREES : PIVOT_ENTER_DEGREES;
   if (turning_) {
-    if (std::fabs(error) <= PIVOT_EXIT_DEGREES) { turning_ = false; trimSet_ = false; }
+    if (std::fabs(error) <= PIVOT_EXIT_DEGREES) { turning_ = false; trimSet_ = false; lastTrim_ = 0.0; }
   } else if (misaligned > enter || std::fabs(error) > PIVOT_LATERAL_DEGREES)
     turning_ = true;
   if (turning_ && index_ == end_ - 1 && position.distance(edge.b) <= NEAR_END_ACCEPT_M) {
@@ -311,17 +311,33 @@ PathFollower::Command PathFollower::command(const Point &position, double headin
 }
 
 // Slope trim (PathFollower.kt trim): convergence angle summed over the distance driven, reset when the line turns.
-double PathFollower::trim(const Point &position, double reference, double lateralM, double speed) {
+// Plus the slip of the line measured from the driving: lateral change per metre not explained by the heading (no
+// remembered slope or phone tilt on the ESP32: those are the phone gateway's).
+double PathFollower::trim(const Point &position, double reference, double lateralM, double speed, double heading) {
   if (!trimSet_ || std::fabs(wrap(reference - trimHeading_)) > 30.0) {
     trimSet_ = true; trimHeading_ = reference; trimFrom_ = position; slopeTrim_ = 0.0;
-    return 0.0;
+    lineSlip_ = 0.0; lineMetres_ = 0.0; lastLateral_ = lateralM; lineDriven_ = 0.0;
+  } else {
+    const double driven = trimFrom_.distance(position);
+    trimFrom_ = position;
+    if (driven >= 1e-4 && driven <= 0.5) {
+      slopeTrim_ = coerceIn(slopeTrim_ + toDegrees(std::atan(lateralM / std::max(STRAIGHT_CONVERGE_M, speed * STRAIGHT_CONVERGE_S))) * driven / SLOPE_TRIM_M,
+                            -SLOPE_TRIM_MAX_DEGREES, SLOPE_TRIM_MAX_DEGREES);
+      lineDriven_ += driven;
+      const bool steady = lastHeading_ < 1e299 && std::fabs(wrap(heading - lastHeading_)) < SLOPE_STEADY_DEGREES;
+      if (lineDriven_ > SLOPE_SETTLE_M && steady) {
+        lineSlip_ += (lateralM - lastLateral_) - std::sin(toRadians(wrap(heading - reference))) * driven;
+        lineMetres_ += driven;
+      }
+    }
+    lastLateral_ = lateralM;
   }
-  const double driven = trimFrom_.distance(position);
-  trimFrom_ = position;
-  if (driven < 0.5)
-    slopeTrim_ = coerceIn(slopeTrim_ + toDegrees(std::atan(lateralM / std::max(STRAIGHT_CONVERGE_M, speed * STRAIGHT_CONVERGE_S))) * driven / SLOPE_TRIM_M,
-                          -SLOPE_TRIM_MAX_DEGREES, SLOPE_TRIM_MAX_DEGREES);
-  return slopeTrim_;
+  lastHeading_ = heading;
+  const double own = lineMetres_ > 0 ? lineSlip_ / lineMetres_ : 0.0;
+  const double beyond = (own > 0 ? 1.0 : own < 0 ? -1.0 : 0.0) * std::max(0.0, std::fabs(own) - SLOPE_DEAD_BAND);
+  const double estimate = coerceIn(beyond * lineMetres_ / (SLOPE_FIRST_M + lineMetres_), -SLOPE_MAX_RATIO, SLOPE_MAX_RATIO);
+  lastTrim_ = coerceIn(toDegrees(std::asin(estimate)) + slopeTrim_, -SLOPE_TRIM_MAX_DEGREES, SLOPE_TRIM_MAX_DEGREES);
+  return lastTrim_;
 }
 
 bool PathFollower::arcVertex(int i) const {

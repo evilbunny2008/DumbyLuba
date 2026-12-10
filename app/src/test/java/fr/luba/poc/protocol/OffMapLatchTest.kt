@@ -6,6 +6,8 @@ import fr.luba.poc.map.*
 import fr.luba.poc.simulation.PointPlanner
 import org.junit.Assert.*
 import org.junit.Test
+import fr.luba.poc.autonomy.TiltMountSpec
+import fr.luba.poc.map.PhoneGravity
 
 /** 2026-10-20: self-check 25 beyond the mapped zones does not prevent the blade-OFF moves there. */
 class OffMapLatchTest {
@@ -102,6 +104,11 @@ class OffMapLatchTest {
         assertEquals(sections, LegSpec.decode(spec.encode()).offMapSections)
         assertTrue(LegSpec.decode(spec.copy(latchFree = true).encode()).latchFree)
         assertFalse(LegSpec.decode(spec.encode()).latchFree)
+        // Gateway phone mount (1.44.10): travels with the leg, absent when unknown.
+        val mount = TiltMountSpec(90.0, PhoneGravity(0.3, -0.2, 9.7))
+        assertEquals(mount, LegSpec.decode(spec.copy(tiltMount = mount).encode()).tiltMount)
+        assertEquals(TiltMountSpec(null, null), LegSpec.decode(spec.copy(tiltMount = TiltMountSpec(null, null)).encode()).tiltMount)
+        assertEquals(null, LegSpec.decode(spec.encode()).tiltMount)
         assertEquals(emptyList<List<Point>>(), LegSpec.decode(spec.copy(offMapSections = emptyList()).encode()).offMapSections)
         assertTrue(OffMapLatch.onSections(Point(22.0, 10.8), sections))
         assertFalse(OffMapLatch.onSections(Point(22.0, 11.5), sections))

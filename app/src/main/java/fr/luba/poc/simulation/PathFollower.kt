@@ -118,7 +118,31 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
          * instead of sitting off the line or swerving back to it. At most [SLOPE_TRIM_MAX_DEGREES]; dropped after a turn.
          */
         const val SLOPE_TRIM_M = 4.0
-        const val SLOPE_TRIM_MAX_DEGREES = 12.0
+        /**
+         * Trim and remembered slope together ([slope]). 12° until 1.44.10: 2026-12-10, user: turn uphill more on steeper
+         * slopes; the mower kept going into the fence on the slope by the footpath.
+         */
+        const val SLOPE_TRIM_MAX_DEGREES = 25.0
+        /**
+         * Slip of the current line measured from the driving itself: change of the lateral offset per metre, less the
+         * part the heading explains. Blended with the remembered slip ([slope]) as if that had been measured over
+         * [SLOPE_PRIOR_M] (nothing remembered: zero over [SLOPE_FIRST_M]), so it takes over within a metre or so.
+         */
+        const val SLOPE_PRIOR_M = 1.5
+        const val SLOPE_FIRST_M = 0.5
+        /**
+         * Slip measured only once settled on the line: past its first [SLOPE_SETTLE_M] and with the heading changing by
+         * less than [SLOPE_STEADY_DEGREES] between two commands (just after a pivot, the reported heading lags the turn
+         * and the offset it explains is read as slip: a route to a zone start stopped against its border in the bench).
+         */
+        const val SLOPE_SETTLE_M = 0.3
+        /**
+         * The line's own slip only beyond this share of the distance (≈ 2.3°): position and heading reported with
+         * different delays read a few per cent of slip on flat ground (a bench route along an outline turned onto it);
+         * gentle slopes are the trim's ([SLOPE_TRIM_M]), steep ones get the measured slip less this.
+         */
+        const val SLOPE_DEAD_BAND = 0.04
+        const val SLOPE_STEADY_DEGREES = 3.0
         /** Reference heading: direction of the route over this distance ahead of the robot (curved borders). */
         const val PREVIEW_M = 0.25
         /** Pivot along the line only if the lateral offset requires more than this angle. */
@@ -322,7 +346,28 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
     private var nearEndSign = 0
     /** Slope trim (°) of the straight line being followed ([SLOPE_TRIM_M]), its heading, and the last position summed. */
     private var slopeTrim = 0.0
+    /** Slip remembered by place ([SlopeMemory]): each straight line starts from it; shared by the legs of a gateway. */
+    var slope: SlopeMemory? = null
+
+    /** Sideways slip expected from a live sensor ([TiltSlip]: tilt of the gateway phone), fitted to what each line measures. */
+    interface SlipSensor {
+        /** Expected slip to the left (share of the distance driven), or null: no reading or not enough evidence. */
+        fun expected(): Double?
+        fun observe(measured: Double, metres: Double)
+        fun commit()
+    }
+    /** Preferred over [slope] where it gives an expectation. */
+    var slipSensor: SlipSensor? = null
     private var trimHeading: Double? = null
+    /** Slip measured on the current line (sum of sideways movement not explained by the heading, m) over [lineMetres]. */
+    private var lineSlip = 0.0
+    private var lineMetres = 0.0
+    private var lastLateral = 0.0
+    /** Trim of the last command on the current line (°). */
+    private var lastTrim = 0.0
+    /** Distance driven along the current line and the heading of the last command. */
+    private var lineDriven = 0.0
+    private var lastHeading = Double.NaN
     private var trimFrom: Point? = null
     /** In-place pivot or multi-point turn commanded by the last command ([PivotSlide]: slide tolerated during and after). */
     val pivoting: Boolean get() = turning
@@ -494,11 +539,12 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         // and pivots in the middle of a stripe (debug mowing of 2026-10-10, 14:55).
         val straight = !curved && !overshoot && curveDegrees < STRAIGHT_BEND_DEGREES && stop > STRAIGHT_CORNER_M &&
             (index == start || turnDegrees(edges[index - 1], edge) < STRAIGHT_BEND_DEGREES || t * edge.meters > STRAIGHT_CORNER_M) &&
-            abs(wrap(reference - heading)) < STRAIGHT_ALIGNED_DEGREES
-        if (!straight) trimHeading = null
+            // Aligned with the line as held uphill ([lastTrim]): on a steep slope the robot points well off the line on purpose.
+            abs(wrap(reference - (if (trimHeading != null) lastTrim else 0.0) - heading)) < STRAIGHT_ALIGNED_DEGREES
+        if (!straight) endLine()
         val desired = if (overshoot) Math.toDegrees(atan2(edge.b.y - position.y, edge.b.x - position.x))
             else if (straight) reference - Math.toDegrees(atan(lateral(position, edge) / max(STRAIGHT_CONVERGE_M, speed * STRAIGHT_CONVERGE_S))) -
-                trim(position, reference, lateral(position, edge), speed)
+                trim(position, reference, lateral(position, edge), speed, heading)
             else reference - Math.toDegrees(atan(lateral(position, if (curved) edges[near] else edge) / max(CONVERGE_M, speed * CONVERGE_S)))
         val error = wrap(desired - heading)
         val misaligned = abs(wrap(reference - heading))
@@ -563,18 +609,47 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
      * Slope trim (°) for the straight line of heading [reference]: summed over the distance driven since the last
      * command ([SLOPE_TRIM_M]); reset when the line changes direction (a pass the other way slips the other way).
      */
-    private fun trim(position: Point, reference: Double, lateralM: Double, speed: Double): Double {
+    private fun trim(position: Point, reference: Double, lateralM: Double, speed: Double, heading: Double): Double {
+        // Left normal of the line: lateral offsets and slips are positive towards it; a positive trim turns right,
+        // against a slip towards the left (downhill on the left).
+        val r = Math.toRadians(reference); val nx = -sin(r); val ny = cos(r)
         val line = trimHeading
-        if (line == null || abs(wrap(reference - line)) > 30.0) { trimHeading = reference; trimFrom = position; slopeTrim = 0.0; return 0.0 }
-        val driven = trimFrom?.distance(position) ?: 0.0
-        trimFrom = position
-        // A jump (resumed leg, relocated position) is not driving.
-        if (driven < 0.5) slopeTrim = (slopeTrim + Math.toDegrees(atan(lateralM / max(STRAIGHT_CONVERGE_M, speed * STRAIGHT_CONVERGE_S))) * driven / SLOPE_TRIM_M)
-            .coerceIn(-SLOPE_TRIM_MAX_DEGREES, SLOPE_TRIM_MAX_DEGREES)
-        return slopeTrim
+        if (line == null || abs(wrap(reference - line)) > 30.0) {
+            endLine(); trimHeading = reference; trimFrom = position; slopeTrim = 0.0
+            lineSlip = 0.0; lineMetres = 0.0; lastLateral = lateralM; lineDriven = 0.0
+        } else {
+            val driven = trimFrom?.distance(position) ?: 0.0
+            trimFrom = position
+            // A jump (resumed leg, relocated position) is not driving.
+            if (driven in 1e-4..0.5) {
+                slopeTrim = (slopeTrim + Math.toDegrees(atan(lateralM / max(STRAIGHT_CONVERGE_M, speed * STRAIGHT_CONVERGE_S))) * driven / SLOPE_TRIM_M)
+                    .coerceIn(-SLOPE_TRIM_MAX_DEGREES, SLOPE_TRIM_MAX_DEGREES)
+                lineDriven += driven
+                // Sideways movement the heading does not explain: the slope's.
+                val steady = lastHeading.isFinite() && abs(wrap(heading - lastHeading)) < SLOPE_STEADY_DEGREES
+                if (lineDriven > SLOPE_SETTLE_M && steady) {
+                    val measured = (lateralM - lastLateral) - sin(Math.toRadians(wrap(heading - reference))) * driven
+                    lineSlip += measured; lineMetres += driven
+                    slope?.observe(position, nx, ny, measured / driven, driven)
+                    slipSensor?.observe(measured / driven, driven)
+                }
+            }
+            lastLateral = lateralM
+        }
+        lastHeading = heading
+        val remembered = slipSensor?.expected() ?: slope?.slip(position)?.let { s -> s.x * nx + s.y * ny }
+        val prior = if (remembered != null) SLOPE_PRIOR_M else SLOPE_FIRST_M
+        val own = if (lineMetres > 0) lineSlip / lineMetres else 0.0
+        val beyond = sign(own) * max(0.0, abs(own) - SLOPE_DEAD_BAND)
+        val estimate = (((remembered ?: 0.0) * prior + beyond * lineMetres) / (prior + lineMetres)).coerceIn(-SlopeMemory.MAX_RATIO, SlopeMemory.MAX_RATIO)
+        lastTrim = (Math.toDegrees(asin(estimate)) + slopeTrim).coerceIn(-SLOPE_TRIM_MAX_DEGREES, SLOPE_TRIM_MAX_DEGREES)
+        return lastTrim
     }
 
-    private fun endTurn() { trimHeading = null; slopeTrim = 0.0; turning = false; strokeHeading = null; strokeFrom = null; strokes = 0; strokeCommands = 0; rockDirection = -1 }
+    /** End of a straight line: what it measured goes into [slope]. */
+    private fun endLine() { if (trimHeading != null) { slope?.commit(); slipSensor?.commit() }; trimHeading = null; lastTrim = 0.0 }
+
+    private fun endTurn() { endLine(); slopeTrim = 0.0; turning = false; strokeHeading = null; strokeFrom = null; strokes = 0; strokeCommands = 0; rockDirection = -1 }
 
     /**
      * One command of a multi-point turn ([rocking]): an arc of radius [ROCK_RADIUS_M] turning towards [error], backwards

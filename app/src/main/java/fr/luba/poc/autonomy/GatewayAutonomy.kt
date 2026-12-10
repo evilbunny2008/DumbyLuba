@@ -6,6 +6,9 @@ import fr.luba.poc.map.SignalSample
 import fr.luba.poc.map.TrajectoryEnvelope
 import fr.luba.poc.obstacles.RobotEnvelope
 import fr.luba.poc.simulation.SimEdge
+import fr.luba.poc.simulation.SlopeMemory
+import fr.luba.poc.simulation.TiltSlip
+import fr.luba.poc.map.TiltCalibration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -65,6 +68,18 @@ class GatewayAutonomy(
     /** Maximum wait for an interrupted route tracking to stop. */
     private val stopWaitMs: Long = 6000,
 ) {
+    /** Slip remembered by place over the legs of this gateway ([PathFollower.slope]). */
+    private val slopeMemory = SlopeMemory()
+    /** Slip expected from the phone's tilt, for the mount it was built for (a new mount from the pilot starts afresh). */
+    private var tiltSlip: Pair<TiltMountSpec?, TiltSlip>? = null
+
+    private fun tiltSlipFor(spec: LegSpec, env: LegEnv): TiltSlip {
+        val current = tiltSlip?.takeIf { it.first == spec.tiltMount }?.second
+            ?: TiltSlip({ null }, spec.tiltMount?.angle, spec.tiltMount?.reference?.let { TiltCalibration(it, spec.tiltMount.angle, 0L) })
+                .also { tiltSlip = spec.tiltMount to it }
+        current.tilt = { env.tilt() }
+        return current
+    }
     private class Upload(val kind: Int, val data: ByteArray) { var received = 0 }
     private class Active(val spec: LegSpec) {
         @Volatile var obstacles: List<LegObstacle> = spec.obstacles
@@ -233,7 +248,7 @@ class GatewayAutonomy(
             else try {
                 settle()
                 val env = environment(leg)
-                result = LegRunner(env, spec, path, guard, physical).run()
+                result = LegRunner(env, spec, path, guard, physical, slopeMemory, tiltSlipFor(spec, env)).run()
             } catch (cancel: CancellationException) {
                 result = LegResult(spec.legId, LegOutcome.ABORTED, leg.progress?.index?.minus(1)?.coerceAtLeast(0) ?: spec.from, cancel.message ?: tr("Stop requested", "Arrêt demandé"))
             } catch (error: Throwable) {

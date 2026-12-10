@@ -47,7 +47,13 @@ class PathFollower {
   static constexpr double STRAIGHT_ALIGNED_DEGREES = 20.0;
   static constexpr double STRAIGHT_CORNER_M = 0.5;
   static constexpr double SLOPE_TRIM_M = 4.0;
-  static constexpr double SLOPE_TRIM_MAX_DEGREES = 12.0;
+  static constexpr double SLOPE_TRIM_MAX_DEGREES = 25.0;
+  // Slip of the current line measured from the driving (PathFollower.kt SLOPE_FIRST_M): blended from zero over this.
+  static constexpr double SLOPE_FIRST_M = 0.5;
+  static constexpr double SLOPE_MAX_RATIO = 0.42;
+  static constexpr double SLOPE_SETTLE_M = 0.3;
+  static constexpr double SLOPE_STEADY_DEGREES = 3.0;
+  static constexpr double SLOPE_DEAD_BAND = 0.04;
   static constexpr double PREVIEW_M = 0.25;
   static constexpr double PIVOT_LATERAL_DEGREES = 45.0;
   static constexpr double DECELERATION = 0.25;
@@ -160,7 +166,9 @@ class PathFollower {
   bool trimSet_ = false;
   double trimHeading_ = 0.0;
   Point trimFrom_;
-  double trim(const Point &position, double reference, double lateralM, double speed);
+  double lineSlip_ = 0.0, lineMetres_ = 0.0, lastLateral_ = 0.0, lastTrim_ = 0.0, lineDriven_ = 0.0;
+  double lastHeading_ = 1e300;
+  double trim(const Point &position, double reference, double lateralM, double speed, double heading);
 };
 
 // Arrival at the end of a range confirmed by a position measured after the stop (PathFollower.kt, RangeArrival).

@@ -9,24 +9,32 @@ import kotlin.math.max
 /** A recharge of the simplified estimate: run time done when it starts, and its charging time. */
 data class PlannedRecharge(val atSeconds: Double, val chargeSeconds: Double)
 
-/** Simplified estimate when the engine cannot work out the returns to the station. */
-data class MowingEstimate(val totalSeconds: Double, val recharges: Int) {
+/**
+ * Simplified estimate when the engine cannot work out the returns to the station. [energyPercent]: battery used by the
+ * whole job, in % of one full charge (150 = one full battery and half of another); null when not known.
+ * 2026-12-10, user: on the route preview "recharges ≈ 1" is meaningless; show the charge needed instead.
+ */
+data class MowingEstimate(val totalSeconds: Double, val recharges: Int, val energyPercent: Double? = null) {
     companion object {
         /** The prepared engine includes links, pivots, returns, docking and recharges. */
         fun fromSimulation(engine: MowingSimulation, checkActive: () -> Unit = {}): MowingEstimate {
             var state = engine.start()
+            // Battery used: every drop summed (the charging in between does not offset it).
+            var used = 0.0
             repeat(10080) {
                 checkActive()
-                if (state.phase == SimPhase.COMPLETE) return MowingEstimate(state.elapsed,state.cycles)
+                if (state.phase == SimPhase.COMPLETE) return MowingEstimate(state.elapsed, state.cycles, used)
                 check(state.phase != SimPhase.BLOCKED) { state.log.lastOrNull() ?: tr("Route estimate blocked", "Estimation du parcours bloquée") }
-                state = engine.advance(state,60.0,simulateSignals=false)
+                val next = engine.advance(state,60.0,simulateSignals=false)
+                used += max(0.0, state.battery - next.battery)
+                state = next
             }
             error(tr("Estimate longer than seven days", "Estimation supérieure à sept jours"))
         }
 
         fun fromDistance(meters: Double, speedMps: Double, autonomyMinutes: Double, chargeMinutes: Double, battery: Double, lowerPercent: Double = 20.0, upperPercent: Double = 90.0): MowingEstimate {
             val schedule = rechargeSchedule(meters, speedMps, autonomyMinutes, chargeMinutes, battery, lowerPercent, upperPercent)
-            return MowingEstimate(meters / speedMps + schedule.sumOf { it.chargeSeconds }, schedule.size)
+            return MowingEstimate(meters / speedMps + schedule.sumOf { it.chargeSeconds }, schedule.size, meters / speedMps * 100 / (autonomyMinutes * 60))
         }
 
         /**

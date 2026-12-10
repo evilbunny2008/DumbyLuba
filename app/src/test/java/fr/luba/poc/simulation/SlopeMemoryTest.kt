@@ -1,0 +1,126 @@
+package fr.luba.poc.simulation
+
+import fr.luba.poc.map.Point
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import fr.luba.poc.map.PhoneTilt
+import kotlin.math.tan
+
+/**
+ * 2026-12-10, user: compensate better on slopes and turn uphill, more for steeper slopes; the mower kept going into
+ * the fence on the slope by the footpath. Short passes back and forth across a slope that pushes the robot sideways by
+ * a share of the distance it drives: with [SlopeMemory] each pass starts already turned uphill, instead of drifting
+ * downhill until the trim builds up again.
+ */
+class SlopeMemoryTest {
+    private val mpu = 0.00105
+    private val dpu = 0.11
+
+    /**
+     * Passes of [lengthM] along x, alternately east and west, 0.2 m apart up the slope (+y); the ground pushes the robot
+     * towards −y by [slip] of the distance driven; heading follows the command 0.4 s late. Largest downhill offset of
+     * each pass from its line.
+     */
+    private var simHeading = 0.0
+
+    /** Phone lying top-left on the robot ([MOUNT]) on ground rising towards +y by [tangent]: its accelerometer reading. */
+    private fun phone(tangent: Double) = PhoneTilt.gravity(tangent * sin(Math.toRadians(simHeading)),
+        -tangent * cos(Math.toRadians(simHeading)), MOUNT)
+
+    private fun mow(slip: Double, memory: SlopeMemory?, passes: Int = 10, lengthM: Double = 2.5, sensor: TiltSlip? = null): List<Double> = (0 until passes).map { k ->
+        val y = 0.2 * k
+        val east = k % 2 == 0
+        val a = Point(if (east) 0.0 else lengthM, y); val b = Point(if (east) lengthM else 0.0, y)
+        val follower = PathFollower(listOf(SimEdge(a, b, true)), 0, 1, 0.12).also { it.slope = memory; it.slipSensor = sensor }
+        var x = a.x; var py = a.y; var heading = if (east) 0.0 else 180.0
+        val lag = ArrayDeque(List(2) { 0.0 })
+        var worst = 0.0
+        for (step in 0 until 400) {
+            simHeading = heading
+            val c = follower.command(Point(x, py), heading, 300, 351, dpu, mpu, 80)
+            if (c.done) break
+            lag.addLast(c.angular * dpu); heading += lag.removeFirst() * 0.2
+            val v = c.linear * mpu * 0.2
+            x += v * cos(Math.toRadians(heading)); py += v * sin(Math.toRadians(heading)) - slip * v
+            worst = maxOf(worst, y - py)
+        }
+        follower.command(b, heading, 300, 351, dpu, mpu, 80)
+        worst
+    }
+
+    @Test fun `passes on a slope start turned uphill once the slope is known`() {
+        for (degrees in listOf(5.0, 12.0)) {
+            val slip = sin(Math.toRadians(degrees))
+            val without = mow(slip, null)
+            val with = mow(slip, SlopeMemory())
+            println("SLOPE ${degrees}°: without %s | with %s".format(without.joinToString { "%.2f".format(it) }, with.joinToString { "%.2f".format(it) }))
+            // First passes alike (nothing known yet); then far less downhill drift than starting from zero each pass.
+            assertEquals(without[0], with[0], 0.02)
+            val late = with.drop(4).max(); val lateWithout = without.drop(4).max()
+            assertTrue("$degrees°: $late vs $lateWithout", late < lateWithout * 0.7)
+            assertTrue("$degrees°: $late", late < 0.08)
+        }
+    }
+
+    /** Steep slope (20°): the uphill angle is no longer capped at 12°. */
+    @Test fun `a steep slope gets more than the former 12 degree cap`() {
+        val slip = sin(Math.toRadians(20.0))
+        val with = mow(slip, SlopeMemory(), passes = 12)
+        println("SLOPE 20°: ${with.joinToString { "%.2f".format(it) }}")
+        // Held at 12° it stayed 0.28 m downhill; what is left is the turn from the line to the uphill angle at each start.
+        assertTrue("${with.drop(6)}", with.drop(6).max() < 0.12)
+    }
+
+    /**
+     * The gateway phone's tilt gives the slope before any slip: the first pass already turns uphill (mount known from the
+     * flat-ground reference), and the slip per unit of slope (0.8 here, 0.5 assumed) is fitted from the passes.
+     */
+    @Test fun `the phone tilt turns the mower uphill from the first pass`() {
+        for (degrees in listOf(8.0, 15.0)) {
+            val tangent = tan(Math.toRadians(degrees))
+            val slip = 0.8 * tangent
+            val without = mow(slip, null)
+            val tilt = mow(slip, null, sensor = TiltSlip({ phone(tangent) }, MOUNT))
+            println("TILT ${degrees}°: without %s | tilt %s".format(without.joinToString { "%.2f".format(it) }, tilt.joinToString { "%.2f".format(it) }))
+            assertTrue("$degrees° first pass: ${tilt[0]} vs ${without[0]}", tilt[0] < without[0] * 0.8)
+            // Left: the turn from the line's heading to the uphill angle at the start of each pass.
+            assertTrue("$degrees° later: ${tilt.drop(3)}", tilt.drop(3).max() < without.max() * 0.6)
+        }
+    }
+
+    /** Mount unknown (automatic, never saved): the tilt is learnt from the slips of the first lines, then used. */
+    @Test fun `an unknown mount is learnt from the first passes`() {
+        val tangent = tan(Math.toRadians(12.0))
+        val slip = 0.8 * tangent
+        val without = mow(slip, null)
+        val tilt = mow(slip, null, sensor = TiltSlip({ phone(tangent) }, null))
+        println("TILT unknown mount: without %s | tilt %s".format(without.joinToString { "%.2f".format(it) }, tilt.joinToString { "%.2f".format(it) }))
+        assertTrue("${tilt.drop(6)} vs ${without.drop(6)}", tilt.drop(6).max() < without.drop(6).max() * 0.6)
+    }
+
+    private companion object { const val MOUNT = 90.0 }
+
+    @Test fun `a line learns only across its own direction and both ways agree`() {
+        val m = SlopeMemory()
+        assertNull(m.slip(Point(0.5, 0.5)))
+        // East-west line (left normal +y): slip 0.1 towards −y.
+        repeat(3) { m.observe(Point(0.5, 0.5), 0.0, 1.0, -0.1, 1.0); m.commit() }
+        val s = requireNotNull(m.slip(Point(0.5, 0.5)))
+        assertEquals(-0.1, s.y, 0.02); assertEquals(0.0, s.x, 1e-9)
+        // The same line driven west (left normal −y) measures +0.1: the same slip.
+        m.observe(Point(0.5, 0.5), 0.0, -1.0, 0.1, 1.0); m.commit()
+        assertEquals(-0.1, m.slip(Point(0.5, 0.5))!!.y, 0.02)
+        // A north-south line measures the other component, the first one kept.
+        repeat(3) { m.observe(Point(0.5, 0.5), -1.0, 0.0, -0.05, 1.0); m.commit() }
+        val both = m.slip(Point(0.5, 0.5))!!
+        assertEquals(0.05, both.x, 0.02); assertEquals(-0.1, both.y, 0.02)
+        // Nothing far away; neighbours count.
+        assertNull(m.slip(Point(5.5, 5.5)))
+        assertTrue(abs(m.slip(Point(1.5, 0.5))!!.y) > 0.05)
+    }
+}

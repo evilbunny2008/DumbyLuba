@@ -9,6 +9,16 @@ import org.junit.rules.TemporaryFolder
 class MowingHistoryTest {
     @get:Rule val folder = TemporaryFolder()
 
+    /**
+     * 2026-12-10, user: the route preview still showed "≈ 0 recharge(s)": its estimate comes from here, which dropped the
+     * charge needed. 1080 m at 0.3 m/s with 60 min of autonomy: one full battery; a calibrated time factor and autonomy
+     * scale it.
+     */
+    @Test fun previewEstimateCarriesTheChargeNeeded() {
+        assertEquals(100.0, MowingForecaster.estimate(1080.0, 0.3, 60.0, 30.0, 100.0, 20.0, 90.0, null).energyPercent!!, 1e-9)
+        assertEquals(25.0, MowingForecaster.estimate(270.0, 0.3, 60.0, 30.0, 40.0, 20.0, 90.0, null).energyPercent!!, 1e-9)
+    }
+
     private fun forecast(meters: Double = 1080.0, speed: Double = 0.3, calibration: MowingCalibration? = null) =
         MowingForecaster.forecast(meters, speed, 60.0, 30.0, 100.0, 20.0, 90.0, calibration)
 
