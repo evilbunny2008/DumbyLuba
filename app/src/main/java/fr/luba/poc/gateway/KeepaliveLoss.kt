@@ -1,5 +1,7 @@
 package fr.luba.poc.gateway
 
+import fr.luba.poc.autonomy.ReportStall
+
 /**
  * Keepalive writes of the robot link (sync, report subscription, RSSI read) during a Wi-Fi outage of the gateway held by
  * the pilot (autonomous tracking, recharge at the base): their GATT confirmation only comes back after the reconnection,
@@ -25,7 +27,7 @@ object KeepaliveLoss {
     /** Strict operation timeout: bound on the delay of a setpoint or of the STOP when this phone drives the motion. */
     const val STRICT_MS = 1500L
     /** Write confirmation awaited during a blades-OFF automatic drive through the gateway: the report hold. */
-    const val GATEWAY_HELD_MS = fr.luba.poc.autonomy.ReportStall.MAX_HOLD_MS
+    const val GATEWAY_HELD_MS = ReportStall.MAX_HOLD_MS
     /** Gateway without a mission: a Wi-Fi delay is not a link loss. */
     const val GATEWAY_IDLE_MS = 3000L
     /**

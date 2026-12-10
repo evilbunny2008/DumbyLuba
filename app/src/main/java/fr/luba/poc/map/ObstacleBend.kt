@@ -25,7 +25,7 @@ import kotlin.math.sqrt
  * turning away, an arc round the obstacle on the side the pass is on, and an arc back onto the pass line, every arc
  * tangent to the next one and sampled every [TurnOptimizer.ARC_STEP_DEGREES]. The radius round the obstacle is the
  * smallest, by centimetres from [sideRadiusM], where the chassis outline of the planner ([TrajectoryEnvelope]) keeps
- * [GAP_M] from the obstacle's margin all along the bend: the front corners swing out while the robot turns, so the side
+ * [SIDE_GAP_M] from the obstacle's margin all along the bend (drift room: 5 cm in 1.43.22 was not enough on the robot): the front corners swing out while the robot turns, so the side
  * clearance alone was not enough (first try, 2026-12-10). The whole turning reserve ([reserveM]) is kept only where the
  * robot may pivot, at the pass ends. 2026-12-10, user: a 41 cm wide mower should not keep 0.7 m from a 10 cm pole when
  * it drives past it. The side reserve of the tracking guard ([fr.luba.poc.obstacles.FollowObstacleGuard.passReachM])
@@ -37,9 +37,9 @@ object ObstacleBend {
     /** A pass that cannot be bent at this orientation: the orientation is skipped, not the whole plan. */
     class Refused(message: String) : IllegalArgumentException(message)
 
-    /** Gap kept between every point of the chassis and the obstacle's margin along a bend. */
+    /** Gap added to the turning reserve at the pass ends, where the robot may pivot. */
     const val GAP_M = 0.02
-    /** Gap between the chassis side and the obstacle's margin on a straight pass (that of the mission navigation). */
+    /** Gap planned between every point of the chassis and the obstacle's margin along a bend: drift room on curves. */
     const val SIDE_GAP_M = LocalObstacle.PASS_SIDE_GAP_M
     /** Step of the search for the bend radius. */
     private const val RADIUS_STEP_M = 0.01
@@ -60,8 +60,8 @@ object ObstacleBend {
 
     /**
      * Radius round [disc] of the bend of a pass whose line passes [lateral] m from its centre: the smallest one, from
-     * [sideRadiusM] by [RADIUS_STEP_M], whose chassis outline clears the margin by [GAP_M]; [reserveM] at most (any
-     * heading clears there).
+     * [sideRadiusM] by [RADIUS_STEP_M], whose chassis outline clears the margin by [SIDE_GAP_M]; at most the turning
+     * reserve plus [SIDE_GAP_M] (any heading clears there).
      */
     fun bendRadiusM(disc: ObstacleDisc, lateral: Double, robot: RobotEnvelope): Double {
         val exclusion = exclusionM(disc, robot)
@@ -69,7 +69,7 @@ object ObstacleBend {
         val key = Triple(robot, Math.round(exclusion * 1000), Math.round(e * 1000))
         return radii.get().getOrPut(key) {
             val envelope = localEnvelope(exclusion, robot)
-            val most = reserveM(disc, robot)
+            val most = exclusion + robot.turnClearanceM + SIDE_GAP_M
             var radius = max(sideRadiusM(disc, robot), e + RADIUS_STEP_M)
             while (radius < most) {
                 val (half, local) = localBend(radius, e, 1.0)
@@ -95,14 +95,14 @@ object ObstacleBend {
         return discs.fold(box as JtsGeometry) { free, (c, r) -> free.difference(factory.createPoint(Coordinate(c.x, c.y)).buffer(r / cos(Math.PI / 64), 16)) }
     }
 
-    /** Free ground round one obstacle centred at the origin: outside its margin plus [GAP_M]. */
+    /** Free ground round one obstacle centred at the origin: outside its margin plus [SIDE_GAP_M]. */
     private fun localEnvelope(exclusion: Double, robot: RobotEnvelope): TrajectoryEnvelope =
-        locals.get().getOrPut(robot to Math.round(exclusion * 1000)) { TrajectoryEnvelope(area(listOf(Point(0.0, 0.0) to exclusion + GAP_M), 20.0), robot) }
+        locals.get().getOrPut(robot to Math.round(exclusion * 1000)) { TrajectoryEnvelope(area(listOf(Point(0.0, 0.0) to exclusion + SIDE_GAP_M), 20.0), robot) }
 
     /** Free ground round all of [discs], for the final check of a bent pass. */
     private fun worldEnvelope(discs: List<ObstacleDisc>, robot: RobotEnvelope): TrajectoryEnvelope {
         worlds.get()?.let { (d, r, e) -> if (d == discs && r == robot) return e }
-        val envelope = TrajectoryEnvelope(area(discs.map { Point(it.x, it.y) to exclusionM(it, robot) + GAP_M }, 600.0), robot)
+        val envelope = TrajectoryEnvelope(area(discs.map { Point(it.x, it.y) to exclusionM(it, robot) + SIDE_GAP_M }, 600.0), robot)
         worlds.set(Triple(discs, robot, envelope))
         return envelope
     }
@@ -139,7 +139,7 @@ object ObstacleBend {
     /**
      * Pass [a] → [b] bent round each of [discs] its line comes within [sideRadiusM] of; `listOf(a, b)` when none. Null
      * when a bend does not fit: too close to a pass end ([MIN_LEAD_M]), overlapping another bend, or the chassis
-     * reaching the margin of a disc ([GAP_M]). The pass ends, where the robot may pivot, keep each disc's [reserveM].
+     * coming within [SIDE_GAP_M] of the margin of a disc. The pass ends, where the robot may pivot, keep each disc's [reserveM].
      */
     fun bend(a: Point, b: Point, discs: List<ObstacleDisc>, robot: RobotEnvelope): List<Point>? {
         val length = a.distance(b)

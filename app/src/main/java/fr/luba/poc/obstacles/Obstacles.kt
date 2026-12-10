@@ -6,6 +6,7 @@ import fr.luba.poc.map.Point
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import kotlin.math.max
 
 /** Kind of local point obstacle chosen by the user. */
 enum class ObstacleKind(private val labelEn: String, private val labelFr: String) {
@@ -109,11 +110,17 @@ data class LocalObstacle(
          * passed 2 cm from its side and the tracking guard stopped the mowing four times in two minutes.
          */
         const val MIN_PLANNING_MARGIN_M = 0.12
-        /** Gap between the chassis side and the planning margin when the robot drives past (mission links, bent passes). */
-        const val PASS_SIDE_GAP_M = 0.05
+        /**
+         * Gap planned between the chassis and the planning margin when a pass bends round an obstacle
+         * ([fr.luba.poc.map.ObstacleBend]): room for the robot's drift off its line on curves. 2026-12-10, 1.43.22 bends
+         * planned 5 cm from a pole's margin: the robot drifted 17 cm towards the pole on the bend, its outline entered the
+         * margin and the gateway stopped the mowing ("Robot envelope outside the safe corridor"); curves of the same run
+         * drifted up to 15 cm, U-turns 26 cm.
+         */
+        const val PASS_SIDE_GAP_M = 0.20
 
         /** Margin the route planning keeps for a saved [marginM]. */
-        fun planningMarginM(marginM: Double): Double = kotlin.math.max(marginM, MIN_PLANNING_MARGIN_M)
+        fun planningMarginM(marginM: Double): Double = max(marginM, MIN_PLANNING_MARGIN_M)
 
         /** Distance between the robot centre and the obstacle centre when the robot drives past it. */
         fun passCentreM(radiusM: Double, marginM: Double, robot: RobotEnvelope): Double =

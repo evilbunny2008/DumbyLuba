@@ -42,7 +42,7 @@ internal fun MapRouteCanvas(
     /** Zone being painted during the zone choice ([ZonePaintState]), null otherwise. */
     paint: ZonePaintState? = null,
     /** "Part of the route" of the next mowing ([RangePreview]), null for the whole route. */
-    range: fr.luba.poc.simulation.MowRange? = null,
+    range: MowRange? = null,
 ) {
     val colors = MammotionColors
 Canvas(

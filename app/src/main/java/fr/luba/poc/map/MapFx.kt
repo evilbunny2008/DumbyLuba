@@ -41,6 +41,8 @@ import fr.luba.poc.ui.theme.MammotionColors
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.cos
+import kotlin.math.sin
 
 /*
  * Visual dressing of the maps: flat pale-green zones with a green outline and ocher no-go zones (since 0.64.0), dotted
@@ -228,7 +230,7 @@ fun DrawScope.drawMowPath(points: List<Point>, path: (List<Point>, Boolean) -> P
     }
     // Start: dot; end: bar across the line.
     val s = points.first()
-    drawPath(path((0 until 12).map { i -> val r = Math.toRadians(i * 30.0); Point(s.x + 0.08 * kotlin.math.cos(r), s.y + 0.08 * kotlin.math.sin(r)) }, true), colors.GreenDeep)
+    drawPath(path((0 until 12).map { i -> val r = Math.toRadians(i * 30.0); Point(s.x + 0.08 * cos(r), s.y + 0.08 * sin(r)) }, true), colors.GreenDeep)
     val e = points.last(); val p = points[points.size - 2]
     val len = e.distance(p).coerceAtLeast(1e-6)
     val nx = -(e.y - p.y) / len * 0.12; val ny = (e.x - p.x) / len * 0.12

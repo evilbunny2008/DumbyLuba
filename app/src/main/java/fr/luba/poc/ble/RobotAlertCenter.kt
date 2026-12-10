@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION")
 package fr.luba.poc.ble
 
+import fr.luba.poc.autonomy.WheelStall
 import android.annotation.SuppressLint
 import android.bluetooth.*
 import android.bluetooth.le.*
@@ -241,6 +242,16 @@ internal class RobotAlertCenter(private val host: RobotBle) {
                 if (since > 0L && RobotErrorAge.predatesMotion(error, since)) {
                     event("robot_error_stale", tr("Robot error ${info.summary} dated before this move: not stopped", "Erreur robot ${info.summary} antérieure à ce déplacement : pas d'arrêt"),
                         mapOf("code" to error.code, "robotErrorTime" to error.timestamp, "motionStartedAt" to since))
+                    return false
+                }
+                // Wheel pushing against something during a gateway tracking ([WheelStall]): handed to the tracking, which backs
+                // off and restarts gently; if it has not taken it over within [WheelStall.TAKEOVER_MS], stopped as before.
+                if (WheelStall.stall(error.code) && state.value.robotRoute.running && host.routes.wheelStall(WheelStall.reason(info.summary))) {
+                    event("robot_error_wheel_stall", tr("Wheel stalled (${info.summary}): back-off and gentle restart", "Roue bloquée (${info.summary}) : recul et redémarrage doux"),
+                        mapOf("code" to error.code))
+                    host.handler.postDelayed({
+                        if (host.routes.wheelStallPending()) host.requestStop(false, tr("Robot error ${info.summary}", "Erreur robot ${info.summary}"))
+                    }, WheelStall.TAKEOVER_MS)
                     return false
                 }
                 val active = motionActive()

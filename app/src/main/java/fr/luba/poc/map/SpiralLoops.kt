@@ -42,7 +42,7 @@ internal object SpiralLoops {
                 val outer = polygons[current] ?: break
                 // The next ring inwards: the largest unused ring inside this one.
                 val next = oriented.indices.filter { !used[it] && polygons[it]?.let { p -> outer.covers(p) } == true }
-                    .maxByOrNull { polygons[it]!!.area } ?: break
+                    .maxByOrNull { polygons[it]?.area ?: Double.NEGATIVE_INFINITY } ?: break
                 val easing = drift(lap, oriented[next], drift) ?: break
                 val entered = restart(oriented[next], easing.last())
                 val check = listOf(lap[lap.size - 2]) + easing + entered.drop(1).take(3)

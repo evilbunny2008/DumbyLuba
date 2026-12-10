@@ -19,6 +19,8 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.TimeUnit
+import fr.luba.poc.map.Point
+import fr.luba.poc.vision.PathAhead
 
 /**
  * Explicit refusal from the gateway (wrong code, busy, version): it is reachable, it answered. [wire] is the refusal as
@@ -112,7 +114,7 @@ class GatewayLink private constructor(private val host: String, private val port
     @Volatile var visionDiscs: List<KnownDiscs.Disc> = emptyList()
         set(value) { if (field != value) { field = value; if (visionArmed) pushVision() } }
     /** Outline of the zone being recorded ([fr.luba.poc.vision.PathAhead.outline]), sent after the geometry; re-sent on change while armed. */
-    @Volatile var visionOutline: List<fr.luba.poc.map.Point> = emptyList()
+    @Volatile var visionOutline: List<Point> = emptyList()
         set(value) { if (field != value) { field = value; if (visionArmed) pushVision() } }
     /** Zone being recorded through plants ([fr.luba.poc.vision.PathAhead.throughPlants]); re-sent on change while armed. */
     @Volatile var visionThroughPlants: Boolean = false
@@ -121,9 +123,9 @@ class GatewayLink private constructor(private val host: String, private val port
     @Volatile var visionSeekWeeds: Boolean = false
         set(value) { if (field != value) { field = value; if (visionArmed) pushVision() } }
     /** Route ahead of a drive the pilot tracks ([fr.luba.poc.vision.PathAhead.pilotRoute]); at most every [GatewayChannel.ROUTE_PUSH_MS]. */
-    @Volatile private var routeAhead: List<fr.luba.poc.map.Point> = emptyList()
+    @Volatile private var routeAhead: List<Point> = emptyList()
     private var routePushedAt = 0L
-    fun visionRoute(route: List<fr.luba.poc.map.Point>) {
+    fun visionRoute(route: List<Point>) {
         if (route == routeAhead) return
         val now = Clock.now()
         if (route.isNotEmpty() && routeAhead.isNotEmpty() && now - routePushedAt < GatewayChannel.ROUTE_PUSH_MS) return
@@ -140,7 +142,7 @@ class GatewayLink private constructor(private val host: String, private val port
             // Camera geometry after a '#' ([CameraGeometry]): the gateway places what it sees with the pilot's calibration.
             // Then the route ahead and the outline being recorded ([fr.luba.poc.vision.PathAhead], 1.34.27 on).
             byteArrayOf(if (visionArmed) 1 else 0) + (KnownDiscs.encode(visionDiscs) + "#" + CameraGeometry.current.encode() + "#" +
-                fr.luba.poc.vision.PathAhead.encode(routeAhead) + "#" + fr.luba.poc.vision.PathAhead.encode(visionOutline) +
+                PathAhead.encode(routeAhead) + "#" + PathAhead.encode(visionOutline) +
                 "#" + (if (visionThroughPlants) "P" else "") + "#" + (if (visionSeekWeeds) "W" else "")).toByteArray(Charsets.UTF_8)))
     }
 

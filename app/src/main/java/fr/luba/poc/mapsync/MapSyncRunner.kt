@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import fr.luba.poc.diagnostics.LiftGuard
 
 /**
  * What the sync needs from the robot link ([fr.luba.poc.ble.RobotBle] in the app, a fake in the tests). Every
@@ -907,7 +908,7 @@ private val LIFTED = listOf("Lift reported by the robot", "Soulèvement signalé
  */
 private fun lifted(reason: String): Boolean = LIFTED.any { it in reason } ||
     (("error" in reason.lowercase() || "erreur" in reason.lowercase()) &&
-        fr.luba.poc.diagnostics.LiftGuard.LIFT_CODES.any { code -> Regex("(?<![0-9])-?$code(?![0-9])").containsMatchIn(reason) })
+        LiftGuard.LIFT_CODES.any { code -> Regex("(?<![0-9])-?$code(?![0-9])").containsMatchIn(reason) })
 /** Reads of the robot map before giving up, and the wait between them. */
 private const val MAP_READ_TRIES = 3
 private const val MAP_READ_WAIT_MS = 10_000L

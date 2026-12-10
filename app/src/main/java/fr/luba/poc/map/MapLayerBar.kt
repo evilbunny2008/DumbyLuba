@@ -129,8 +129,8 @@ private fun ExtraChip(layer: MapExtraLayer, active: Boolean, onClick: () -> Unit
     val colors = MammotionColors
     val accent = when (layer) {
         MapExtraLayer.ENCOUNTERS -> MapExtraLayers.kindColor(DifficultyKind.CONTACT)
-        MapExtraLayer.COVERAGE -> androidx.compose.ui.graphics.Color(0xFF2E7D32)
-        MapExtraLayer.DIFFICULTIES -> androidx.compose.ui.graphics.Color(0xFFF59E0B)
+        MapExtraLayer.COVERAGE -> Color(0xFF2E7D32)
+        MapExtraLayer.DIFFICULTIES -> Color(0xFFF59E0B)
     }
     Surface(onClick = onClick, shape = CircleShape, color = if (active) accent.copy(alpha = 0.16f) else Color.Transparent,
         contentColor = if (active) colors.TextPrimary else colors.TextSecondary,

@@ -53,8 +53,10 @@ internal class DockExitRunner(private val host: RobotBle) {
         // heading it publishes there, and this exit (completed or stopped) teaches the next one.
         val store = map?.let { runCatching { BaseStore(host.getApplication(), it) }.getOrNull() }
         val memory = store?.let { runCatching { it.readExit() }.getOrNull() }?.takeIf { it.appliesTo(base, null) }
-        val docked = state.value.telemetry.takeIf { it.chargeState != null && it.chargeState != 0 && it.x != null && it.y != null && it.heading?.isFinite() == true }
-            ?.let { Point(it.x!!, it.y!!) to it.heading!! }?.takeIf { (p, _) -> p.distance(base) <= BaseDeparture.CHARGING_BASE_M }
+        val docked = state.value.telemetry.let { t ->
+            val x = t.x; val y = t.y; val heading = t.heading
+            if (t.chargeState != null && t.chargeState != 0 && x != null && y != null && heading != null && heading.isFinite()) Point(x, y) to heading else null
+        }?.takeIf { (p, _) -> p.distance(base) <= BaseDeparture.CHARGING_BASE_M }
         var failed = false
         try {
             return exitDock(base, approach, routes, heightMm, returnPercent, obstacles, live, onPosition, onGateway, stopLabel, navProgress, memory?.restHeading)

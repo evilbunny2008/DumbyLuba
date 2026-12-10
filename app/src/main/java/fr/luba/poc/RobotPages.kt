@@ -57,6 +57,7 @@ import fr.luba.poc.ui.components.PushedPage
 import fr.luba.poc.ui.theme.ThemeMode
 import fr.luba.poc.update.UpdateCheck
 import fr.luba.poc.update.UpdateState
+import fr.luba.poc.manual.CorrectionDrivePanel
 
 /** Settings and update state shown on the Me tab. */
 internal class MeTabSettings(
@@ -192,7 +193,7 @@ private fun DevicePages(
             onSurveyOpened = { nav.openSurvey = false },
             state = panels,
             onSaveCorrections = robot::saveMapCorrections,
-            correctionDrive = { fr.luba.poc.manual.CorrectionDrivePanel(robot, panels) },
+            correctionDrive = { CorrectionDrivePanel(robot, panels) },
             onFetchMap = { nav.useCloudMap = false; robot.fetchMap() },
             onOpenRobot = { nav.openService("Robot") },
             onOpenAccount = { nav.openAccount() },

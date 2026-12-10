@@ -21,6 +21,7 @@ import fr.luba.poc.i18n.tr
 import java.io.FileNotFoundException
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
+import android.graphics.Color
 
 /** Largest base64 payload accepted from the page for an obstacle photo (about 3 MB of JPEG). */
 private const val MAX_SNAPSHOT_BASE64 = 4 * 1024 * 1024
@@ -113,7 +114,7 @@ object CameraController {
         // Chromium then sets the CSS viewport height to 0, the video (height 100 %) is decoded but invisible
         // (black screen with "Camera live", observed on 2026-10-13).
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        setBackgroundColor(android.graphics.Color.BLACK)
+        setBackgroundColor(Color.BLACK)
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.mediaPlaybackRequiresUserGesture = false

@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION")
 package fr.luba.poc.ble
 
+import fr.luba.poc.autonomy.WheelStall
 import android.annotation.SuppressLint
 import android.bluetooth.*
 import android.bluetooth.le.*
@@ -49,6 +50,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import fr.luba.poc.maintenance.CasterDrift
+import fr.luba.poc.vision.WeedScan
 
 /**
  * Route missions (mowing, surveys, station trips): preparation, tracking from the phone or by the gateway, recharge and resume, checkpoints and gateway update resume.
@@ -59,7 +62,7 @@ import kotlinx.coroutines.withContext
 @SuppressLint("MissingPermission")
 internal class RouteOrchestrator(private val host: RobotBle) {
     /** Robot turning against its steering during local tracking ([fr.luba.poc.maintenance.CasterDrift]). */
-    private val casterDrift = fr.luba.poc.maintenance.CasterDrift.Detector()
+    private val casterDrift = CasterDrift.Detector()
     // Host members used here (forwarders keep the moved code unchanged).
     private fun update(block: (RobotUi) -> RobotUi) = host.update(block)
     private fun event(kind: String, text: String, fields: Map<String, Any?> = emptyMap()) = host.event(kind, text, fields)
@@ -199,10 +202,10 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             override fun gatewayEvent(kind: String, text: String, fields: Map<String, Any?>) {
                 host.event("gateway_leg_$kind", text, fields)
                 if (kind == GatewayDetachment.EVENT) handler.post { alerts.gatewayDetached(text, fields) }
-                if (kind == fr.luba.poc.maintenance.CasterDrift.EVENT) {
-                    val side = fr.luba.poc.maintenance.CasterDrift.Side.entries.firstOrNull { it.name == fields["side"] }
+                if (kind == CasterDrift.EVENT) {
+                    val side = CasterDrift.Side.entries.firstOrNull { it.name == fields["side"] }
                     val against = (fields["againstDeg"] as? Number)?.toDouble()
-                    if (side != null && against != null) host.casterDrift(fr.luba.poc.maintenance.CasterDrift.Episode(Clock.now(), side, against,
+                    if (side != null && against != null) host.casterDrift(CasterDrift.Episode(Clock.now(), side, against,
                         (fields["durationMs"] as? Number)?.toLong() ?: 0L, (fields["angular"] as? Number)?.toInt() ?: 0), "gateway", logged = true)
                 }
                 // Slide measured by the gateway during a pivot: same learning as with local tracking.
@@ -220,6 +223,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         var leg: RemoteLegs.Leg? = null
         var delivered = false
         var windowAbort = false
+        var stallAbort: String? = null
         val result = try {
             val drainUntil = SystemClock.elapsedRealtime() + 4000
             while ((queue.any { it is RobotBle.Operation.Write } || current is RobotBle.Operation.Write) && SystemClock.elapsedRealtime() < drainUntil) delay(50.milliseconds)
@@ -238,7 +242,19 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             event("gateway_leg_start", tr("Tracking handed to the gateway", "Suivi confié à la passerelle"), mapOf("leg" to spec.legId, "from" to spec.from, "edges" to path.size, "shown" to shown,
                 "cutting" to spec.cutting, "sampling" to spec.sampling, "obstacles" to spec.obstacles.size))
             var sentObstacles = spec.obstacles
+            wheelStallReason = null
+            legWaiting = true
             while (!started.result.isCompleted) {
+                // Wheel stalled against something ([WheelStall]): the tracking is stopped, then recovered like a refused turn.
+                wheelStallReason?.let { reason ->
+                    wheelStallReason = null
+                    if (stallAbort == null) {
+                        stallAbort = reason
+                        started.abort()
+                        event("gateway_leg_wheel_stall", tr("Wheel stalled: tracking stop requested, back-off and gentle restart follow",
+                            "Roue bloquée : arrêt du suivi demandé, recul et redémarrage doux à suivre"), mapOf("leg" to spec.legId, "reason" to reason))
+                    }
+                }
                 // End of the working hours during a mowing handed to the gateway: stop requested, the outcome returns the edge reached.
                 if (workWindowEnding && spec.watchBattery && !windowAbort) {
                     windowAbort = true
@@ -267,6 +283,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 }
                 delay(150.milliseconds)
             }
+            legWaiting = false
             try { started.result.await().also { delivered = true } }
             catch (lost: RemoteLegs.LostLeg) {
                 // Edge reached: last reported progress (current edge, numbered from 1), otherwise the starting one.
@@ -275,6 +292,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 throw RouteLegLost(reached, lost.message ?: tr("Tracking lost by the gateway", "Suivi perdu par la passerelle"))
             }
         } finally {
+            legWaiting = false
             val mine = leg
             if (mine == null) remoteLegActive = false   // tracking never handed over
             // Only the still-current tracking touches the hold: a tracking run cancelled then replaced must not release the new one's hold.
@@ -327,6 +345,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 error(result.text)
             }
             LegOutcome.ABORTED -> {
+                // Stopped for a wheel stall ([WheelStall]): back-off and gentle restart, a second one at the same spot stops.
+                stallAbort?.let { mergeTrail(); throw RouteTurnRefused(result.index, it) }
                 // Stopped by the gateway camera ([CameraStop]): its stop event comes just before this outcome.
                 val note = takeVisionNote() ?: run { delay(500.milliseconds); takeVisionNote() }
                 if (note != null) {
@@ -2390,6 +2410,23 @@ internal class RouteOrchestrator(private val host: RobotBle) {
 
     /** Start of the current route (Unix ms): robot-dated lifts earlier than this are stale ([LiftResume.stale]). */
     @Volatile internal var routeStartedAt = 0L
+    /** A gateway tracking is being waited for: a wheel stall can be handed to it ([wheelStall]). */
+    @Volatile private var legWaiting = false
+    /** Wheel stall reported by the robot during the gateway tracking, not yet taken over ([WheelStall]). */
+    @Volatile private var wheelStallReason: String? = null
+
+    /**
+     * Wheel stall ([WheelStall]) during a gateway tracking: the tracking is stopped and recovered like a refused turn.
+     * False when no tracking is waited for (the caller stops the route as before).
+     */
+    internal fun wheelStall(reason: String): Boolean {
+        if (!legWaiting) return false
+        wheelStallReason = reason
+        return true
+    }
+
+    /** The stall handed to [wheelStall] has not been taken over by the tracking yet. */
+    internal fun wheelStallPending(): Boolean = wheelStallReason != null
     private var liftResumeJob: Job? = null
     /** Spots of the lifts resumed automatically, for the mowing [liftResumeMission] ([LiftResume.decide]). */
     private val liftResumeSpots = mutableListOf<LiftResume.Spot>()
@@ -2535,7 +2572,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     /** Weeds reported by the gateway's camera ([fr.luba.poc.gateway.GatewayProtocol.WEEDS_EVENT]). */
     internal fun weedsSeen(wire: String) {
         if (!state.value.robotRoute.running) return
-        weeds?.add(fr.luba.poc.vision.WeedScan.decode(wire))
+        weeds?.add(WeedScan.decode(wire))
     }
 
     /** Next visit round from where the robot stands: the finished round's route is stopped, then [next] is started. */

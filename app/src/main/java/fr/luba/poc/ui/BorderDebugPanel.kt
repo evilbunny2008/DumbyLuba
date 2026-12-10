@@ -37,6 +37,7 @@ import fr.luba.poc.ui.components.*
 import fr.luba.poc.ui.theme.MammotionColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.Color
 
 /** Measurement during the loop: deviation from the recorded outline and from the planned route, in metres. */
 private data class BorderSample(val toBorderM: Double, val toPlannedM: Double)
@@ -212,7 +213,7 @@ private fun BorderDebugMap(state: RobotUi, choices: List<BorderChoice>, validati
 private fun BorderLegend() {
     val colors = MammotionColors
     @Composable
-    fun item(color: androidx.compose.ui.graphics.Color, label: String) = Row(verticalAlignment = Alignment.CenterVertically,
+    fun item(color: Color, label: String) = Row(verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.size(width = 16.dp, height = 4.dp).clip(MaterialTheme.shapes.extraSmall).background(color))
         Text(label, style = MaterialTheme.typography.bodySmall, color = colors.TextSecondary)

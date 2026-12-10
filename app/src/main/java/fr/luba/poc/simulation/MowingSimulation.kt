@@ -6,6 +6,7 @@ import fr.luba.poc.map.*
 import fr.luba.poc.planning.RoutePlanning
 import java.util.UUID
 import kotlin.math.*
+import java.util.Locale
 
 /** [cutting]: planned mowing pass; [bladesOn]: blades running on the edge (passes, and links internal to a zone, see
  * [BladeContinuity]). [heightMm]: cutting height of the successive pass the edge belongs to
@@ -133,7 +134,7 @@ class MowingSimulation private constructor(val routes: TrajectoryPlanner, val ba
             val approach=candidates.firstNotNullOfOrNull { heading ->
                 val rad=Math.toRadians(heading)
                 val p=Point(base.x-cos(rad)*config.baseApproachMeters,base.y-sin(rad)*config.baseApproachMeters)
-                val at=String.format(java.util.Locale.ROOT,"%.0f° (%.2f; %.2f)",heading,p.x,p.y)
+                val at=String.format(Locale.ROOT,"%.0f° (%.2f; %.2f)",heading,p.x,p.y)
                 if(!routes.maneuverSafe(base,p)) { refused+="$at: reversing out of the base unsafe"; null }
                 else if(!routes.safe(p,p)) { refused+="$at: point off the safe surface"; null }
                 else try { routes.between(p,edges.first().a,(heading+180)%360,edgeHeading(edges.first())); heading to p }

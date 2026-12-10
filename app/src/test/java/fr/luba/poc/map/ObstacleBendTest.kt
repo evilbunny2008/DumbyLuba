@@ -29,7 +29,7 @@ class ObstacleBendTest {
     private fun clears(path: List<Point>, disc: ObstacleDisc = pole()): Boolean {
         val free = org.locationtech.jts.geom.GeometryFactory().let { f ->
             f.toGeometry(org.locationtech.jts.geom.Envelope(disc.x - 20, disc.x + 20, disc.y - 20, disc.y + 20))
-                .difference(f.createPoint(org.locationtech.jts.geom.Coordinate(disc.x, disc.y)).buffer(ObstacleBend.exclusionM(disc, yuka) + ObstacleBend.GAP_M - 1e-3, 32))
+                .difference(f.createPoint(org.locationtech.jts.geom.Coordinate(disc.x, disc.y)).buffer(ObstacleBend.exclusionM(disc, yuka) + ObstacleBend.SIDE_GAP_M - 1e-3, 32))
         }
         return TrajectoryEnvelope(free, yuka).pathCollision(path) == null
     }
@@ -40,7 +40,9 @@ class ObstacleBendTest {
         assertEquals("side clearance", 0.22 + yuka.halfWidthM + ObstacleBend.SIDE_GAP_M, ObstacleBend.sideRadiusM(disc, yuka), 1e-9)
         for (lateral in listOf(0.0, 0.1, -0.3)) {
             val radius = ObstacleBend.bendRadiusM(disc, lateral, yuka)
-            assertTrue("well inside the turning reserve at lateral $lateral: $radius", radius < ObstacleBend.reserveM(disc, yuka) - 0.1)
+            // 2026-12-10: 5 cm of drift room was not enough on the robot (17 cm drift on the bend): 20 cm now.
+            assertTrue("inside the turning reserve plus the drift room at lateral $lateral: $radius",
+                radius < 0.22 + yuka.turnClearanceM + ObstacleBend.SIDE_GAP_M - 0.05)
             assertTrue("one step tighter would not clear", radius >= ObstacleBend.sideRadiusM(disc, yuka) - 1e-9)
             val a = Point(-3.0, lateral); val b = Point(3.0, lateral)
             val path = requireNotNull(ObstacleBend.bend(a, b, listOf(disc), yuka)) { "lateral $lateral" }

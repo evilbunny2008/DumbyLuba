@@ -186,7 +186,8 @@ object RobotRoute {
             // A centre closer to the edge than half a chassis fails the centre check whatever the move: the chassis
             // sweeps of the turn and of the translation decide alone.
             if (spins && !physical.safe(start,p)) continue
-            if (!spins && physical.motionCollision(RobotPose(start,heading!!),RobotPose(start,direction)) != null) continue
+            // Without pivots the heading is known (returned above otherwise).
+            if (!spins && heading != null && physical.motionCollision(RobotPose(start,heading),RobotPose(start,direction)) != null) continue
             if (physical.motionCollision(RobotPose(start,direction),RobotPose(p,direction)) != null) continue
             return p
         }

@@ -36,6 +36,7 @@ import fr.luba.poc.i18n.tr
 import fr.luba.poc.obstacles.LocalObstacle
 import fr.luba.poc.ui.theme.MammotionColors
 import java.util.IdentityHashMap
+import androidx.compose.ui.unit.IntSize
 
 /** Brush input: one finger paints (map coordinates, in meters), two fingers move the view. */
 class MapPaintInput(val begin: (Point) -> Unit, val extend: (Point) -> Unit, val finish: (committed: Boolean) -> Unit)
@@ -112,7 +113,7 @@ fun MapLive(
     val currentFrame by rememberUpdatedState(fitPoints)
     val geometry = remember { LiveGeometry() }
     val tapped by rememberUpdatedState(onTap)
-    var viewSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    var viewSize by remember { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(focusKey, focus != null, viewSize) {
         val target = focus ?: return@LaunchedEffect
         val frame = currentFrame

@@ -20,6 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import fr.luba.poc.Clock
 
 /**
  * Manual driving with the joystick: gestures, latches ignored on request, contact handling and stop.
@@ -145,7 +146,7 @@ internal class ManualDrive(private val host: RobotBle) {
         if (on == state.value.manualMowing) return
         if (!on) { stopMowSession(tr("Mow while driving unticked", "Tondre en pilotant décoché")); return }
         // The tick counts as an input: the 30 s without input with the blades on start from here.
-        fr.luba.poc.manual.SupervisionLease.shared.renew()
+        SupervisionLease.shared.renew()
         update { it.copy(manualMowing = true) }
         event("manual_mowing", tr("Mow while driving: on", "Tondre en pilotant : activé"))
         try {
@@ -162,7 +163,7 @@ internal class ManualDrive(private val host: RobotBle) {
     private fun mowGuard(t: Telemetry, now: Long) {
         val robotName = state.value.selected?.name
         check(ModelSupport.motionValidated(robotName)) { tr("Mowing while driving needs a validated model", "Tondre en pilotant demande un modèle validé") }
-        check(fr.luba.poc.manual.SupervisionLease.shared.active) { tr("Tick \"I am supervising the robot\" first (it lapses after 5 minutes without input)",
+        check(SupervisionLease.shared.active) { tr("Tick \"I am supervising the robot\" first (it lapses after 5 minutes without input)",
             "Cochez d'abord « Je supervise le robot » (expire après 5 minutes sans action)") }
         check(state.value.ready && !closing && log.healthy) { tr("Link unavailable", "Liaison indisponible") }
         check(!state.value.taskStopPending && !state.value.robotRoute.running && !state.value.mowing.active && !state.value.navTest.running &&
@@ -187,8 +188,8 @@ internal class ManualDrive(private val host: RobotBle) {
                 val now = SystemClock.elapsedRealtime(); val t = state.value.telemetry
                 mowGuard(t, now)
                 // Blades turning: the supervision lasts 30 s after the last input instead of 5 minutes.
-                val lease = fr.luba.poc.manual.SupervisionLease.shared
-                if ((lease.idleMs() ?: 0L) > fr.luba.poc.manual.SupervisionLease.BLADES_DURATION_MS) {
+                val lease = SupervisionLease.shared
+                if ((lease.idleMs() ?: 0L) > SupervisionLease.BLADES_DURATION_MS) {
                     lease.set(false)
                     error(tr("no joystick input for 30 s with the blades on, supervision unticked", "aucune action joystick pendant 30 s lames en marche, supervision décochée"))
                 }
@@ -263,7 +264,7 @@ internal class ManualDrive(private val host: RobotBle) {
                 update { it.copy(manualActive = true, manualStatus = if (trial) tr("Model trial: low-speed control — release to stop", "Essai du modèle : pilotage lent — relâchez pour arrêter")
                     else if (mowing) tr("Mowing while driving — release to stop the robot; untick \"Mow while driving\" to stop the blades", "Tonte en pilotant — relâchez pour arrêter le robot ; décochez « Tondre en pilotant » pour arrêter les lames")
                     else tr("Control active — release to stop", "Pilotage actif — relâchez pour arrêter")) }
-                startedAt = fr.luba.poc.Clock.now()
+                startedAt = Clock.now()
                 event("manual_start", tr("Joystick control, blades OFF", "Pilotage joystick, lames OFF"), if (trial) mapOf("modelTrial" to true, "robotName" to robotName,
                     "maxLinear" to ModelTrial.MAX_LINEAR, "maxAngular" to ModelTrial.MAX_ANGULAR) else emptyMap())
                 manualJob = host.viewModelScope.launch {

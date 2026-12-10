@@ -27,6 +27,7 @@ import fr.luba.poc.ui.theme.MammotionColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import kotlin.math.roundToInt
+import fr.luba.poc.protocol.Telemetry
 
 /** Front casters: drifts against the steering counted by [CasterDrift], and the cleaning noted here. */
 @Composable
@@ -118,7 +119,7 @@ internal fun MaintenancePage(state: RobotUi, back: () -> Unit, modifier: Modifie
  * networks once asked, and a button that makes it rejoin them without a reboot.
  */
 @Composable
-private fun WifiGroup(ready: Boolean, t: fr.luba.poc.protocol.Telemetry, onReconnect: () -> String?) {
+private fun WifiGroup(ready: Boolean, t: Telemetry, onReconnect: () -> String?) {
     var note by remember { mutableStateOf<Pair<String, NoteTone>?>(null) }
     SettingsGroup(title = tr("Robot Wi-Fi", "Wi-Fi du robot")) {
         val status = when (t.wifiConnected) {

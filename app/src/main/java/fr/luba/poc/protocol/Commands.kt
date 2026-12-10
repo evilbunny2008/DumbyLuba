@@ -12,6 +12,7 @@ import fr.luba.poc.proto.MctrlDriverProto.*
 import fr.luba.poc.proto.MctrlNavProto.*
 import fr.luba.poc.proto.MctrlSysProto.*
 import fr.luba.poc.ui.RobotModel
+import fr.luba.poc.proto.DevNetProto
 
 /**
  * Supervised joystick commands, cutting tests and native firmware missions.
@@ -138,14 +139,14 @@ class Commands(private val userAccount: Int = 0, val navReceiver: MsgDevice = Ms
      */
     fun reconnectWifi(now: Long = Clock.commandNow()): ByteArray =
         envelope(MsgCmdType.MSG_CMD_TYPE_ESP, MsgDevice.DEV_COMM_ESP, now)
-            .setNet(DevNet.newBuilder().setTodevConfType(fr.luba.poc.proto.DevNetProto.WifiConfType.ReconnectWifi))
+            .setNet(DevNet.newBuilder().setTodevConfType(DevNetProto.WifiConfType.ReconnectWifi))
             .build().toByteArray()
 
     /** Saved Wi-Fi networks of the robot (`todev_WifiListUpload`), reply `toapp_ListUpload` / `toapp_allListUpload`. Read only. */
     fun savedWifiList(now: Long = Clock.commandNow()): ByteArray =
         envelope(MsgCmdType.MSG_CMD_TYPE_ESP, MsgDevice.DEV_COMM_ESP, now)
-            .setNet(DevNet.newBuilder().setTodevWifiListUpload(fr.luba.poc.proto.DevNetProto.DrvWifiList.newBuilder()
-                .setNvsWifiUpload(1).setVersion(fr.luba.poc.proto.DevNetProto.WifilistVersion.VERSION_1)))
+            .setNet(DevNet.newBuilder().setTodevWifiListUpload(DevNetProto.DrvWifiList.newBuilder()
+                .setNvsWifiUpload(1).setVersion(DevNetProto.WifilistVersion.VERSION_1)))
             .build().toByteArray()
 
     /** Cutter mode query (upstream `get_cutter_mode`); reply expected in

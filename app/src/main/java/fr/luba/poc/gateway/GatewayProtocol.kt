@@ -12,6 +12,8 @@ import java.nio.ByteBuffer
 import java.security.MessageDigest
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
+import java.util.Locale
+import kotlin.math.abs
 
 /**
  * Wi-Fi tunnel between the pilot phone and the gateway phone mounted on the robot.
@@ -242,7 +244,7 @@ data class GatewayHealth(val batteryPercent: Int = -1, val charging: Boolean = f
     val currentMa: Int = CURRENT_UNKNOWN) {
     /** Current shown beside the battery level: "+1.23A" charging, "-0.35A" draining; null if unknown. */
     fun currentText(): String? = currentMa.takeIf { it != CURRENT_UNKNOWN }?.let {
-        (if (it >= 0) "+" else "-") + String.format(java.util.Locale.ROOT, "%.2fA", kotlin.math.abs(it) / 1000.0)
+        (if (it >= 0) "+" else "-") + String.format(Locale.ROOT, "%.2fA", abs(it) / 1000.0)
     }
 
     fun encode(): ByteArray = GatewayProtocol.ints(batteryPercent, if (charging) 1 else 0, batteryTempDeciC, wifiRssiDbm, wifiMbps,
@@ -302,11 +304,11 @@ data class GatewayHealth(val batteryPercent: Int = -1, val charging: Boolean = f
          */
         fun currentMa(raw: Int, plugged: Boolean, percent: Int): Int {
             if (raw == 0 || raw == Int.MIN_VALUE || raw == Int.MAX_VALUE) return CURRENT_UNKNOWN
-            val ma = if (kotlin.math.abs(raw) >= 20_000) raw / 1000 else raw
+            val ma = if (abs(raw) >= 20_000) raw / 1000 else raw
             // Plugged in and not full: the current goes in; unplugged: it comes out.
             return when {
-                plugged && percent in 0..99 -> kotlin.math.abs(ma)
-                !plugged -> -kotlin.math.abs(ma)
+                plugged && percent in 0..99 -> abs(ma)
+                !plugged -> -abs(ma)
                 else -> ma
             }
         }

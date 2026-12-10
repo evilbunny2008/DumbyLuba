@@ -63,6 +63,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import fr.luba.poc.ui.RobotModel
 
 /**
  * Full-screen map: touch gestures (zoom, rotation, panning), zone selection and local route preparation, simulation
@@ -589,7 +590,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
                 form.cutWidth, extraLayers, layers.showSignalHeat && signals.surveyMatches, signals.signalView, accesses, actions.draftAccess,
                 showingRobotRoute, simWheels, resumeSkip, pointMove, pointTarget, mapView.demo, recoveryPoints, zoneNameLabels, routeGeometry,
                 coverageLayer, paint.takeIf { sheets.selectingZones && it.active },
-                runCatching { fr.luba.poc.simulation.MowRange(form.rangeStart.toDouble(), form.rangeStop.toDouble()) }.getOrNull()?.takeUnless { it.whole })
+                runCatching { MowRange(form.rangeStart.toDouble(), form.rangeStop.toDouble()) }.getOrNull()?.takeUnless { it.whole })
             // Animated effects (separate layer, the only one redrawn on each frame): robot glided between two readings,
             // halo, comet on the planned route, wave at the start, flash of the chosen zone.
             val fxRoute = (sim.engine?.preview ?: preview)?.takeIf { sim.state == null && !showingRobotRoute }?.cuttingPaths.orEmpty()
@@ -785,4 +786,4 @@ private fun BoxScope.IsolatedBox(content: @Composable BoxScope.() -> Unit) = con
  * link says so); other models only once the robot link is ready. Off on the demo map.
  */
 internal fun headlampEnabled(state: RobotUi, demo: Boolean): Boolean = !demo &&
-    (fr.luba.poc.ui.RobotModel.detect(state.selected?.name).headlamp || state.camera.headlampOn != null || state.ready)
+    (RobotModel.detect(state.selected?.name).headlamp || state.camera.headlampOn != null || state.ready)

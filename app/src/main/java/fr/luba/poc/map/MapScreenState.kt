@@ -407,7 +407,7 @@ internal class MapScreenArgs(
     /** Pause of the mowing (link kept), resumed from the resume panel. */
     val onPause: () -> Unit,
     /** Compact manual control shown in the map correction editor. */
-    val correctionDrive: (@androidx.compose.runtime.Composable () -> Unit)?,
+    val correctionDrive: (@Composable () -> Unit)?,
     /** Charging station set again where the docked robot stands. */
     val onSetStation: () -> Unit = {},
 )

@@ -28,6 +28,7 @@ import fr.luba.poc.ui.components.NoteTone
 import fr.luba.poc.ui.components.SettingsGroup
 import fr.luba.poc.ui.components.SliderRow
 import fr.luba.poc.ui.components.StatusNote
+import fr.luba.poc.map.GateSide
 
 /** Manual control page content: supervision and speed, large camera view, then the joystick deck. */
 @Composable
@@ -100,13 +101,13 @@ private fun WashSpotGroup(robot: RobotBle, state: RobotUi) {
 @Composable
 private fun GateGroup(robot: RobotBle, state: RobotUi) {
     var note by remember { mutableStateOf<Pair<String, NoteTone>?>(null) }
-    var started by remember { mutableStateOf<fr.luba.poc.map.GateSide?>(null) }
+    var started by remember { mutableStateOf<GateSide?>(null) }
     val moving = state.navTest.running
     SettingsGroup(title = tr("Front gate", "Portail")) {
         InfoNote(tr("Two stops: in front of the gate on the way out, and outside it on the way back to the dock. Drive the robot to each and save it. When the robot reaches one, this phone notifies you to open the gate.",
             "Deux arrêts : devant le portail pour sortir, et de l'autre côté pour revenir à la base. Conduisez le robot à chacun et enregistrez-le. Quand le robot en atteint un, ce téléphone vous avertit d'ouvrir le portail."))
         val here = state.telemetry.x?.let { x -> state.telemetry.y?.let { y -> Point(x, y) } }
-        fr.luba.poc.map.GateSide.entries.forEach { side ->
+        GateSide.entries.forEach { side ->
             val spot = robot.gateSpot(side)
             Text(side.label + (spot?.let { tr(" · (%.1f m, %.1f m)", " · (%.1f m, %.1f m)").format(I18n.locale, it.x, it.y) +
                 (here?.let { h -> tr(" · robot %.1f m away", " · robot à %.1f m").format(I18n.locale, h.distance(spot)) } ?: "") } ?: tr(" · not saved", " · non enregistré")),

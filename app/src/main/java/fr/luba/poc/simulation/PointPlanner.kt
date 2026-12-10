@@ -23,6 +23,8 @@ import org.locationtech.jts.operation.linemerge.LineMerger
 import org.locationtech.jts.operation.overlayng.OverlayNG
 import org.locationtech.jts.operation.overlayng.OverlayNGRobust
 import org.locationtech.jts.operation.union.UnaryUnionOp
+import java.util.PriorityQueue
+import kotlin.math.abs
 
 /**
  * Move to a point: path computed by the same navigation as mowing transits (recorded outline, chassis margin, no-go
@@ -104,8 +106,8 @@ object PointPlanner {
     /** [direct]'s way from [a] to [b]: cheapest on a grid outside [blocked], a metre beyond [surface] costing more; simplified. */
     private fun gridPath(a: Point, b: Point, surface: Area, blocked: Area): List<Point>? {
         val x0 = minOf(a.x, b.x) - DIRECT_SEARCH_M; val y0 = minOf(a.y, b.y) - DIRECT_SEARCH_M
-        val nx = ((kotlin.math.abs(a.x - b.x) + 2 * DIRECT_SEARCH_M) / DIRECT_CELL_M).toInt() + 1
-        val ny = ((kotlin.math.abs(a.y - b.y) + 2 * DIRECT_SEARCH_M) / DIRECT_CELL_M).toInt() + 1
+        val nx = ((abs(a.x - b.x) + 2 * DIRECT_SEARCH_M) / DIRECT_CELL_M).toInt() + 1
+        val ny = ((abs(a.y - b.y) + 2 * DIRECT_SEARCH_M) / DIRECT_CELL_M).toInt() + 1
         if (nx.toLong() * ny > DIRECT_MAX_CELLS) return null
         val inSurface = org.locationtech.jts.algorithm.locate.IndexedPointInAreaLocator(surface)
         val inBlocked = org.locationtech.jts.algorithm.locate.IndexedPointInAreaLocator(blocked)
@@ -119,7 +121,7 @@ object PointPlanner {
         val previous = IntArray(nx * ny) { -1 }
         val from = cell(a); val to = cell(b)
         if (from !in free.indices || to !in free.indices) return null
-        val queue = java.util.PriorityQueue<Pair<Double, Int>>(compareBy { it.first })
+        val queue = PriorityQueue<Pair<Double, Int>>(compareBy { it.first })
         cost[from] = 0.0; queue.add(0.0 to from)
         while (queue.isNotEmpty()) {
             val (c, k) = queue.remove()

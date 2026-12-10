@@ -92,6 +92,10 @@ import fr.luba.poc.ui.theme.ThemeMode
 import fr.luba.poc.update.UpdateCheck
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
+import fr.luba.poc.onboarding.bluetoothPermissions
+import fr.luba.poc.onboarding.localNetworkPermissions
+import fr.luba.poc.ui.MowPathActions
+import fr.luba.poc.ui.MowPathRunCard
 
 /** App shell under [MainActivity]: tabs, pushed pages, global STOP bar, dialogs and the content of each page. */
 @Composable
@@ -129,8 +133,8 @@ internal fun RobotScreen(
     GateWaitDialog(shell.gateWaiting, robot::gateOpened)
     // Run button of the exact mowing paths (corrections list).
     DisposableEffect(robot) {
-        fr.luba.poc.ui.MowPathActions.run = { path -> robot.runMowPath(path.id) }
-        onDispose { fr.luba.poc.ui.MowPathActions.run = null }
+        MowPathActions.run = { path -> robot.runMowPath(path.id) }
+        onDispose { MowPathActions.run = null }
     }
     LaunchedEffect(mapOpenToken) { if (mapOpenToken > 0) nav.openDevice(DevicePage.MAP) }
     val role = rememberGatewayRole()
@@ -183,7 +187,7 @@ internal fun RobotScreen(
                 alerts = alerts, onShowAlerts = { showAlerts = true }, me = MeTabSettings(themeMode, onThemeModeChange, onLanguageChange, update))
         }
     }
-    fr.luba.poc.ui.MowPathRunCard(shell.mowPathRun, robot::halt,
+    MowPathRunCard(shell.mowPathRun, robot::halt,
         Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.systemBars).padding(top = 56.dp))
     if (role == GatewayRole.GATEWAY) GatewayNightScreen()
     }
@@ -232,17 +236,17 @@ private fun ShellEffects(robot: RobotBle, shell: RobotShellUi, nav: AppNavigatio
     LaunchedEffect(bladesOffRoute) { if (bladesOffRoute) SetupProgress.mark(context, SetupStep.BLADES_OFF_ROUTE) }
     // Background Bluetooth search every time the app returns to the foreground, whatever the screen:
     // direct connection to the only robot found, otherwise a message and the selection page.
-    val btPermissions = fr.luba.poc.onboarding.bluetoothPermissions()
+    val btPermissions = bluetoothPermissions()
     val btPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { granted -> if (granted.filterKeys { it !in fr.luba.poc.onboarding.localNetworkPermissions() }.values.all { it }) robot.scan(autoConnect = true) }
+    ) { granted -> if (granted.filterKeys { it !in localNetworkPermissions() }.values.all { it }) robot.scan(autoConnect = true) }
     var btPermissionAsked by rememberSaveable { mutableStateOf(false) }
     val latestShell by rememberUpdatedState(shell)
     LifecycleStartEffect(Unit) {
         val s = latestShell
         if (s.connection == ConnectionState.Disconnected && !s.scanning && !s.campaignRunning && !s.bladeTestActive) {
             if (btPermissions.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) robot.scan(autoConnect = true)
-            else if (btPermissionAsked && btPermissions.filter { it !in fr.luba.poc.onboarding.localNetworkPermissions() }
+            else if (btPermissionAsked && btPermissions.filter { it !in localNetworkPermissions() }
                     .all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) robot.scan(autoConnect = true)
             else if (!btPermissionAsked) { btPermissionAsked = true; btPermissionLauncher.launch(btPermissions) }
         }

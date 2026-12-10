@@ -2,6 +2,8 @@ package fr.luba.poc.mapsync
 
 import android.content.Context
 import androidx.core.content.edit
+import fr.luba.poc.obstacles.LocalObstacle
+import fr.luba.poc.vision.ObstacleRules
 
 /**
  * Zones whose recording drives through plants (2026-12-05, user: Area A's eastern end has plants weeping to the
@@ -22,8 +24,8 @@ object MapSyncPlants {
      * weeping plants and saved them as an obstacle; every later plan bent the outline round it and was refused, so the
      * switch alone could not get the zone recorded.
      */
-    fun cameraFixture(obstacle: fr.luba.poc.obstacles.LocalObstacle): Boolean = obstacle.incidents.isNotEmpty() &&
-        obstacle.incidents.all { it.kind.startsWith("camera_") && it.kind.removePrefix("camera_") !in fr.luba.poc.vision.ObstacleRules.ALWAYS_STOP }
+    fun cameraFixture(obstacle: LocalObstacle): Boolean = obstacle.incidents.isNotEmpty() &&
+        obstacle.incidents.all { it.kind.startsWith("camera_") && it.kind.removePrefix("camera_") !in ObstacleRules.ALWAYS_STOP }
 
     fun set(context: Context, shapeId: Long, on: Boolean): Set<Long> {
         val next = load(context).let { if (on) it + shapeId else it - shapeId }

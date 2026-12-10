@@ -96,6 +96,17 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import fr.luba.poc.autonomy.OrphanDock
+import fr.luba.poc.maintenance.CasterDrift
+import fr.luba.poc.maintenance.CasterDriftStore
+import fr.luba.poc.mapsync.BackTrack
+import fr.luba.poc.mapsync.MapRestore
+import fr.luba.poc.mapsync.MapSyncExact
+import fr.luba.poc.mapsync.MapSyncPlants
+import fr.luba.poc.planning.RoutePlanning
+import fr.luba.poc.vision.CameraGeometry
+import kotlin.math.atan2
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** GATT serialized on the main thread; reconnections only in planned test cases. */
 @SuppressLint("MissingPermission")
@@ -103,7 +114,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     internal val handler = Handler(Looper.getMainLooper())
     private val positionStore = LastKnownPositionStore(app.filesDir)
     private val washSpots = WashSpotStore(app)
-    private val gateSpots = fr.luba.poc.map.GateSpotStore(app)
+    private val gateSpots = GateSpotStore(app)
     private val manualDockExit = ManualDockExit()
     /** Base of the current map, read while the robot charges ([learnManualDockExit]). */
     private var chargingBase: Point? = null
@@ -194,11 +205,11 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     @Volatile private var mowingEndedAt = 0L
     init {
         // Corrections the store could not read are dropped at the next save: said, with the copy kept at start (MapCache.keepCopies).
-        fr.luba.poc.map.MapCorrectionJson.lastDropped.takeIf { it > 0 }?.let { n ->
+        MapCorrectionJson.lastDropped.takeIf { it > 0 }?.let { n ->
             event("map_corrections_unreadable", tr("$n saved map correction(s) could not be read and were left out (a copy of the file is in map-cache-history)",
                 "$n correction(s) de carte enregistrée(s) illisible(s), ignorée(s) (une copie du fichier est dans map-cache-history)"), mapOf("dropped" to n))
         }
-        fr.luba.poc.vision.CameraGeometry.load(getApplication())
+        CameraGeometry.load(getApplication())
         viewModelScope.launch {
             state.map { mowingUnderWay(it) }.distinctUntilChanged().collect { if (!it) mowingEndedAt = SystemClock.elapsedRealtime() }
         }
@@ -368,7 +379,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     /** Latency of the last GATT write: the joystick spaces its background reads out on a slow link. */
     internal var lastWriteLatencyMs = 0L
     /** Recent positions, for a map sync back-off along the track actually driven ([fr.luba.poc.mapsync.BackTrack]). */
-    private val backTrack = fr.luba.poc.mapsync.BackTrack()
+    private val backTrack = BackTrack()
     internal var logicalCommandsCompleted = 0L
     internal var zeroCommandsQueued = 0L
     /** Motion setpoint frames removed from the queue, replaced by a more recent setpoint. */
@@ -381,10 +392,10 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     internal val mowPaths = MowPathRunner(this)
     /** Drives the exact mowing path [id] ([fr.luba.poc.map.AddedMowPath]): to its start, then along it, blades on. */
     fun runMowPath(id: Long) {
-        val path = state.value.mapCorrections.filterIsInstance<fr.luba.poc.map.AddedMowPath>().firstOrNull { it.id == id && it.enabled } ?: return
+        val path = state.value.mapCorrections.filterIsInstance<AddedMowPath>().firstOrNull { it.id == id && it.enabled } ?: return
         mowPaths.start(path)
     }
-    fun mowPathRefusal(id: Long): String? = state.value.mapCorrections.filterIsInstance<fr.luba.poc.map.AddedMowPath>()
+    fun mowPathRefusal(id: Long): String? = state.value.mapCorrections.filterIsInstance<AddedMowPath>()
         .firstOrNull { it.id == id }?.let(mowPaths::refusal) ?: tr("Path not found", "Chemin introuvable")
     fun mowPathResumable(id: Long): Boolean = mowPaths.resumable(id)
     fun restartMowPath(id: Long) { mowPaths.forget(id); runMowPath(id) }
@@ -423,53 +434,53 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         startPointNavigation(spot)
     }
     /** Gate stop of [side] ([fr.luba.poc.map.GateSpot]). */
-    fun gateSpot(side: fr.luba.poc.map.GateSide): Point? = if (side == fr.luba.poc.map.GateSide.INSIDE) state.value.gateInside else state.value.gateOutside
+    fun gateSpot(side: GateSide): Point? = if (side == GateSide.INSIDE) state.value.gateInside else state.value.gateOutside
 
     /** Saves the robot's current position as the gate stop of [side]; returns the refusal, null when saved. */
-    fun setGateSpotHere(side: fr.luba.poc.map.GateSide): String? {
+    fun setGateSpotHere(side: GateSide): String? {
         val robotId = state.value.selected?.address ?: return tr("No robot selected", "Aucun robot sélectionné")
         val t = state.value.telemetry
         val here = t.x?.let { x -> t.y?.let { y -> Point(x, y) } }
-        fr.luba.poc.map.GateSpot.refusal(state.value.robotMap, here, t.rtkFix)?.let { return it }
+        GateSpot.refusal(state.value.robotMap, here, t.rtkFix)?.let { return it }
         val spot = requireNotNull(here)
         gateSpots.save(robotId, side, spot)
-        update { if (side == fr.luba.poc.map.GateSide.INSIDE) it.copy(gateInside = spot) else it.copy(gateOutside = spot) }
+        update { if (side == GateSide.INSIDE) it.copy(gateInside = spot) else it.copy(gateOutside = spot) }
         event("gate_spot_saved", tr("${side.label} saved", "${side.label} enregistré"), mapOf("side" to side.key, "x" to spot.x, "y" to spot.y))
         return null
     }
 
-    fun clearGateSpot(side: fr.luba.poc.map.GateSide) {
+    fun clearGateSpot(side: GateSide) {
         val robotId = state.value.selected?.address ?: return
         gateSpots.save(robotId, side, null)
-        update { if (side == fr.luba.poc.map.GateSide.INSIDE) it.copy(gateInside = null) else it.copy(gateOutside = null) }
+        update { if (side == GateSide.INSIDE) it.copy(gateInside = null) else it.copy(gateOutside = null) }
         event("gate_spot_cleared", tr("${side.label} removed", "${side.label} supprimé"), mapOf("side" to side.key))
     }
 
     /** Drive in progress towards a gate stop, watched for its arrival ([goToGate]). */
-    private var gateWatch: kotlinx.coroutines.Job? = null
+    private var gateWatch: Job? = null
 
     /**
      * Drive to the gate stop of [side], blades stopped (move to a point). Reached: a notification asks to open the gate
      * (user, 2026-12-05), posted even outside mowing ([fr.luba.poc.alerts.AlertKind.ALWAYS_POSTED]).
      */
-    fun goToGate(side: fr.luba.poc.map.GateSide) {
+    fun goToGate(side: GateSide) {
         val spot = gateSpot(side) ?: return
         event("gate_go", tr("Driving to the ${side.label.lowercase()}", "Départ vers ${side.label.lowercase()}"), mapOf("side" to side.key, "x" to spot.x, "y" to spot.y))
         gateWatch?.cancel()
         startPointNavigation(spot)
         gateWatch = viewModelScope.launch {
             // The drive starts within a few seconds (a docked robot leaves its base first), then runs to its end.
-            val started = kotlinx.coroutines.withTimeoutOrNull(15_000.milliseconds) { state.first { it.navTest.running } } != null
+            val started = withTimeoutOrNull(15_000.milliseconds) { state.first { it.navTest.running } } != null
             if (!started) { event("gate_arrival", tr("Drive to the gate did not start", "Le trajet vers le portail n'a pas démarré"), mapOf("side" to side.key)); return@launch }
             val end = state.first { !it.navTest.running }
             val t = end.telemetry
             val here = t.x?.let { x -> t.y?.let { y -> Point(x, y) } }
-            val reached = end.navTest.outcome == "PASS" && here != null && here.distance(spot) <= fr.luba.poc.map.GateSpot.ARRIVED_M
+            val reached = end.navTest.outcome == "PASS" && here != null && here.distance(spot) <= GateSpot.ARRIVED_M
             event("gate_arrival", if (reached) tr("Reached the ${side.label.lowercase()}", "Arrivé ${side.label.lowercase()}") else tr("Gate stop not reached: ${end.navTest.status}", "Arrêt au portail non atteint : ${end.navTest.status}"),
                 mapOf("side" to side.key, "reached" to reached, "x" to here?.x, "y" to here?.y))
-            if (reached) alerts.alert(if (side == fr.luba.poc.map.GateSide.INSIDE) fr.luba.poc.alerts.AlertKind.GATE_OUT else fr.luba.poc.alerts.AlertKind.GATE_IN,
-                fr.luba.poc.alerts.Severity.WARNING,
-                if (side == fr.luba.poc.map.GateSide.INSIDE) tr("At the front gate: open it to let the robot out", "Au portail : l'ouvrir pour laisser sortir le robot")
+            if (reached) alerts.alert(if (side == GateSide.INSIDE) AlertKind.GATE_OUT else AlertKind.GATE_IN,
+                Severity.WARNING,
+                if (side == GateSide.INSIDE) tr("At the front gate: open it to let the robot out", "Au portail : l'ouvrir pour laisser sortir le robot")
                 else tr("Outside the gate: open it to let the robot back in", "Devant le portail : l'ouvrir pour laisser rentrer le robot"))
         }
     }
@@ -674,15 +685,15 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
      * Robot turning against its steering ([fr.luba.poc.maintenance.CasterDrift]), seen by the pilot's tracking or relayed by the
      * gateway ([logged] false: already logged as `gateway_leg_caster_drift`): counted, and the caster reminder once it keeps happening.
      */
-    internal fun casterDrift(episode: fr.luba.poc.maintenance.CasterDrift.Episode, source: String, logged: Boolean = false) {
-        if (!logged) event(fr.luba.poc.maintenance.CasterDrift.EVENT, tr("Robot turned %.0f° to the %s against its steering", "Robot tourné de %.0f° vers la %s contre sa direction")
+    internal fun casterDrift(episode: CasterDrift.Episode, source: String, logged: Boolean = false) {
+        if (!logged) event(CasterDrift.EVENT, tr("Robot turned %.0f° to the %s against its steering", "Robot tourné de %.0f° vers la %s contre sa direction")
             .format(I18n.locale, episode.againstDeg, tr(episode.side.en, episode.side.fr)), mapOf("side" to episode.side.name, "againstDeg" to episode.againstDeg,
             "durationMs" to episode.durationMs, "angular" to episode.angular, "source" to source))
         val id = state.value.selected?.address ?: return
         // Detectors run on the monotonic clock: the episode is dated here, in wall time, to be counted over days.
-        val side = fr.luba.poc.maintenance.CasterDriftStore.record(id, episode.copy(at = Clock.now())) ?: return
-        val count = fr.luba.poc.maintenance.CasterDriftStore.robot(id).episodes.count { it.side == side }
-        handler.post { alerts.alert(AlertKind.CASTERS, Severity.WARNING, fr.luba.poc.maintenance.CasterDrift.warning(side, count)) }
+        val side = CasterDriftStore.record(id, episode.copy(at = Clock.now())) ?: return
+        val count = CasterDriftStore.robot(id).episodes.count { it.side == side }
+        handler.post { alerts.alert(AlertKind.CASTERS, Severity.WARNING, CasterDrift.warning(side, count)) }
     }
 
     /** Measured manoeuvre ([ManoeuvreStats]), local tracking or gateway progress: `route_curve_stats`. */
@@ -981,8 +992,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         lastTelemetry = 0L; closing = false; stopPending = false; closeAfterStop = false
         positionPreferences.edit { putString("id", device.address) }
         val survey = signalSurveys.switchRobot(device.address)
-        update { it.copy(signalSurvey = survey, surveySaveError = false, lastKnown = positionStore.read(device.address), positionSaveError = false, washSpot = washSpots.read(device.address), gateInside = gateSpots.read(device.address, fr.luba.poc.map.GateSide.INSIDE),
-            gateOutside = gateSpots.read(device.address, fr.luba.poc.map.GateSide.OUTSIDE), selected = device, mapReadFailure = null, productType = storedProductType(device.address), missionCheckpoint = it.missionCheckpoint?.takeIf { cp -> cp.robotId == device.address } ?: checkpointStore.read(device.address), pointResume = it.pointResume?.takeIf { p -> p.robotId == device.address } ?: pointResumeStore.read(device.address), motorWatchdog = watchdogResult(device.address), rssi = device.rssi, connection = ConnectionState.Connecting, telemetry = Telemetry(), bumperRest = 0, ageMs = null, ready = false, mtu = 23).withMammotionMap(mapCache.read(device.address) ?: RobotMap()) }
+        update { it.copy(signalSurvey = survey, surveySaveError = false, lastKnown = positionStore.read(device.address), positionSaveError = false, washSpot = washSpots.read(device.address), gateInside = gateSpots.read(device.address, GateSide.INSIDE),
+            gateOutside = gateSpots.read(device.address, GateSide.OUTSIDE), selected = device, mapReadFailure = null, productType = storedProductType(device.address), missionCheckpoint = it.missionCheckpoint?.takeIf { cp -> cp.robotId == device.address } ?: checkpointStore.read(device.address), pointResume = it.pointResume?.takeIf { p -> p.robotId == device.address } ?: pointResumeStore.read(device.address), motorWatchdog = watchdogResult(device.address), rssi = device.rssi, connection = ConnectionState.Connecting, telemetry = Telemetry(), bumperRest = 0, ageMs = null, ready = false, mtu = 23).withMammotionMap(mapCache.read(device.address) ?: RobotMap()) }
         stationReader = StationReader(state.value.robotMap.station)
         TrackingTolerance.use(device.name); RobotLook.use(device.name); Geometry.useRobot(device.name)
         event("connect", tr("Connecting ${device.name} ${device.address}", "Connexion ${device.name} ${device.address}"))
@@ -2110,9 +2121,9 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     fun mapSyncRefusal(): String? = MapSyncLink().refusal()
 
     /** Zones switched back to the inset trace; every other zone is driven exactly along its points ([MapSyncExact]). */
-    val mapSyncInset = kotlinx.coroutines.flow.MutableStateFlow(fr.luba.poc.mapsync.MapSyncExact.loadInset(getApplication()))
+    val mapSyncInset = MutableStateFlow(MapSyncExact.loadInset(getApplication()))
     fun setMapSyncExact(shapeId: Long, on: Boolean) {
-        mapSyncInset.value = fr.luba.poc.mapsync.MapSyncExact.set(getApplication(), shapeId, on)
+        mapSyncInset.value = MapSyncExact.set(getApplication(), shapeId, on)
     }
 
     /** Saved copies of the robot map ([MapCache.copies]), newest first: name, save time, map. */
@@ -2122,12 +2133,12 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
      * What restoring [copy] would add ([fr.luba.poc.mapsync.MapRestore.plan]), against a fresh reading of the robot map
      * (never the cached one: it may be the copy itself). Null with the reason when the robot map cannot be read.
      */
-    suspend fun mapRestorePlan(copy: RobotMap): Pair<fr.luba.poc.mapsync.MapRestore.Plan?, String?> {
+    suspend fun mapRestorePlan(copy: RobotMap): Pair<MapRestore.Plan?, String?> {
         if (mapSync.state.value.running) return null to tr("a sync is running", "une synchronisation est en cours")
         val fresh = MapSyncLink().readMap() ?: return null to tr("the robot map could not be read", "la carte du robot n'a pas pu être lue")
         val corrections = state.value.mapCorrections
-        val current = fr.luba.poc.map.MapCorrections.apply(fresh, corrections).map
-        val plan = withContext(Dispatchers.Default) { fr.luba.poc.mapsync.MapRestore.plan(copy, current, fresh, corrections, Clock.now()) }
+        val current = MapCorrections.apply(fresh, corrections).map
+        val plan = withContext(Dispatchers.Default) { MapRestore.plan(copy, current, fresh, corrections, Clock.now()) }
         event("map_restore_plan", tr("Restore from a saved map copy: ${plan.added.size} to record, ${plan.present} present, ${plan.changed.size} older version(s), ${plan.extra.size} not in the copy",
             "Restauration depuis une copie de carte : ${plan.added.size} à enregistrer, ${plan.present} présents, ${plan.changed.size} ancienne(s) version(s), ${plan.extra.size} absents de la copie"),
             mapOf("added" to plan.added.size, "present" to plan.present, "changed" to plan.changed.size, "extra" to plan.extra.size))
@@ -2138,23 +2149,23 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
      * Adds the restore's corrections ([fr.luba.poc.mapsync.MapRestore.Plan.added]); restored zones are driven on the
      * chassis side of their saved outline, not exactly on its points (those are the robot's own boundaries).
      */
-    fun applyMapRestore(plan: fr.luba.poc.mapsync.MapRestore.Plan): Boolean {
+    fun applyMapRestore(plan: MapRestore.Plan): Boolean {
         if (plan.added.isEmpty()) return true
         val ok = saveMapCorrections(state.value.mapCorrections + plan.added)
-        if (ok) plan.added.filterIsInstance<fr.luba.poc.map.AddedZone>().forEach { setMapSyncExact(it.shapeId, false) }
+        if (ok) plan.added.filterIsInstance<AddedZone>().forEach { setMapSyncExact(it.shapeId, false) }
         event("map_restore_applied", tr("Restore: ${plan.added.size} element(s) added to the sync", "Restauration : ${plan.added.size} élément(s) ajouté(s) à la synchronisation"),
             mapOf("added" to plan.added.size, "saved" to ok))
         return ok
     }
     /** Zones recorded through plants ([fr.luba.poc.mapsync.MapSyncPlants]). */
-    val mapSyncPlants = kotlinx.coroutines.flow.MutableStateFlow(fr.luba.poc.mapsync.MapSyncPlants.load(getApplication()))
+    val mapSyncPlants = MutableStateFlow(MapSyncPlants.load(getApplication()))
     fun setMapSyncPlants(shapeId: Long, on: Boolean) {
-        mapSyncPlants.value = fr.luba.poc.mapsync.MapSyncPlants.set(getApplication(), shapeId, on)
+        mapSyncPlants.value = MapSyncPlants.set(getApplication(), shapeId, on)
     }
     /** Mower-placed edge being recorded ([MapSyncLink.recordExactly]): the gateway leg gets no saved obstacles. */
     @Volatile internal var exactRecording = false
 
-    private fun mapSyncExactIds(map: RobotMap): Set<Long> = fr.luba.poc.mapsync.MapSyncExact.exactIds(map, mapSyncInset.value)
+    private fun mapSyncExactIds(map: RobotMap): Set<Long> = MapSyncExact.exactIds(map, mapSyncInset.value)
 
     /** Corrected map for the sync's drive checks: zones driven exactly cover their points plus the chassis reach. */
     private fun syncPlanningMap(map: RobotMap): RobotMap = MapSyncPlanner.withExactGround(map, mapSyncExactIds(map) + drivenZoneIds())
@@ -2164,7 +2175,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
      * included): retraced 2.5 cm inside their edge, so their ground reaches a chassis beyond it like an exact edge.
      * 2026-12-08: a restored zone stopped twice on "Robot outside the navigable area" as its recording started.
      */
-    private fun drivenZoneIds(): Set<Long> = state.value.mapCorrections.filterIsInstance<fr.luba.poc.map.AddedZone>()
+    private fun drivenZoneIds(): Set<Long> = state.value.mapCorrections.filterIsInstance<AddedZone>()
         .filter { it.enabled && it.driven }.map { it.shapeId }.toSet()
 
     /** Last reply of the robot to a map writing command (logged, shown by the sync page). */
@@ -2201,7 +2212,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             val planning = syncPlanningMap(map)
             val at = robotPosition() ?: return planning
             val heading = robotHeading() ?: return planning
-            return planning.copy(shapes = planning.shapes + fr.luba.poc.map.MapShape(MapSyncPlanner.STANDING_ID, 0, MapSyncPlanner.standingGround(at, heading)))
+            return planning.copy(shapes = planning.shapes + MapShape(MapSyncPlanner.STANDING_ID, 0, MapSyncPlanner.standingGround(at, heading)))
         }
 
         override fun robotHeading(): Double? = state.value.telemetry.heading?.takeIf { it.isFinite() }
@@ -2237,7 +2248,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 MapSyncPlanner.differences(ui.mammotionMap, ui.correctedMap, ui.mapCorrections, station = station,
                     check = check(ui.robotMap, ui.obstacles, accesses), stationClearanceM = clearance, obstacles = ui.obstacles,
                     exact = mapSyncExactIds(ui.correctedMap.map), plants = mapSyncPlants.value,
-                    plantCheck = check(ui.robotMap, ui.obstacles.filterNot(fr.luba.poc.mapsync.MapSyncPlants::cameraFixture), accesses),
+                    plantCheck = check(ui.robotMap, ui.obstacles.filterNot(MapSyncPlants::cameraFixture), accesses),
                     exactCheck = check(ui.robotMap, emptyList(), accesses))
             }
         }
@@ -2352,7 +2363,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         /** Zone being recorded through plants ([recordThroughPlants]): the camera's plant finds are not obstacles. */
         @Volatile private var throughPlants = false
         private fun traceObstacles(): List<LocalObstacle> = state.value.obstacles.let { all ->
-            if (exactRecording) emptyList() else if (throughPlants) all.filterNot(fr.luba.poc.mapsync.MapSyncPlants::cameraFixture) else all }
+            if (exactRecording) emptyList() else if (throughPlants) all.filterNot(MapSyncPlants::cameraFixture) else all }
 
         /**
          * 2026-12-08: the drive check of a mower-placed edge left the saved obstacles out, but the drive along it still
@@ -2446,14 +2457,14 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             val heading = robotHeading() ?: return tr("robot heading unknown", "cap du robot inconnu")
             // Straight back only: the outline behind must lie behind the robot (no turn while recording).
             fun offBehind(p: Point): Double {
-                val bearing = Math.toDegrees(kotlin.math.atan2(p.y - here.y, p.x - here.x))
+                val bearing = Math.toDegrees(atan2(p.y - here.y, p.x - here.x))
                 return abs(((bearing - heading - 180.0) % 360.0 + 540.0) % 360.0 - 180.0)
             }
             var target = target
             val off = offBehind(target)
             if (off > BACK_ALONG_MAX_DEGREES) {
                 // Drifted off the outline (gravel, slope): back along the robot's own track instead, as far as the outline point.
-                val tracked = fr.luba.poc.mapsync.BackTrack.behind(backTrack.snapshot(), here, maxOf(BACK_TRACK_MIN_M, here.distance(target)))
+                val tracked = BackTrack.behind(backTrack.snapshot(), here, maxOf(BACK_TRACK_MIN_M, here.distance(target)))
                     ?.takeIf { offBehind(it) <= BACK_ALONG_MAX_DEGREES }
                     ?: return tr("the outline driven is not behind the robot (%.0f°)", "le contour parcouru n'est pas derrière le robot (%.0f°)").format(off)
                 event("map_sync_back_track", tr("Outline beside the robot (%.0f°): backing along its own track".format(off), "Contour à côté du robot (%.0f°) : recul le long de sa propre trace".format(off)),
@@ -2461,7 +2472,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 target = tracked
             }
             val ui = state.value
-            val physical = try { fr.luba.poc.planning.RoutePlanning.physical(syncPlanningMap(ui.robotMap), emptyList()) }
+            val physical = try { RoutePlanning.physical(syncPlanningMap(ui.robotMap), emptyList()) }
                 catch (e: IllegalArgumentException) { return e.message ?: e.javaClass.simpleName }
             event("map_sync_back_off", tr("Outline left the safe area: backing along it, still recording", "Contour sorti de la surface sûre : recul le long du contour, enregistrement maintenu"),
                 mapOf("x" to here.x, "y" to here.y, "heading" to heading, "toX" to target.x, "toY" to target.y, "meters" to here.distance(target)))
@@ -2691,7 +2702,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         val NOTIFY: UUID = UUID.fromString("0000ff02-0000-1000-8000-00805f9b34fb")
         val CCC: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         /** Maximum distance to the approach point for handing docking over to the Mammotion return ([OrphanDock.APPROACH_M]). */
-        const val NATIVE_HANDOFF_APPROACH_M = fr.luba.poc.autonomy.OrphanDock.APPROACH_M
+        const val NATIVE_HANDOFF_APPROACH_M = OrphanDock.APPROACH_M
         /** Outside working hours, the robot is brought back only if it is farther than this from the base (m). */
         const val WORK_WINDOW_OUTSIDE_M = 1.0
         /** After a stop requested during autonomous tracking, how long a dropped Wi-Fi link is still re-established to deliver the order. */

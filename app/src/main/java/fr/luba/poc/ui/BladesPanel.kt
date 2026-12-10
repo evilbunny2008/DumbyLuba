@@ -31,6 +31,7 @@ import fr.luba.poc.ui.theme.MammotionColors
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.Color
 
 /** Tabs of the blade test bench: height setting, rotation at rest, cutting while moving. */
 enum class BladeBench(private val labelEn: String, private val labelFr: String) {
@@ -132,7 +133,7 @@ private fun BladeLiveStatus(state: RobotUi) {
 }
 
 @Composable
-private fun RowScope.LiveTile(icon: ImageVector, value: String, label: String, tint: androidx.compose.ui.graphics.Color = MammotionColors.GreenDeep) =
+private fun RowScope.LiveTile(icon: ImageVector, value: String, label: String, tint: Color = MammotionColors.GreenDeep) =
     StatTile(icon, value, label, Modifier.weight(1f), tint)
 
 // ───────────────────────────── Height ─────────────────────────────

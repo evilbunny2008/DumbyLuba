@@ -53,6 +53,7 @@ import fr.luba.poc.ui.theme.LubaTheme
 import fr.luba.poc.ui.theme.ThemeStore
 import fr.luba.poc.update.UpdateCheck
 import fr.luba.poc.weather.WeatherService
+import fr.luba.poc.maintenance.CasterDriftStore
 
 class MainActivity : ComponentActivity() {
     private var alertOpenToken by mutableIntStateOf(0)
@@ -93,7 +94,7 @@ class MainActivity : ComponentActivity() {
         LawnTurnCostSetting.init(applicationContext)
         TurnBackOffSetting.init(applicationContext)
         BladeMaintenanceSettings.init(applicationContext)
-        fr.luba.poc.maintenance.CasterDriftStore.init(applicationContext)
+        CasterDriftStore.init(applicationContext)
         AccountMode.init(applicationContext)
         WorkWindowSetting.init(applicationContext)
         SmartFeatures.init(applicationContext)

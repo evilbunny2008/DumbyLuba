@@ -30,6 +30,11 @@ import org.locationtech.jts.operation.overlayng.OverlayNGRobust
 import org.locationtech.jts.simplify.DouglasPeuckerSimplifier
 import org.locationtech.jts.simplify.TopologyPreservingSimplifier
 import org.locationtech.jts.operation.distance.DistanceOp
+import fr.luba.poc.map.Geometry
+import java.util.PriorityQueue
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.tan
 
 /*
  * Sync of the local corrections with the Mammotion map stored in the robot.
@@ -397,8 +402,8 @@ object MapSyncPlanner {
             // Convex: turning the same way as the ring winds.
             if (b.distance(near) > BEND_REACH_M || abs(turn) < FILLET_MIN_DEGREES || cross * area2 <= 0) { out.add(b); continue }
             val half = Math.toRadians(abs(turn)) / 2
-            val t = minOf(radiusM * kotlin.math.tan(half), 0.45 * minOf(ab, bc))
-            val radius = t / kotlin.math.tan(half)
+            val t = minOf(radiusM * tan(half), 0.45 * minOf(ab, bc))
+            val radius = t / tan(half)
             val start = Point(b.x - u.x * t, b.y - u.y * t)
             val sign = if (cross > 0) 1.0 else -1.0
             val centre = Point(start.x - sign * u.y * radius, start.y + sign * u.x * radius)
@@ -407,7 +412,7 @@ object MapSyncPlanner {
             val steps = ceil(abs(turn) / FILLET_STEP_DEGREES).toInt().coerceAtLeast(1)
             for (k in 0..steps) {
                 val ang = from + sweep * k / steps
-                out.add(Point(centre.x + radius * kotlin.math.cos(ang), centre.y + radius * kotlin.math.sin(ang)))
+                out.add(Point(centre.x + radius * cos(ang), centre.y + radius * sin(ang)))
             }
         }
         val cleaned = out.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
@@ -471,7 +476,7 @@ object MapSyncPlanner {
      */
     fun standingGround(at: Point, headingDegrees: Double, robot: RobotEnvelope = RobotEnvelope.active): List<Point> {
         val h = Math.toRadians(headingDegrees)
-        val dx = kotlin.math.cos(h); val dy = kotlin.math.sin(h)
+        val dx = cos(h); val dy = sin(h)
         val corners = listOf(robot.frontM to robot.halfWidthM, robot.frontM to -robot.halfWidthM, -robot.rearM to -robot.halfWidthM, -robot.rearM to robot.halfWidthM)
             .map { (f, side) -> Coordinate(at.x + dx * f - dy * side, at.y + dy * f + dx * side) }
         val grown = factory.createPolygon((corners + corners.first()).toTypedArray()).buffer(NARROW_CLEARANCE_M + NARROW_SIMPLIFY_M, 2) as Polygon
@@ -628,7 +633,7 @@ object MapSyncPlanner {
         val free = BooleanArray(nx * ny) { located(inside, at(it % nx, it / nx)) }
         val cost = DoubleArray(nx * ny) { Double.POSITIVE_INFINITY }
         val previous = IntArray(nx * ny) { -1 }
-        val queue = java.util.PriorityQueue<Pair<Double, Int>>(compareBy { it.first })
+        val queue = PriorityQueue<Pair<Double, Int>>(compareBy { it.first })
         for (k in free.indices) if (free[k] && located(inFrom, at(k % nx, k / nx))) { cost[k] = 0.0; queue.add(0.0 to k) }
         var end = -1
         while (queue.isNotEmpty()) {
@@ -685,8 +690,8 @@ object MapSyncPlanner {
     private fun normalAt(outline: List<Point>, at: Point): Point? {
         val loop = if (outline.first() == outline.last()) outline else outline + outline.first()
         val edges = loop.zipWithNext().filter { (a, b) -> a.distance(b) > 1e-9 }
-        val best = edges.minOfOrNull { (a, b) -> fr.luba.poc.map.Geometry.distance(at, a, b) } ?: return null
-        val sum = edges.filter { (a, b) -> fr.luba.poc.map.Geometry.distance(at, a, b) <= best + 1e-6 }
+        val best = edges.minOfOrNull { (a, b) -> Geometry.distance(at, a, b) } ?: return null
+        val sum = edges.filter { (a, b) -> Geometry.distance(at, a, b) <= best + 1e-6 }
             .fold(Point(0.0, 0.0)) { n, (a, b) -> val len = a.distance(b); Point(n.x - (b.y - a.y) / len, n.y + (b.x - a.x) / len) }
         val len = hypot(sum.x, sum.y)
         return if (len < 1e-9) null else Point(sum.x / len, sum.y / len)
@@ -860,7 +865,7 @@ object MapSyncPlanner {
 
     /** Robot elements that can be deleted from the app (zones, no-go zones, passages), zones first, then by name. */
     fun deletable(map: RobotMap): List<MapShape> =
-        map.shapes.filter { SyncKind.of(it) != null && it.id > 0 && it.points.size >= 2 }.sortedWith(compareBy({ SyncKind.of(it)!!.ordinal }, { title(it) }))
+        map.shapes.filter { SyncKind.of(it) != null && it.id > 0 && it.points.size >= 2 }.sortedWith(compareBy({ SyncKind.of(it)?.ordinal ?: Int.MAX_VALUE }, { title(it) }))
 
     /** Other elements lying inside [zone] (no-go zones, passages): the robot may remove them with it (seen with a replaced zone). */
     fun inside(map: RobotMap, zone: MapShape): List<MapShape> {

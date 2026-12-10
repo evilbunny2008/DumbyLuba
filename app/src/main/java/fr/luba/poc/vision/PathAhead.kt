@@ -4,6 +4,7 @@ import fr.luba.poc.map.Point
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import java.util.Locale
 
 /**
  * The robot's route ahead during a gateway-tracked drive ([fr.luba.poc.autonomy.LegRunner]), so the camera watch can tell
@@ -46,7 +47,7 @@ object PathAhead {
     fun route(): List<Point> = points.takeIf { it.size >= 2 } ?: pilotRoute
 
     /** Points as sent in the VISION frame: "x,y;x,y" in metres, 2 decimals. */
-    fun encode(points: List<Point>): String = points.joinToString(";") { "%.2f,%.2f".format(java.util.Locale.ROOT, it.x, it.y) }
+    fun encode(points: List<Point>): String = points.joinToString(";") { "%.2f,%.2f".format(Locale.ROOT, it.x, it.y) }
     fun decode(text: String): List<Point> = text.split(';').mapNotNull { p ->
         val v = p.split(',')
         if (v.size != 2) null else runCatching { Point(v[0].toDouble(), v[1].toDouble()) }.getOrNull()?.takeIf { it.x.isFinite() && it.y.isFinite() }

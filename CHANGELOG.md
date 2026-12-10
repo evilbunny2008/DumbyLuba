@@ -3714,3 +3714,38 @@ whose bumper reads "alert" at rest.
 - Tests that always failed, fixed without changing the app: the edge-contact messages are checked with French numbers
   whatever the computer's locale, and the reconnect Wi-Fi, saved Wi-Fi list and reset charging station commands are
   checked byte for byte per robot model.
+
+Version 1.43.25: code clean-up, no change in behaviour.
+
+- Names written with their full package in the code (95 of the project's, 47 of libraries) are imported instead; 3
+  library names stay written in full where the short name means something else in the file (Compose `Color`, a local
+  `delay`). Checked by compiling before and after: every class gives the same instructions and calls, only the
+  source line positions differ (Compose source information, line numbers passed to calls).
+- The 8 non-null assertions (`!!`) are replaced with null-safe code; each value was already known not to be null
+  where it was asserted (a filter, a recordable element, a heading known whenever the robot cannot pivot).
+- Code guardrails: inline project names and non-null assertions pass again, the inline library name baseline goes
+  from 17 to 15. Still over: the file and function size limits.
+
+Version 1.43.26: Sweep bends round a small obstacle leave room for the robot's drift.
+
+- User: the mowing of an area failed at its clothes line pole. The 1.43.22 bend planned the chassis 5 cm from the
+  pole's planning margin (passes 0.49 m from its centre). On the robot the bend drifted 17 cm towards the pole (0.43 m
+  from its centre), the chassis outline entered the margin and the gateway stopped the mowing ("Robot envelope outside
+  the safe corridor"); the back-off and the link back to the route then stopped again next to the pole ("Local
+  obstacle inside the robot envelope", back-off blocked) and the mowing was interrupted. The same run drifted up to
+  15 cm on curves and 26 cm on U-turns.
+- The bends now keep the chassis 20 cm from the margin all along (`LocalObstacle.PASS_SIDE_GAP_M`), still sized on the
+  chassis outline. Replay of that area: passes 0.64 m from the pole's centre, preparation accepted, no stop from the
+  tracking guard. The maps and obstacle screens show this gap.
+
+Version 1.43.27: a wheel stalled against something during the mowing backs off and goes on.
+
+- User: during a turn next to retaining blocks the robot got stuck and did not back off. It stopped moving, then
+  raised -395 (right wheel hub motor phase overcurrent). That error stopped and interrupted the mowing at once,
+  without any back-off; the resume pushed from the same spot and raised -395 again within 10 s; driven 25 cm back
+  with the joystick, the next resume went on.
+- During gateway tracking, a wheel stalled, overloaded or over current (`WheelStall`) now stops the tracking and is
+  recovered like a turn refused by the robot: straight back-off checked against the map behind the robot, then a
+  gentle restart; a second one at the same spot stops the mowing as stuck. Wheel motor hardware faults (Hall sensor,
+  phase loss, voltage, temperature) still stop at once, and so does a stall outside gateway tracking or one the
+  tracking does not take over within 3 s.

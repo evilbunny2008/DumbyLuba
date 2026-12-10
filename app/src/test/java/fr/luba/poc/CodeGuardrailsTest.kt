@@ -157,7 +157,7 @@ class CodeGuardrailsTest {
 
         const val NON_NULL_ASSERTIONS = 0
         const val THREAD_SLEEPS = 7
-        const val INLINE_LIBRARY_NAMES = 17
+        const val INLINE_LIBRARY_NAMES = 15
 
         /** Limit of a new file (lines, imports excluded). */
         const val MAX_FILE_LINES = 800

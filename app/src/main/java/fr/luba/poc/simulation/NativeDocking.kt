@@ -1,6 +1,8 @@
 package fr.luba.poc.simulation
 
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.diagnostics.LiftResume
+import kotlin.math.abs
 
 /**
  * Docking of a route handed over to the official Mammotion return (action 5) from the approach point in front of the
@@ -66,7 +68,7 @@ class NativeDocking(
          * 21:17:02 read at 21:22:37, which stopped the resumed mowing).
          */
         fun ignoredRouteError(code: Int, timestamp: Long?, routeStartedAt: Long, docking: Boolean): Boolean =
-            kotlin.math.abs(code) == RECHARGE_FAILED && (docking || fr.luba.poc.diagnostics.LiftResume.predates(timestamp, routeStartedAt))
+            abs(code) == RECHARGE_FAILED && (docking || LiftResume.predates(timestamp, routeStartedAt))
         /** Maximum wait for leaving the return state (14) once the charge contact is reported. */
         const val SETTLE_TIMEOUT_MS = 30_000L
 

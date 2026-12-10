@@ -33,6 +33,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import fr.luba.poc.maintenance.CasterDrift
+import fr.luba.poc.vision.PathAhead
 
 /**
  * Moves without mowing: navigation tests, obstacle courses, move to a point (with resume) and map route tests.
@@ -43,7 +45,7 @@ import kotlinx.coroutines.withContext
 @SuppressLint("MissingPermission")
 internal class NavigationRunner(private val host: RobotBle) {
     /** Robot turning against its steering during map navigation ([fr.luba.poc.maintenance.CasterDrift]). */
-    private val casterDrift = fr.luba.poc.maintenance.CasterDrift.Detector()
+    private val casterDrift = CasterDrift.Detector()
     // Host members used here (forwarders keep the moved code unchanged).
     private fun update(block: (RobotUi) -> RobotUi) = host.update(block)
     private fun event(kind: String, text: String, fields: Map<String, Any?> = emptyMap()) = host.event(kind, text, fields)
@@ -705,7 +707,7 @@ internal class NavigationRunner(private val host: RobotBle) {
                         throw RobotBle.NavAbort(reason)
                     }
                     // Gateway camera: the route ahead, so an object beside it is not a reason to stop ([fr.luba.poc.vision.PathAhead]).
-                    host.visionRoute(fr.luba.poc.vision.PathAhead.ahead(position, (follower.index until path.size).map { path[it].b }))
+                    host.visionRoute(PathAhead.ahead(position, (follower.index until path.size).map { path[it].b }))
                     val predicted = reckoning.predict(now) ?: RobotPose(position,heading)
                     // Heading not confirmed by motion: slow advance until the first direction measurement.
                     // After a pivot: slow advance until the position that measures the heading reached.
@@ -828,9 +830,9 @@ internal class NavigationRunner(private val host: RobotBle) {
      * to face the start was refused before any movement ("Local obstacle inside the robot envelope"), whatever the
      * route. The camera and the bumper still stop the robot.
      */
-    private fun syncStandingIn(o: fr.luba.poc.obstacles.LocalObstacle, start: Point?): Boolean {
+    private fun syncStandingIn(o: LocalObstacle, start: Point?): Boolean {
         if (start == null || !host.mapSync.state.value.running) return false
-        val reach = fr.luba.poc.obstacles.FollowObstacleGuard.reachM(o.radiusM, o.exclusionRadiusM, planned = true, escaping = false)
+        val reach = FollowObstacleGuard.reachM(o.radiusM, o.exclusionRadiusM, planned = true, escaping = false)
         val standing = Point(o.x, o.y).distance(start) < reach + SYNC_STANDING_SLACK_M
         if (standing) event("map_sync_obstacle_released", tr("Robot standing within a saved obstacle's reserve: left out of this move", "Robot dans la réserve d'un obstacle enregistré : ignoré pour ce trajet"),
             mapOf("id" to o.id, "x" to o.x, "y" to o.y, "distanceM" to Point(o.x, o.y).distance(start), "reachM" to reach))

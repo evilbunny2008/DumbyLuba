@@ -35,6 +35,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import androidx.core.location.LocationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import fr.luba.poc.onboarding.bluetoothPermissions
+import fr.luba.poc.onboarding.localNetworkPermissions
 
 /**
  * What this phone is for, as offered to the user: it drives the robot (through the paired gateway when there is one and
@@ -74,7 +82,7 @@ fun GatewayPanel(linkIdle: Boolean, disconnect: () -> Unit = {}) {
         else message = tr("Bluetooth permissions are required for the gateway.", "Les permissions Bluetooth sont nécessaires à la passerelle.")
     }
     fun becomeGateway() {
-        val needed = fr.luba.poc.onboarding.bluetoothPermissions() +
+        val needed = bluetoothPermissions() +
             (if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray())
         permissions.launch(needed)
     }
@@ -196,15 +204,15 @@ private fun GatewaySideGroups(config: GatewayConfig, status: GatewayStatus, beco
 @Composable
 private fun AccessPointLogging() {
     val context = LocalContext.current
-    fun granted(permission: String) = context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    fun granted(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
     // Before Android 10 there is no separate background permission: precise location covers it.
     fun state() = Triple(granted(Manifest.permission.ACCESS_FINE_LOCATION), Build.VERSION.SDK_INT < 29 || granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
-        androidx.core.location.LocationManagerCompat.isLocationEnabled(context.getSystemService(android.location.LocationManager::class.java)))
+        LocationManagerCompat.isLocationEnabled(context.getSystemService(LocationManager::class.java)))
     var current by remember { mutableStateOf(state()) }
     // Back from the Android settings (background permission, location switch): read again.
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val lifecycle = LocalLifecycleOwner.current
     DisposableEffect(lifecycle) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event -> if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) current = state() }
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) current = state() }
         lifecycle.lifecycle.addObserver(observer)
         onDispose { lifecycle.lifecycle.removeObserver(observer) }
     }
@@ -274,7 +282,7 @@ private fun PilotSideGroups(linkIdle: Boolean, panel: GatewayPanelState) {
             "Accès au réseau local refusé : autorisez « Appareils à proximité » pour DumbyLuba dans les réglages Android, sinon la passerelle est injoignable.")
     }
     fun findAndTest(target: GatewayConfig) {
-        val missing = fr.luba.poc.onboarding.localNetworkPermissions().filter { context.checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+        val missing = localNetworkPermissions().filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) { pendingTest = target; localNetwork.launch(missing.toTypedArray()) } else runTest(target)
     }
     var scanning by remember { mutableStateOf(false) }

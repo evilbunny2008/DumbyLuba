@@ -58,9 +58,10 @@ object MapRestore {
         var present = 0
         for (s in wanted) {
             if (have.any { same(s, it) }) { present++; continue }
-            val name = s.name.ifBlank { SyncKind.of(s)!!.label }
+            val kind = SyncKind.of(s) ?: continue  // never null: [recordable] kept only elements of a known kind
+            val name = s.name.ifBlank { kind.label }
             val label = tr("Restored: $name", "Restauré : $name")
-            added += when (SyncKind.of(s)!!) {
+            added += when (kind) {
                 SyncKind.ZONE -> AddedZone(nextId, now, label, name, open(s.points), driven = true, restored = true)
                 SyncKind.NO_GO -> AddedNoGo(nextId, now, label, open(s.points), NoGoOrigin.SHAPE)
                 SyncKind.PASSAGE -> AddedPassage(nextId, now, label, s.points)

@@ -93,6 +93,11 @@ import fr.luba.poc.ui.theme.MammotionColors
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
+import androidx.compose.runtime.rememberCoroutineScope
+import fr.luba.poc.manual.CorrectionDrivePanel
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.abs
 
 /** Page state kept while the app runs: opened from the Map sheet, elements left out of the sync, element shown. */
 object MapSyncScreen {
@@ -141,7 +146,7 @@ fun MapSyncPage(robot: RobotBle, state: RobotUi, onClose: () -> Unit) {
         onClose, onStart = { robot.mapSync.start(it) }, onStop = { robot.mapSync.stop() }, onPause = { robot.mapSync.pause() }, onResume = { robot.mapSync.resume() }, onReset = { robot.mapSync.reset() },
         onDelete = { robot.mapSync.delete(it) }, onExact = { item, on -> item.shapeId?.let { robot.setMapSyncExact(it, on) } },
         plants = plants, onPlants = { item, on -> item.shapeId?.let { robot.setMapSyncPlants(it, on) } },
-        driveControls = { fr.luba.poc.manual.CorrectionDrivePanel(robot, state) },
+        driveControls = { CorrectionDrivePanel(robot, state) },
         restore = { RestorePanel(robot, onDelete = { robot.mapSync.delete(it) }) })
 }
 
@@ -157,9 +162,9 @@ private fun RestorePanel(robot: RobotBle, onDelete: (MapShape) -> Unit) {
     var plan by remember { mutableStateOf<MapRestore.Plan?>(null) }
     var note by remember { mutableStateOf<Pair<String, NoteTone>?>(null) }
     var deleting by remember { mutableStateOf<MapShape?>(null) }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
     if (copies.isEmpty()) return
-    val format = remember { java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(java.time.ZoneId.systemDefault()) }
+    val format = remember { DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault()) }
     Surface(shape = MaterialTheme.shapes.large, color = MammotionColors.Surface, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(tr("Restore from a saved copy", "Restaurer depuis une copie"), style = MaterialTheme.typography.titleSmall)
@@ -372,7 +377,7 @@ private fun RobotElementList(map: RobotMap, refusal: String?, onDelete: (MapShap
 }
 
 private fun areaM2(points: List<Point>): Double =
-    kotlin.math.abs((points + points.first()).zipWithNext().sumOf { (a, b) -> a.x * b.y - b.x * a.y }) / 2
+    abs((points + points.first()).zipWithNext().sumOf { (a, b) -> a.x * b.y - b.x * a.y }) / 2
 
 /** What the sync does to the robot, shown before it starts. */
 @Composable

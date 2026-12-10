@@ -32,6 +32,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import android.graphics.Bitmap
 
 /** Minimum gap between two stream requests of the gateway (a refused token is not retried in a loop). */
 private const val REQUEST_GAP_MS = 30_000L
@@ -112,7 +113,7 @@ fun GatewayVisionHost(robot: RobotBle, cloud: CloudViewModel, cloudState: CloudU
 }
 
 /** ARGB pixels of [bitmap] and its width. */
-private fun pixels(bitmap: android.graphics.Bitmap): Pair<IntArray, Int> {
+private fun pixels(bitmap: Bitmap): Pair<IntArray, Int> {
     val pixels = IntArray(bitmap.width * bitmap.height)
     bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
     return pixels to bitmap.width

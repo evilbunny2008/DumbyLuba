@@ -72,6 +72,8 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.time.Duration.Companion.milliseconds
+import fr.luba.poc.onboarding.bluetoothPermissions
+import fr.luba.poc.onboarding.localNetworkPermissions
 
 /**
  * Pages of the Service tab; the key is kept in the saved state. [parent]: page the back action returns to
@@ -513,13 +515,13 @@ private fun ConnectionPage(robot: RobotBle, state: RobotUi, back: () -> Unit, op
     val context = LocalContext.current
     var permissionStatus by remember { mutableStateOf("") }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted.filterKeys { it !in fr.luba.poc.onboarding.localNetworkPermissions() }.values.all { it }) { permissionStatus = ""; robot.scan(autoConnect = true) }
+        if (granted.filterKeys { it !in localNetworkPermissions() }.values.all { it }) { permissionStatus = ""; robot.scan(autoConnect = true) }
         else permissionStatus = tr("Allow Bluetooth in the Android settings (Android 8 to 11: location turned on).", "Autorisez le Bluetooth dans les paramètres Android (Android 8 à 11 : localisation activée).")
     }
     val disconnected = state.connection == ConnectionState.Disconnected
     // Search with automatic connection if a single robot is found (logic in RobotBle).
     val startScan = {
-        permissions.launch(fr.luba.poc.onboarding.bluetoothPermissions())
+        permissions.launch(bluetoothPermissions())
     }
     // Automatic search when the page opens and no robot is connected.
     LaunchedEffect(Unit) {

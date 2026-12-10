@@ -91,16 +91,16 @@ class ObstacleSelectionTest {
         assertEquals(LocalObstacle.MIN_RADIUS_M, ObstacleSelection.clampRadius(0.0), 1e-9)
         assertEquals(LocalObstacle.MAX_MARGIN_M, ObstacleSelection.clampMargin(5.0), 1e-9)
         assertEquals(0.35, ObstacleSelection.clampMargin(0.3499), 1e-9)
-        assertTrue(ObstacleSelection.exclusionLabel(0.1, 1.0).startsWith("En passant : côté de la tondeuse à 1,05 m de l'objet"))
+        assertTrue(ObstacleSelection.exclusionLabel(0.1, 1.0).startsWith("En passant : côté de la tondeuse à 1,20 m de l'objet"))
     }
 
     /** 2026-12-10: a 10 cm pole saved with no margin showed 0.56 m, the pivot reserve, as the space avoided. */
     @Test fun gapLabelShowsThePassGapWithThePlanningMarginAndThePivotReserveApart() {
         val robot = fr.luba.poc.obstacles.RobotEnvelope.YUKA_MINI
-        assertEquals(0.05 + 0.12 + 0.05 + robot.halfWidthM, LocalObstacle.passCentreM(0.05, 0.0, robot), 1e-9)
+        assertEquals(0.05 + 0.12 + 0.20 + robot.halfWidthM, LocalObstacle.passCentreM(0.05, 0.0, robot), 1e-9)
         assertEquals(0.05 + 0.12 + robot.turnClearanceM, LocalObstacle.pivotCentreM(0.05, 0.0, robot), 1e-9)
         val label = ObstacleSelection.gapLabel(0.05, 0.0, robot)
-        assertTrue(label, label.startsWith("En passant : côté de la tondeuse à 0,17 m de l'objet (centre à 0,43 m)"))
+        assertTrue(label, label.startsWith("En passant : côté de la tondeuse à 0,32 m de l'objet (centre à 0,58 m)"))
     }
 
     @Test fun tapOnARegisteredObstacleOpensItsSheet() {
