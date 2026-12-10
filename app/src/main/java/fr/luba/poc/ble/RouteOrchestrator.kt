@@ -715,7 +715,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             // for the Fold's guards as well as the gateway's.
             val dockCorridor = DockClearance.corridor(engine.base, engine.config.baseEntryHeadingDegrees, engine.config.baseApproachMeters)
             fun dockFitted(obstacles: List<LocalObstacle>) = DockClearance.fit(obstacles, dockCorridor)
-            dockFitted(state.value.obstacles).filter { it !in state.value.obstacles }.forEach { o ->
+            dockFitted(state.value.obstacles).filter { o -> state.value.obstacles.firstOrNull { it.id == o.id }?.let { o.marginM < it.marginM } == true }.forEach { o ->
                 event("obstacle_dock_margin", tr("Obstacle margin reduced near the docking corridor", "Marge d'obstacle réduite près du couloir d'accostage"), mapOf("id" to o.id, "x" to o.x, "y" to o.y,
                     "radiusM" to o.radiusM, "marginM" to o.marginM, "savedMarginM" to state.value.obstacles.firstOrNull { it.id == o.id }?.marginM))
             }

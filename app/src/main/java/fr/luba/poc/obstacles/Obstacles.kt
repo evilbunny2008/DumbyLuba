@@ -103,6 +103,12 @@ data class LocalObstacle(
         const val MAX_RADIUS_M = 2.0
         const val MAX_MARGIN_M = 2.0
         const val MAX_INCIDENTS = 200
+        /**
+         * Smallest safety margin the route planning keeps around an obstacle ([fr.luba.poc.planning.DockClearance.fit]),
+         * whatever its saved margin. 2026-12-10: a clothes line pole saved with a 0 margin, links and resume joins
+         * passed 2 cm from its side and the tracking guard stopped the mowing four times in two minutes.
+         */
+        const val MIN_PLANNING_MARGIN_M = 0.12
     }
 }
 

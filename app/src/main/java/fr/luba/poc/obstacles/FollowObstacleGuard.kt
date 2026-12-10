@@ -3,6 +3,7 @@ package fr.luba.poc.obstacles
 import fr.luba.poc.map.Geometry
 import fr.luba.poc.map.Point
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Obstacle guard of the route tracking (Fold and gateway): distance from the obstacle centre to the robot's projected
@@ -38,6 +39,20 @@ object FollowObstacleGuard {
         }
     }
 
+    /** Gap kept between the chassis side and the obstacle when the robot drives past a planned obstacle ([passReachM]). */
+    const val SIDE_GAP_M = 0.04
+
+    /**
+     * Reserve of a planned obstacle for a move along the route (not an in-place pivot): the chassis side, not its turning
+     * corners, with the same tolerance on the margin as [reachM]. The route links keep the side at least
+     * [LocalObstacle.MIN_PLANNING_MARGIN_M] from the obstacle, the turns its whole turning envelope. 2026-12-10: links
+     * planned with the side 31 cm from a pole's centre checked against its turning reserve (56 cm), four stops in two
+     * minutes on the way past it.
+     */
+    fun passReachM(radiusM: Double, exclusionRadiusM: Double, robot: RobotEnvelope = RobotEnvelope.active): Double =
+        min(reachM(radiusM, exclusionRadiusM, planned = true, escaping = false, robot = robot),
+            robot.halfWidthM + SIDE_GAP_M + max(radiusM, exclusionRadiusM - PLANNED_TOLERANCE_M))
+
     fun reachM(radiusM: Double, exclusionRadiusM: Double, planned: Boolean, escaping: Boolean,
                robot: RobotEnvelope = RobotEnvelope.active): Double = robot.turnClearanceM + when {
         escaping -> radiusM
@@ -53,7 +68,9 @@ object FollowObstacleGuard {
      */
     fun intrudes(center: Point, position: Point, next: Point, radiusM: Double, exclusionRadiusM: Double, planned: Boolean,
                  escaping: Boolean, robot: RobotEnvelope = RobotEnvelope.active): Boolean {
-        if (Geometry.distance(center, position, next) >= reachM(radiusM, exclusionRadiusM, planned, escaping, robot)) return false
+        val pivot = position.distance(next) < 1e-3
+        val reach = if (planned && !escaping && !pivot) passReachM(radiusM, exclusionRadiusM, robot) else reachM(radiusM, exclusionRadiusM, planned, escaping, robot)
+        if (Geometry.distance(center, position, next) >= reach) return false
         if (!escaping) return true
         val here = center.distance(position)
         // In-place pivot: the corners sweep the turning disc, check unchanged (physical radius + envelope).

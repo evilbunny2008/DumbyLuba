@@ -131,17 +131,18 @@ Canvas(
     routeGeometry.end()
     coverageLayer?.let { (coverage, image) -> drawRealCoverage(coverage, image, ::screen) }
 
+    // Signal heat map under the obstacles: its opaque tiles hid them (2026-12-10, a saved pole hidden under a tile).
+    if (heatShown) signalView.cells.forEach { cell ->
+        val color = signalView.color(cell)
+        val corner = screen(Point(cell.point.x-0.5,cell.point.y+0.5))
+        drawRect(color,corner,Size(scale.toFloat(),scale.toFloat()))
+    }
     // Local point obstacles: physical circle, safety margin, turning envelope.
     // Saved obstacles; presumed obstacles are drawn dashed by drawDifficultyLayers.
     drawLocalObstacles(state.obstacles, ::screen, scale, colors, unit = screenUnit)
     // Encountered obstacles (photo) and difficulties heatmap, according to the displayed layers.
     drawDifficultyLayers(state.difficulties, extraLayers, state.obstaclePhoto.photos, ::screen, scale, colors, unit = screenUnit)
 
-    if (heatShown) signalView.cells.forEach { cell ->
-        val color = signalView.color(cell)
-        val corner = screen(Point(cell.point.x-0.5,cell.point.y+0.5))
-        drawRect(color,corner,Size(scale.toFloat(),scale.toFloat()))
-    }
     // Manual accesses: travel with blades stopped (blue dashes).
     accesses.forEach { drawTransitPath(path(it, false), screenUnit, colors, 1.75f) }
     if (draftAccess.size >= 2) drawTransitPath(path(draftAccess, false), screenUnit, colors, 2.5f)

@@ -65,4 +65,32 @@ class FollowObstacleGuardTest {
         val touching = Point(center.x - 0.4, center.y)
         assertTrue(FollowObstacleGuard.intrudes(center, touching, Point(touching.x - 0.25, touching.y), 0.2, 0.353, true, true))
     }
+
+    /**
+     * 2026-12-10: pole of radius 0.1 m saved with no margin, Yuka mini. Planning keeps a 12 cm margin, so a link passes
+     * with the chassis side at least 12 cm from the pole: not a stop. Heading straight for it, or pivoting beside it
+     * within the turning envelope, still is.
+     */
+    @Test fun plannedPoleIsPassedAlongTheRouteButNotHitOrPivotedBeside() {
+        val yuka = RobotEnvelope.YUKA_MINI
+        val pole = Point(0.0, 0.0)
+        val fitted = LocalObstacle("p", ObstacleKind.POLE, 0.0, 0.0, 0.1, 0.0).let { o ->
+            fr.luba.poc.planning.DockClearance.fit(listOf(o), null, yuka).single() }
+        assertEquals(LocalObstacle.MIN_PLANNING_MARGIN_M, fitted.marginM, 1e-12)
+        val side = fitted.exclusionRadiusM + yuka.halfWidthM
+        fun intrudes(from: Point, to: Point) = FollowObstacleGuard.intrudes(pole, from, to, fitted.radiusM, fitted.exclusionRadiusM, true, false, yuka)
+        // Straight pass with the side just at the planned margin.
+        assertFalse(intrudes(Point(-0.6, side), Point(0.0, side)))
+        // Head-on towards it, and a pivot inside the turning envelope.
+        assertTrue(intrudes(Point(-0.8, 0.0), Point(-0.2, 0.0)))
+        val beside = Point(0.0, fitted.radiusM + yuka.turnClearanceM - 0.05)
+        assertTrue(intrudes(beside, beside))
+        // Obstacle added during the mowing: the whole reserve, as before.
+        assertTrue(FollowObstacleGuard.intrudes(pole, Point(-0.6, side), Point(0.0, side), fitted.radiusM, fitted.exclusionRadiusM, false, false, yuka))
+    }
+
+    @Test fun savedMarginAboveTheFloorIsKept() {
+        val o = LocalObstacle("t", ObstacleKind.TREE, 0.0, 0.0, 0.3, 0.4)
+        assertEquals(0.4, fr.luba.poc.planning.DockClearance.fit(listOf(o), null).single().marginM, 1e-12)
+    }
 }

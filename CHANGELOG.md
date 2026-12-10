@@ -3625,3 +3625,16 @@ Version 1.43.15: the home screen's "% mowed" counts the stripes mowed.
   along its current plan, which includes the links and the way home and starts again from zero after each resume.
   The home screen now shows the share of cutting stripes mowed over the whole mowing (`cutProgress`), as the mowing
   bar already did; the plan position only for a drive without cutting.
+
+Version 1.43.16: routes give saved obstacles room, and the map shows them over the signal heat map.
+
+- A pole saved with no safety margin stopped a mowing four times in two minutes ("Local obstacle inside the robot
+  envelope"). The links and resume joins were planned with the chassis side 2 cm from the pole, while the tracking
+  guard checked them against the robot's whole turning envelope (56 cm from the pole's centre on the Yuka mini).
+  Route planning now keeps at least a 12 cm margin around every obstacle (`LocalObstacle.MIN_PLANNING_MARGIN_M`, applied
+  in `DockClearance.fit`), and the guard checks a move along the route past a planned obstacle against the chassis
+  side plus 4 cm (`FollowObstacleGuard.passReachM`). Pivots beside it and obstacles added during the mowing keep the
+  whole reserve. Replayed on the saved plan: the resume join passes 0.43 m from the pole's centre, the guard line is
+  0.35 m. Stripes now end 12 cm further from an obstacle saved with a margin under 12 cm, and a mowing interrupted
+  before this version cannot be resumed if such an obstacle is on its area.
+- The map drew the signal heat map over the saved obstacles, hiding them; it is now drawn underneath.

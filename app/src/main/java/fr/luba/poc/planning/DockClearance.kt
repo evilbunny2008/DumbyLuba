@@ -43,18 +43,20 @@ object DockClearance {
         obstacle.radiusM + robot.turnClearanceM + SLACK_M
 
     /**
-     * Obstacles whose margin overlaps the corridor: margin reduced to the largest clearance compatible with the pivot
-     * at the approach point (never negative, never increased). The others are returned as is.
+     * Margin raised to [LocalObstacle.MIN_PLANNING_MARGIN_M] when smaller, then, for obstacles whose margin overlaps the
+     * corridor, reduced to the largest clearance compatible with the pivot at the approach point (never negative). The
+     * others are returned with the raised margin only.
      */
-    fun fit(obstacles: List<LocalObstacle>, corridor: Pair<Point, Point>?, robot: RobotEnvelope = RobotEnvelope.active): List<LocalObstacle> {
-        if (corridor == null) return obstacles
-        return obstacles.map { obstacle ->
+    fun fit(obstacles: List<LocalObstacle>, corridor: Pair<Point, Point>?, robot: RobotEnvelope = RobotEnvelope.active): List<LocalObstacle> =
+        obstacles.map { saved ->
+            val obstacle = if (saved.marginM >= LocalObstacle.MIN_PLANNING_MARGIN_M) saved else saved.copy(marginM = LocalObstacle.MIN_PLANNING_MARGIN_M)
+            if (corridor == null) return@map obstacle
             val margin = distance(obstacle, corridor) - obstacle.radiusM - robot.turnClearanceM - SLACK_M
             // Margin sufficient: unchanged. Object itself too close: nothing to reduce (see [requireReachable]).
-            if (margin >= obstacle.marginM || margin < 0) obstacle
+            if (margin >= obstacle.marginM) obstacle
+            else if (margin < 0) saved
             else obstacle.copy(marginM = (floor(margin * 1000) / 1000).coerceIn(0.0, obstacle.marginM))
         }
-    }
 
     fun fit(obstacles: List<LocalObstacle>, base: MapBase, robot: RobotEnvelope = RobotEnvelope.active): List<LocalObstacle> =
         fit(obstacles, corridor(base), robot)
