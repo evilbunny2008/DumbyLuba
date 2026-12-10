@@ -25,16 +25,29 @@ class ObstacleBendTest {
     private fun heading(a: Point, b: Point) = Math.toDegrees(atan2(b.y - a.y, b.x - a.x))
     private fun turn(a: Point, b: Point, c: Point) = abs(((heading(b, c) - heading(a, b)) + 540) % 360 - 180)
 
-    @Test fun passRollsRoundThePoleOnItsOwnSideKeepingTheWholeReserve() {
+    /** Chassis outline of the planner round the pole's margin (+ the gap), as the planner checks it. */
+    private fun clears(path: List<Point>, disc: ObstacleDisc = pole()): Boolean {
+        val free = org.locationtech.jts.geom.GeometryFactory().let { f ->
+            f.toGeometry(org.locationtech.jts.geom.Envelope(disc.x - 20, disc.x + 20, disc.y - 20, disc.y + 20))
+                .difference(f.createPoint(org.locationtech.jts.geom.Coordinate(disc.x, disc.y)).buffer(ObstacleBend.exclusionM(disc, yuka) + ObstacleBend.GAP_M - 1e-3, 32))
+        }
+        return TrajectoryEnvelope(free, yuka).pathCollision(path) == null
+    }
+
+    @Test fun passRollsRoundThePoleOnItsOwnSideAsCloseAsTheChassisAllows() {
         val disc = pole()
-        val radius = ObstacleBend.radiusM(disc, yuka)
-        assertEquals("turning reserve plus the gap", disc.radiusM + ObstacleBend.GAP_M, radius, 1e-9)
-        for (lateral in listOf(0.0, 0.1, -0.3, 0.6)) {
+        // 2026-12-10, user: a 41 cm wide mower should not keep 0.7 m from a 10 cm pole when it drives past it.
+        assertEquals("side clearance", 0.22 + yuka.halfWidthM + ObstacleBend.SIDE_GAP_M, ObstacleBend.sideRadiusM(disc, yuka), 1e-9)
+        for (lateral in listOf(0.0, 0.1, -0.3)) {
+            val radius = ObstacleBend.bendRadiusM(disc, lateral, yuka)
+            assertTrue("well inside the turning reserve at lateral $lateral: $radius", radius < ObstacleBend.reserveM(disc, yuka) - 0.1)
+            assertTrue("one step tighter would not clear", radius >= ObstacleBend.sideRadiusM(disc, yuka) - 1e-9)
             val a = Point(-3.0, lateral); val b = Point(3.0, lateral)
             val path = requireNotNull(ObstacleBend.bend(a, b, listOf(disc), yuka)) { "lateral $lateral" }
             assertEquals(a, path.first()); assertEquals(b, path.last())
             assertTrue("bent", path.size > 2)
-            path.zipWithNext().forEach { (p, q) -> assertTrue("clear at lateral $lateral", Geometry.distance(Point(0.0, 0.0), p, q) >= radius - 2e-3) }
+            assertTrue("chassis clear at lateral $lateral", clears(path))
+            path.zipWithNext().forEach { (p, q) -> assertTrue("centre at the bend radius", Geometry.distance(Point(0.0, 0.0), p, q) >= radius - 2e-3) }
             // Smooth: no vertex turns more than one arc step (no pivot), and every arc is at least the follow radius.
             path.zipWithNext().zipWithNext().forEach { (pq, qr) -> assertTrue(turn(pq.first, pq.second, qr.second) <= TurnOptimizer.ARC_STEP_DEGREES + 0.5) }
             assertEquals(0, PivotCount.of(path))
@@ -46,14 +59,14 @@ class ObstacleBendTest {
 
     @Test fun passClearOfTheBendRadiusStaysStraight() {
         val disc = pole()
-        val far = ObstacleBend.radiusM(disc, yuka) + 0.01
+        val far = ObstacleBend.sideRadiusM(disc, yuka) + 0.01
         assertEquals(listOf(Point(-3.0, far), Point(3.0, far)), ObstacleBend.bend(Point(-3.0, far), Point(3.0, far), listOf(disc), yuka))
     }
 
     @Test fun noBendTooCloseToAPassEndOrWherePassEndsWouldPivotInTheReserve() {
         val disc = pole()
-        // The bend would start 0.1 m after the pass start.
-        assertNull(ObstacleBend.bend(Point(-1.1, 0.1), Point(3.0, 0.1), listOf(disc), yuka))
+        // The bend would start less than the lead after the pass start.
+        assertNull(ObstacleBend.bend(Point(-0.75, 0.1), Point(3.0, 0.1), listOf(disc), yuka))
         // A pass that does not need bending but ends inside the turning reserve.
         assertNull(ObstacleBend.bend(Point(-3.0, 0.9), Point(0.0, 0.6), listOf(disc), yuka))
         assertNotNull(ObstacleBend.bend(Point(-3.0, 0.1), Point(3.0, 0.1), listOf(disc), yuka))
@@ -76,8 +89,8 @@ class ObstacleBendTest {
         val centre = Point(disc.x, disc.y)
         fun closest(p: Preview) = p.runs.minOf { run -> run.zipWithNext().minOf { (a, b) -> Geometry.distance(centre, a, b) } }
         assertEquals("one cell", 1, sweep.runCellIds.distinct().size)
-        assertTrue("passes roll round the pole", closest(sweep) < ObstacleBend.radiusM(disc, yuka) + 0.05)
-        assertTrue("never inside the reserve", closest(sweep) >= ObstacleBend.radiusM(disc, yuka) - 2e-3)
+        assertTrue("passes roll close round the pole: ${closest(sweep)}", closest(sweep) < ObstacleBend.sideRadiusM(disc, yuka) + 0.1)
+        assertTrue("chassis side clear: ${closest(sweep)}", closest(sweep) >= ObstacleBend.sideRadiusM(disc, yuka) - 2e-3)
         assertTrue("cells either side of the pole without the Sweep pattern", fast.runCellIds.distinct().size > 1)
         val pivots = { p: Preview -> PivotCount.of(p) + 2 * (p.runs.size - 1) }
         assertTrue("fewer pivots: ${pivots(sweep)} vs ${pivots(fast)}", pivots(sweep) < pivots(fast))
