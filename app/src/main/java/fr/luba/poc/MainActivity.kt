@@ -3,6 +3,7 @@ package fr.luba.poc
 import fr.luba.poc.gateway.NightScreen
 import android.view.MotionEvent
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -61,6 +62,14 @@ class MainActivity : ComponentActivity() {
     private var pendingPairing by mutableStateOf<GatewayPairing?>(null)
     private lateinit var robot: RobotBle
     private lateinit var themeStore: ThemeStore
+    /**
+     * Light or dark system bar icons follow the app's theme (and the intro), not the phone's dark mode. The library keeps
+     * the style of the first [enableEdgeToEdge] call and reapplies it on every configuration change, so both calls share
+     * these styles and their dark mode check reads this field. 2026-12-10: white status bar text in light mode.
+     */
+    private var darkSystemBars = false
+    private val statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkSystemBars }
+    private val navigationBarStyle = SystemBarStyle.auto(LIGHT_NAV_SCRIM, DARK_NAV_SCRIM) { darkSystemBars }
     private lateinit var simulation: SimulationSession
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,7 +85,9 @@ class MainActivity : ComponentActivity() {
                 splash.remove()
             }
         }
-        enableEdgeToEdge()
+        darkSystemBars = savedInstanceState == null || ThemeStore(this).mode.isDark(
+            resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
+        enableEdgeToEdge(statusBarStyle, navigationBarStyle)
         OuterOffsetSetting.init(applicationContext)
         FacingObstacleSetting.init(applicationContext)
         LawnTurnCostSetting.init(applicationContext)
@@ -115,10 +126,8 @@ class MainActivity : ComponentActivity() {
             var themeMode by rememberSaveable { mutableStateOf(themeStore.mode) }
             val dark = themeMode.isDark(isSystemInDarkTheme())
             SideEffect {
-                activity.enableEdgeToEdge(
-                    statusBarStyle = if (dark || intro) SystemBarStyle.dark(Color.TRANSPARENT)
-                    else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-                )
+                activity.darkSystemBars = dark || intro
+                activity.enableEdgeToEdge(statusBarStyle, navigationBarStyle)
             }
             LubaTheme(dark) {
                 Crossfade(targetState = intro, animationSpec = tween(220), label = "DumbyLuba startup") { showIntro ->
@@ -174,3 +183,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 }
+
+/** Navigation bar scrims of [enableEdgeToEdge]'s default style (three-button navigation only). */
+private val LIGHT_NAV_SCRIM = Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+private val DARK_NAV_SCRIM = Color.argb(0x80, 0x1b, 0x1b, 0x1b)

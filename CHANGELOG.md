@@ -3638,3 +3638,10 @@ Version 1.43.16: routes give saved obstacles room, and the map shows them over t
   0.35 m. Stripes now end 12 cm further from an obstacle saved with a margin under 12 cm, and a mowing interrupted
   before this version cannot be resumed if such an obstacle is on its area.
 - The map drew the signal heat map over the saved obstacles, hiding them; it is now drawn underneath.
+
+Version 1.43.17: in light mode the status bar text is dark again.
+
+- In the light theme the status bar text and icons could be white. The first `enableEdgeToEdge` call (following the
+  phone's dark mode) is the style the library reapplies on every configuration change, and the intro's white style
+  could stay until the next theme change. Both calls now share one style whose dark mode check reads the app's theme
+  and the intro (`MainActivity.darkSystemBars`); the navigation bar follows the same rule.
