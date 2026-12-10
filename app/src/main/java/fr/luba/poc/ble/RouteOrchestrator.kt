@@ -462,6 +462,32 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         return startOrDriveIn(engine) { startRoute(engine, checkpoint.cutting, checkpoint.heightMm, RouteIntent.FOLLOW, checkpoint, skipTo) }
     }
 
+    /**
+     * [engine] of an automatic resume (rain, passing fault, dock, lift) prepared again on the current map, as "Resume"
+     * does, when the map changed since the stop; [engine] itself otherwise, or when it cannot be prepared again (the
+     * start then refuses as before). 2026-12-10: re-docked 8 cm from the base, the station was observed again and the
+     * map changed, so the rain resume was refused ("The route must use the connected robot's map").
+     */
+    internal suspend fun reprepared(engine: MowingSimulation): MowingSimulation {
+        val map = state.value.robotMap
+        if (engine.map == map || !map.complete) return engine
+        val checkpoint = state.value.missionCheckpoint ?: return engine
+        return try {
+            val store = BaseStore(host.getApplication(), map)
+            val base = store.resolve(map) ?: return engine
+            withContext(Dispatchers.Default) {
+                RoutePlanning.resume(checkpoint, map, base, store.accesses(), state.value.obstacles, state.value.difficulties,
+                    engine.config.copy(baseEntryHeadingDegrees = base.entryHeadingDegrees, baseApproachMeters = base.approachDistanceM),
+                    recordedBoundary = !map.source.contains("DÉMONSTRATION", true))
+            }.also { event("auto_resume_reprepared", tr("Map changed since the stop: route prepared again for the automatic resume", "Carte modifiée depuis l'arrêt : trajet re-préparé pour la reprise automatique"),
+                mapOf("edge" to checkpoint.edge)) }
+        } catch (cancel: CancellationException) { throw cancel }
+        catch (error: Exception) {
+            event("auto_resume_reprepare_failed", tr("Route not prepared again for the automatic resume: ${error.message}", "Trajet non re-préparé pour la reprise automatique : ${error.message}"))
+            engine
+        }
+    }
+
     private var backInsideJob: Job? = null
     /** Why the last [startRoute] was refused, null when it started: only a planning refusal drives the robot in. */
     private var startRefusal: Exception? = null
@@ -2541,7 +2567,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     done(tr("Mowing finished: the lifted place was given up", "Tonte terminée : l'endroit soulevé a été abandonné"))
                     return@launch
                 }
-                if (startRoute(engine, next.cutting, next.heightMm, RouteIntent.FOLLOW, next)) {
+                if (startRoute(reprepared(engine), next.cutting, next.heightMm, RouteIntent.FOLLOW, next)) {
                     if (!announced) host.taskHistory.dropHeldReport()
                     alerts.resolve(AlertKind.LIFTED, AlertKind.RESUME_FAILED, AlertKind.UNEXPECTED_STOP)
                     event("lift_resume_resumed", tr("Mowing resumed on its own after a brief lift", "Tonte reprise seule après un bref soulèvement"),
@@ -2709,7 +2735,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 }
                 attempts++
                 update { it.copy(autoResumeStatus = "") }
-                if (startRoute(engine, current.cutting, current.heightMm, RouteIntent.FOLLOW, current)) {
+                if (startRoute(reprepared(engine), current.cutting, current.heightMm, RouteIntent.FOLLOW, current)) {
                     host.taskHistory.dropHeldReport()
                     alerts.resolve(AlertKind.VISION_STOP, AlertKind.UNEXPECTED_STOP, AlertKind.RESUME_FAILED)
                     event("field_resume_resumed", tr("Mowing resumed on its own after a passing fault", "Tonte reprise seule après un incident passager"),
@@ -2770,7 +2796,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     continue
                 }
                 attempts++
-                if (startRoute(engine, checkpoint.cutting, checkpoint.heightMm, RouteIntent.FOLLOW, checkpoint)) {
+                if (startRoute(reprepared(engine), checkpoint.cutting, checkpoint.heightMm, RouteIntent.FOLLOW, checkpoint)) {
                     event("dock_resume_resumed", tr("Mowing resumed on its own after the gateway was lost during recharging", "Tonte reprise seule après la perte de la passerelle pendant la recharge"),
                         mapOf("attempt" to attempts, "afterMs" to now - since, "edge" to checkpoint.edge, "progress" to checkpoint.progress))
                     done(tr("Mowing resumed after the gateway was lost during recharging", "Tonte reprise après la perte de la passerelle pendant la recharge"))

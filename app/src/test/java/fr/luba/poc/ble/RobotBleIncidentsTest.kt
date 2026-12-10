@@ -150,7 +150,9 @@ class RobotBleIncidentsTest {
 
     @Test fun `blades-off run interrupted then resumed at the point reached, blades still stopped`() {
         bench.mowingUnderway(cutting = false)
-        bench.advance(60_000)
+        // 2026-12-10: the first entry chosen by the actual drive is a corner reached after the slow blades-off exit and
+        // two pivots (about 60 s on the bench): 90 s to be cutting the first pass.
+        bench.advance(90_000)
         bench.ble.stop()
         bench.until(5000, "closing") { bench.state.connection == ConnectionState.Disconnected }
         val saved = requireNotNull(bench.state.missionCheckpoint) { "Blades-off run saved (2026-10-16)" }

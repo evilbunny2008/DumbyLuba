@@ -82,7 +82,7 @@ internal class RainReturnRunner(private val host: RobotBle) {
                 RainWait.RESUME -> {
                     val t = s.telemetry
                     if (!s.ready || !DockResume.docked(t.robotState, t.chargeState) || checkpoint.startedAt != mowing) continue
-                    if (host.resumeRobotRoute(engine)) {
+                    if (host.resumeRobotRoute(host.routes.reprepared(engine))) {
                         resumes++
                         event("rain_resumed", tr("Rain over: mowing resumed", "Pluie terminée : tonte reprise"), mapOf("waitedMs" to waited, "resumes" to resumes))
                         return done(tr("Rain over: mowing resumed", "Pluie terminée : tonte reprise"))

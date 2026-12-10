@@ -83,6 +83,11 @@ internal object LocalMowingOrder {
         loopEntrySafe: ((Point) -> Boolean)? = null, reserveAllLoopEntries: Boolean = false,
         /** Proven lower bound of entryDistance (geodesic without heading): pruning without effect on the choice. */
         entryLowerBound: ((List<Point>) -> Double)? = null,
+        /**
+         * First entry ranked by its link cost ([link]: driving distance and time, turns included) instead of its length:
+         * the lower bound of that cost per metre of link, for the pruning. Null: by length ([entryDistance]).
+         */
+        entryCostPerMetre: Double? = null,
         /** No-go loops: slanted entry and exit, pivots outside the margin ([NoGoLoopLeads]). */
         noGoLoopLead: ((List<Point>) -> NoGoLoopLeads.Leaded?)? = null,
         sweepBar: SweepBar? = null,
@@ -148,6 +153,28 @@ internal object LocalMowingOrder {
             // keep the directed links and the full mission validation.
             fun admissible(task: Task,entry: LoopEntries.Entry) = previous!=null && !reserveAllLoopEntries || task.cell!=null || loopEntrySafe==null ||
                 entry.point.distance(entry.validationPath.first())<1e-8 || loopEntrySafe(entry.point)
+            if(previous==null && entryCostPerMetre!=null) {
+                // 2026-12-10, user: "nearest the mower" should be the closest the mower can drive to. Ranked by the link
+                // cost, not its length: a link a metre shorter that reverses off the base and pivots 100° in a corner
+                // lost a minute on the bench. Every pruning uses a proven bound of that cost (length × cost per metre).
+                var best: Pair<Task,List<Point>>?=null
+                var bestCost=Double.POSITIVE_INFINITY
+                for((task,first) in variants) for(entry in options(first)) {
+                    checkpoint()
+                    if(entry===first && entry.point.distance(position)*entryCostPerMetre>bestCost+1e-8) break
+                    if(!admissible(task,entry)) continue
+                    val path=entry.path
+                    if(bestCost.isFinite() && entryLowerBound!=null &&
+                        entryLowerBound(path).let { it.isFinite() && it*entryCostPerMetre>bestCost+1e-8 }) continue
+                    val cost=link(null,path)
+                    if(!cost.isFinite()) continue
+                    if(!safeEntry(task,entry)) continue
+                    if(cost<bestCost-1e-8) { best=task to path; bestCost=cost }
+                    // Extended entry chosen or possible: the loop alone is only a fallback.
+                    break
+                }
+                return requireNotNull(best) { tr("No reachable safe entry", "Aucune entrée sûre accessible") }
+            }
             if(previous==null && entryDistance!=null) {
                 var best: Triple<Task,List<Point>,Double>?=null
                 var bestCost=Double.POSITIVE_INFINITY
@@ -160,7 +187,11 @@ internal object LocalMowingOrder {
                     val path=entry.path
                     // A candidate whose lower bound already exceeds the best access would be rejected
                     // by the next test: no need to compute its full oriented link.
-                    if(best.let { b -> b!=null && entryLowerBound!=null && entryLowerBound(path)>b.third+1e-8 }) continue
+                    // Only a computed bound prunes. 2026-12-10, user: "nearest the mower" went by straight-line distance, not
+                    // the shortest drive. From the base (outside the surface of the bound) every bound came back infinite,
+                    // so all but the first candidate, the nearest in a straight line, were dropped unmeasured: an area
+                    // entered at its far end by 51 m of driving instead of 40 m at its other end.
+                    if(best.let { b -> b!=null && entryLowerBound!=null && entryLowerBound(path).let { it.isFinite() && it>b.third+1e-8 } }) continue
                     val distance=entryDistance(path)
                     if(!distance.isFinite() || distance>(best?.third ?: Double.POSITIVE_INFINITY)+1e-8) continue
                     if(!safeEntry(task,entry)) continue

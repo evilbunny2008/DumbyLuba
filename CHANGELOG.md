@@ -3821,3 +3821,11 @@ Version 1.44.5: a re-synced area keeps its app name.
   it ("Robot protection active") although Resume then drove the robot back inside at once. The lock is now accepted
   through the stop and, with the robot beyond its area, the route stops with a passing fault (`TransientResume`): the
   automatic resume drives it back inside with blades OFF and resumes from the saved progress, report and alert held.
+
+- 1.44.8: "nearest the mower" enters the area at the closest point the mower can drive to. From the base, the lower
+  bound used to skip far entries could not be computed (infinite) and dropped every entry but the first one, the nearest
+  in a straight line: an area was entered at its far end after 51 m of driving instead of 41 m at its other end. An
+  uncomputed bound no longer prunes, and the first entry is ranked by its link cost (driving distance and time, turns
+  included) rather than its length alone. Also: the automatic resumes (rain, passing fault, dock, lift) prepare the route
+  again on the current map, as Resume does, when the map changed since the stop (station observed again on re-docking);
+  the rain resume was refused with "The route must use the connected robot's map".

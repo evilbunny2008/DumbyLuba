@@ -55,6 +55,8 @@ internal class MissionEvaluator(private val terrain: PlanningTerrain, val transi
         return (w.distance+if(cutting) 0.0 else w.transit)*distance + w.duration*(distance/config.speedMps+
             angles.sum()/config.turnDegreesPerSecond+angles.size*config.stopSeconds)
     }
+    /** Lower bound of [linkCost] per metre of link: its distance and transit weights, and its time at the speed. */
+    internal val linkCostPerMetre: Double get() = config.weights.let { w -> w.distance+w.transit+w.duration/config.speedMps }
     internal fun linkCost(before: List<Point>?,after: List<Point>?): Double {
         val a=before?.last() ?: request.start; val b=after?.first() ?: request.finish
         val incoming=before?.zipWithNext()?.lastOrNull { (x,y) -> x.distance(y)>1e-9 }?.let { heading(it.first,it.second) } ?: request.startHeading

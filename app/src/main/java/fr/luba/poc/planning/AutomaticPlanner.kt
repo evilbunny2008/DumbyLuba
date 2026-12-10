@@ -89,7 +89,8 @@ internal object AutomaticPlanner {
                         { before,after -> evaluator.linkCost(before ?: previous,after) },
                         { t.envelope.pathCollision(it)==null },checkpoint,
                         entryDistance={ evaluator.linkDistance(previous,it) },
-                        entryLowerBound={ t.routes.distanceLowerBound(previous?.last() ?: request.start,it.first()) },loopSafe=::loopSafe,
+                        entryLowerBound={ t.routes.distanceLowerBound(previous?.last() ?: request.start,it.first()) },
+                        entryCostPerMetre=evaluator.linkCostPerMetre,loopSafe=::loopSafe,
                         loopEntrySafe=::loopEntrySafe,reserveAllLoopEntries=all,noGoLoopLead=noGoLeads?.let { it::lead },
                         sweepBar=bar,firstLayer=first,chained=chained)
                     checkpoint()
@@ -111,7 +112,8 @@ internal object AutomaticPlanner {
                         p.copy(zoneReorderedCells=p.zoneReorderedCells.map { if(it>0) -1 else it }) }
                 }
                 require(choices.isNotEmpty()) { failure?.message ?: tr("No complete reachable order", "Aucun ordre complet accessible") }
-                fun entryLength(p: Preview)=evaluator.linkDistance(previous,p.cuttingPaths.first())
+                // Entry ranked by its link cost (driving distance and time), as [LocalMowingOrder.schedule] chooses it.
+                fun entryLength(p: Preview)=evaluator.linkCost(previous,p.cuttingPaths.first())
                 val nearest=choices.minOf { entryLength(it.preview) }
                 val greedy=choices.filter { entryLength(it.preview)<=nearest+1e-8 }
                     .minWith(compareBy<Choice> { LocalMowingOrder.layerSwitches(it.preview) }.thenBy { it.cost })

@@ -7,6 +7,7 @@ import fr.luba.poc.weather.RainLevel
 import fr.luba.poc.weather.RainReturn
 import fr.luba.poc.weather.WeatherService
 import fr.luba.poc.weather.WeatherState
+import fr.luba.poc.map.Point
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -47,6 +48,24 @@ class RobotBleRainReturnTest {
         bench.advance(5 * 60_000)
         assertFalse("not before the minimum wait", bench.state.robotRoute.running)
         bench.until(RainReturn.MIN_WAIT_MS, "mowing resumed after the rain") { bench.state.robotRoute.running }
+        bench.until(90_000, "cutting again") { bench.sim.bladesOn && !bench.sim.charging }
+    }
+
+    /**
+     * 2026-12-10: re-docked a few centimetres away, the station was observed again and the map changed; the rain resume
+     * kept the route prepared before the rain and was refused ("The route must use the connected robot's map").
+     */
+    @Test fun `rain return, station observed again on re-docking, mowing still resumed once dry`() {
+        weather(RainLevel.DRY)
+        bench.mowingUnderway()
+        bench.advance(20_000)
+        weather(RainLevel.RAIN)
+        bench.until(10 * 60_000, "mission stopped on the base") { !bench.state.robotRoute.running && bench.sim.charging }
+        bench.sim.placeDocked(Point(RobotBench.BASE.x, RobotBench.BASE.y + 0.06), RobotBench.DOCKED_HEADING)
+        bench.until(10_000, "station observed") { bench.base.origin == "Position et axe observés en recharge" }
+        weather(RainLevel.DRY)
+        bench.until(RainReturn.MIN_WAIT_MS + 10 * 60_000, "mowing resumed after the rain") { bench.state.robotRoute.running }
+        assertTrue(bench.state.events.any { it.contains("trajet re-préparé pour la reprise automatique") })
         bench.until(90_000, "cutting again") { bench.sim.bladesOn && !bench.sim.charging }
     }
 

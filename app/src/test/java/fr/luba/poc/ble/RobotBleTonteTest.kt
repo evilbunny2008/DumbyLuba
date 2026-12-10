@@ -36,8 +36,17 @@ class RobotBleTonteTest {
     }
 
     /** Maximum deviation between the robot center (driven moves) and the [planned] route. */
-    private fun maxDeviation(planned: List<Point>): Double = bench.sim.driven.maxOf { p ->
-        planned.zipWithNext().minOf { (a, b) -> Geometry.distance(p, a, b) }
+    /**
+     * Largest distance from the driven track to the planned route, the straight exit off the base included (it is
+     * driven before the planned route; its straightness has its own test): the samples on the base axis, within 3 cm.
+     * 2026-12-10: the first entry chosen by the actual drive heads away from the exit, which then counted as a 0.53 m
+     * deviation of the route.
+     */
+    private fun maxDeviation(planned: List<Point>): Double {
+        val base = RobotBench.BASE
+        val exit = bench.sim.driven.takeWhile { kotlin.math.abs(it.y - base.y) < 0.03 && it.x >= base.x - 0.05 }
+        val segments = planned.zipWithNext() + listOfNotNull(exit.maxByOrNull { it.x }?.let { base to it })
+        return bench.sim.driven.maxOf { p -> segments.minOf { (a, b) -> Geometry.distance(p, a, b) } }
     }
 
     @Test fun `complete mowing from the base up to docking`() {

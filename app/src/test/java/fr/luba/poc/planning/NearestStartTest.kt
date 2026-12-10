@@ -35,6 +35,32 @@ class NearestStartTest {
                 entryDistance={ Double.POSITIVE_INFINITY })
         }
     }
+    /**
+     * 2026-12-10, user: "nearest the mower" went by straight-line distance, not the shortest drive. From the base the
+     * lower bound could not be computed (infinite) and pruned every entry after the first, the straight-line nearest.
+     */
+    @Test fun uncomputedLowerBoundDoesNotPruneTheShorterDrive() {
+        val near=listOf(Point(5.0,0.0),Point(9.0,0.0)); val far=listOf(Point(0.0,12.0),Point(4.0,12.0))
+        val from=Point(0.0,0.0); val p=Preview(listOf(near,far),8.0,0,0,runCellIds=listOf(1,2))
+        // The near pass in a straight line is 51 m away by the drive, the far one 40 m.
+        fun drive(path: List<Point>): Double = if(path.first().y<1.0) 51.0 else 40.0
+        val result=LocalMowingOrder.schedule(p,from,false,false,{ _,path -> drive(path) },{ true },
+            entryDistance=::drive,entryLowerBound={ Double.POSITIVE_INFINITY })
+        assertEquals(12.0,result.cuttingPaths.first().first().y,1e-9)
+        // A computed bound still prunes: the same choice, with the bound below each drive.
+        val bounded=LocalMowingOrder.schedule(p,from,false,false,{ _,path -> drive(path) },{ true },
+            entryDistance=::drive,entryLowerBound={ from.distance(it.first()) })
+        assertEquals(12.0,bounded.cuttingPaths.first().first().y,1e-9)
+        // Ranked by the link cost (turns included) when its bound per metre is given: the far pass 40 m away but with
+        // a costly turn loses to the near one, and an infinite bound still prunes nothing.
+        fun cost(path: List<Point>): Double = if(path.first().y<1.0) 51.0 else 40.0+30.0
+        val byCost=LocalMowingOrder.schedule(p,from,false,false,{ _,path -> cost(path) },{ true },
+            entryDistance=::drive,entryLowerBound={ Double.POSITIVE_INFINITY },entryCostPerMetre=1.0)
+        assertEquals(0.0,byCost.cuttingPaths.first().first().y,1e-9)
+        val byCostFar=LocalMowingOrder.schedule(p,from,false,false,{ _,path -> drive(path) },{ true },
+            entryDistance=::drive,entryLowerBound={ Double.POSITIVE_INFINITY },entryCostPerMetre=1.0)
+        assertEquals(12.0,byCostFar.cuttingPaths.first().first().y,1e-9)
+    }
     @Test fun openPassesStayWholeAndUseTheNearestSafeEndpoint() {
         val a=listOf(Point(0.0,0.0),Point(20.0,0.0)); val b=listOf(Point(17.0,1.0),Point(18.0,1.0))
         val from=Point(18.0,0.0); val p=Preview(listOf(a,b),21.0,0,0,runCellIds=listOf(1,2))

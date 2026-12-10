@@ -27,7 +27,11 @@ class EdgeObjectBypassTest {
     private class Scenario(val routes: TrajectoryPlanner, val edges: List<SimEdge>, val index: Int, val position: Point, val heading: Double, val trail: List<Point>)
 
     private fun scenario(angle: Int = 59): Scenario {
-        val plan = RoutePlanning.coverage(PlanningRequest(map, listOf(zone.id), base.point,
+        // Planned from where the 2026-10-28 order entered the zone (beside the base): the corridor is then mowed in the
+        // order these cases were written against. 2026-12-10: the entry is chosen by the actual drive from the base
+        // (a few decimetres away), which mows the corridor the other way round and puts its remaining passes beyond
+        // the estimated disc of a contact at x = 11.
+        val plan = RoutePlanning.coverage(PlanningRequest(map, listOf(zone.id), Point(1.19, 4.89),
             config = PlanningConfig(spacingM = 0.35, minimumCoverage = 0.9, boundary = BoundaryMeaning.RECORDED_TRACE,
                 orientation = OrientationMode.MANUAL, manualAngleDeg = angle),
             navigation = PlanningNavigation(emptyList(), base)), CoverageMode.ZAMBONI)
