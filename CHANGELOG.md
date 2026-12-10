@@ -3680,3 +3680,13 @@ Version 1.43.21: the screens show the zones with the points placed with the mowe
   the main map (drawing, framing, zone names, zone choice by touch), the route preview, the driven recording and the
   service and test pages. Display only: routes, drives and simulations keep planning on the robot's outlines
   (`RobotUi.robotMap`), so the passes of a route may stop short of a drawn border by the difference.
+
+Version 1.43.22: Sweep passes bend round a small obstacle as close as the chassis allows.
+
+- User: a 41 cm wide mower should not keep 0.7 m from a 10 cm pole when it drives past it. Since 1.43.19 the bends
+  kept the whole turning reserve (corners of a pivot on the spot, 0.46 m for the Yuka mini) round the obstacle's
+  margin. The bend radius is now the smallest, by centimetres from half the width + 5 cm beyond the margin, where the
+  chassis outline of the planner keeps 2 cm from the margin all along the bend (the front corners swing out while
+  turning). The pass ends, where the robot may pivot, still keep the whole turning reserve.
+- Replay of an area with a 10 cm pole (22 cm with the planning margin): passes 0.49 m from its centre instead of
+  0.70 m, 6 pivots instead of 14, preparation accepted, no stop from the tracking guard.

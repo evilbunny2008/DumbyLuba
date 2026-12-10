@@ -266,7 +266,7 @@ private fun ProposalEditor(robot: RobotBle, state: RobotUi, proposal: TeachPropo
             ManualContact.AHEAD_RANGE_M.start.toFloat()..ManualContact.AHEAD_RANGE_M.endInclusive.toFloat(), valueLabel = "${Format.num(ahead.toDouble(), 2)} m", steps = 79)
         KeyValueRow(if (proposal.aheadM != null) "Robot" else "Contact", "${Format.num(proposal.contact.x, 2)} / ${Format.num(proposal.contact.y, 2)} m · ${Format.num(proposal.contact.headingDeg, 0)}°")
         KeyValueRow(tr("Estimated center", "Centre estimé"), "${Format.num(estimated.x, 2)} / ${Format.num(estimated.y, 2)} m")
-        KeyValueRow(tr("Avoided area", "Zone évitée"), tr("${Format.num(draft.keepOutDisc(RobotEnvelope.active).radiusM, 2)} m around", "${Format.num(draft.keepOutDisc(RobotEnvelope.active).radiusM, 2)} m autour"))
+        KeyValueRow(tr("Gap kept", "Écart gardé"), fr.luba.poc.map.ObstacleSelection.gapLabel(draft.radiusM, draft.marginM))
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
             SecondaryPillButton(tr("Ignore", "Ignorer"), robot::dismissTeachProposal, Modifier.weight(1f))
             PrimaryPillButton(tr("Save", "Enregistrer"), {
@@ -412,7 +412,7 @@ private fun ObstacleEditor(obstacle: LocalObstacle, onDismiss: () -> Unit, onSav
         KeyValueRow(tr("New position", "Nouvelle position"), "${Format.num(obstacle.x + dx, 2)} / ${Format.num(obstacle.y + dy, 2)} m")
         SliderRow(tr("Obstacle radius", "Rayon de l'obstacle"), radius, { radius = it }, 0.05f..2f, valueLabel = "${Format.num(radius.toDouble(), 2)} m", steps = 38)
         SliderRow(tr("Safety margin", "Marge de sécurité"), margin, { margin = it }, 0f..2f, valueLabel = "${Format.num(margin.toDouble(), 2)} m", steps = 39)
-        KeyValueRow(tr("Avoided area", "Zone évitée"), tr("${Format.num(radius.toDouble() + margin.toDouble() + RobotEnvelope.active.turnClearanceM, 2)} m around", "${Format.num(radius.toDouble() + margin.toDouble() + RobotEnvelope.active.turnClearanceM, 2)} m autour"))
+        KeyValueRow(tr("Gap kept", "Écart gardé"), fr.luba.poc.map.ObstacleSelection.gapLabel(radius.toDouble(), margin.toDouble()))
     }, footer = {
         PrimaryPillButton(tr("Save", "Enregistrer"), {
             onSave(obstacle.edited(x = obstacle.x + dx, y = obstacle.y + dy, radiusM = radius.toDouble(), marginM = margin.toDouble(),

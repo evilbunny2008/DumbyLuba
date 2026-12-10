@@ -106,9 +106,20 @@ object ObstacleSelection {
     private fun snap(v: Double): Double = (v / STEP_M).roundToInt() * STEP_M
 
     /** Radius of the excluded zone (object + margin) and minimum distance between the obstacle center and the robot center. */
-    fun exclusionLabel(radiusM: Double, marginM: Double, robot: RobotEnvelope = RobotEnvelope.active): String =
-        tr("${Format.num(radiusM + marginM, 2)} m around the center · robot at least ${Format.num(radiusM + marginM + robot.turnClearanceM, 2)} m away",
-            "${Format.num(radiusM + marginM, 2)} m autour du centre · robot à ${Format.num(radiusM + marginM + robot.turnClearanceM, 2)} m au moins")
+    fun exclusionLabel(radiusM: Double, marginM: Double, robot: RobotEnvelope = RobotEnvelope.active): String = gapLabel(radiusM, marginM, robot)
+
+    /**
+     * Gaps the routes really keep: the chassis side beyond the planning margin when driving past, the robot centre
+     * from the obstacle centre where it may pivot. 2026-12-10, user: the drawn and shown 0.56 m for a 10 cm pole was
+     * the pivot reserve, far more than a pass keeps.
+     */
+    fun gapLabel(radiusM: Double, marginM: Double, robot: RobotEnvelope = RobotEnvelope.active): String {
+        val side = LocalObstacle.planningMarginM(marginM) + LocalObstacle.PASS_SIDE_GAP_M
+        val centre = LocalObstacle.passCentreM(radiusM, marginM, robot)
+        val pivot = LocalObstacle.pivotCentreM(radiusM, marginM, robot)
+        return tr("Driving past: mower side ${Format.num(side, 2)} m from the object (centre ${Format.num(centre, 2)} m) · pivots: centre ${Format.num(pivot, 2)} m away",
+            "En passant : côté de la tondeuse à ${Format.num(side, 2)} m de l'objet (centre à ${Format.num(centre, 2)} m) · pivots : centre à ${Format.num(pivot, 2)} m")
+    }
 }
 
 /**

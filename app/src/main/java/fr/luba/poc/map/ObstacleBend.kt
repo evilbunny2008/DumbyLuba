@@ -1,5 +1,6 @@
 package fr.luba.poc.map
 
+import fr.luba.poc.obstacles.LocalObstacle
 import fr.luba.poc.obstacles.ObstacleDisc
 import fr.luba.poc.obstacles.RobotEnvelope
 import org.locationtech.jts.geom.Coordinate
@@ -39,7 +40,7 @@ object ObstacleBend {
     /** Gap kept between every point of the chassis and the obstacle's margin along a bend. */
     const val GAP_M = 0.02
     /** Gap between the chassis side and the obstacle's margin on a straight pass (that of the mission navigation). */
-    const val SIDE_GAP_M = 0.05
+    const val SIDE_GAP_M = LocalObstacle.PASS_SIDE_GAP_M
     /** Step of the search for the bend radius. */
     private const val RADIUS_STEP_M = 0.01
     /** Straight pass kept before and after a bend, so that the U-turns at the pass ends are unchanged. */

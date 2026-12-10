@@ -109,6 +109,19 @@ data class LocalObstacle(
          * passed 2 cm from its side and the tracking guard stopped the mowing four times in two minutes.
          */
         const val MIN_PLANNING_MARGIN_M = 0.12
+        /** Gap between the chassis side and the planning margin when the robot drives past (mission links, bent passes). */
+        const val PASS_SIDE_GAP_M = 0.05
+
+        /** Margin the route planning keeps for a saved [marginM]. */
+        fun planningMarginM(marginM: Double): Double = kotlin.math.max(marginM, MIN_PLANNING_MARGIN_M)
+
+        /** Distance between the robot centre and the obstacle centre when the robot drives past it. */
+        fun passCentreM(radiusM: Double, marginM: Double, robot: RobotEnvelope): Double =
+            radiusM + planningMarginM(marginM) + PASS_SIDE_GAP_M + robot.halfWidthM
+
+        /** Distance kept between the robot centre and the obstacle centre where the robot may pivot (pass ends). */
+        fun pivotCentreM(radiusM: Double, marginM: Double, robot: RobotEnvelope): Double =
+            radiusM + planningMarginM(marginM) + robot.turnClearanceM
     }
 }
 

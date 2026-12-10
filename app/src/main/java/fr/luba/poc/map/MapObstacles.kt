@@ -10,9 +10,11 @@ import fr.luba.poc.obstacles.RobotEnvelope
 import fr.luba.poc.ui.theme.LubaColors
 
 /**
- * Local point obstacles on the maps: solid object circled in white, safety margin as a light fill, then the LUBA
- * turning envelope dashed (perimeter to keep out of the robot's reach). [unit] = 1 dp on screen in the current layer:
- * strokes and dashes stay thin when zooming.
+ * Local point obstacles on the maps: solid object circled in white, the margin the route planning keeps as a light fill
+ * ([LocalObstacle.planningMarginM]), then dashed the edge the mower's side stays outside when it drives past
+ * ([LocalObstacle.PASS_SIDE_GAP_M] beyond the margin). 2026-12-10, user: the dashed circle was the pivot reserve (1.1 m
+ * across for a 10 cm pole), read as the space the pole takes; passes now bend round small obstacles much closer
+ * ([ObstacleBend]). [unit] = 1 dp on screen in the current layer: strokes and dashes stay thin when zooming.
  */
 fun DrawScope.drawLocalObstacles(
     obstacles: List<LocalObstacle>,
@@ -24,11 +26,12 @@ fun DrawScope.drawLocalObstacles(
 ) {
     obstacles.forEach { obstacle ->
         val center = screen(Point(obstacle.x, obstacle.y))
+        val margin = obstacle.radiusM + LocalObstacle.planningMarginM(obstacle.marginM)
         if (obstacle.incidents.isNotEmpty()) drawCircle(colors.ObstacleLocalStroke.copy(alpha = (0.08f + obstacle.incidents.size * 0.04f).coerceAtMost(0.35f)),
-            ((obstacle.exclusionRadiusM + robot.turnClearanceM + 0.3) * scale).toFloat(), center)
+            ((margin + LocalObstacle.PASS_SIDE_GAP_M + 0.2) * scale).toFloat(), center)
         val physical = (obstacle.radiusM * scale).toFloat().coerceAtLeast(4f * unit)
-        val excluded = (obstacle.exclusionRadiusM * scale).toFloat().coerceAtLeast(physical)
-        val keepOut = ((obstacle.exclusionRadiusM + robot.turnClearanceM) * scale).toFloat().coerceAtLeast(excluded)
+        val excluded = (margin * scale).toFloat().coerceAtLeast(physical)
+        val keepOut = ((margin + LocalObstacle.PASS_SIDE_GAP_M) * scale).toFloat().coerceAtLeast(excluded)
         drawCircle(colors.ObstacleLocalStroke.copy(alpha = 0.10f), keepOut, center)
         drawCircle(colors.ObstacleKeepOut, keepOut, center,
             style = Stroke(1.5f * unit, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f * unit, 4f * unit))))
@@ -39,8 +42,8 @@ fun DrawScope.drawLocalObstacles(
     }
 }
 
-/** Extent taken by the obstacles (center ± reserve radius), to frame the map. */
+/** Extent taken by the obstacles (center ± the robot centre's distance when driving past), to frame the map. */
 fun List<LocalObstacle>.extentPoints(robot: RobotEnvelope = RobotEnvelope.active): List<Point> = flatMap { obstacle ->
-    val radius = obstacle.exclusionRadiusM + robot.turnClearanceM
+    val radius = LocalObstacle.passCentreM(obstacle.radiusM, obstacle.marginM, robot)
     listOf(Point(obstacle.x - radius, obstacle.y - radius), Point(obstacle.x + radius, obstacle.y + radius))
 }
