@@ -33,9 +33,14 @@ object ObstacleRules {
      * "vase": a large pot seen close up, its plant mostly above the frame, 2026-12-03 22:29 (the robot pushed a pot on a
      * wheeled saucer during a map sync): the model scored the pot itself "potted plant" 0.26 at most and a bucket
      * beside it "vase" 0.48. A pot is avoided whichever of the two the model calls it.
+     *
+     * Not "fire hydrant": 2026-12-10, a route crossing the carport stopped on a "fire hydrant" (76 %, right of the frame),
+     * found no way round the obstacle it placed in the narrow passage and put the rest of that stretch off. User: most
+     * hydrants in NSW are in the ground, and not under carports either. The model learnt street hydrants standing up;
+     * here the label can only be something else, and the bumper still stops the mower on anything real.
      */
     val LABELS = setOf("person", "bicycle", "car", "motorcycle", "bus", "truck", "cat", "dog", "horse", "sheep", "cow",
-        "bench", "chair", "couch", "suitcase", "sports ball", "skateboard", "potted plant", "vase", "fire hydrant", "backpack")
+        "bench", "chair", "couch", "suitcase", "sports ball", "skateboard", "potted plant", "vase", "backpack")
     /** People and animals: they move, so an outline drawn round the garden's fixtures says nothing about them. */
     val LIVING = setOf("person", "cat", "dog", "horse", "sheep", "cow")
     /** Still stop the robot when a zone is recorded through plants ([PathAhead.throughPlants]): living things and vehicles. */

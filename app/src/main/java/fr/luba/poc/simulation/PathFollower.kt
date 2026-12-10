@@ -77,6 +77,17 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
          * pivot slide.
          */
         const val NEAR_END_MAX_TURNS = 3
+        /**
+         * Pivot hunting anywhere on the route: each reversal of a pivot halves its speed and widens its end by
+         * [PIVOT_WIDEN_DEGREES]; after [PIVOT_MAX_REVERSALS] the robot drives forward while steering for
+         * [PIVOT_HOLD_M] before it may pivot again. 2026-12-11 00:2x, user: the mower pivoted back and forth on the same
+         * spot for about 20 s; logs: 35 s on the sloping lawn by the raised gutter, heading swinging 60–200° (60–90° past
+         * the target each way, heading reported once a second, pivot ended within [PIVOT_EXIT_DEGREES]). User, 12-06:
+         * there, driving forward while turning worked better than turning on the spot.
+         */
+        const val PIVOT_MAX_REVERSALS = 3
+        const val PIVOT_WIDEN_DEGREES = 8.0
+        const val PIVOT_HOLD_M = 0.3
         const val NEAR_END_ACCEPT_M = 0.4
         const val PIVOT_ENTER_DEGREES = 25.0
         const val PIVOT_EXIT_DEGREES = 6.0
@@ -149,6 +160,13 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         const val PIVOT_LATERAL_DEGREES = 45.0
         /** Target deceleration before a stop (m/s²) and stop margin before the vertex. */
         const val DECELERATION = 0.25
+        /**
+         * Braking ahead of rolling turns and bends ([curveBrake]); sharp pivot corners keep [DECELERATION] (the vertex is
+         * reached precisely at the plateau speed). 2026-12-11, user: the mower should slow progressively as it nears a
+         * turn; logs of that mowing (rolling U-turns): 0.35–0.45 m/s until 3 s before each turn, then 0.16 and 0.12 m/s
+         * in the last two seconds. At 0.12 braking from full speed starts about a metre (3 s) before the turn.
+         */
+        const val CURVE_DECELERATION = 0.12
         const val STOP_MARGIN_M = 0.08
         const val RANGE_END_DECELERATION = 0.15
         /** Window for measuring the curvature ahead of the robot (speed in curves, [curveSpeed]). */
@@ -341,6 +359,11 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
     var index = start
         private set
     private var turning = false
+    /** Direction of the last pivot command (±1, 0: none) and its reversals in this turn ([PIVOT_MAX_REVERSALS]). */
+    private var pivotSign = 0
+    private var pivotReversals = 0
+    /** Gave up pivoting here: no pivot until the robot has driven [PIVOT_HOLD_M] from this point. */
+    private var pivotHold: Point? = null
     /** Turns near the end point ([NEAR_END_MAX_TURNS]) and the direction of the last one (+1 left, -1 right). */
     private var nearEndTurns = 0
     private var nearEndSign = 0
@@ -483,7 +506,7 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         val foot = Point(edge.a.x + (edge.b.x - edge.a.x) * t, edge.a.y + (edge.b.y - edge.a.y) * t)
         // Walk along the route ahead of the foot of the perpendicular, up to the next sharp corner:
         // anticipated target (caller checks), reference heading and stop distance.
-        val horizon = max(max(lookahead, PREVIEW_M), speed * speed / (2 * DECELERATION) + 0.3)
+        val horizon = max(max(lookahead, PREVIEW_M), speed * speed / (2 * min(DECELERATION, CURVE_DECELERATION)) + 0.3)
         var from = foot
         var i = index
         var target: Point? = null
@@ -554,8 +577,9 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         val enter = if (rocking && !atCorner) max(ROCK_MIDPASS_DEGREES, if (curved) CURVE_PIVOT_DEGREES else 0.0)
             else if (curved && abs(lateralM) < CURVE_PIVOT_LATERAL_M) CURVE_PIVOT_DEGREES else PIVOT_ENTER_DEGREES
         val lateralEnter = if (rocking && !atCorner) ROCK_MIDPASS_DEGREES else PIVOT_LATERAL_DEGREES
-        if (turning) { if (abs(error) <= (if (rocking && strokes < MAX_STROKES) ROCK_EXIT_DEGREES else PIVOT_EXIT_DEGREES)) endTurn() }
-        else if (misaligned > enter || abs(error) > lateralEnter) turning = true
+        pivotHold?.let { if (position.distance(it) >= PIVOT_HOLD_M) pivotHold = null }
+        if (turning) { if (abs(error) <= (if (rocking && strokes < MAX_STROKES) ROCK_EXIT_DEGREES else PIVOT_EXIT_DEGREES + PIVOT_WIDEN_DEGREES * pivotReversals)) endTurn() }
+        else if (pivotHold == null && (misaligned > enter || abs(error) > lateralEnter)) turning = true
         if (turning && index == end - 1 && position.distance(edge.b) <= NEAR_END_ACCEPT_M) {
             val sign = if (error > 0) 1 else -1
             if (sign != nearEndSign) { nearEndTurns++; nearEndSign = sign }
@@ -563,8 +587,14 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         }
         if (turning && rocking && strokes < MAX_STROKES) return stroke(position, heading, error, angular, degreesPerUnit, metersPerUnit, aim, min(stop, horizon))
         if (turning) {
-            val magnitude = (abs(error) * PIVOT_GAIN / degreesPerUnit).roundToInt().coerceIn(min(MIN_PIVOT, angular), angular)
-            return Command(0, if (error > 0) magnitude else -magnitude, false, aim, min(stop, horizon))
+            val sign = if (error > 0) 1 else -1
+            if (pivotSign != 0 && sign != pivotSign) pivotReversals++
+            pivotSign = sign
+            if (pivotReversals >= PIVOT_MAX_REVERSALS) { endTurn(); pivotHold = position }
+            else {
+                val magnitude = (abs(error) * PIVOT_GAIN / degreesPerUnit / (1 shl pivotReversals)).roundToInt().coerceIn(min(MIN_PIVOT, angular), angular)
+                return Command(0, sign * magnitude, false, aim, min(stop, horizon))
+            }
         }
         // Braking at constant deceleration before the stop (sharp vertex or end of range), on the predicted
         // pose: the command delay is already compensated.
@@ -649,7 +679,7 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
     /** End of a straight line: what it measured goes into [slope]. */
     private fun endLine() { if (trimHeading != null) { slope?.commit(); slipSensor?.commit() }; trimHeading = null; lastTrim = 0.0 }
 
-    private fun endTurn() { endLine(); slopeTrim = 0.0; turning = false; strokeHeading = null; strokeFrom = null; strokes = 0; strokeCommands = 0; rockDirection = -1 }
+    private fun endTurn() { endLine(); pivotSign = 0; pivotReversals = 0; slopeTrim = 0.0; turning = false; strokeHeading = null; strokeFrom = null; strokes = 0; strokeCommands = 0; rockDirection = -1 }
 
     /**
      * One command of a multi-point turn ([rocking]): an arc of radius [ROCK_RADIUS_M] turning towards [error], backwards
@@ -771,7 +801,7 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
             while (j < distances.size && distances[j] < distances[k] + CURVE_WINDOW_M) { sum += turns[j]; j++ }
             val window = max(min(routeEnd - distances[k], CURVE_WINDOW_M), 0.2)
             val speed = curveSpeed(sum / window, angular, degreesPerUnit, rotationCalibrated)
-            if (speed.isFinite()) limit = min(limit, sqrt(speed * speed + 2 * DECELERATION * max(0.0, distances[k] - CURVE_BRAKE_MARGIN_M)))
+            if (speed.isFinite()) limit = min(limit, sqrt(speed * speed + 2 * CURVE_DECELERATION * max(0.0, distances[k] - CURVE_BRAKE_MARGIN_M)))
             sum -= turns[k]
         }
         return limit

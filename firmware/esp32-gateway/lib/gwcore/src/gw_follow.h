@@ -28,6 +28,10 @@ class PathFollower {
   // Last edge within NEAR_END_ACCEPT_M of its end point: after this many turns there (each change of direction), arrived
   // (2026-12-07 18:16: pivots back and forth 0.2 m from the start of an outline until the user stopped it).
   static constexpr int NEAR_END_MAX_TURNS = 3;
+  // Pivot hunting (PathFollower.kt PIVOT_MAX_REVERSALS): slower and wider at each reversal, then driving forward.
+  static constexpr int PIVOT_MAX_REVERSALS = 3;
+  static constexpr double PIVOT_WIDEN_DEGREES = 8.0;
+  static constexpr double PIVOT_HOLD_M = 0.3;
   static constexpr double NEAR_END_ACCEPT_M = 0.4;
   static constexpr double PIVOT_ENTER_DEGREES = 25.0;
   static constexpr double PIVOT_EXIT_DEGREES = 6.0;
@@ -57,6 +61,8 @@ class PathFollower {
   static constexpr double PREVIEW_M = 0.25;
   static constexpr double PIVOT_LATERAL_DEGREES = 45.0;
   static constexpr double DECELERATION = 0.25;
+  // Braking ahead of rolling turns and bends (curveBrake), progressive (app 1.44.15); sharp corners keep DECELERATION.
+  static constexpr double CURVE_DECELERATION = 0.12;
   static constexpr double STOP_MARGIN_M = 0.08;
   static constexpr double RANGE_END_DECELERATION = 0.15;
   static constexpr double CURVE_WINDOW_M = 0.5;
@@ -158,6 +164,9 @@ class PathFollower {
   double finalArrivalM_;
   int index_;
   bool turning_ = false;
+  int pivotSign_ = 0, pivotReversals_ = 0;
+  bool pivotHeld_ = false;
+  Point pivotHold_;
   int nearEndTurns_ = 0;
   int nearEndSign_ = 0;
   std::vector<bool> stops_;

@@ -3848,3 +3848,21 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.44.11: the route preview shows the charge the mowing needs, in % of one full battery (150 % = one full charge and
   half of another), instead of a recharge count ("≈ 1" said nothing about how much charging). From the full route
   simulation, every battery drop summed, or from the distance and the configured autonomy.
+
+- 1.44.12: the route preview really shows the charge needed. 1.44.11 added it to the route simulation and the distance
+  estimate, but the preview takes its estimate from the forecast calibrated on past mowings, which rebuilt it without
+  the charge: the preview still read "≈ 0 recharge(s)". Charge from the calibrated driving time and autonomy.
+
+- 1.44.13: the gateway camera no longer stops the mower for a "fire hydrant". A route crossing the carport stopped on
+  one (76 %), found no way round the obstacle it placed in the narrow passage and put the rest of that stretch off.
+  Hydrants here are in the ground: the label can only be something else, and the bumper still stops on anything real.
+
+- 1.44.14: a pivot that keeps overshooting no longer hunts on the spot. On the sloping lawn by the raised gutter the
+  mower pivoted back and forth for 35 s, every pivot 60–90° past its target with the heading reported once a second.
+  Each reversal now halves the pivot speed and widens its end by 8°; after three, the mower drives forward while
+  steering for 30 cm before it may pivot again. Same in the ESP32 gateway follower.
+
+- 1.44.15: the mower slows progressively towards rolling turns. A mowing on 1.44.12 held 0.35–0.45 m/s until 3 s
+  before each U-turn, then dropped to 0.16 and 0.12 m/s in the last two seconds (braking at 0.25 m/s², about 0.4 m).
+  Braking ahead of rolling turns and bends is now 0.12 m/s²: it starts about a metre (3 s) before the turn. Sharp
+  pivot corners keep their braking (the vertex is reached precisely). Same in the ESP32 gateway follower.

@@ -186,7 +186,7 @@ PathFollower::Command PathFollower::command(const Point &position, double headin
   const double t = coerceIn(progressOf(position, edge), 0.0, 1.0);
   const Point foot(edge.a.x + (edge.b.x - edge.a.x) * t, edge.a.y + (edge.b.y - edge.a.y) * t);
   // Walk along the route ahead of the foot of the perpendicular, up to the next sharp corner.
-  const double horizon = std::max(std::max(lookahead, PREVIEW_M), speed * speed / (2 * DECELERATION) + 0.3);
+  const double horizon = std::max(std::max(lookahead, PREVIEW_M), speed * speed / (2 * std::min(DECELERATION, CURVE_DECELERATION)) + 0.3);
   Point from = foot;
   int i = index_;
   Opt<Point> target;
@@ -256,9 +256,12 @@ PathFollower::Command PathFollower::command(const Point &position, double headin
   const double misaligned = std::fabs(wrap(reference - heading));
   const double lateralM = lateral(position, edges_[near]);
   const double enter = curved && std::fabs(lateralM) < CURVE_PIVOT_LATERAL_M ? CURVE_PIVOT_DEGREES : PIVOT_ENTER_DEGREES;
+  if (pivotHeld_ && position.distance(pivotHold_) >= PIVOT_HOLD_M) pivotHeld_ = false;
   if (turning_) {
-    if (std::fabs(error) <= PIVOT_EXIT_DEGREES) { turning_ = false; trimSet_ = false; lastTrim_ = 0.0; }
-  } else if (misaligned > enter || std::fabs(error) > PIVOT_LATERAL_DEGREES)
+    if (std::fabs(error) <= PIVOT_EXIT_DEGREES + PIVOT_WIDEN_DEGREES * pivotReversals_) {
+      turning_ = false; trimSet_ = false; lastTrim_ = 0.0; pivotSign_ = 0; pivotReversals_ = 0;
+    }
+  } else if (!pivotHeld_ && (misaligned > enter || std::fabs(error) > PIVOT_LATERAL_DEGREES))
     turning_ = true;
   if (turning_ && index_ == end_ - 1 && position.distance(edge.b) <= NEAR_END_ACCEPT_M) {
     const int sign = error > 0 ? 1 : -1;
@@ -269,8 +272,16 @@ PathFollower::Command PathFollower::command(const Point &position, double headin
     }
   }
   if (turning_) {
-    const int magnitude = coerceIn(roundToInt(std::fabs(error) * PIVOT_GAIN / degreesPerUnit), std::min(MIN_PIVOT, angular), angular);
-    return Command{0, error > 0 ? magnitude : -magnitude, false, aim, std::min(stop, horizon)};
+    const int sign = error > 0 ? 1 : -1;
+    if (pivotSign_ != 0 && sign != pivotSign_) pivotReversals_++;
+    pivotSign_ = sign;
+    if (pivotReversals_ >= PIVOT_MAX_REVERSALS) {
+      turning_ = false; trimSet_ = false; lastTrim_ = 0.0; pivotSign_ = 0; pivotReversals_ = 0;
+      pivotHeld_ = true; pivotHold_ = position;
+    } else {
+      const int magnitude = coerceIn(roundToInt(std::fabs(error) * PIVOT_GAIN / degreesPerUnit / (1 << pivotReversals_)), std::min(MIN_PIVOT, angular), angular);
+      return Command{0, sign * magnitude, false, aim, std::min(stop, horizon)};
+    }
   }
   // Braking at constant deceleration before the stop (sharp vertex or end of range), on the predicted pose.
   double braking;
@@ -426,7 +437,7 @@ double PathFollower::curveBrake(int from, const Point &foot, double horizon, int
     while (j < distances.size() && distances[j] < distances[k] + CURVE_WINDOW_M) { sum += turns[j]; j++; }
     const double window = std::max(std::min(routeEnd - distances[k], CURVE_WINDOW_M), 0.2);
     const double speed = curveSpeed(sum / window, angular, degreesPerUnit, rotationCalibrated);
-    if (std::isfinite(speed)) limit = std::min(limit, std::sqrt(speed * speed + 2 * DECELERATION * std::max(0.0, distances[k] - CURVE_BRAKE_MARGIN_M)));
+    if (std::isfinite(speed)) limit = std::min(limit, std::sqrt(speed * speed + 2 * CURVE_DECELERATION * std::max(0.0, distances[k] - CURVE_BRAKE_MARGIN_M)));
     sum -= turns[k];
   }
   return limit;

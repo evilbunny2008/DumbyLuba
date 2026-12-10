@@ -206,7 +206,7 @@ void test_follower_curve_parity_vectors() {
     int linear, angular, index;
   };
   const std::vector<Case> cases = {
-      {Point(-0.5, 0.02), 2.0, 0.0, true, 315, -26, 0},
+      {Point(-0.5, 0.02), 2.0, 0.0, true, 285, -26, 0},
       {Point(-0.1, -0.03), 0.0, 0.0, true, 125, 65, 2},
       {onLeft(10.0, 0.33), 13.0, 0.0, true, 124, 117, 9},
       {onLeft(45.0, 0.33), 48.0, 0.0, true, 124, 130, 18},
@@ -1516,6 +1516,22 @@ void test_l_route_followed_to_the_end_like_the_leg_runner() {
     }
 }
 
+// Pivot hunting (PathFollowerTest "a pivot that keeps overshooting both ways gives way to driving forward").
+void test_follower_pivot_hunting_gives_way_to_driving() {
+  std::vector<SimEdge> edges = {edge(Point(0.0, 0.0), Point(1.0, 0.0)), edge(Point(1.0, 0.0), Point(1.0, 1.0))};
+  PathFollower follower(edges, 0, 2, 0.12);
+  const Point corner(0.97, 0.0);
+  std::vector<PathFollower::Command> c;
+  for (double h : {0.0, 140.0, 40.0, 140.0, 40.0}) c.push_back(follower.command(corner, h, 300, 450, 0.11, 0.00105, 80));
+  TEST_ASSERT_EQUAL(0, c[0].linear);
+  TEST_ASSERT_TRUE(c[0].angular > 0);
+  TEST_ASSERT_TRUE(c[1].angular < 0 && c[2].angular > 0);
+  TEST_ASSERT_TRUE(std::abs(c[2].angular) < std::abs(c[0].angular));
+  TEST_ASSERT_TRUE(c[3].linear > 0 && c[3].angular < 0);
+  TEST_ASSERT_TRUE(follower.command(corner, 40.0, 300, 450, 0.11, 0.00105, 80).linear > 0);
+  TEST_ASSERT_EQUAL(0, follower.command(Point(1.0, 0.35), 180.0, 300, 450, 0.11, 0.00105, 80).linear);
+}
+
 void setUp() {}
 void tearDown() {}
 
@@ -1588,5 +1604,6 @@ int main(int, char **) {
   RUN_TEST(test_signal_rejects_stale_positions_and_interior_transits);
   RUN_TEST(test_signal_freshness_is_independent_and_missing_signals_stay_missing);
   RUN_TEST(test_l_route_followed_to_the_end_like_the_leg_runner);
+  RUN_TEST(test_follower_pivot_hunting_gives_way_to_driving);
   return UNITY_END();
 }

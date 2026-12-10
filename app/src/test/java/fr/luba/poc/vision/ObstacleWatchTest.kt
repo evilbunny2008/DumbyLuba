@@ -20,6 +20,15 @@ class ObstacleWatchTest {
         assertFalse(stop.stale)
     }
 
+    /**
+     * 2026-12-10: a "fire hydrant" (76 %, box 0.68–0.99 × 0.29–0.83) stopped a route under the carport. NSW hydrants are
+     * in the ground: the label no longer stops the mower; the same box as a car still does.
+     */
+    @Test fun aFireHydrantNoLongerStopsTheMower() {
+        assertFalse(ObstacleRules.blocking(Detection("fire hydrant", 0.76f, 0.68f, 0.29f, 0.99f, 0.83f)))
+        assertTrue(ObstacleRules.blocking(Detection("car", 0.76f, 0.68f, 0.29f, 0.99f, 0.83f)))
+    }
+
     @Test fun aSingleFalseDetectionNeverStops() {
         val watch = ObstacleWatch().apply { arm(0) }
         var t = 0L
