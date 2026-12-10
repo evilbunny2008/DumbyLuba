@@ -69,6 +69,7 @@ object OrientationGuide {
     /**
      * Manual angle of a finger drawn from [from] to [to] in map coordinates: direction of the line, in steps of
      * [OrientationMode.MANUAL_STEP_DEG] from 0 to [OrientationMode.MANUAL_MAX_DEG] (180 is 0: same passes).
+     * With 1° steps, a finger drawn along a border follows it to the degree.
      */
     fun angleOf(from: Point, to: Point): Int {
         val raw = Math.toDegrees(atan2(to.y - from.y, to.x - from.x))

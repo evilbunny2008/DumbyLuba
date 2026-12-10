@@ -3650,3 +3650,18 @@ Version 1.43.18: the status bar text turns dark when the intro ends.
 
 - 1.43.17 still left white status bar text in the light theme: the intro's state was only read inside the effect that
   applies the bar style, so the end of the intro never reapplied it. It is now read where the style is chosen.
+
+Version 1.43.19: with the Sweep pattern, passes roll round a small obstacle instead of stopping at it.
+
+- A 10 cm clothes line pole in the middle of a 6.6 × 5.6 m area stopped every pass at its turning reserve, about
+  0.8 m from it. The area fell into 14 cells, too small for the racetrack order, and was planned with 55 pivots,
+  only 4 cells taking rolling U-turns. With the Sweep pattern, an obstacle of at most 0.35 m (radius plus margin)
+  no longer cuts the passes: each pass whose line comes within its turning reserve bends round it, with arcs of at
+  least the follow radius, keeping the whole turning reserve plus 2 cm (`ObstacleBend`), so the chassis never
+  reaches the margin at any heading. The pass ends, where the robot may pivot, keep the reserve too. An orientation
+  where a bend does not fit (too near a pass end or another obstacle) is skipped, and the area falls back to the
+  passes cut by the obstacle, as before, if none fits. Replayed on the saved plan: one main cell, 14 pivots instead
+  of 55, full preparation accepted, no stop from the tracking guard along the passes.
+- Oblique rolling U-turns at a slanted border need 1.5 m of pass left; after a bend only the straight end piece
+  was counted. `TurnOptimizer.candidates` now also takes the whole pass lengths for that rule, the shortening still
+  staying within the straight piece (unchanged for straight passes).

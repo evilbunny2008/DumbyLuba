@@ -25,9 +25,12 @@ enum class OrientationMode(private val en: String, private val fr: String, priva
     val choiceLabel: String get() = if (this == EACH_SESSION) tr("Each session", "Chaque séance") else label
 
     companion object {
-        /** Step of the manual angle slider, in degrees (0 to 175). */
-        const val MANUAL_STEP_DEG = 5
-        const val MANUAL_MAX_DEG = 175
+        /**
+         * Step of the manual angle, in degrees (0 to 179). 5° until 2026-12-10: real borders rarely sit on a multiple of
+         * 5°, and the planner works in whole degrees.
+         */
+        const val MANUAL_STEP_DEG = 1
+        const val MANUAL_MAX_DEG = 179
     }
 }
 

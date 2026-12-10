@@ -67,11 +67,11 @@ class OrientationGuideTest {
         // Either way along the line: same passes.
         assertEquals(135, OrientationGuide.angleOf(o, Point(1.0, -1.0)))
         assertEquals(0, OrientationGuide.angleOf(o, Point(-1.0, 0.0)))
-        // 5° steps, 178° is 0° (180).
-        val a37 = Math.toRadians(37.0)
-        assertEquals(35, OrientationGuide.angleOf(o, Point(cos(a37), sin(a37))))
-        val a178 = Math.toRadians(178.0)
-        assertEquals(0, OrientationGuide.angleOf(o, Point(cos(a178), sin(a178))))
+        // 1° steps (5° until 2026-12-10), 179.6° is 0° (180).
+        val a37 = Math.toRadians(37.4)
+        assertEquals(37, OrientationGuide.angleOf(o, Point(cos(a37), sin(a37))))
+        val a179 = Math.toRadians(179.6)
+        assertEquals(0, OrientationGuide.angleOf(o, Point(cos(a179), sin(a179))))
     }
 
     @Test fun fingerMovingUpRightOnScreenIs45Degrees() {

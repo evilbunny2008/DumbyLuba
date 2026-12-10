@@ -343,7 +343,8 @@ private fun MowingSettingsGroups(form: MowingTaskForm, sheets: MapSheets, planni
 }
 
 /**
- * Direction of the passes ([OrientationMode]): automatic, changed every session or one manual angle (0 to 175° in 5° steps).
+ * Direction of the passes ([OrientationMode]): automatic, changed every session or one manual angle (0 to 179° in 1° steps;
+ * the slider for a rough angle, the buttons for the last degrees).
  * Visible but disabled for the modes whose direction follows the shape; the saved choice is kept for the next zigzag.
  * Manual: the angle is also shown and set on a map of the chosen zones ([OrientationPicker], guide lines only); the
  * route is then computed again at this angle.
@@ -356,8 +357,14 @@ private fun OrientationGroup(form: MowingTaskForm, map: RobotMap, selected: Set<
         if (form.orientation == OrientationMode.MANUAL) {
             SliderRow(tr("Angle of the passes", "Angle des passes"), form.manualAngle.coerceAtMost(OrientationMode.MANUAL_MAX_DEG).toFloat(),
                 { form.manualAngle = ((it / OrientationMode.MANUAL_STEP_DEG).roundToInt() * OrientationMode.MANUAL_STEP_DEG).coerceIn(0, OrientationMode.MANUAL_MAX_DEG) },
-                0f..OrientationMode.MANUAL_MAX_DEG.toFloat(), valueLabel = "${form.manualAngle}°",
-                steps = OrientationMode.MANUAL_MAX_DEG / OrientationMode.MANUAL_STEP_DEG - 1, enabled = applies)
+                0f..OrientationMode.MANUAL_MAX_DEG.toFloat(), valueLabel = "${form.manualAngle}°", enabled = applies)
+            // One degree at a time, wrapping round (180° is 0°: the same passes).
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(-OrientationMode.MANUAL_STEP_DEG, OrientationMode.MANUAL_STEP_DEG).forEach { delta ->
+                    SecondaryPillButton(if (delta < 0) "−${-delta}°" else "+$delta°", { form.manualAngle = foldAngle(form.manualAngle + delta) },
+                        Modifier.weight(1f), enabled = applies)
+                }
+            }
             // Same angle as the one handed to the planner (folded into 0..179).
             if (applies && selected.isNotEmpty())
                 OrientationPicker(map, selected, form.mode, foldAngle(form.manualAngle)) { form.manualAngle = it }
