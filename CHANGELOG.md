@@ -3829,3 +3829,10 @@ Version 1.44.5: a re-synced area keeps its app name.
   included) rather than its length alone. Also: the automatic resumes (rain, passing fault, dock, lift) prepare the route
   again on the current map, as Resume does, when the map changed since the stop (station observed again on re-docking);
   the rain resume was refused with "The route must use the connected robot's map".
+
+- 1.44.9: the mower slows down towards a rolling turn instead of reaching it at full speed. The curve speed limit only
+  saw the bend within 0.5 m of it, where braking from a pass at 0.48 m/s to the U-turn's ≈ 0.15 m/s needs about 0.4 m
+  plus the ≈ 1 s position and heading delay: the mower ran past the start of the turn, came off the line and was
+  stopped outside its corridor (5 of the 6 corridor stops of a mowing, all just before a U-turn). Each bend within
+  braking distance now sets the speed reached 0.2 m before it, at the usual 0.25 m/s² deceleration (≈ 0.2 s more per
+  U-turn). Same change in the ESP32 gateway follower, parity vectors updated on both sides.

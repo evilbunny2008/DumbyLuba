@@ -34,9 +34,10 @@ class RollingTurnExecutionTest {
             // Rolling U-turns (turn tracking, step C of docs/TRACKING_TURNS_AND_BORDER_CONTACTS.md): no pivot inside the arc,
             // true deviation within 15 cm (p90 within 8 cm) and quicker than before the tangent reference and the
             // feed-forward (bench of 2026-10-28 at 30 %: 15.0 to 15.2 s per U, p90 17 cm, 3 to 4 pivots per U).
+            // 1.44.9: braking ahead of the arc ([PathFollower.CURVE_BRAKE_MARGIN_M]) costs ≈ 0.2 s per U (13.7 s), limit 14 s.
             for ((speed, run) in runs.getValue(TurnStyle.LAWN)) {
                 val t = TurnBench.totals(listOf(run))
-                if (t.uCount == 0 || t.uPivots > 0 || t.uMax > 0.15 || t.uP90 > 0.08 || (speed == 30 && t.uSeconds > 13.5))
+                if (t.uCount == 0 || t.uPivots > 0 || t.uMax > 0.15 || t.uP90 > 0.08 || (speed == 30 && t.uSeconds > 14.0))
                     failures += "$name LAWN $speed %: ${TurnBench.summary(listOf(run))}"
             }
             // Time spent pivoting in place (lawn wear): lower at every speed.

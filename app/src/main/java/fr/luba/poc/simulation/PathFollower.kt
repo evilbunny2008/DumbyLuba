@@ -130,6 +130,15 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         /** Window for measuring the curvature ahead of the robot (speed in curves, [curveSpeed]). */
         const val CURVE_WINDOW_M = 0.5
         /**
+         * Braking ahead of a curve ([curveBrake]): the speed of each bend within braking distance ([curveSpeed] over
+         * [CURVE_WINDOW_M] from it, as when the robot gets there) is reached this far before it, at [DECELERATION].
+         * 2026-12-10, user: the mower kept overshooting where it needed to turn, then stopped too late and reversed;
+         * slow it down towards the turn instead. Logs: 5 of the 6 corridor exits of a mowing came off a pass at
+         * 0.48 m/s into a rolling U-turn driven at ≈ 0.15 m/s, the limit only seen within [CURVE_WINDOW_M] of the arc
+         * (0.42 m of braking needed, with ≈ 1 s of position and heading delay on top).
+         */
+        const val CURVE_BRAKE_MARGIN_M = 0.2
+        /**
          * Curve tracking (turn tracking plan, step C, docs/TRACKING_TURNS_AND_BORDER_CONTACTS.md): above this cumulative
          * turn over [CURVE_WINDOW_M] ahead, the reference heading is the tangent of the route at the foot of the
          * perpendicular instead of the [PREVIEW_M] chord (which led the tangent by ≈ 20° on a 0.35 m arc and settled the
@@ -464,6 +473,7 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
             i++; from = edges[i].a
         }
         val stop = if (corner(i)) travelled - slideAlong(i, degreesPerUnit, angular) else Double.POSITIVE_INFINITY
+        val curveBrake = curveBrake(index, foot, horizon, angular, degreesPerUnit, rotationCalibrated)
         val aim = requireNotNull(target)
         // In a curve: tangent at the nearest point of the route and signed curvature around it (feed-forward); otherwise
         // the chord ahead. The followed edge runs up to [ARRIVAL_M] ahead of the robot on short edges (its own heading
@@ -524,7 +534,8 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         val curveLimit = curveSpeed(curvature, angular, degreesPerUnit, rotationCalibrated)
         val governed = if (deviationM <= GOVERNOR_START_M) Double.POSITIVE_INFINITY
             else linear * metersPerUnit * (0.5 + 0.5 * ((GOVERNOR_FULL_M - deviationM) / (GOVERNOR_FULL_M - GOVERNOR_START_M)).coerceIn(0.0, 1.0))
-        val allowed = minOf(braking, governed, curveLimit, exitSpeed(near, nearT, linear * metersPerUnit, angular, degreesPerUnit, rotationCalibrated)) / metersPerUnit
+        val allowed = minOf(minOf(braking, governed, curveLimit), curveBrake,
+            exitSpeed(near, nearT, linear * metersPerUnit, angular, degreesPerUnit, rotationCalibrated)) / metersPerUnit
         val forward = (min(linear.toDouble(), allowed) * cos(Math.toRadians(error)).coerceAtLeast(0.0))
             .roundToInt().coerceIn(min(minLinear, linear), linear)
         if (!curved) {
@@ -661,6 +672,36 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
      * turns over [CURVE_WINDOW_M] behind its last curved vertex) for [CURVE_EXIT_HOLD_M], then up to [setSpeed] over
      * [CURVE_EXIT_RAMP_M].
      */
+    /**
+     * Speed limit (m/s) braking ahead of the curves within [horizon] of [foot] on edge [from] ([CURVE_BRAKE_MARGIN_M]),
+     * up to the next sharp corner (its stop has its own braking); no limit without a curve.
+     */
+    private fun curveBrake(from: Int, foot: Point, horizon: Double, angular: Int, degreesPerUnit: Double, rotationCalibrated: Boolean): Double {
+        // Vertices ahead: distance from the foot and turn, up to the window beyond the horizon.
+        val distances = ArrayList<Double>(); val turns = ArrayList<Double>()
+        var travelled = foot.distance(edges[from].b)
+        var i = from + 1
+        while (i < end && !corner(i - 1) && travelled < horizon + CURVE_WINDOW_M) {
+            distances.add(travelled); turns.add(turnDegrees(edges[i - 1], edges[i]))
+            travelled += edges[i].meters
+            i++
+        }
+        val routeEnd = travelled
+        var limit = Double.POSITIVE_INFINITY
+        var j = 0; var sum = 0.0
+        for (k in distances.indices) {
+            if (distances[k] > horizon) break
+            // Turn over the window from vertex k (two pointers): the limit the robot meets when it gets there.
+            if (j < k) { j = k; sum = 0.0 }
+            while (j < distances.size && distances[j] < distances[k] + CURVE_WINDOW_M) { sum += turns[j]; j++ }
+            val window = max(min(routeEnd - distances[k], CURVE_WINDOW_M), 0.2)
+            val speed = curveSpeed(sum / window, angular, degreesPerUnit, rotationCalibrated)
+            if (speed.isFinite()) limit = min(limit, sqrt(speed * speed + 2 * DECELERATION * max(0.0, distances[k] - CURVE_BRAKE_MARGIN_M)))
+            sum -= turns[k]
+        }
+        return limit
+    }
+
     private fun exitSpeed(e: Int, t: Double, setSpeed: Double, angular: Int, degreesPerUnit: Double, rotationCalibrated: Boolean): Double {
         var behind = t * edges[e].meters
         var k = e - 1

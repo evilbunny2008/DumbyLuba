@@ -54,6 +54,8 @@ class PathFollower {
   static constexpr double STOP_MARGIN_M = 0.08;
   static constexpr double RANGE_END_DECELERATION = 0.15;
   static constexpr double CURVE_WINDOW_M = 0.5;
+  // Braking ahead of a curve (curveBrake): each bend's speed reached this far before it (mirror of the app's PathFollower).
+  static constexpr double CURVE_BRAKE_MARGIN_M = 0.2;
   // Curve tracking (turn tracking plan, step C): tangent reference, feed-forward, curve speed and exit.
   static constexpr double CURVE_TANGENT_DEGREES = 3.0;
   static constexpr double CURVE_ARC_EDGE_M = 0.15;
@@ -139,6 +141,7 @@ class PathFollower {
   double tangentAt(int e, double t) const;
   double localCurvature(int e, double t, double shift) const;
   double exitSpeed(int e, double t, double setSpeed, int angular, double degreesPerUnit, bool rotationCalibrated) const;
+  double curveBrake(int from, const Point &foot, double horizon, int angular, double degreesPerUnit, bool rotationCalibrated) const;
   bool corner(int i) const { return i + 1 >= end_ || stops_[i]; }
   double lateral(const Point &p, const SimEdge &e) const;
   static double wrap(double degrees);

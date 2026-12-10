@@ -224,6 +224,7 @@ PathFollower::Command PathFollower::command(const Point &position, double headin
     from = edges_[i].a;
   }
   const double stop = corner(i) ? travelled - slideAlong(i, degreesPerUnit, angular) : INF;
+  const double curveBrakeM = curveBrake(index_, foot, horizon, angular, degreesPerUnit, rotationCalibrated);
   const Point aim = need(target);
   const Point p = need(preview);
   // In a curve: tangent at the nearest point of the route and signed curvature around it (feed-forward); otherwise
@@ -288,7 +289,7 @@ PathFollower::Command PathFollower::command(const Point &position, double headin
                               : linear * metersPerUnit *
                                     (0.5 + 0.5 * coerceIn((GOVERNOR_FULL_M - deviationM) / (GOVERNOR_FULL_M - GOVERNOR_START_M), 0.0, 1.0));
   const double exitLimitM = exitSpeed(near, nearT, linear * metersPerUnit, angular, degreesPerUnit, rotationCalibrated);
-  const double allowed = std::min(std::min(std::min(braking, governed), curveLimit), exitLimitM) / metersPerUnit;
+  const double allowed = std::min(std::min(std::min(std::min(braking, governed), curveLimit), curveBrakeM), exitLimitM) / metersPerUnit;
   const int forward = coerceIn(roundToInt(std::min((double)linear, allowed) * std::max(std::cos(toRadians(error)), 0.0)),
                                std::min(minLinear, linear), linear);
   if (!curved) {
@@ -386,6 +387,33 @@ double PathFollower::localCurvature(int e, double t, double shift) const {
     k--;
   }
   return sum / (2 * CURVE_LOCAL_M);
+}
+
+// Speed limit (m/s) braking ahead of the curves within horizon of foot on edge from (CURVE_BRAKE_MARGIN_M), up to the
+// next sharp corner; no limit without a curve.
+double PathFollower::curveBrake(int from, const Point &foot, double horizon, int angular, double degreesPerUnit, bool rotationCalibrated) const {
+  std::vector<double> distances, turns;
+  double travelled = foot.distance(edges_[from].b);
+  int i = from + 1;
+  while (i < end_ && !corner(i - 1) && travelled < horizon + CURVE_WINDOW_M) {
+    distances.push_back(travelled);
+    turns.push_back(turnDegrees(edges_[i - 1], edges_[i]));
+    travelled += edges_[i].meters();
+    i++;
+  }
+  const double routeEnd = travelled;
+  double limit = INF, sum = 0.0;
+  size_t j = 0;
+  for (size_t k = 0; k < distances.size(); k++) {
+    if (distances[k] > horizon) break;
+    if (j < k) { j = k; sum = 0.0; }
+    while (j < distances.size() && distances[j] < distances[k] + CURVE_WINDOW_M) { sum += turns[j]; j++; }
+    const double window = std::max(std::min(routeEnd - distances[k], CURVE_WINDOW_M), 0.2);
+    const double speed = curveSpeed(sum / window, angular, degreesPerUnit, rotationCalibrated);
+    if (std::isfinite(speed)) limit = std::min(limit, std::sqrt(speed * speed + 2 * DECELERATION * std::max(0.0, distances[k] - CURVE_BRAKE_MARGIN_M)));
+    sum -= turns[k];
+  }
+  return limit;
 }
 
 double PathFollower::exitSpeed(int e, double t, double setSpeed, int angular, double degreesPerUnit, bool rotationCalibrated) const {

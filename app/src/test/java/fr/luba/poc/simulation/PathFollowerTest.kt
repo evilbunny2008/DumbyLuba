@@ -502,7 +502,8 @@ class PathFollowerTest {
      * Parity vectors of the curve tracking, the same in the gateway firmware (test_follow,
      * `test_follower_curve_parity_vectors`): a rolling U of 0.35 m, an S-bend of 0.5 m right after it, then the exit
      * onto a straight line, one follower fed with poses in order. Commands to within one unit (rounding of the
-     * trigonometry).
+     * trigonometry). 1.44.9: the first three arc poses a little slower, braking for the tighter arc ahead
+     * ([PathFollower.CURVE_BRAKE_MARGIN_M]), the feed-forward rotation scaled with the speed.
      */
     @Test fun `curve commands match the gateway parity vectors`() {
         val left = arcEdges(Point(0.0, 0.0), 0.0, 0.35, 180.0)
@@ -518,9 +519,9 @@ class PathFollowerTest {
         data class Case(val p: Point, val heading: Double, val deviation: Double, val calibrated: Boolean, val linear: Int, val angular: Int, val index: Int)
         val cases = listOf(
             Case(Point(-0.5, 0.02), 2.0, 0.0, true, 315, -26, 0),
-            Case(Point(-0.1, -0.03), 0.0, 0.0, true, 131, 67, 2),
-            Case(onLeft(10.0, 0.33), 13.0, 0.0, true, 131, 152, 9),
-            Case(onLeft(45.0, 0.33), 48.0, 0.0, true, 131, 141, 18),
+            Case(Point(-0.1, -0.03), 0.0, 0.0, true, 125, 65, 2),
+            Case(onLeft(10.0, 0.33), 13.0, 0.0, true, 124, 117, 9),
+            Case(onLeft(45.0, 0.33), 48.0, 0.0, true, 124, 130, 18),
             Case(onLeft(90.0, 0.39), 93.0, 0.0, true, 125, 189, 29),
             Case(onLeft(135.0, 0.33), 138.0, 0.13, true, 124, 152, 41),
             Case(onLeft(170.0, 0.33), 173.0, 0.0, false, 87, 7, 48),
@@ -565,6 +566,32 @@ class PathFollowerTest {
         val far = PathFollower(edges, 0, 1, 0.15)
         repeat(PathFollower.NEAR_END_MAX_TURNS + 3) { k ->
             assertFalse(far.command(Point(0.45, -0.4), if (k % 2 == 0) 40.0 else 200.0, 500, 450).done)
+        }
+    }
+
+    /**
+     * 2026-12-10, user: the mower kept overshooting where it needed to turn and reversed; slow it down towards the turn.
+     * A pass at full speed (500, ≈ 0.53 m/s here) into a rolling U of 0.35 m: the speed comes down at constant
+     * deceleration before the arc, and is the arc's own speed [PathFollower.CURVE_BRAKE_MARGIN_M] before it, instead of
+     * only within [PathFollower.CURVE_WINDOW_M] of it.
+     */
+    @Test fun `a pass slows down before a rolling U-turn instead of at its start`() {
+        val arc = arcEdges(Point(0.0, 0.0), 0.0, 0.35, 180.0)
+        val edges = listOf(SimEdge(Point(-5.0, 0.0), Point(0.0, 0.0), true)) + arc
+        val mpu = 0.00105; val dpu = 0.11; val angular = 450
+        fun speedAt(x: Double) = PathFollower(edges, 0, edges.size, 0.12).command(Point(x, 0.0), 0.0, 500, angular, dpu, mpu, 80).linear * mpu
+        // Turn over the curve window at the start of the arc: 0.5 m of a 0.35 m radius.
+        val arcSpeed = PathFollower.curveSpeed(Math.toDegrees(PathFollower.CURVE_WINDOW_M / 0.35) / PathFollower.CURVE_WINDOW_M, angular, dpu)
+        assertTrue("full speed far from the turn: ${speedAt(-3.0)}", speedAt(-3.0) > 0.5)
+        assertTrue("slowing 0.6 m before the turn: ${speedAt(-0.6)}", speedAt(-0.6) < 0.5)
+        assertEquals("arc speed (± 1 unit) at the margin", arcSpeed, speedAt(-PathFollower.CURVE_BRAKE_MARGIN_M), mpu * 3)
+        // Monotonic approach: never faster closer to the turn.
+        val samples = (0..30).map { -1.5 + it * 0.05 }.map(::speedAt)
+        samples.zipWithNext().forEach { (a, b) -> assertTrue("$a then $b", b <= a + mpu) }
+        // Braking no harder than [PathFollower.DECELERATION]: v² falls by at most 2·a per metre.
+        (0..25).map { -1.5 + it * 0.05 }.forEach { x ->
+            val v1 = speedAt(x); val v2 = speedAt(x + 0.05)
+            assertTrue("at $x: $v1 → $v2", v1 * v1 - v2 * v2 <= 2 * PathFollower.DECELERATION * 0.05 + 2 * mpu)
         }
     }
 }
