@@ -3642,6 +3642,11 @@ Version 1.43.16: routes give saved obstacles room, and the map shows them over t
 Version 1.43.17: in light mode the status bar text is dark again.
 
 - In the light theme the status bar text and icons could be white. The first `enableEdgeToEdge` call (following the
-  phone's dark mode) is the style the library reapplies on every configuration change, and the intro's white style
-  could stay until the next theme change. Both calls now share one style whose dark mode check reads the app's theme
-  and the intro (`MainActivity.darkSystemBars`); the navigation bar follows the same rule.
+  phone's dark mode) is the style the library reapplies on every configuration change. Both calls now share one style
+  whose dark mode check reads the app's theme and the intro (`MainActivity.darkSystemBars`); the navigation bar
+  follows the same rule.
+
+Version 1.43.18: the status bar text turns dark when the intro ends.
+
+- 1.43.17 still left white status bar text in the light theme: the intro's state was only read inside the effect that
+  applies the bar style, so the end of the intro never reapplied it. It is now read where the style is chosen.

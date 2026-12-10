@@ -125,8 +125,11 @@ class MainActivity : ComponentActivity() {
             var wizardExit by rememberSaveable { mutableStateOf<WizardExit?>(null) }
             var themeMode by rememberSaveable { mutableStateOf(themeStore.mode) }
             val dark = themeMode.isDark(isSystemInDarkTheme())
+            // Read here, not only inside the SideEffect: the end of the intro must recompose this scope to apply the
+            // light style (2026-12-10: white status bar text kept after the intro in light mode).
+            val darkBars = dark || intro
             SideEffect {
-                activity.darkSystemBars = dark || intro
+                activity.darkSystemBars = darkBars
                 activity.enableEdgeToEdge(statusBarStyle, navigationBarStyle)
             }
             LubaTheme(dark) {
