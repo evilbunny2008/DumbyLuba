@@ -127,20 +127,14 @@ class Commands(private val userAccount: Int = 0, val navReceiver: MsgDevice = Ms
                 SysKnifeControl.newBuilder().setKnifeStatus(if (enabled) 1 else 0)))
             .build().toByteArray()
 
-    /**
-     * NOT a restart: PyMammotion's `reset_system` (`MctlSys.todev_reset_system` = 1) is documented as a FACTORY RESET.
-     * Sent from 1.39.5 as a "restart"; on 2026-12-08 it erased the robot's saved Wi-Fi networks and left its map
-     * unreadable. No longer sent ([fr.luba.poc.ble.RecoveryActions.restartRobot]). A true restart is PyMammotion's
-     * `remote_restart` (`to_dev_remote_reset`), not implemented.
-     */
-    fun restartRobot(now: Long = Clock.commandNow()): ByteArray =
-        envelope(MsgCmdType.MSG_CMD_TYPE_EMBED_SYS, MsgDevice.DEV_MAINCTL, now)
-            .setSys(MctlSys.newBuilder().setTodevResetSystem(1))
-            .build().toByteArray()
+    // 1.43.24: `MctlSys.todev_reset_system` is never built. PyMammotion's `reset_system` is a FACTORY RESET: sent from
+    // 1.39.5 as a "restart", on 2026-12-08 it erased the robot's saved Wi-Fi networks and left its map unreadable.
+    // A true restart is PyMammotion's `remote_restart` (`to_dev_remote_reset`), not implemented.
+    // `FactoryResetGuardTest` keeps it out of the sources.
 
     /**
      * The robot rejoins its saved Wi-Fi networks (`DevNet.todev_ConfType` = `ReconnectWifi`), without a reboot.
-     * 2026-12-08: Wi-Fi lost after a [restartRobot] and not regained. Never `DisconnectWifi` / `ForgetWifi`.
+     * 2026-12-08: Wi-Fi lost after a factory reset sent as a restart and not regained. Never `DisconnectWifi` / `ForgetWifi`.
      */
     fun reconnectWifi(now: Long = Clock.commandNow()): ByteArray =
         envelope(MsgCmdType.MSG_CMD_TYPE_ESP, MsgDevice.DEV_COMM_ESP, now)

@@ -173,34 +173,6 @@ internal class RecoveryActions(private val host: RobotBle) {
     }
 
     /**
-     * Robot restart ([Commands.restartRobot]), from Service → Maintenance (2026-12-06, user: asked for a restart
-     * button).
-     * Only connected and idle: the link drops while the robot reboots and comes back by the usual reconnection.
-     * Returns the refusal, null once the command is sent.
-     */
-    fun restartRobot(busy: Boolean = currentlyBusy()): String? {
-        // Withdrawn 2026-12-08: on the Yuka mini, `todev_reset_system` erased the robot's saved Wi-Fi networks and its map
-        // became unreadable over Bluetooth (element list refused, "result 1"), a power cycle did not bring either back.
-        // Nothing is sent any more; use the robot's power switch.
-        event("robot_restart_refused", tr("Robot restart withdrawn: it erased the robot's settings", "Redémarrage du robot retiré : il effaçait les réglages du robot"))
-        return tr("withdrawn: it erased the robot's Wi-Fi settings. Use the robot's power switch.", "retiré : il effaçait les réglages Wi-Fi du robot. Utiliser l'interrupteur du robot.")
-        @Suppress("UNREACHABLE_CODE")
-        val ui = state.value
-        val refusal = when {
-            !ui.ready || gatt == null || closing -> tr("connect the robot first", "connectez d'abord le robot")
-            busy -> tr("stop the current activity of the robot first", "arrêtez d'abord l'activité en cours du robot")
-            else -> null
-        }
-        val t = ui.telemetry
-        if (refusal != null) { event("robot_restart_refused", refusal, mapOf("robotState" to t.robotState)); return refusal }
-        event("robot_restart", tr("Robot restart requested (todev_reset_system)", "Redémarrage du robot demandé (todev_reset_system)"),
-            mapOf("robotState" to t.robotState, "selfCheck" to t.selfCheck, "battery" to t.battery, "x" to t.x, "y" to t.y))
-        host.purgeQueuedCommands()
-        host.send(commands.restartRobot(), "ROBOT_RESTART")
-        return null
-    }
-
-    /**
      * The robot rejoins its saved Wi-Fi networks ([Commands.reconnectWifi]), from Service → Maintenance (2026-12-08,
      * user: asked for a Wi-Fi restart button after the robot stayed off Wi-Fi following a restart). Its saved list is
      * asked first ([Commands.savedWifiList]), shown on the page. Any activity is left running. Returns the refusal,

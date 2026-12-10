@@ -8,7 +8,10 @@ import fr.luba.poc.obstacles.RobotEnvelope
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import java.util.Locale
+import org.junit.After
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -17,6 +20,12 @@ import org.junit.Test
  * y = 20 (outward direction 90°).
  */
 class EdgeContactAcceptanceTest {
+    // The messages are checked in French (`dumbyluba.lang`), with French numbers ("52,0 m"): their `format` follows the
+    // JVM locale, which is the developer machine's (decimal point on an English system) without this.
+    private val machineLocale = Locale.getDefault()
+    @Before fun frenchNumbers() = Locale.setDefault(Locale.FRANCE)
+    @After fun restoreLocale() = Locale.setDefault(machineLocale)
+
     private val robot = RobotEnvelope.LUBA2
     private val square = listOf(Point(0.0, 0.0), Point(20.0, 0.0), Point(20.0, 20.0), Point(0.0, 20.0))
     private val border = EdgeContact.Border(listOf(square))

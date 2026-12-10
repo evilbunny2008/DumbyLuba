@@ -54,6 +54,8 @@ class NavReceiverAcceptanceTest {
         add("headlamp" to c.headlamp(true, now)); add("headlampOff" to c.headlamp(false, now)); add("headlampRead" to c.headlampRead(now))
         add("debugEnable" to c.debugEnable(true, now)); add("productModel" to c.productModel(now)); add("networkInfo" to c.networkInfo(now))
         add("perceptionZmq" to c.perceptionZmq(true, now))
+        add("reconnectWifi" to c.reconnectWifi(now)); add("savedWifiList" to c.savedWifiList(now))
+        add("resetChargingStation" to c.resetChargingStation())
     }
 
     /** Same bytes with the clock timestamp of the navigation messages fixed. */
@@ -113,7 +115,7 @@ class NavReceiverAcceptanceTest {
                     assertEquals("$name ${b.first}", hex(old.toBuilder().setRcver(MsgDevice.DEV_MAINCTL).build().toByteArray()), hex(new.toByteArray()))
                 } else assertEquals("$name ${b.first}", hex(b.second), hex(a.second))
             }
-            assertEquals(28, navigation)
+            assertEquals(29, navigation)  // resetChargingStation counted since 1.43.24
         }
     }
 

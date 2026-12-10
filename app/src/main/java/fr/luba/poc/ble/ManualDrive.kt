@@ -120,8 +120,12 @@ internal class ManualDrive(private val host: RobotBle) {
      * ([fr.luba.poc.protocol.OffMapLatch.joystickIgnored]). 2026-10-25, 15:33: rear of the chassis inside a no-go zone
      * after a pivot, back-off impossible, joystick refused: the only way out was forward, by hand. 2026-12-02: the same
      * inside a zone, where the lawn turns to gravel.
+     * The raw bumper bits must read clear too: on a robot whose bumper reads "alert" at rest ([fr.luba.poc.protocol.BumperRest],
+     * masked by [RobotBle.guardSensors]) the bits cannot show a contact, so 25 may be the only sign of a collision and
+     * still refuses the joystick (`RobotBleBumperRestTest`, broken from 1.32.5 to 1.43.23 on such robots only).
      */
-    internal fun edgeLatchIgnored(t: Telemetry): Boolean = OffMapLatch.joystickIgnored(t.selfCheck, host.guardSensors(t.sensorStatus))
+    internal fun edgeLatchIgnored(t: Telemetry): Boolean =
+        OffMapLatch.joystickIgnored(t.selfCheck, host.guardSensors(t.sensorStatus)) && OffMapLatch.joystickIgnored(t.selfCheck, t.sensorStatus)
 
     /**
      * Blades on while driving (2026-12-01, "Mow while driving"): same sequence as the blade test, manual mowing mode

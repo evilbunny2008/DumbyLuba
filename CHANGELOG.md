@@ -3699,3 +3699,18 @@ Version 1.43.23: maps and obstacle screens show the gap the routes really keep.
   `LocalObstacle.planningMarginM`) and the dashed circle the edge the mower's side stays outside when it drives past
   (5 cm further). The obstacle screens show "Gap kept": the side gap when driving past, the robot centre's distance
   then, and the distance kept where it may pivot.
+
+Version 1.43.24: the factory reset is gone from the code, and a collision lock refuses the joystick again on robots
+whose bumper reads "alert" at rest.
+
+- The `todev_reset_system` command (a factory reset that erased the robot's Wi-Fi networks on 2026-12-08, withdrawn
+  from the screens in 1.41.1) is no longer built anywhere: its builder, the dead restart code behind it and the hidden
+  restart button are removed. `FactoryResetGuardTest` keeps it out of the sources.
+- Since 1.32.5 the joystick ignored self-check 25 with the bumper reading clear (25 is also "outside the task area").
+  On a robot whose bumper reads "alert" at rest, the app masks that resting value, so the bumper always read clear and
+  a real collision lock, even right after contact code 1014, no longer refused the joystick. The joystick now ignores
+  25 only when the raw bumper bits read clear too. Robots without a resting alert are unchanged (no resting value was
+  ever learnt on the robot used here).
+- Tests that always failed, fixed without changing the app: the edge-contact messages are checked with French numbers
+  whatever the computer's locale, and the reconnect Wi-Fi, saved Wi-Fi list and reset charging station commands are
+  checked byte for byte per robot model.

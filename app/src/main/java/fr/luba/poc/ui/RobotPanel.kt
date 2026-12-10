@@ -207,7 +207,7 @@ fun RobotPanel(
         ServicePage.CAMERA -> if (AccountMode.observe()) PushedPage(page.title, back, modifier) { InfoNote(AccountMode.message) }
             else if (cloud != null) CameraPage(robot, state, cloud, cloudState, back)
             else PushedPage(page.title, back, modifier) { InfoNote(tr("Mammotion account unavailable on this screen.", "Compte Mammotion indisponible sur cet écran.")) }
-        ServicePage.MAINTENANCE -> MaintenancePage(state, back, modifier, onRestart = robot::restartRobot, onReconnectWifi = robot::reconnectWifi)
+        ServicePage.MAINTENANCE -> MaintenancePage(state, back, modifier, onReconnectWifi = robot::reconnectWifi)
         ServicePage.HISTORY -> MowingHistoryPage(state.mowingHistory, state.mowingRecord, state.selected?.address,
             back, onOpen = { robot.showTaskDetail(it) }, modifier = modifier, loadTrack = robot::loadTaskTrack)
         ServicePage.OBSTACLES -> ObstacleListPage(robot, state, back) { onTabChange(ServicePage.OBSTACLE_SIM.key) }

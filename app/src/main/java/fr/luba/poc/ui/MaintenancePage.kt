@@ -51,7 +51,7 @@ private fun CasterGroup(robotId: String) {
  * reminder. Read only towards the robot: the blade change is noted on the phone, the robot counter is not reset.
  */
 @Composable
-internal fun MaintenancePage(state: RobotUi, back: () -> Unit, modifier: Modifier = Modifier, onRestart: () -> String? = { null },
+internal fun MaintenancePage(state: RobotUi, back: () -> Unit, modifier: Modifier = Modifier,
                              onReconnectWifi: () -> String? = { null }) {
     val settings by BladeMaintenanceSettings.flow.collectAsState()
     val robotId = state.selected?.address
@@ -94,7 +94,7 @@ internal fun MaintenancePage(state: RobotUi, back: () -> Unit, modifier: Modifie
             }
         }
         if (robotId != null) CasterGroup(robotId)
-        // RestartGroup withdrawn 2026-12-08: `todev_reset_system` erased the robot's Wi-Fi networks ([RecoveryActions.restartRobot]).
+        // Restart withdrawn 2026-12-08 and removed in 1.43.24: `todev_reset_system` is a factory reset (erased the robot's Wi-Fi networks).
         WifiGroup(state.ready, state.telemetry, onReconnectWifi)
     }
     if (confirm && m != null && robotId != null) LubaDialog({ confirm = false }, title = tr("Blades replaced?", "Lames changées ?"),
@@ -143,35 +143,3 @@ private fun WifiGroup(ready: Boolean, t: fr.luba.poc.protocol.Telemetry, onRecon
     }
 }
 
-/**
- * Robot restart ([fr.luba.poc.ble.RobotBle.restartRobot]), after a confirmation: the robot reboots where it stands, the
- * link drops for a minute or two then comes back by itself. Refused while the robot is doing something.
- */
-@Composable
-private fun RestartGroup(ready: Boolean, onRestart: () -> String?) {
-    var asking by remember { mutableStateOf(false) }
-    var note by remember { mutableStateOf<Pair<String, NoteTone>?>(null) }
-    SettingsGroup(title = tr("Robot", "Robot")) {
-        Text(tr("Restarts the robot's system where it stands, as with its power button. Use it when the robot stops answering route commands.",
-            "Redémarre le système du robot là où il se trouve, comme avec son bouton marche. À utiliser quand le robot ne répond plus aux commandes de trajet."),
-            style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
-        note?.let { (text, tone) -> StatusNote(text, tone = tone) }
-        SecondaryPillButton(tr("Restart the robot", "Redémarrer le robot"), { asking = true }, Modifier.fillMaxWidth(), enabled = ready)
-    }
-    if (asking) LubaDialog({ asking = false }, title = tr("Restart the robot?", "Redémarrer le robot ?"),
-        content = {
-            Text(tr("The robot reboots where it stands. The link drops for a minute or two and comes back by itself; any paused mowing can be resumed afterwards.",
-                "Le robot redémarre là où il se trouve. La liaison coupe une ou deux minutes puis revient seule ; une tonte en pause peut être reprise ensuite."),
-                style = MaterialTheme.typography.bodyMedium, color = MammotionColors.TextPrimary)
-        },
-        footer = {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
-                SecondaryPillButton(tr("Cancel", "Annuler"), { asking = false }, Modifier.weight(1f))
-                PrimaryPillButton(tr("Restart", "Redémarrer"), {
-                    asking = false
-                    note = onRestart()?.let { tr("Not restarted: $it", "Pas redémarré : $it") to NoteTone.WARNING }
-                        ?: (tr("Restart sent: the robot reconnects in a minute or two", "Redémarrage envoyé : le robot se reconnecte d'ici une ou deux minutes") to NoteTone.INFO)
-                }, Modifier.weight(1f))
-            }
-        })
-}
