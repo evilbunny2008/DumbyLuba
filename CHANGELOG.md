@@ -3782,3 +3782,42 @@ Version 1.44.2: caster transits keep off the edges; stale robot errors no longer
 - A robot error read late from the robot's history and dated before the gateway's leg started no longer fails that
   leg (the pilot already ignored it): a platform service core dump (-8000032) re-read 61 s later had failed the resumed
   leg and left the mowing interrupted.
+
+Version 1.44.3: every area can be renamed in the app; a remapped area keeps its app name.
+
+- User: allow every area to be renamed in the app whatever its source; when an area is remapped, the new one should
+  take its name from the app. The robot only lets an app read its area names (no command sets one), so the names are
+  kept on the phone (`AreaNames`, `area-names.json`) and shown and used in place of the robot's. Map → Local
+  corrections → Area names lists every area (robot, driven, drawn) with a Rename button.
+- Every area of a complete map is remembered with its outline; a new area whose outline overlaps one that has
+  disappeared (intersection over union at least 0.5: re-recorded in the Mammotion app, or replaced by the sync) takes
+  its name and keeps it as an app name. Areas never renamed in the app follow the robot's name.
+
+Version 1.44.4: phone changes can be discarded from the sync page.
+
+- User: a passage that will not sync and a no-go zone stayed on the sync page, and deleting the no-go zone did not
+  work. Both existed only on the phone (a passage kept when the robot removed it with a replaced zone, and a no-go
+  zone drawn as an obstacle), while "Delete from the robot" lists only the robot's elements. Each difference now has a
+  Discard action (with a confirmation) that removes the phone changes behind it (`MapSyncPlanner.discarded`): a
+  phone-only element disappears, a changed robot element goes back to the robot's version. The robot is not touched.
+
+Version 1.44.5: a re-synced area keeps its app name.
+
+- User: how is an area handled when it is replaced by a re-sync after changes? It was not: the sync records the new
+  area and reads the map while the former one still exists, so the new one was remembered under the robot's name and
+  had nothing to take over once the former one was deleted (the delete-first variant lost it the same way through the
+  phone copy). The sync now passes the name straight to the area it recorded (`AreaNames.transfer`), and an area that
+  appeared while an overlapping one still existed takes that one's name once it has gone (also when an area is
+  re-recorded in the Mammotion app before the old one is deleted).
+
+- 1.44.6: the automatic direction keeps the direction with the fewest pass turns. Replaying the areas showed the planner
+  did pick it, then swapped it for the length-ranked 15° reference because it left 0.2 to 1 point more of the area
+  uncut than that reference (0.2 point allowed); in one area 41 passes became 67. A plan with fewer pass turns than the
+  reference may now cover up to 1.5 points less (`TurnPreference`), and when neither reaches the coverage asked, the
+  one with fewer turns is kept if it mows nearly as much.
+
+- 1.44.7: a trajectory exit that leaves the robot beyond its task area no longer ends the mowing. The gateway stopped a
+  leg with the chassis over the edge and the robot raised self-check 25 a second later; the stop confirmation failed on
+  it ("Robot protection active") although Resume then drove the robot back inside at once. The lock is now accepted
+  through the stop and, with the robot beyond its area, the route stops with a passing fault (`TransientResume`): the
+  automatic resume drives it back inside with blades OFF and resumes from the saved progress, report and alert held.

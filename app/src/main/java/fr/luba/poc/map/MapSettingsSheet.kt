@@ -229,6 +229,10 @@ fun MapSettingsContent(
                 subtitle = tr("Zones, no-go zones and obstacles corrected on the phone, without touching the Mammotion map", "Zones, no-go et obstacles corrigés sur le téléphone, sans toucher à la carte Mammotion"),
                 value = if (corrections > 0) tr("$corrections active", "$corrections active${if (corrections > 1) "s" else ""}") else null,
                 enabled = correctionsEnabled, onClick = onCorrections)
+            NavRow(tr("Area names", "Noms des zones"), icon = Icons.Rounded.Edit,
+                subtitle = tr("Rename any area, whatever recorded it; kept on this phone and given to a remapped area",
+                    "Renommer n'importe quelle zone, quel que soit son enregistrement ; gardé sur ce téléphone et repris par une zone recartographiée"),
+                enabled = correctionsEnabled, onClick = { AreaNames.editorOpen = true })
             val borderCount = BorderTypeRepository.annotations.size
             NavRow(tr("Border types", "Types de bordure"), icon = Icons.Rounded.BorderStyle,
                 subtitle = tr("Open lawn, curb, wall or danger, portion by portion of the boundaries; kept on this phone",

@@ -109,6 +109,31 @@ class RobotBleDiversTest {
         bench.ble.stop()
     }
 
+    /**
+     * 2026-12-10, 20:30: a corridor exit over the edge, then the robot raising 25 (outside the task area) a second after
+     * the stop; the stop confirmation failed on it and the mowing ended, though Resume then drove the robot back inside
+     * at once. Now the same happens by itself: driven back inside with blades OFF, then the mowing resumes.
+     */
+    @Test fun `robot pushed over the edge raises outside the task area, driven back inside and resumed by itself`() {
+        bench.mowingUnderway()
+        bench.until(25 * 60_000, "pass near the top edge") { val p = bench.sim.position
+            bench.sim.speed > 0.12 && p.x in 2.0..6.0 && p.y > 5.3 && bench.sim.bladesOn }
+        bench.sim.shove(0.0, 0.6)
+        val seen = linkedSetOf<String>()
+        bench.sim.onTick = { bench.newEvents().forEach { e ->
+            if (e.contains("arrêt, lames OFF") && "latch" !in seen) { seen += "latch"; bench.sim.selfCheck = 25; bench.sim.latchRelease = true }
+            if (e.contains("ramené à l'intérieur avant la tonte")) seen += "back-inside"
+            if (e.contains("Tonte reprise seule après un incident passager")) seen += "resumed"
+        } }
+        bench.until(90_000, "lock raised") { "latch" in seen }
+        bench.until(4 * 60_000, "resumed by itself") { "resumed" in seen }
+        assertTrue(seen.toString(), "back-inside" in seen)
+        bench.until(3 * 60_000, "cutting resumed") { bench.sim.selfCheck == 0L && bench.sim.bladesOn && bench.sim.speed > 0.05 }
+        assertTrue(bench.state.robotRoute.running)
+        assertTrue("inside the area: ${bench.sim.position}", bench.sim.position.y < 6.0)
+        bench.ble.stop()
+    }
+
     @Test fun `robot pushed during a go-to-point move, recovery from the actual position`() {
         connectedInZone()
         bench.ble.startPointNavigation(Point(5.0, 5.0))

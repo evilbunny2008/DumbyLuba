@@ -1993,8 +1993,20 @@ internal class RouteOrchestrator(private val host: RobotBle) {
          */
         suspend fun recoverDrift(drift: RouteDrift, protection: Boolean = false): Int {
             routeStatus(RoutePhase.FOLLOWING,tr("${drift.message} · stop, blades OFF", "${drift.message} · arrêt, lames OFF"))
-            bladesOff()
-            val live=freshState()
+            // 2026-12-10, 20:30 and 20:33: the gateway stopped a leg with the chassis over the edge, and a second later
+            // the robot raised 25 (outside the task area); the stop confirmation failed with "Robot protection active"
+            // and the mowing ended, though Resume then drove the robot back inside at once ([driveBackInside]). User:
+            // why can't that happen before there is a hard failure? The lock is accepted through the stop; standing
+            // beyond the task area ([offMapTarget]), the route stops with a passing fault ([TransientResume.OUTSIDE_AREA]),
+            // which the automatic resume drives back inside and resumes like Resume.
+            bladesOff(contactLatch=true)
+            val live=freshState(contactLatch=true)
+            if (CollisionLatch.latched(live.selfCheck)) {
+                val target=offMapTarget() ?: error(tr("Robot protection active", "Protection robot active"))
+                event("route_exit_outside_area",tr("Robot outside its task area after a trajectory exit: driven back inside, then the mowing resumes", "Robot hors de sa zone de travail après une sortie de trajectoire : ramené à l'intérieur, puis reprise de la tonte"),
+                    mapOf("reason" to drift.message,"edge" to drift.index,"x" to live.x,"y" to live.y,"heading" to live.heading,"targetX" to target.x,"targetY" to target.y))
+                error(tr("${drift.message}: ${TransientResume.OUTSIDE_AREA}", "${drift.message} : ${TransientResume.OUTSIDE_AREA_FR}"))
+            }
             val position=Point(requireNotNull(live.x),requireNotNull(live.y))
             val heading=routeReckoning.heading(requireNotNull(live.heading))
             // Pause on protection: no trajectory exit at the same spot, no skipped cutting.

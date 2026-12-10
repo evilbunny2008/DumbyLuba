@@ -1,6 +1,7 @@
 package fr.luba.poc.ble
 
 import fr.luba.poc.map.PlacedOutlines
+import fr.luba.poc.map.AreaNames
 import fr.luba.poc.camera.CameraRobotState
 import fr.luba.poc.camera.ObstaclePhotoUi
 import fr.luba.poc.diagnostics.CampaignUi
@@ -98,11 +99,14 @@ data class TeachUi(
  * "Empty free domain or target", "No reachable safe entry" for every zone).
  */
 fun RobotUi.withMammotionMap(raw: RobotMap, corrections: List<MapCorrection> = mapCorrections): RobotUi {
-    val shown = PlacedOutlines.over(raw)
+    // Names chosen in the app ([AreaNames]): every zone of a complete map remembered, a remapped zone named after the one
+    // it replaces; the app names shown and used in place of the robot's.
+    AreaNames.observe(raw, corrections)
+    val shown = AreaNames.over(PlacedOutlines.over(raw))
     val own = PlacedOutlines.robotOwn(shown)
-    val corrected = MapCorrections.apply(shown, corrections)
+    val corrected = AreaNames.over(MapCorrections.apply(shown, corrections))
     return withCorrectedMap(shown, corrected, corrections,
-        travel = if (own === shown) corrected.map else MapCorrections.apply(own, corrections).map)
+        travel = if (own === shown) corrected.map else AreaNames.over(MapCorrections.apply(own, corrections).map))
 }
 
 /**

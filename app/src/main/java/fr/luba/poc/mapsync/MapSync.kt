@@ -860,6 +860,16 @@ object MapSyncPlanner {
     }
 
     /** Zones, no-go zones and passages of [before] that [after] no longer holds, except [ignored]. */
+    /**
+     * [corrections] without the phone changes behind [item]: its own corrections, and every other one on the same element
+     * (a phone-only element then disappears; a changed robot element goes back to the robot's version).
+     */
+    fun discarded(corrections: List<MapCorrection>, item: SyncItem): List<MapCorrection> {
+        val ids = item.correctionIds.toSet()
+        val shapes = corrections.filter { it.id in ids }.mapNotNull { MapCorrections.shapeOf(it) }.toSet()
+        return corrections.filter { it.id !in ids && MapCorrections.shapeOf(it) !in shapes }
+    }
+
     /** Name shown for a robot element: its name, or its kind and hash. */
     fun title(shape: MapShape): String = shape.name.trim().ifBlank { "${SyncKind.of(shape)?.label ?: tr("Element", "Élément")} ${shape.id}" }
 

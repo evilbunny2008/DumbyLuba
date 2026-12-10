@@ -251,10 +251,13 @@ internal object AutomaticPlanner {
             // A cyclic rotation with a collinear point keeps the footprint.
             // Compare the generated geometry, independent of the loop origins.
             val sameFootprint=sameCoveragePaths(raw.runs+raw.borders,reference.runs+reference.borders)
+            // Fewer pass turns than the reference: a little more uncut grass is accepted for them
+            // ([TurnPreference.COVERAGE_TOLERANCE]; user, 2026-12-10: the automatic direction should prefer the fewest turns).
+            val fewerTurns=TurnPreference.fewer(raw,reference)
             val minimumArea=if(sameFootprint || mode.isSurvey) 0.0 else timed("coverage_reference") {
                 val target=evaluator.target(raw)
                 (MissionEvaluator.coverage(reference.cuttingPaths.map { MissionLeg(it,true) },target,c.cutWidthM/2,
-                    c.indexedCoverage,c.coverageCellM).covered-0.002*target.area).coerceAtLeast(0.0)
+                    c.indexedCoverage,c.coverageCellM).covered-TurnPreference.tolerance(fewerTurns)*target.area).coerceAtLeast(0.0)
             }
             var selected=timed("evaluation") { evaluator.evaluate("continuous-local",raw,minimumArea) }
             candidates.add(selected)
@@ -266,9 +269,11 @@ internal object AutomaticPlanner {
                         order(geometry,previous,fallbackParts.flatMap { it.cuttingPaths })
                     })
                 }
-                selected=timed("evaluation") { evaluator.evaluate(name,
+                val next=timed("evaluation") { evaluator.evaluate(name,
                     MultiZonePlanner.combine(orderedZones,fallbackParts,mode,request.start).copy(localOnly=true),minimumArea) }
-                candidates.add(selected)
+                candidates.add(next)
+                // Neither reaches the coverage asked: the one with fewer pass turns kept when it mows nearly as much.
+                if(next.valid || selected.valid || !TurnPreference.keep(selected,next)) selected=next
             }
             if(!selected.valid && !sameFootprint && geometries.any { it.mixedReference!=null }) try {
                 fallback("continuous-reference-mixed",geometries.map { it.mixedReference ?: it.reference })

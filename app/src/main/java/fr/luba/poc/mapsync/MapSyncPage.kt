@@ -145,6 +145,7 @@ fun MapSyncPage(robot: RobotBle, state: RobotUi, onClose: () -> Unit) {
         state.navTest.trail.map { Point(it.x, it.y) }.takeIf { run.phase == SyncPhase.RECORDING }.orEmpty(),
         onClose, onStart = { robot.mapSync.start(it) }, onStop = { robot.mapSync.stop() }, onPause = { robot.mapSync.pause() }, onResume = { robot.mapSync.resume() }, onReset = { robot.mapSync.reset() },
         onDelete = { robot.mapSync.delete(it) }, onExact = { item, on -> item.shapeId?.let { robot.setMapSyncExact(it, on) } },
+        onDiscard = { item -> robot.saveMapCorrections(MapSyncPlanner.discarded(state.mapCorrections, item)) },
         plants = plants, onPlants = { item, on -> item.shapeId?.let { robot.setMapSyncPlants(it, on) } },
         driveControls = { CorrectionDrivePanel(robot, state) },
         restore = { RestorePanel(robot, onDelete = { robot.mapSync.delete(it) }) })
@@ -232,9 +233,13 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
                    onStop: () -> Unit, onReset: () -> Unit, onDelete: (MapShape) -> Unit = {}, onExact: (SyncItem, Boolean) -> Unit = { _, _ -> },
                    driveControls: (@Composable () -> Unit)? = null, onPause: () -> Unit = {}, onResume: () -> Unit = {},
                    plants: Set<Long> = emptySet(), onPlants: (SyncItem, Boolean) -> Unit = { _, _ -> },
-                   restore: (@Composable () -> Unit)? = null) {
+                   restore: (@Composable () -> Unit)? = null,
+                   /** Drops the phone changes behind a difference ([MapSyncPlanner.discarded]); false when not saved. */
+                   onDiscard: (SyncItem) -> Boolean = { false }) {
     val colors = MammotionColors
     var confirm by remember { mutableStateOf(false) }
+    var discarding by remember { mutableStateOf<SyncItem?>(null) }
+    var discardFailed by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<MapShape?>(null) }
     var driveOpen by remember { mutableStateOf(false) }
     val shown: List<SyncItem> = if (run.items.isNotEmpty()) run.items.map { it.item } else items.orEmpty()
@@ -277,7 +282,7 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
                 shown.isEmpty() -> StatusNote(if (map.complete) tr("No difference: the Mammotion map already holds your corrections.",
                     "Aucune différence : la carte Mammotion contient déjà vos corrections.")
                     else tr("Read the robot map first (Map sheet → Read the robot map).", "Lisez d'abord la carte du robot (feuille Carte → Lire la carte du robot)."), tone = NoteTone.INFO)
-                else -> DifferenceList(shown, run, speedMps, onExact, plants, onPlants)
+                else -> DifferenceList(shown, run, speedMps, onExact, plants, onPlants, onDiscard = { discarding = it; discardFailed = false })
             }
             if (run.phase == SyncPhase.IDLE && items.orEmpty().isNotEmpty()) {
                 val meters = chosen.sumOf { it.traceM }
@@ -295,6 +300,24 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
             if (run.phase == SyncPhase.IDLE) restore?.invoke()
             if (run.phase == SyncPhase.IDLE && map.complete) RobotElementList(map, refusal) { deleting = it }
         }
+    }
+
+    discarding?.let { item ->
+        LubaDialog(onDismissRequest = { discarding = null }, title = tr("Discard ${item.title}?", "Abandonner ${item.title} ?"), content = {
+            Text(if (item.action == SyncAction.CREATE)
+                tr("It exists only on this phone: it is removed from the phone and will not be recorded in the robot. The robot's map is not touched.",
+                    "Il n'existe que sur ce téléphone : il est retiré du téléphone et ne sera pas enregistré dans le robot. La carte du robot n'est pas modifiée.")
+                else tr("The phone's changes to it are removed: the robot's own version is kept as it is.",
+                    "Les modifications du téléphone sont retirées : la version du robot est gardée telle quelle."),
+                style = MaterialTheme.typography.bodyMedium)
+            if (discardFailed) Text(tr("The change could not be saved on the phone.", "La modification n'a pas pu être enregistrée sur le téléphone."),
+                style = MaterialTheme.typography.bodySmall, color = colors.Danger)
+        }, footer = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryPillButton(tr("Keep", "Garder"), { discarding = null }, Modifier.weight(1f))
+                DangerPillButton(tr("Discard", "Abandonner"), { if (onDiscard(item)) discarding = null else discardFailed = true }, Modifier.weight(1f))
+            }
+        })
     }
 
     deleting?.let { shape ->
@@ -434,7 +457,8 @@ private fun RunPanel(run: MapSyncRun, onStop: () -> Unit, onReset: () -> Unit, o
 /** Differences with their tick (before the sync) or their state (during and after it). */
 @Composable
 private fun DifferenceList(items: List<SyncItem>, run: MapSyncRun, speedMps: Double, onExact: (SyncItem, Boolean) -> Unit,
-                           plants: Set<Long> = emptySet(), onPlants: (SyncItem, Boolean) -> Unit = { _, _ -> }) {
+                           plants: Set<Long> = emptySet(), onPlants: (SyncItem, Boolean) -> Unit = { _, _ -> },
+                           onDiscard: (SyncItem) -> Unit = {}) {
     val colors = MammotionColors
     val states = run.items.associateBy { it.item.key }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -478,6 +502,10 @@ private fun DifferenceList(items: List<SyncItem>, run: MapSyncRun, speedMps: Dou
                             Switch(checked = item.shapeId in plants, onCheckedChange = { onPlants(item, it) }, enabled = !run.running)
                         }
                         if (focused) item.warnings.forEach { Text("• $it", style = MaterialTheme.typography.labelSmall, color = colors.TextSecondary) }
+                        // 2026-12-10, user: a phone-only passage that will not sync and a no-go zone could not be removed from
+                        // this list ("Delete from the robot" only lists the robot's elements).
+                        if (!run.running && item.correctionIds.isNotEmpty()) TextAction(tr("Discard", "Abandonner"), { onDiscard(item) },
+                            Modifier.testTag("sync-discard-${item.key}"), danger = true)
                     }
                 }
             }

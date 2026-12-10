@@ -8,6 +8,9 @@ package fr.luba.poc.simulation
  * "Resume". The mowing now waits for the link and a still robot, then resumes by itself from its saved progress, as
  * "Resume" does.
  *
+ * 2026-12-10: also a trajectory exit that left the robot beyond its task area (self-check 25 a second after the stop):
+ * the resume drives it back inside first, as "Resume" did by hand ([OUTSIDE_AREA]).
+ *
  * An obstacle seen by the camera, a contact, a protection, a pause or a STOP by the user are not resumed. Resumes that
  * keep failing at the same place stop after [MAX_WITHOUT_PROGRESS]: the fault is then not passing.
  */
@@ -31,7 +34,12 @@ object TransientResume {
     const val MAX_WITHOUT_PROGRESS = 5
     const val PROGRESS_M = 2.0
 
+    /** Stop reason of a trajectory exit that left the robot beyond its task area (English, French). */
+    const val OUTSIDE_AREA = "robot outside its task area after the exit"
+    const val OUTSIDE_AREA_FR = "robot hors de sa zone de travail après la sortie"
+
     private val MARKERS = listOf(
+        OUTSIDE_AREA, OUTSIDE_AREA_FR,
         // Gateway camera: stream gone while driving (pilot text and the gateway tracking's abort text).
         "Gateway camera: no image", "Caméra de la passerelle : aucune image",
         "No camera image for", "Aucune image caméra depuis",

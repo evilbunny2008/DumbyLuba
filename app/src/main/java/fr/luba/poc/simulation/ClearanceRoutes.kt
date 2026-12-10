@@ -8,6 +8,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
+import org.locationtech.jts.geom.Envelope
 import org.locationtech.jts.geom.Geometry
 
 /**
@@ -168,7 +169,7 @@ internal class ClearanceRoutes private constructor(
         fun build(drawn: Geometry, free: Geometry, targetM: Double, floorM: Double,
                   bands: List<Pair<Geometry, Float>> = emptyList()): ClearanceRoutes? = try {
             // Grid over the outline, one cell beyond it: the cells outside the outline give the clearance its zero.
-            val env = org.locationtech.jts.geom.Envelope(drawn.envelopeInternal).apply { expandToInclude(free.envelopeInternal) }
+            val env = Envelope(drawn.envelopeInternal).apply { expandToInclude(free.envelopeInternal) }
             if (env.isNull || free.isEmpty) null else {
                 val res = max(STEP_M, sqrt(env.width * env.height / MAX_CELLS))
                 val x0 = env.minX - res; val y0 = env.minY - res

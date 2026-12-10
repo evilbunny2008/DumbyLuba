@@ -21,10 +21,14 @@ class RoutePlanningTest {
         val metrics=actual.selected.metrics!!
         assertTrue(metrics.coverage>=input.config.minimumCoverage)
         val referenceMetrics=reference.selected.metrics!!
+        // 2026-12-10 (user: the automatic direction prefers the fewest turns): a direction with fewer pass turns may mow up
+        // to [TurnPreference.COVERAGE_TOLERANCE] less (here 93 turns instead of 132 for 0.2 % less).
+        val fewer=TurnPreference.fewer(actual.selected.preview!!,reference.selected.preview!!)
+        val tolerance=if(fewer) TurnPreference.COVERAGE_TOLERANCE else 0.001
         assertTrue("Surface ${metrics.coveredAreaM2} versus ${referenceMetrics.coveredAreaM2}",
-            metrics.coveredAreaM2+0.001*referenceMetrics.targetAreaM2>=referenceMetrics.coveredAreaM2)
+            metrics.coveredAreaM2+tolerance*referenceMetrics.targetAreaM2>=referenceMetrics.coveredAreaM2)
         assertTrue("Surface ${metrics.coveredAreaM2} below the reference's first candidate",
-            metrics.coveredAreaM2+1e-6>=reference.candidates.first().metrics!!.coveredAreaM2)
+            fewer || metrics.coveredAreaM2+1e-6>=reference.candidates.first().metrics!!.coveredAreaM2)
         // Outline = chassis side: the first candidate of the Fosse already covers the target, the fallback is no longer triggered.
         if (actual.candidates.first().valid) assertEquals(1,actual.candidates.size)
         else {

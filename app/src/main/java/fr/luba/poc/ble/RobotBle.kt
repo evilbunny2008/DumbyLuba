@@ -192,7 +192,15 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     private val productPreferences = app.getSharedPreferences("robot_product_type", 0)
     private fun storedProductType(id: String?): String? = id?.let { productPreferences.getString(it, null) }
     /** Local map corrections: phone overlay, never sent to the robot nor written to the Mammotion cache. */
-    private val correctionStore = MapCorrectionStore(app.filesDir).also { PlacedOutlines.load(app.filesDir) }
+    /** Area renamed in the app ([AreaNames]), whatever its source; the maps take the name at once. */
+    fun renameArea(id: Long, name: String, outline: List<Point>): Boolean {
+        val ok = AreaNames.rename(id, name, outline)
+        event("area_renamed", if (ok) tr("Area renamed in the app", "Zone renommée dans l'app") else tr("Area name could not be saved", "Le nom de la zone n'a pas pu être enregistré"),
+            mapOf("id" to id, "ok" to ok))
+        if (ok) update { it.withMammotionMap(it.mammotionMap) }
+        return ok
+    }
+    private val correctionStore = MapCorrectionStore(app.filesDir).also { PlacedOutlines.load(app.filesDir); AreaNames.load(app.filesDir) }
     private val mutable = MutableStateFlow(RobotUi(signalSurvey = restoredId?.let(signalSurveys::stored) ?: SignalSurvey(), lastKnown = restoredPosition,
         missionCheckpoint = restoredId?.let(checkpointStore::read), pointResume = restoredId?.let(pointResumeStore::read),
         motorWatchdog = watchdogResult(restoredId), productType = storedProductType(restoredId),
@@ -2537,6 +2545,9 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         override fun saveCorrections(corrections: List<MapCorrection>): Boolean = saveMapCorrections(corrections)
 
         override fun keepOutline(hash: Long, points: List<Point>, replaced: Collection<Long>) {
+            // The recorded zone takes the app name of the one it replaces, before that one is deleted (user, 2026-12-10).
+            if (AreaNames.transfer(hash, replaced, points)) event("area_name_transferred", tr("Area name kept for the re-synced area", "Nom de zone gardé pour la zone resynchronisée"),
+                mapOf("hash" to hash, "replaced" to replaced.toList()))
             val ok = PlacedOutlines.keep(hash, points, replaced)
             event("map_sync_outline_kept", if (ok) tr("Synced points kept on the phone for the recorded zone", "Points synchronisés gardés sur le téléphone pour la zone enregistrée")
                 else tr("Synced points could not be kept on the phone", "Les points synchronisés n'ont pas pu être gardés sur le téléphone"),

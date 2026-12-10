@@ -16,6 +16,14 @@ class TransientResumeTest {
         ).forEach { assertTrue(it, TransientResume.transient(it)) }
     }
 
+    /** 2026-12-10, 20:30: the robot left beyond its task area by a trajectory exit is driven back in and resumed. */
+    @Test fun `trajectory exit leaving the robot outside its task area is resumed, other protections are not`() {
+        assertTrue(TransientResume.transient("Route interrupted: Robot envelope outside the safe corridor: ${TransientResume.OUTSIDE_AREA}"))
+        assertTrue(TransientResume.transient("Trajet interrompu : Enveloppe robot hors du couloir sûr : ${TransientResume.OUTSIDE_AREA_FR}"))
+        assertFalse(TransientResume.transient("Route interrupted: Robot protection active"))
+        assertFalse(TransientResume.transient("Trajet interrompu : Protection robot active"))
+    }
+
     @Test fun `obstacles, protections and the user are not resumed`() {
         listOf(
             "Gateway camera: Truck ahead (69 %), robot stopped",
