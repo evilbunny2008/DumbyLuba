@@ -144,7 +144,7 @@ internal fun NavigationPage(robot: RobotBle, state: RobotUi, back: () -> Unit, b
         SafetyNotice(tr("The robot really moves. Clear area, no people or animals, physical stop within reach. Automatic stop if tracking deviates by more than 30 cm.", "Le robot roule réellement. Zone dégagée, personne ni animal, arrêt physique accessible. Arrêt automatique si le suivi s'écarte de plus de 30 cm."))
         SettingsGroup(title = tr("Planned route", "Parcours prévu")) {
             Box(Modifier.fillMaxWidth().height(320.dp).clip(MaterialTheme.shapes.medium).background(MammotionColors.MapBackground)) {
-                MapLive(map = state.robotMap, x = t.x, y = t.y, heading = t.heading,
+                MapLive(map = state.shownMap, x = t.x, y = t.y, heading = t.heading,
                     trail = state.navTest.trail.map { Point(it.x, it.y) }, start = state.navTest.trail.firstOrNull()?.let { Point(it.x, it.y) },
                     obstacles = state.obstacles, planned = state.navTest.planned, plannedBands = state.navTest.plannedBands,
                     plannedBorders = state.navTest.plannedBorders, interactive = true, cameraReset = cameraReset, modifier = Modifier.fillMaxSize())

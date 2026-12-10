@@ -243,6 +243,9 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
     // Difficult zones (heatmap) avoided by travel with blades stopped.
     val transitAvoid = state.difficulties.transitAvoidance
     val planningMap = paint.planningMap(map)
+    // Drawn with the points placed with the mower ([RobotUi.shownMap]); the routes keep planning on [map].
+    val shownMap = if (map === state.robotMap) state.shownMap else map
+    val shownPlanningMap = if (shownMap === map) planningMap else paint.planningMap(shownMap)
     val currentPlanningMap by rememberUpdatedState(planningMap)
     val currentPlanningSelection by rememberUpdatedState(frame.selected.toList())
     val currentPlanningObstacles by rememberUpdatedState(localObstacles)
@@ -544,7 +547,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
     // Zone choice keeps the action bar framing: the map does not jump when "Mow" is tapped.
     val viewportBottom = with(density) { (if (actions.placingAccess || pointMove.pointMode) 280.dp else if (sim.engine != null) 220.dp else 150.dp).toPx() }
     val framingPoints = listOfNotNull(sim.engine?.base ?: mapBase?.point, marker?.point.takeIf { !mapView.demo }) + accesses.flatten() + actions.draftAccess
-    val currentViewportMap = if (framingPoints.isNotEmpty()) map.copy(shapes=map.shapes+MapShape(-1,2,framingPoints)) else map
+    val currentViewportMap = if (framingPoints.isNotEmpty()) shownMap.copy(shapes=shownMap.shapes+MapShape(-1,2,framingPoints)) else shownMap
     val viewportMap = if (recoveryPoints.isNotEmpty()) currentViewportMap.copy(shapes = currentViewportMap.shapes + MapShape(-2, 2, recoveryPoints.map { Point(it.x, it.y) })) else currentViewportMap
 
     // Values read by the gestures in their latest version, without restarting the detector: the robot position is part
@@ -566,7 +569,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
                             if (pointIdle && !state.navTest.running) { pointTarget.destination = p; pointMove.pointConfirmed = false; pointMove.pointAttempted = false }
                         } else if (actions.placingAccess) {
                             actions.draftAccess = actions.draftAccess + p
-                        } else if (zoneSelectionAllowed && sheets.selectingZones && !paint.active) map.shapes.firstOrNull { it.kind == ShapeKind.ZONE && Geometry.inside(p, it.points) }?.id?.let { id ->
+                        } else if (zoneSelectionAllowed && sheets.selectingZones && !paint.active) shownMap.shapes.firstOrNull { it.kind == ShapeKind.ZONE && Geometry.inside(p, it.points) }?.id?.let { id ->
                             frame.selected = if (id in frame.selected) frame.selected - id else frame.selected + id
                         } else if (!sheets.selectingZones) MapExtraLayers.tap(p, scale * frame.camera.zoom)
                     }
@@ -581,8 +584,8 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
             // Preview paths (thousands of passes) kept from one frame to the next: a zoom only changes the widths.
             val routeGeometry = remember { LiveGeometry() }
             // Zone names (interior point computed once per map) and display settings ([MapDisplaySettings]).
-            val zoneNameLabels = remember(map) { zoneLabels(map) }
-            MapRouteCanvas(map, frame.selected, { frame.camera }, follow, bounds, viewportTop, viewportBottom, state, sim, preview, mapBase,
+            val zoneNameLabels = remember(shownMap) { zoneLabels(shownMap) }
+            MapRouteCanvas(shownMap, frame.selected, { frame.camera }, follow, bounds, viewportTop, viewportBottom, state, sim, preview, mapBase,
                 form.cutWidth, extraLayers, layers.showSignalHeat && signals.surveyMatches, signals.signalView, accesses, actions.draftAccess,
                 showingRobotRoute, simWheels, resumeSkip, pointMove, pointTarget, mapView.demo, recoveryPoints, zoneNameLabels, routeGeometry,
                 coverageLayer, paint.takeIf { sheets.selectingZones && it.active },
@@ -597,7 +600,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
                 DisplayPose.published(m.point, heading).let { it.copy(heading = it.heading ?: 0.0) } }
             MapFxLayer({ frame.camera }, { mapScreenProjection(bounds, it, viewportTop, viewportBottom) }, Modifier.fillMaxSize().mapAppear(map.shapes),
                 robot = fxRobot, robotFresh = marker?.fresh == true,
-                route = fxRoute.takeIf { MapDisplaySettings.current.routeAnimation }.orEmpty(), routeStart = fxRoute.firstOrNull { it.size >= 2 }?.first(), map = map, selected = frame.selected,
+                route = fxRoute.takeIf { MapDisplaySettings.current.routeAnimation }.orEmpty(), routeStart = fxRoute.firstOrNull { it.size >= 2 }?.first(), map = shownMap, selected = frame.selected,
                 followOffset = { follow.offset?.takeIf { follow.enabled } })
             RobotFollowDriver(follow, frame.camera, fxRobot, mapView.mapSize, viewportTop, viewportBottom) { mapScreenProjection(bounds, it, viewportTop, viewportBottom) }
             if (!mapView.demo) FollowMowingOnStart(follow, state.robotRoute.running, bounds, { frame.camera }) { frame.camera = it }
@@ -711,7 +714,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
     MowingTaskPages(sheets, form, prep, state, map, planningMap, preview, frame.selected, localObstacles, mapView.demo, args.cloud, passHeights, cuttingHeight,
         start, zoneStarts, prepared = preparedSimulation != null && mapBase != null, simulateEnabled = simulateEnabled,
         onCompute = latestAction(::calculateMowingPreview), onSimulate = latestAction(::startMowingSimulation), onStartRobot = latestAction(::startPreparedRoute),
-        onStop = args.onStop, onTrajectorySpeed = args.onTrajectorySpeed)
+        onStop = args.onStop, onTrajectorySpeed = args.onTrajectorySpeed, previewMap = shownPlanningMap)
     MapStationDialogs(sheets, actions, prep, state, cloudStation, args.cloudReturn, args.cloudRobotName, args.onCloudReturn, args.onCancelCloudReturn,
         stationEnabled = pointIdle && !state.navTest.running && mapBase != null, onBaseAction = latestAction1(::baseAction),
         onStopMammotionTask = args.onStopMammotionTask, onDiscardMissionCheckpoint = args.onDiscardMissionCheckpoint, onSetStation = args.onSetStation)

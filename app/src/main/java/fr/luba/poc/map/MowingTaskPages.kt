@@ -59,7 +59,8 @@ internal fun MowingTaskPages(
     passHeights: List<Int>, cuttingHeight: Int, start: PreviewStartState, zoneStarts: ZoneStartsState,
     prepared: Boolean, simulateEnabled: Boolean,
     onCompute: () -> Unit, onSimulate: () -> Unit, onStartRobot: () -> Unit, onStop: () -> Unit, onTrajectorySpeed: (Int) -> Unit,
-) {
+    /** Map the route preview is drawn on ([RobotUi.shownMap] with the painted zones); [planningMap] by default. */
+    previewMap: RobotMap = planningMap) {
     if (!sheets.mowingDialog) return
     val colors = MammotionColors
     val cutHeights = state.cutHeights
@@ -157,7 +158,7 @@ internal fun MowingTaskPages(
                 }
             }) {
             // Link preparation: state shown only once, in the bottom bar.
-            MowingPreview(planningMap, preview, localObstacles, prep.estimate, form.mowingSpeed,
+            MowingPreview(previewMap, preview, localObstacles, prep.estimate, form.mowingSpeed,
                 computing = prep.computing, validating = false, stage = if(prep.simBuilding) prep.simulationPreparationStage else prep.progress.third,
                 zoneIds = preview?.zoneIds?.takeIf { it.isNotEmpty() }?.toSet() ?: selected,
                 autonomyMinutes = form.autonomy, chargeMinutes = form.chargeTime, initialBattery = form.initialBattery,

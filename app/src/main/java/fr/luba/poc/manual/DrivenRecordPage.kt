@@ -144,7 +144,7 @@ fun DrivenRecordPage(robot: RobotBle, state: RobotUi, back: () -> Unit, modifier
     val pose = robotPoint?.let { DisplayPose.published(it, state.telemetry.heading?.takeIf(Double::isFinite)) }
 
     Box(modifier.fillMaxSize().background(colors.MapBackground)) {
-        DrivenFollowMap(state.robotMap, trace, reviewed, choices.enlarge, pose, view, topPx.toFloat(), bottomPx.toFloat(), Modifier.fillMaxSize())
+        DrivenFollowMap(state.shownMap, trace, reviewed, choices.enlarge, pose, view, topPx.toFloat(), bottomPx.toFloat(), Modifier.fillMaxSize())
 
         // Visible part of the map, between the camera and the joysticks: notes, map buttons, scale.
         val topDp = with(density) { topPx.toDp() }

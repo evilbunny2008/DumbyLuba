@@ -212,6 +212,14 @@ data class RobotUi(
     /** Gateway phone fallen off the robot, detected by the gateway from its Bluetooth signal: where to pick it up. */
     val gatewayDrop: GatewayDrop? = null,
 ) {
+    /**
+     * Map drawn on the screens: the zones with the points placed with the mower ([PlacedOutlines]) and the local
+     * corrections, the same as the map editor ([correctedMap]); [robotMap] when no zone kept its points. Display only:
+     * routes, drives and simulations keep planning on [robotMap] (1.43.9). 2026-12-10, user: show the waypoint map
+     * everywhere the mower's map was shown.
+     */
+    val shownMap: RobotMap get() = correctedMap.map.takeIf { it.shapes.isNotEmpty() } ?: robotMap
+
     /** Cutting heights of the connected robot, from its model code (H versions: 55–100 mm, [fr.luba.poc.protocol.CutHeightRange]). */
     val cutHeights: CutHeightRange get() =
         CutHeightRange.forRobot(selected?.name ?: lastKnown?.robotName, telemetry.productType ?: productType, telemetry.bladeHeightMm)

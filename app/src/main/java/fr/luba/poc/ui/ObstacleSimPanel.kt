@@ -172,7 +172,7 @@ private fun ObstacleSimMap(state: RobotUi, route: EncounterRoute?, probe: ProbeO
     }
     SettingsGroup(title = tr("Map", "Carte")) {
         Box(Modifier.fillMaxWidth().height(420.dp).clip(MaterialTheme.shapes.medium).background(colors.MapBackground)) {
-            MapLive(map = state.robotMap, x = frame?.pose?.position?.x, y = frame?.pose?.position?.y, heading = frame?.pose?.headingDegrees, publishedPosition = false,
+            MapLive(map = state.shownMap, x = frame?.pose?.position?.x, y = frame?.pose?.position?.y, heading = frame?.pose?.headingDegrees, publishedPosition = false,
                 trail = frame?.trail.orEmpty(), obstacles = state.obstacles + frame?.discovered.orEmpty(),
                 interactive = true, cameraReset = cameraReset, onPaint = painter, overlays = overlays, modifier = Modifier.fillMaxSize())
             MapSideButton(Icons.Rounded.CenterFocusStrong, tr("Recenter", "Recentrer"), recenter, Modifier.align(Alignment.TopEnd).padding(8.dp))

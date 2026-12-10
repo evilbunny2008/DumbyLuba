@@ -335,7 +335,7 @@ private fun MovingMap(state: RobotUi) {
     var cameraReset by remember { mutableIntStateOf(0) }
     SettingsGroup(title = tr("Planned route", "Parcours prévu")) {
         Box(Modifier.fillMaxWidth().height(300.dp).clip(MaterialTheme.shapes.medium).background(MammotionColors.MapBackground)) {
-            MapLive(map = state.robotMap, x = t.x, y = t.y, heading = t.heading,
+            MapLive(map = state.shownMap, x = t.x, y = t.y, heading = t.heading,
                 trail = state.navTest.trail.map { Point(it.x, it.y) }, start = state.navTest.trail.firstOrNull()?.let { Point(it.x, it.y) },
                 obstacles = state.obstacles, planned = state.navTest.planned, plannedBands = state.navTest.plannedBands,
                 plannedBorders = state.navTest.plannedBorders, interactive = true, cameraReset = cameraReset, modifier = Modifier.fillMaxSize())

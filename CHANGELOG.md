@@ -3665,3 +3665,18 @@ Version 1.43.19: with the Sweep pattern, passes roll round a small obstacle inst
 - Oblique rolling U-turns at a slanted border need 1.5 m of pass left; after a bend only the straight end piece
   was counted. `TurnOptimizer.candidates` now also takes the whole pass lengths for that rule, the shortening still
   staying within the straight piece (unchanged for straight passes).
+
+Version 1.43.20: the manual pass angle is set to the degree.
+
+- The manual direction of the passes went in 5° steps (0 to 175°); real borders rarely sit on a multiple of 5°. It now
+  goes in 1° steps (0 to 179°, the planner works in whole degrees): the slider for a rough angle, −1° / +1° buttons
+  for the last degrees (wrapping round, 180° being 0°), and a finger drawn along a border on the guide map reads to
+  the degree.
+
+Version 1.43.21: the screens show the zones with the points placed with the mower.
+
+- Since 1.43.9 the screens drew the robot's own recorded outlines, the map the routes plan on. They now draw the zones
+  with the points placed with the mower and the local corrections, the same map as the editor (`RobotUi.shownMap`):
+  the main map (drawing, framing, zone names, zone choice by touch), the route preview, the driven recording and the
+  service and test pages. Display only: routes, drives and simulations keep planning on the robot's outlines
+  (`RobotUi.robotMap`), so the passes of a route may stop short of a drawn border by the difference.

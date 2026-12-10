@@ -28,6 +28,8 @@ class RobotUiPlacedOutlinesTest {
         assertEquals(recorded, ui.robotMap.shapes.single { it.id == 101L }.points)
         assertEquals(placed, ui.mammotionMap.shapes.single { it.id == 101L }.points)
         assertEquals(placed, ui.correctedMap.map.shapes.single { it.id == 101L }.points)
+        // 2026-12-10: the screens draw the placed points.
+        assertEquals(placed, ui.shownMap.shapes.single { it.id == 101L }.points)
     }
 
     @Test fun withoutKeptOutlinesBothMapsAreTheRobots() {
@@ -35,5 +37,11 @@ class RobotUiPlacedOutlinesTest {
         val ui = RobotUi().withMammotionMap(map, emptyList())
         assertEquals(recorded, ui.robotMap.shapes.single().points)
         assertEquals(ui.correctedMap.map, ui.robotMap)
+        assertEquals(ui.robotMap, ui.shownMap)
+    }
+
+    @Test fun beforeAnyMapIsReadTheScreensShowTheRobotMap() {
+        val ui = RobotUi(robotMap = map)
+        assertEquals(map, ui.shownMap)
     }
 }

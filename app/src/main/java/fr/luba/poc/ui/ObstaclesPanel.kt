@@ -302,7 +302,7 @@ private fun ObstacleMap(state: RobotUi, obstacles: List<LocalObstacle>, planned:
     // Highlight cleared: back to the whole map.
     LaunchedEffect(highlight == null) { if (highlight == null) cameraReset++ }
     Box(modifier.fillMaxWidth().height(height.dp).clip(MaterialTheme.shapes.medium).background(MammotionColors.MapBackground)) {
-        MapLive(map = state.robotMap, x = t.x, y = t.y, heading = t.heading, trail = trail, start = trail.firstOrNull(),
+        MapLive(map = state.shownMap, x = t.x, y = t.y, heading = t.heading, trail = trail, start = trail.firstOrNull(),
             obstacles = obstacles, planned = planned, interactive = true, cameraReset = cameraReset, modifier = Modifier.fillMaxSize(),
             overlays = listOfNotNull(highlight?.let { highlightRing(it, MammotionColors.Warning) }),
             focus = highlight?.let { Point(it.x, it.y) }, focusExtentM = highlight?.let { (ObstacleBypass.keepOutM(it) + 0.15) * 2 * 2.5 } ?: 4.0,

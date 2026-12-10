@@ -123,7 +123,7 @@ private fun MowDebugMap(state: RobotUi, pieces: List<List<Point>>, mission: Pain
     var cameraReset by remember { mutableIntStateOf(0) }
     SettingsGroup(title = tr("Map", "Carte")) {
         Box(Modifier.fillMaxWidth().height(420.dp).clip(MaterialTheme.shapes.medium).background(MammotionColors.MapBackground)) {
-            MapLive(map = state.robotMap, x = t.x, y = t.y, heading = t.heading,
+            MapLive(map = state.shownMap, x = t.x, y = t.y, heading = t.heading,
                 trail = if (route.started) route.trail else emptyList(),
                 planned = if (route.started) route.planned else mission?.engine?.edges?.filterNot { it.cutting }?.let { e -> e.map { it.a } + listOfNotNull(e.lastOrNull()?.b) }.orEmpty(),
                 cuttingPasses = mission?.preview?.cuttingPaths.orEmpty(),
