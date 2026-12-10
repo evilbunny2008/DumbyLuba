@@ -16,8 +16,10 @@ class EscapeNearPoleTest {
         FollowObstacleGuard.intrudes(pole, at, next, radius, exclusion, planned = true, escaping = escaping)
 
     @Test fun afterTheEscapeEdgeTheRobotMovingAwayIsNotStoppedUntilClear() {
-        val at = Point(-3.09, -3.36); val ahead = Point(-2.90, -3.50) // 0.72 m from the pole, moving away
-        assertTrue("the plain guard stops it (the bug)", inside(at, ahead, false))
+        // 2026-12-10: the 12-01 stop point (0.72 m, moving away) is past the side reserve of a planned obstacle (0.65 m).
+        assertFalse(inside(Point(-3.09, -3.36), Point(-2.90, -3.50), false))
+        val at = Point(-3.206, -3.345); val ahead = Point(-2.968, -3.377) // 0.60 m from the pole, moving away
+        assertTrue("the plain guard stops it", inside(at, ahead, false))
         val latch = FollowObstacleGuard.EscapeLatch()
         assertTrue(latch.update(true) { true })
         // Next edge: still inside the reserve, moving away: escape rules kept, no stop.
@@ -25,7 +27,7 @@ class EscapeNearPoleTest {
         assertTrue(escaping)
         assertFalse(inside(at, ahead, escaping))
         // Moving back towards the pole is still stopped.
-        assertTrue(inside(at, Point(-3.30, -3.30), escaping))
+        assertTrue(inside(at, Point(-3.42, -3.30), escaping))
         // Once clear of the reserve, the latch drops and the normal guard applies again.
         assertFalse(latch.update(false) { false })
         assertFalse(latch.update(false) { true })

@@ -59,8 +59,10 @@ class FollowObstacleGuardTest {
         // Towards the obstacle, or in-place pivot inside the reserve: refused.
         assertTrue(intrudes(Point(robot.x + 0.25, robot.y)))
         assertTrue(intrudes(robot))
-        // Not escaping: the tracking reserve applies as before.
-        assertTrue(intrudes(away, escaping = false))
+        // Not escaping: a pivot is checked against the tracking reserve; a move away past the chassis side reserve
+        // (2026-12-10, [FollowObstacleGuard.passReachM]) is not.
+        assertTrue(intrudes(robot, escaping = false))
+        assertFalse(intrudes(away, escaping = false))
         // Chassis on the physical disc: even moving away is refused.
         val touching = Point(center.x - 0.4, center.y)
         assertTrue(FollowObstacleGuard.intrudes(center, touching, Point(touching.x - 0.25, touching.y), 0.2, 0.353, true, true))
