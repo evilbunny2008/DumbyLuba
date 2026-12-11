@@ -2497,11 +2497,19 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 
         override fun obstaclesLearnt(): Long = visionObstacles
 
+        private val RECORDING_LINK_MAX_MS = 60_000L
+
         override suspend fun awaitRecordingLink(timeoutMs: Long): Boolean {
-            val deadline = SystemClock.elapsedRealtime() + timeoutMs
+            var deadline = SystemClock.elapsedRealtime() + timeoutMs
             // Telemetry from before the failure does not count: the reconnection brings a new first telemetry.
             val after = SystemClock.elapsedRealtime()
+            // The link is still trying (a new failure, i.e. a reconnection that dropped again): the wait starts over, up
+            // to [RECORDING_LINK_MAX_MS] in all. 2026-12-11 22:21: a GATT write error, reconnected 10 s later, dropped
+            // again 3 s after, back at 22 s: the outline had been abandoned at 20 s.
+            var failures = linkFailureCount
+            val limit = after + maxOf(timeoutMs, RECORDING_LINK_MAX_MS)
             while (SystemClock.elapsedRealtime() < deadline) {
+                if (linkFailureCount != failures) { failures = linkFailureCount; deadline = minOf(limit, SystemClock.elapsedRealtime() + timeoutMs) }
                 val ui = state.value
                 if (ui.ready && !closing && navJob == null && !ui.navTest.running && lastTelemetry > after &&
                     ui.telemetry.robotState in NavConfig.DRAW_STATES && robotPosition() != null) return true

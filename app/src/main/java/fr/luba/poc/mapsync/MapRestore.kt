@@ -89,6 +89,15 @@ object MapRestore {
 
     const val MIN_PASSAGE_M = 1.0
 
+    /**
+     * Corrections a sync can write to the robot: a passage shorter than [MIN_PASSAGE_M] (a robot join kept on the phone
+     * when its zone was replaced) only links zones for planning; the robot cannot record it. 2026-12-11, user: the map
+     * menu said "3 to review" and the sync page then had nothing to sync (three such joins).
+     */
+    fun syncable(corrections: List<fr.luba.poc.map.MapCorrection>): Int = corrections.count { c ->
+        c.enabled && (c !is AddedPassage || c.points.zipWithNext().sumOf { (a, b) -> a.distance(b) } >= MIN_PASSAGE_M)
+    }
+
     /** Same kind and the same place ([SAME_OVERLAP], [SAME_PASSAGE_M]). */
     fun same(a: MapShape, b: MapShape): Boolean {
         val kind = SyncKind.of(a) ?: return false

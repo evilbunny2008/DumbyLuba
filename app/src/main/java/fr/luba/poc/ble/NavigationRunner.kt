@@ -778,6 +778,10 @@ internal class NavigationRunner(private val host: RobotBle) {
                     val (linear,angular) = command.linear to command.angular
                     if (linear == 0) progressAt=now
                     if (now-progressAt > 15_000) throw RobotBle.NavAbort(tr("No progress towards the point for 15 s", "Aucune progression vers le point depuis 15 s"))
+                    // Setpoints held up on the link (gateway): the robot stops for want of commands, not against an
+                    // obstacle; the 3 s window starts again once they flow (2026-12-11 21:59: two 1.6 s gaps on the
+                    // patio ended a map sync as a blockage). The 15 s no-progress rule above still ends a stuck link.
+                    if (motionWrittenAt > 0 && SystemClock.elapsedRealtime() - motionWrittenAt > 1000) motionProgress.reset()
                     if (motionProgress.blocked(position,positionPrevious,now,linear)) throw RobotBle.NavAbort(tr("Presumed blockage for 3 s: bumper contact not confirmed", "Blocage présumé depuis 3 s : contact bumper non confirmé"))
                     // Envelope and corridor ahead of the robot, projected at most up to the anticipated target.
                     val motionFailure = MapNavGuard.motionFailure(plan,position,heading,command.target,linear,angular,headingTrusted)

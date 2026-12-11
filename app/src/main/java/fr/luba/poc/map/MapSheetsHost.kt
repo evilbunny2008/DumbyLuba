@@ -169,7 +169,7 @@ internal fun MapSettingsDialogs(
         onHistory = { sheets.signalHistoryOpen = true },
         onCalibration = { sheets.calibrationOpen = true },
         onDismiss = { sheets.mapActions = false },
-        corrections = state.mapCorrections.count { it.enabled },
+        corrections = fr.luba.poc.mapsync.MapRestore.syncable(state.mapCorrections),
         correctionsEnabled = !demo && !simulating && !state.robotRoute.running && !state.mowing.active && state.mammotionMap.complete,
         onCorrections = { sheets.correcting = true },
         recordEnabled = state.ready && !demo && !cloud && !simulating && !state.robotRoute.running && !state.mowing.active && state.mammotionMap.complete,

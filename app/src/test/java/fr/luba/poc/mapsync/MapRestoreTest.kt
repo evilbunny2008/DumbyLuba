@@ -35,6 +35,13 @@ class MapRestoreTest {
         assertEquals(listOf(103L), plan.changed.map { it.id })
     }
 
+    /** 2026-12-11, user: "3 to review" on the map menu, nothing on the sync page: short joins are not counted. */
+    @Test fun shortJoinsAreNotCountedAsChangesToSync() {
+        val joins = listOf(0.05, 0.77, 0.55).mapIndexed { i, m -> AddedPassage(27L + i, 0L, "join", listOf(Point(0.0, 0.0), Point(m, 0.0))) }
+        assertEquals(0, MapRestore.syncable(joins))
+        assertEquals(1, MapRestore.syncable(joins + AddedPassage(30L, 0L, "passage", listOf(Point(0.0, 0.0), Point(3.0, 0.0)))))
+    }
+
     /** 2026-12-11, user: old maps were recovered instead of the waypoint maps. */
     @Test fun aZoneWithWaypointsIsRestoredOnTheWaypoints() {
         val wobbly = rect(2, 0, 20.0, 0.0, 6.0, 6.0, "Area B")

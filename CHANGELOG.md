@@ -3983,3 +3983,13 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.45.21: an error read from the robot's error history more than a minute after it happened no longer stops joystick
   driving or raises an alert; it is logged as stale. A poor-positioning error from 18 minutes earlier had stopped the
   joystick.
+- 1.45.22: a supervised drive (map sync outline, navigation) no longer ends as "Presumed blockage" when the robot
+  stopped because motion commands were held up on the gateway link for over a second: the 3 s blockage window starts
+  again once commands flow. A link that stays stuck still ends the drive after 15 s without progress.
+- 1.45.23: a map sync paused by a link failure (gateway lost, GATT write error) keeps waiting while the link is still
+  recovering: each new failure during the wait (a reconnection that drops again) starts the 20 s wait over, up to 60 s
+  in all, instead of abandoning the outline 20 s after the first failure. A GATT write error had ended an outline 2 s
+  before the link came back.
+- 1.45.24: the "Sync with the Mammotion app" menu entry counts only changes a sync can write to the robot. Short joins
+  between zones kept on the phone when a zone was replaced (under 1 m, which the robot cannot record) are no longer
+  counted, so it no longer says "3 to review" while the sync page has nothing to sync.
