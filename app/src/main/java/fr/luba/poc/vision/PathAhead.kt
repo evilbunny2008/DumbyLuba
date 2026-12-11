@@ -43,6 +43,51 @@ object PathAhead {
      */
     @Volatile var seekWeeds: Boolean = false
 
+    /**
+     * Areas the robot may drive in during a mowing (zones and passages of the robot's map), sent by the pilot; empty when
+     * unknown. A vehicle placed beyond them ([offMap]) cannot be reached without leaving the map, which the tracking stops.
+     */
+    @Volatile var areas: List<List<Point>> = emptyList()
+
+    /** Polygons as sent in the VISION frame: [encode]d outlines separated by '|'. */
+    fun encodeAreas(areas: List<List<Point>>): String = areas.joinToString("|") { encode(it) }
+    fun decodeAreas(text: String): List<List<Point>> = text.split('|').map(::decode).filter { it.size >= 3 }
+
+    /**
+     * Kinds that never stand inside the drawn areas: a vehicle is parked beyond the borders. 2026-12-11 08:37, the route
+     * crossing the carport beside the parked car stopped on a "car" (76 %) the camera placed 10 cm inside the area's
+     * border (distance estimated ±30 %); the car stands just beyond it. User: the transit there cannot hit the car
+     * unless it goes right out of bounds.
+     */
+    val VEHICLES = setOf("car", "truck", "bus")
+    /**
+     * Band inside the borders where a placed vehicle still counts as beyond them: the camera's distance error close up
+     * (±30 % of 1–1.5 m). That "car" reached 0.30 m inside; the route there ran 0.49 m from the border.
+     */
+    const val OFF_MAP_TOLERANCE_M = 0.4
+
+    /**
+     * True when [detection], a [VEHICLES] kind, lies beyond [areas]: every point of its ground quadrilateral, sampled every
+     * 5 cm, outside them all or less than [OFF_MAP_TOLERANCE_M] inside a border. False when it cannot be placed or no
+     * area is known.
+     */
+    fun offMap(detection: Detection, robot: Point, headingDeg: Double, frontM: Double, areas: List<List<Point>>): Boolean {
+        if (detection.label !in VEHICLES || areas.isEmpty()) return false
+        val quad = ground(detection, robot, headingDeg, frontM) ?: return false
+        return samples(quad).all { p -> areas.none { area -> inside(area, p) &&
+            area.indices.all { j -> segment(p, area[j], area[(j + 1) % area.size]) >= OFF_MAP_TOLERANCE_M } } }
+    }
+
+    /** Points of the quadrilateral a, b, c, d every 5 cm (bilinear). */
+    private fun samples(quad: List<Point>): List<Point> {
+        val a = quad[0]; val b = quad[1]; val c = quad[2]; val d = quad[3]
+        val across = maxOf(1, (a.distance(b) / 0.05).toInt()); val deep = maxOf(1, (a.distance(d) / 0.05).toInt())
+        return (0..across).flatMap { i -> (0..deep).map { j ->
+            val u = i.toDouble() / across; val v = j.toDouble() / deep
+            Point((1 - v) * (a.x + (b.x - a.x) * u) + v * (d.x + (c.x - d.x) * u), (1 - v) * (a.y + (b.y - a.y) * u) + v * (d.y + (c.y - d.y) * u))
+        } }
+    }
+
     /** The route to check: the gateway's own tracking first, else the pilot's. */
     fun route(): List<Point> = points.takeIf { it.size >= 2 } ?: pilotRoute
 

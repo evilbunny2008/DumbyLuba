@@ -3873,3 +3873,21 @@ Version 1.44.5: a re-synced area keeps its app name.
   only the camera saw would leave out at least 10 m and half of the cutting still to do, the mowing stops with its
   progress kept: check the spot, then resume. After a camera pause (lost image or object ahead) the mower also resumes
   from where it stopped, without the 30 cm back-off it makes after leaving its line.
+
+- 1.45.2: the gateway camera no longer stops the mower for a vehicle standing beyond the map. The route crossing the
+  carport beside the parked car stopped on a "car" (76 %) the camera placed 30 cm inside the area's border; the car
+  stands just beyond it, and the route cannot reach it without leaving the map, which the tracking already stops. The
+  pilot now gives the gateway the map's zones and passages; a car, truck or bus placed beyond them, or less than 40 cm
+  inside a border (the camera's distance error close up), is ignored. People, animals and other objects still stop it.
+  Also in 1.45.2: the map correction editor zooms in up to 100× (20× before) to place points to a few centimetres;
+  its points and lines keep their size on screen. The other maps keep 20×.
+
+- 1.45.3: a zone extended on the phone can be synced again. A zone grown with mower-placed points was refused with
+  "The robot cannot drive this outline: Route outside the safe surface": the drive check planned on the robot's own
+  recorded outlines with the corrections applied to them, while the outline to record follows the mower-placed points
+  shown on screen, so the new edge fell outside that ground. The sync's checks, and the corridor watched while it
+  records, now also count every zone corrected on the phone, as it is shown, as ground the robot may drive on.
+
+- 1.45.4: the gateway's health on the Service screen (under the robot card) is shown on two lines: battery and Wi-Fi,
+  then rate and temperature, in equal columns. The four side by side did not fit on one line; a value too long for its
+  column now ends with "…" instead of being cut.

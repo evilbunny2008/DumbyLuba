@@ -3,6 +3,14 @@ package fr.luba.poc.map
 import kotlin.math.*
 
 /** Pixel transformation, independent of the map's metric coordinates. */
+/** Closest zoom of the maps. */
+const val MAX_ZOOM = 20.0
+/**
+ * Closest zoom of the map correction editor: points are placed there to a few centimetres (user, 2026-12-11: zoom in
+ * further on the correction map). It draws in screen pixels, so handles and lines keep their size.
+ */
+const val EDITOR_MAX_ZOOM = 100.0
+
 data class MapCamera(val zoom: Double = 1.0, val rotation: Double = 0.0, val offset: Point = Point(0.0,0.0)) {
     private fun rotate(p: Point, degrees: Double): Point {
         val a = Math.toRadians(degrees)
@@ -12,8 +20,9 @@ data class MapCamera(val zoom: Double = 1.0, val rotation: Double = 0.0, val off
         val q=rotate(Point(p.x-center.x-offset.x,p.y-center.y-offset.y),-rotation)
         return Point(center.x+q.x/zoom,center.y+q.y/zoom)
     }
-    fun transform(centroid: Point, center: Point, pan: Point, factor: Double, degrees: Double): MapCamera {
-        val nextZoom=(zoom*factor).coerceIn(0.5,20.0)
+    /** [maxZoom]: closest zoom allowed; the correction editor goes further ([EDITOR_MAX_ZOOM]) to place points finely. */
+    fun transform(centroid: Point, center: Point, pan: Point, factor: Double, degrees: Double, maxZoom: Double = MAX_ZOOM): MapCamera {
+        val nextZoom=(zoom*factor).coerceIn(0.5,maxZoom)
         val relative=rotate(Point((centroid.x-center.x-offset.x)*nextZoom/zoom,(centroid.y-center.y-offset.y)*nextZoom/zoom),degrees)
         return MapCamera(nextZoom,(rotation+degrees)%360,Point(centroid.x-center.x+pan.x-relative.x,centroid.y-center.y+pan.y-relative.y))
     }

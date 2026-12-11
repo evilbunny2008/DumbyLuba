@@ -359,10 +359,16 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         val driving = mutable.value.let { it.robotRoute.running || it.navTest.running }
         (gatt as? GatewayLink)?.let { link ->
             link.visionDiscs = KnownDiscs.of(mutable.value.obstacles)
+            // Drivable areas, recomputed only when the map changes (this runs on every update).
+            val map = mutable.value.robotMap
+            if (map !== visionAreasMap) { visionAreasMap = map
+                link.visionAreas = map.shapes.filter { it.kind == ShapeKind.ZONE || it.kind == ShapeKind.PASSAGE }.map { it.points }.filter { it.size >= 3 } }
             link.visionArmed = driving
         }
         driveLamp.armed(driving)
     }
+    /** Map whose areas were last given to the gateway camera ([fr.luba.poc.vision.PathAhead.areas]). */
+    private var visionAreasMap: RobotMap? = null
     /** Route ahead of a drive the pilot tracks itself, for the gateway camera ([fr.luba.poc.vision.PathAhead.pilotRoute]). */
     internal fun visionRoute(route: List<Point>) { (gatt as? GatewayLink)?.visionRoute(route) }
     /** Outline of the zone being recorded, for the gateway camera ([fr.luba.poc.vision.PathAhead.outline]). */
@@ -2176,7 +2182,12 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     private fun mapSyncExactIds(map: RobotMap): Set<Long> = MapSyncExact.exactIds(map, mapSyncInset.value)
 
     /** Corrected map for the sync's drive checks: zones driven exactly cover their points plus the chassis reach. */
-    private fun syncPlanningMap(map: RobotMap): RobotMap = MapSyncPlanner.withExactGround(map, mapSyncExactIds(map) + drivenZoneIds())
+    private fun syncPlanningMap(map: RobotMap): RobotMap {
+        val exact = mapSyncExactIds(map) + drivenZoneIds()
+        val corrected = state.value.correctedMap
+        return MapSyncPlanner.withCorrectedGround(MapSyncPlanner.withExactGround(map, exact), corrected,
+            mapSyncExactIds(corrected.map) + drivenZoneIds())
+    }
 
     /**
      * Zones to create whose outline is where the chassis side went ([fr.luba.poc.map.AddedZone.driven], restored ones

@@ -431,7 +431,7 @@ fun MapCorrectionEditor(
                         if (centroid != Offset.Unspecified) {
                             val pan = event.calculatePan()
                             camera = camera.transform(Point(centroid.x.toDouble(), centroid.y.toDouble()), handlers.view.center,
-                                Point(pan.x.toDouble(), pan.y.toDouble()), event.calculateZoom().toDouble(), event.calculateRotation().toDouble())
+                                Point(pan.x.toDouble(), pan.y.toDouble()), event.calculateZoom().toDouble(), event.calculateRotation().toDouble(), EDITOR_MAX_ZOOM)
                         }
                     } else if (!multi) {
                         val change = event.changes.firstOrNull { it.id == down.id }

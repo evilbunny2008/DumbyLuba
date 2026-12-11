@@ -91,6 +91,26 @@ class MapSyncExactTest {
         assertEquals(other, widened.shapes.first { it.id == 8L })
     }
 
+    /**
+     * 2026-12-11: a zone extended on the phone with mower-placed points was refused "Route outside the safe surface". The
+     * check planned on ground without the extension; the corrected outline itself now counts as ground.
+     */
+    @Test fun aCorrectedZoneIsGroundForItsOwnSync() {
+        val lawn = listOf(Point(0.0, 0.0), Point(10.0, 0.0), Point(10.0, 6.0), Point(0.0, 6.0))
+        val extended = listOf(Point(0.0, 0.0), Point(14.0, 0.0), Point(14.0, 6.0), Point(0.0, 6.0))
+        val own = RobotMap(listOf(MapShape(101L, 0, lawn, "Lawn")), true, "BLE")
+        val shown = RobotMap(listOf(MapShape(101L, 0, extended, "Lawn")), true, "BLE")
+        val corrected = fr.luba.poc.map.CorrectedMap(shown, edited = mapOf(101L to listOf(1L)))
+        val trace = MapSyncPlanner.exactTrace(extended)
+        fun check(map: RobotMap) = runCatching {
+            fr.luba.poc.simulation.PointPlanner.tracePlan(map, trace, emptyList(), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M) }
+        assertTrue("the extension is outside the old ground", check(MapSyncPlanner.withExactGround(own, setOf(101L))).isFailure)
+        val ground = MapSyncPlanner.withCorrectedGround(MapSyncPlanner.withExactGround(own, setOf(101L)), corrected, setOf(101L))
+        assertEquals(2, ground.shapes.size)
+        assertTrue(check(ground).exceptionOrNull()?.message ?: "", check(ground).isSuccess)
+        assertSame(own, MapSyncPlanner.withCorrectedGround(own, fr.luba.poc.map.CorrectedMap(shown), setOf(101L)))
+    }
+
     /** The area B's east end is 0.65 m from the charging station: the exact trace still bends round it. */
     @Test fun theExactTraceBendsRoundTheStation() {
         val station = Point(4.3, 0.2)

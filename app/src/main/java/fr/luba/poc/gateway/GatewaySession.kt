@@ -142,6 +142,8 @@ class GatewaySession(
                         PathAhead.throughPlants = parts.getOrNull(4) == "P"
                         // "Seek weeds" mowing (1.38.0 on).
                         PathAhead.seekWeeds = parts.getOrNull(5) == "W"
+                        // Areas of the map the robot may drive in (1.45.2 on).
+                        PathAhead.areas = parts.getOrNull(6)?.takeIf { it.isNotBlank() }?.let(PathAhead::decodeAreas).orEmpty()
                         GatewayVision.pilotArmed(visionArmed)
                     }
                     else -> {
@@ -156,7 +158,7 @@ class GatewaySession(
                 "Pilote déconnecté : ${error.message ?: error.javaClass.simpleName}"))
         } finally {
             finished = true
-            if (visionArmed) { visionArmed = false; GatewayVision.knownDiscs = emptyList(); PathAhead.pilotRoute = emptyList(); PathAhead.outline = emptyList(); PathAhead.throughPlants = false; PathAhead.seekWeeds = false; GatewayVision.pilotArmed(false) }
+            if (visionArmed) { visionArmed = false; GatewayVision.knownDiscs = emptyList(); PathAhead.pilotRoute = emptyList(); PathAhead.outline = emptyList(); PathAhead.areas = emptyList(); PathAhead.throughPlants = false; PathAhead.seekWeeds = false; GatewayVision.pilotArmed(false) }
             if (attached) {
                 val detached = robot.detachWithResult(pilot, emergency = !intentional)
                 val outcome = detached.outcome

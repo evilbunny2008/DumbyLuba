@@ -494,6 +494,23 @@ object MapSyncPlanner {
     /** Shape id of [standingGround] added to a planning map. */
     const val STANDING_ID = -999_001L
 
+    /** First shape id of the corrected zones added by [withCorrectedGround] (downwards). */
+    const val CORRECTED_GROUND_ID = -998_000L
+
+    /**
+     * [map] plus, as extra zones, every zone corrected on the phone as [corrected] shows it (widened like [withExactGround]
+     * when in [exact]): an outline being synced is ground the user wants the robot on. 2026-12-11, user: a zone extended
+     * with mower-placed points was refused with "Route outside the safe surface" ("of course it's outside, it's a new
+     * area"): the drive check plans on the robot's own recorded outlines with the corrections applied to them, while the
+     * outline to record follows the mower-placed points shown on screen, so the new edge fell outside that ground.
+     */
+    fun withCorrectedGround(map: RobotMap, corrected: CorrectedMap, exact: Set<Long>, robot: RobotEnvelope = RobotEnvelope.active): RobotMap {
+        val zones = corrected.edited.keys.mapNotNull { id -> corrected.map.shapes.firstOrNull { it.id == id && SyncKind.of(it) == SyncKind.ZONE && it.points.size >= 3 } }
+        if (zones.isEmpty()) return map
+        return map.copy(shapes = map.shapes + zones.mapIndexed { i, s ->
+            MapShape(CORRECTED_GROUND_ID - i, 0, if (s.id in exact) exactGround(s.points, robot) else s.points, s.name) })
+    }
+
     /** [map] with each zone of [exact] widened to the ground its mower-placed points cover ([exactGround]). */
     fun withExactGround(map: RobotMap, exact: Set<Long>, robot: RobotEnvelope = RobotEnvelope.active): RobotMap =
         if (exact.isEmpty()) map else map.copy(shapes = map.shapes.map { s ->

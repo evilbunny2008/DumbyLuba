@@ -271,10 +271,17 @@ object GatewayVision {
             seen.filterNot { ObstacleRules.blocking(it) && it.label !in ObstacleRules.LIVING && PathAhead.outside(it, here, h, envelope.frontM, outline) }
                 .also { if (it.size < seen.size) outsideSkipped += seen.size - it.size }
         }
+        // A vehicle beyond the map's areas ([PathAhead.offMap]): reached only by leaving the map, which the tracking stops.
+        val areas = PathAhead.areas
+        val onMap = if (here == null || h == null || areas.isEmpty() || outlineKept.isEmpty()) outlineKept else {
+            val envelope = RobotEnvelope.active
+            outlineKept.filterNot { ObstacleRules.blocking(it) && PathAhead.offMap(it, here, h, envelope.frontM, areas) }
+                .also { if (it.size < outlineKept.size) outsideSkipped += outlineKept.size - it.size }
+        }
         // Zone recorded through plants (user, 2026-12-05: weeping plants on Area A's edge): only people, animals and
         // vehicles stop it; the model reads foliage as pots, chairs and benches.
-        val kept = if (!PathAhead.throughPlants && !PathAhead.seekWeeds) outlineKept else outlineKept.filter { !ObstacleRules.blocking(it) || it.label in ObstacleRules.ALWAYS_STOP }
-            .also { if (it.size < outlineKept.size) plantsSkipped += outlineKept.size - it.size }
+        val kept = if (!PathAhead.throughPlants && !PathAhead.seekWeeds) onMap else onMap.filter { !ObstacleRules.blocking(it) || it.label in ObstacleRules.ALWAYS_STOP }
+            .also { if (it.size < onMap.size) plantsSkipped += onMap.size - it.size }
         when (val decision = watch.frame(kept, frameAt, now)) {
             ObstacleWatch.Decision.None -> Unit
             is ObstacleWatch.Decision.Stop -> {

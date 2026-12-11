@@ -269,15 +269,15 @@ private fun Measure(value: String, label: String, modifier: Modifier = Modifier,
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             leading()
-            Text(value, style = MaterialTheme.typography.titleSmall, color = MammotionColors.TextPrimary, maxLines = 1)
+            Text(value, style = MaterialTheme.typography.titleSmall, color = MammotionColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(label, style = MaterialTheme.typography.labelSmall, color = MammotionColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 /**
- * Gateway health in a card (Service → robot card): "GATEWAY ON THE ROBOT", then battery, Wi-Fi with its bars, rate and
- * temperature side by side, and the first point of attention in an orange band.
+ * Gateway health in a card (Service → robot card): "GATEWAY ON THE ROBOT", then battery and Wi-Fi with its bars, rate and
+ * temperature below (two rows of two), and the first point of attention in an orange band.
  */
 @Composable
 fun GatewayHealthStrip(health: GatewayHealth?, modifier: Modifier = Modifier) {
@@ -285,17 +285,20 @@ fun GatewayHealthStrip(health: GatewayHealth?, modifier: Modifier = Modifier) {
     val quality = SignalQuality.of(health.wifiRssiDbm)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
         Text(tr("GATEWAY ON THE ROBOT", "PASSERELLE SUR LE ROBOT"), style = EyebrowStyle, color = MammotionColors.TextTertiary)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Measure(GatewayHealthText.battery(health), GatewayHealthText.batteryLabel(health)) {
+        // Two rows of two, in equal columns: four side by side did not fit on one line (user, 2026-12-11).
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.Md)) {
+            Measure(GatewayHealthText.battery(health), GatewayHealthText.batteryLabel(health), Modifier.weight(1f)) {
                 Icon(batteryIcon(health), contentDescription = null, tint = batteryTone(health), modifier = Modifier.size(16.dp))
             }
-            Measure(GatewayHealthText.wifi(health), GatewayHealthText.wifiLabel(health)) {
+            Measure(GatewayHealthText.wifi(health), GatewayHealthText.wifiLabel(health), Modifier.weight(1f)) {
                 SignalBars(quality.bars, quality.tone())
             }
-            Measure(GatewayHealthText.rate(health), tr("Rate", "Débit")) {
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.Md)) {
+            Measure(GatewayHealthText.rate(health), tr("Rate", "Débit"), Modifier.weight(1f)) {
                 Icon(Icons.Rounded.Speed, contentDescription = null, tint = MammotionColors.Info, modifier = Modifier.size(16.dp))
             }
-            Measure(GatewayHealthText.temperature(health, decimals = false), tr("Temperature", "Température")) {
+            Measure(GatewayHealthText.temperature(health, decimals = false), tr("Temperature", "Température"), Modifier.weight(1f)) {
                 Icon(Icons.Rounded.Thermostat, contentDescription = null, tint = temperatureTone(health), modifier = Modifier.size(16.dp))
             }
         }

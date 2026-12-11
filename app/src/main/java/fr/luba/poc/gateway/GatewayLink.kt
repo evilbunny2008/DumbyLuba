@@ -116,6 +116,9 @@ class GatewayLink private constructor(private val host: String, private val port
     /** Outline of the zone being recorded ([fr.luba.poc.vision.PathAhead.outline]), sent after the geometry; re-sent on change while armed. */
     @Volatile var visionOutline: List<Point> = emptyList()
         set(value) { if (field != value) { field = value; if (visionArmed) pushVision() } }
+    /** Areas of the map the robot may drive in ([fr.luba.poc.vision.PathAhead.areas]); re-sent on change while armed. */
+    @Volatile var visionAreas: List<List<Point>> = emptyList()
+        set(value) { if (field != value) { field = value; if (visionArmed) pushVision() } }
     /** Zone being recorded through plants ([fr.luba.poc.vision.PathAhead.throughPlants]); re-sent on change while armed. */
     @Volatile var visionThroughPlants: Boolean = false
         set(value) { if (field != value) { field = value; if (visionArmed) pushVision() } }
@@ -143,7 +146,7 @@ class GatewayLink private constructor(private val host: String, private val port
             // Then the route ahead and the outline being recorded ([fr.luba.poc.vision.PathAhead], 1.34.27 on).
             byteArrayOf(if (visionArmed) 1 else 0) + (KnownDiscs.encode(visionDiscs) + "#" + CameraGeometry.current.encode() + "#" +
                 PathAhead.encode(routeAhead) + "#" + PathAhead.encode(visionOutline) +
-                "#" + (if (visionThroughPlants) "P" else "") + "#" + (if (visionSeekWeeds) "W" else "")).toByteArray(Charsets.UTF_8)))
+                "#" + (if (visionThroughPlants) "P" else "") + "#" + (if (visionSeekWeeds) "W" else "") + "#" + PathAhead.encodeAreas(visionAreas)).toByteArray(Charsets.UTF_8)))
     }
 
     /** Sends the pilot settings; no effect if the gateway does not know them (no unknown frame sent). */

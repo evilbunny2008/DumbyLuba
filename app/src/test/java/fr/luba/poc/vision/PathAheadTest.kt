@@ -78,6 +78,30 @@ class PathAheadTest {
         assertFalse("no outline", PathAhead.outside(meter, Point(-2.395, 19.968), 67.65, 0.345, emptyList()))
     }
 
+    /** Area from far behind the robot to [border] ahead (x), 10 m wide. */
+    private fun areaTo(border: Double) = listOf(Point(-10.0, -5.0), Point(border, -5.0), Point(border, 5.0), Point(-10.0, 5.0))
+
+    /**
+     * 2026-12-11: a "car" placed 10 cm inside the border of the area the route crossed, the parked car standing just beyond
+     * it. A vehicle in the band inside the border is beyond the map; deeper inside, or another kind, it still stops.
+     */
+    @Test fun aVehicleAtTheBorderOfTheAreasIsBeyondTheMap() {
+        val quad = requireNotNull(PathAhead.ground(carLeft, robot, 0.0, 0.41))
+        val nearX = quad.minOf { it.x }
+        val farX = quad.maxOf { it.x }
+        assertTrue(PathAhead.offMap(carLeft, robot, 0.0, 0.41, listOf(areaTo(nearX - 0.5))))
+        assertTrue("near edge 10 cm inside the border", PathAhead.offMap(carLeft, robot, 0.0, 0.41, listOf(areaTo(nearX + 0.1))))
+        assertFalse("well inside", PathAhead.offMap(carLeft, robot, 0.0, 0.41, listOf(areaTo(farX + 1.0))))
+        assertFalse("not a vehicle", PathAhead.offMap(carLeft.copy(label = "suitcase"), robot, 0.0, 0.41, listOf(areaTo(nearX + 0.1))))
+        assertFalse("no areas", PathAhead.offMap(carLeft, robot, 0.0, 0.41, emptyList()))
+    }
+
+    @Test fun areasTravelThroughTheFrame() {
+        val areas = listOf(areaTo(3.0), areaTo(6.0))
+        assertEquals(areas, PathAhead.decodeAreas(PathAhead.encodeAreas(areas)))
+        assertTrue(PathAhead.decodeAreas("").isEmpty())
+    }
+
     @Test fun pointsTravelThroughTheFrame() {
         val route = listOf(Point(-2.4, 19.97), Point(-2.25, 20.36))
         assertEquals(route, PathAhead.decode(PathAhead.encode(route)))
