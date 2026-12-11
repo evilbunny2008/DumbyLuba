@@ -832,17 +832,18 @@ object MapSyncPlanner {
         return lost.takeIf { it > max(SHORT_M2, SHORT_SHARE * area) }
     }
 
-    /** A zone the robot saved smaller than its placed points ([shortZones]): its [id], and the [parts] it lacks as new zones. */
-    data class ShortZone(val id: Long, val name: String, val missingM2: Double, val parts: List<List<Point>>)
+    /**
+     * A zone the robot saved smaller than its placed points ([shortZones]): its [id], and how to split it along the user's
+     * own points ([waypointSplit]): [kept] for the zone, [parts] as new zones. No [parts]: it cannot be split along them.
+     */
+    data class ShortZone(val id: Long, val name: String, val missingM2: Double, val kept: List<Point>?, val parts: List<List<Point>>)
 
-    /** The parts split off overlap the robot's zone by this much, so the two stay joined for routes. */
-    const val SPLIT_OVERLAP_M = 0.4
-    /** Slivers thinner than twice this along the edges are not parts. */
-    private const val SLIVER_M = 0.15
+    /** A placed point further than this outside the robot's zone is missing from it. */
+    const val MISSING_POINT_M = 0.3
 
     /**
      * Zones of [map] whose points kept on the phone ([PlacedOutlines]) cover noticeably more than the zone the robot holds
-     * ([recordedShort]), with the missing parts as outlines to record as new zones.
+     * ([recordedShort]), with the split along those points ([waypointSplit]).
      *
      * 2026-12-11, user: add an option to split an area that did not actually sync (the robot saved a merged back area
      * without its arm out to the base, shown hatched on the map, while the sync reported it done).
@@ -852,23 +853,51 @@ object MapSyncPlanner {
         return own.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }.mapNotNull { zone ->
             val placed = kept[zone.id]?.takeIf { it.size >= 3 } ?: return@mapNotNull null
             val missing = recordedShort(placed, zone.points) ?: return@mapNotNull null
-            val parts = splitParts(placed, zone.points)
-            if (parts.isEmpty()) null else ShortZone(zone.id, zone.name, missing, parts)
+            val split = waypointSplit(placed, zone.points)
+            ShortZone(zone.id, zone.name, missing, split?.first, split?.second.orEmpty())
         }
     }
 
-    /** Parts of [placed] missing from [recorded], each widened by [SPLIT_OVERLAP_M] into the recorded zone, within [placed]. */
-    fun splitParts(placed: List<Point>, recorded: List<Point>): List<List<Point>> = runCatching {
-        val whole = valid(polygon(placed))
-        val missing = OverlayNGRobust.overlay(whole, valid(polygon(recorded)), OverlayNG.DIFFERENCE).buffer(-SLIVER_M).buffer(SLIVER_M)
-        (0 until missing.numGeometries).map { missing.getGeometryN(it) }.filter { it.area >= SHORT_M2 }.mapNotNull { part ->
-            val widened = OverlayNGRobust.overlay(part.buffer(SPLIT_OVERLAP_M), whole, OverlayNG.INTERSECTION)
-            val largest = (0 until widened.numGeometries).map { widened.getGeometryN(it) }.filterIsInstance<Polygon>().maxByOrNull { it.area }
-                ?: return@mapNotNull null
-            val ring = (DouglasPeuckerSimplifier.simplify(largest, 0.03) as? Polygon ?: largest).exteriorRing.coordinates.map { Point(it.x, it.y) }.dropLast(1)
-            ring.takeIf { it.size >= 3 }
+    /**
+     * Split of [placed] where [recorded] lacks it, made only of the user's points (2026-12-11, user: the split must use the
+     * waypoints, not the robot's trace). Each run of placed points lying more than [MISSING_POINT_M] outside [recorded]
+     * becomes a part: those points and the covered point on each side, closed by the straight line between the two.
+     * The zone keeps its other points and the same lines, so the two share that edge exactly. Null when a line would leave
+     * the placed outline or a shape would not be valid.
+     */
+    fun waypointSplit(placed: List<Point>, recorded: List<Point>): Pair<List<Point>, List<List<Point>>>? = runCatching {
+        val ring = if (placed.size > 3 && placed.first() == placed.last()) placed.dropLast(1) else placed
+        val n = ring.size
+        val factory = GeometryFactory()
+        val robot = valid(polygon(recorded)).buffer(MISSING_POINT_M)
+        val whole = valid(polygon(ring)).buffer(0.01)
+        val out = BooleanArray(n) { !robot.covers(factory.createPoint(Coordinate(ring[it].x, ring[it].y))) }
+        if (out.all { it } || out.none { it }) return@runCatching null
+        // Runs of missing points, walked from a covered point so that none wraps round the start.
+        val first = out.indices.first { !out[it] }
+        val runs = mutableListOf<List<Int>>()
+        var run = mutableListOf<Int>()
+        for (k in 1..n) {
+            val i = (first + k) % n
+            if (out[i]) run.add(i) else if (run.isNotEmpty()) { runs.add(run); run = mutableListOf() }
         }
-    }.getOrDefault(emptyList())
+        fun line(a: Point, b: Point) = factory.createLineString(arrayOf(Coordinate(a.x, a.y), Coordinate(b.x, b.y)))
+        val parts = mutableListOf<List<Point>>()
+        val dropped = HashSet<Int>()
+        for (r in runs) {
+            val before = (r.first() - 1 + n) % n; val after = (r.last() + 1) % n
+            val part = listOf(ring[before]) + r.map { ring[it] } + ring[after]
+            if (!whole.covers(line(ring[after], ring[before]))) return@runCatching null
+            val shape = polygon(part)
+            if (!shape.isValid) return@runCatching null
+            if (shape.area < SHORT_M2) continue
+            parts.add(part); dropped.addAll(r)
+        }
+        if (parts.isEmpty()) return@runCatching null
+        val keptRing = ring.indices.filter { it !in dropped }.map { ring[it] }
+        if (keptRing.size < 3 || !polygon(keptRing).isValid) return@runCatching null
+        keptRing to parts.toList()
+    }.getOrNull()
 
     /** [loop] (open ring) with intermediate points so that no edge is longer than [JOIN_STEP_M]. */
     private fun densify(loop: List<Point>): List<Point> = (loop + loop.first()).zipWithNext().flatMap { (a, b) ->

@@ -177,7 +177,9 @@ private fun ShortZonesPanel(robot: RobotBle, state: RobotUi) {
                 val name = s.name.ifBlank { tr("Zone ${s.id}", "Zone ${s.id}") }
                 Text(tr("$name: about %.0f m² missing, %d part(s)".format(s.missingM2, s.parts.size), "$name : environ %.0f m² manquants, %d partie(s)".format(s.missingM2, s.parts.size)),
                     style = MaterialTheme.typography.bodyMedium)
-                PrimaryPillButton(tr("Split off the missing part", "Séparer la partie manquante"), {
+                if (s.parts.isEmpty()) StatusNote(tr("It cannot be split along its points (a straight line between them would leave the zone): move a point so the missing part has its own, or sync the whole zone again.",
+                    "Elle ne peut pas être séparée le long de ses points (une ligne droite entre eux sortirait de la zone) : déplacez un point pour que la partie manquante ait les siens, ou resynchronisez toute la zone."), tone = NoteTone.WARNING)
+                else PrimaryPillButton(tr("Split off the missing part", "Séparer la partie manquante"), {
                     note = if (robot.splitShortZone(s)) tr("Split: the missing part is now in the list above, ready to sync.", "Séparé : la partie manquante est dans la liste ci-dessus, prête à synchroniser.") to NoteTone.INFO
                         else tr("Not saved on the phone", "Pas enregistré sur le téléphone") to NoteTone.DANGER
                 }, Modifier.fillMaxWidth())

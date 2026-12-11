@@ -2182,7 +2182,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
      * and the zone keeps the outline the robot really holds.
      */
     fun splitShortZone(short: MapSyncPlanner.ShortZone): Boolean {
-        val own = state.value.mammotionMap.originalShapes.firstOrNull { it.id == short.id } ?: return false
+        val keptPoints = short.kept ?: return false
+        if (short.parts.isEmpty()) return false
         var corrections = state.value.mapCorrections
         val now = Clock.now()
         val added = short.parts.mapIndexed { i, part ->
@@ -2192,7 +2193,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         }
         if (!saveMapCorrections(corrections)) return false
         added.forEach { setMapSyncExact(it.shapeId, true) }
-        val kept = PlacedOutlines.replace(short.id, own.points)
+        // Both made of the user's points only ([MapSyncPlanner.waypointSplit]), never the robot's recorded trace.
+        val kept = PlacedOutlines.replace(short.id, keptPoints)
         if (kept) update { it.withMammotionMap(it.mammotionMap) }
         event("map_short_split", tr("Zone saved short split: ${added.size} part(s) to sync", "Zone enregistrée incomplète séparée : ${added.size} partie(s) à synchroniser"),
             mapOf("zone" to short.id, "missingM2" to short.missingM2, "parts" to added.map { it.id }, "outlineReplaced" to kept))

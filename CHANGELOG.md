@@ -3959,3 +3959,9 @@ Version 1.44.5: a re-synced area keeps its app name.
   map, which routes cannot use), with "Split off the missing part". Each missing part becomes a new zone in the sync
   list, overlapping the robot's zone by 0.4 m so the two stay joined, and is driven on its points; the original zone then
   shows what the robot really holds. A sync that saves a zone short now keeps the placed points so the split is offered.
+- 1.45.17: "Split off the missing part" now splits along the user's own waypoints only. The missing part is the
+  placed points lying outside the robot's zone plus the placed point on each side, closed by a straight line between
+  those two; the zone keeps its other placed points and shares that line. Neither shape takes any point from the
+  robot's recorded trace. In 1.45.16 the split swapped the merged back area's placed waypoints for the robot's
+  72-point trace, and the split-off part followed that trace too. When a straight line between two placed points would
+  leave the zone, no split is offered, with a note saying why.
