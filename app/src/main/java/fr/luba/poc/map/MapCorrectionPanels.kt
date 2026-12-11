@@ -171,6 +171,15 @@ private fun KindChips(kinds: List<PrimitiveKind>, selected: PrimitiveKind?, onKi
     }
 }
 
+/** Zones offered for a merge ([EditTool.MERGE]), by name. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ZoneChips(ids: List<Long>, selected: Long?, onZone: (Long) -> Unit, name: (Long) -> String) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ids.forEach { id -> FilterChip(selected = id == selected, onClick = { onZone(id) }, label = { Text(name(id)) }) }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CreatePanel(
@@ -251,7 +260,7 @@ internal fun ShapePanel(
             else {
                 Hint(tr("Choose the zone to join into this one: it keeps this zone's name, the other one disappears. The sync deletes the other zone from the robot, then records the joined outline; Mammotion schedules of both are to be set again.",
                     "Choisissez la zone à réunir à celle-ci : elle garde le nom de cette zone, l'autre disparaît. La synchro supprime l'autre zone du robot, puis enregistre le contour réuni ; les plannings Mammotion des deux sont à refaire."))
-                KindChips(mergeable.map { it.id }.let { ids -> if (mergeWith != null && mergeWith !in ids) listOf(mergeWith) + ids else ids }, mergeWith, onMerge) { id ->
+                ZoneChips(mergeable.map { it.id }.let { ids -> if (mergeWith != null && mergeWith !in ids) listOf(mergeWith) + ids else ids }, mergeWith, onMerge) { id ->
                     mergeable.firstOrNull { it.id == id }?.let(MapCorrections::shapeName) ?: mergeName ?: "Zone" }
             }
             PreviewLine(preview, tr("Choose a zone", "Choisissez une zone"))

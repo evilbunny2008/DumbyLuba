@@ -47,7 +47,8 @@ class TiltCalibrationTest {
         assertNotNull(TiltCalibration.capture(List(4) { flat }, null, 0).second)
         val shaky = List(6) { i -> PhoneGravity(if (i % 2 == 0) 0.3 else -0.3, 0.0, PhoneMount.G) }
         assertTrue(TiltCalibration.capture(shaky, null, 0).second!!.contains("en mouvement"))
-        assertTrue(TiltCalibration.capture(List(6) { tilt(flat, 0.0, 1.0, 175.0) }, null, 0).second!!.contains("envers"))
+        // Face down (2026-12-11, prism): accepted.
+        assertNull(TiltCalibration.capture(List(6) { tilt(flat, 0.0, 1.0, 175.0) }, null, 0).second)
         val ok = TiltCalibration.capture(List(6) { i -> PhoneGravity(0.02 * i, 0.0, PhoneMount.G) }, 400.0, 5)
         assertNull(ok.second); assertEquals(40.0, ok.first!!.angle!!, 1e-9); assertEquals(5L, ok.first!!.at)
     }

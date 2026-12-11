@@ -3891,3 +3891,13 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.45.4: the gateway's health on the Service screen (under the robot card) is shown on two lines: battery and Wi-Fi,
   then rate and temperature, in equal columns. The four side by side did not fit on one line; a value too long for its
   column now ends with "…" instead of being cut.
+- 1.45.5: zones can be merged for good. In the map correction editor, a selected zone has a new "Merge" tab listing
+  the zones within 60 cm of it. Pick one and the preview shows the joined outline. It keeps the selected zone's name and
+  fills the gap only where the two zones face each other. The merge is a correction like the others (list, disable,
+  delete). Before recording the joined outline, the sync deletes the merged zone from the robot and checks that it is
+  gone; passages and no-go zones the robot drops with it are recorded again. The merged zone's outline is kept on the
+  phone, so an interrupted sync can be resumed.
+  Also in 1.45.5: the flat-ground tilt reference accepts the gateway phone lying face down (screen to the ground, for a
+  prism in front of its cameras). Before, it refused it as "upside down". A face-down reading is turned back over about
+  the phone's long axis, so the top of the phone keeps pointing the same way and the mount angle keeps its meaning.
+  Steep face-up holders (up to 135°) are levelled as before.

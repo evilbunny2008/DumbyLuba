@@ -385,6 +385,40 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     }
 
     /**
+     * Deletes the zones merged into [item] ([SyncItem.absorbed]) from the robot, each checked gone from a fresh read of its
+     * map. The merge keeps their outlines on the phone, so a recording that fails afterwards leaves the joined zone to be
+     * recorded by the next sync. Null after a failure (reported).
+     */
+    private suspend fun deleteAbsorbed(item: SyncItem, initial: RobotMap): DeletedFirst? {
+        var map = initial
+        val lost = mutableListOf<MapShape>()
+        for (id in item.absorbed) {
+            val shape = map.shapes.firstOrNull { it.id == id } ?: continue
+            port.log("map_sync_merge_delete", tr("Zone merged into another deleted from the robot first", "Zone fusionnée dans une autre d'abord supprimée du robot"),
+                mapOf("key" to item.key, "absorbed" to id, "name" to shape.name))
+            phase(SyncPhase.DELETING, item.key)
+            port.deleteElement(SyncKind.ZONE, id)?.let { reason ->
+                fail(item.key, tr("The merged zone ${MapCorrections.shapeName(shape)} was not deleted ($reason): nothing recorded, the merge stays on the phone",
+                    "La zone fusionnée ${MapCorrections.shapeName(shape)} n'a pas été supprimée ($reason) : rien d'enregistré, la fusion reste sur le téléphone"))
+                return null
+            }
+            val cleaned = readMap()
+            if (cleaned == null || cleaned.shapes.any { it.id == id }) {
+                fail(item.key, tr("The deletion of the merged zone ${MapCorrections.shapeName(shape)} could not be checked: check it in the Mammotion app",
+                    "La suppression de la zone fusionnée ${MapCorrections.shapeName(shape)} n'a pas pu être vérifiée : vérifiez-la dans l'app Mammotion"))
+                return null
+            }
+            MapSyncPlanner.lost(map, cleaned, setOf(id)).takeIf { it.isNotEmpty() }?.let { gone ->
+                port.log("map_sync_lost", tr("Elements removed by the robot with the merged zone", "Éléments supprimés par le robot avec la zone fusionnée"),
+                    mapOf("key" to item.key, "lost" to gone.map { it.id }))
+                lost += gone
+            }
+            map = cleaned
+        }
+        return DeletedFirst(map, lost, null, keepLost(item.key, lost))
+    }
+
+    /**
      * Deletes the zone [previous] before its corrected outline is recorded, the outline first saved on the phone as a
      * zone drawn there ([AddedZone], not driven): a recording that fails afterwards leaves it to be created by the next
      * sync, instead of corrections to a zone the robot no longer has. Null after a failure (reported).
@@ -542,6 +576,13 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         relinked = false
         val learnt = port.obstaclesLearnt()
         var before = initial
+        // Zones merged into this one: deleted from the robot first, the joined outline then recorded ([MergedZones]).
+        var absorbedLost = emptyList<MapShape>()
+        var absorbedKept = emptyMap<Long, Long>()
+        if (item.absorbed.isNotEmpty()) {
+            val gone = deleteAbsorbed(item, before) ?: return null
+            before = gone.map; absorbedLost = gone.lost; absorbedKept = gone.kept
+        }
         var inside = MapSyncPlanner.insideTaskArea(before, item.kind, item.previous?.id)
         var trace = MapSyncPlanner.startNear(item.trace, item.kind.closed, port.robotPosition(), inside)
         // New zone whose whole outline lies inside an older version of it in the robot (2026-12-08: a month-old backup
@@ -713,10 +754,10 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         port.log("map_sync_recorded", tr("Element recorded by the robot", "Élément enregistré par le robot"), mapOf("key" to item.key, "hash" to created.id, "points" to created.points.size))
         // User: zones are made of placed points, more exact than the path the robot records round them. Those points
         // stay the zone's outline on the phone, the base of every later edit and sync.
-        if (item.kind == SyncKind.ZONE) port.keepOutline(created.id, item.outline, listOfNotNull(previous?.id, older?.id))
+        if (item.kind == SyncKind.ZONE) port.keepOutline(created.id, item.outline, listOfNotNull(previous?.id, older?.id) + item.absorbed)
         var map = read
-        var lost = deletedFirst?.lost ?: emptyList()
-        var keptLost = deletedFirst?.kept ?: emptyMap()
+        var lost = (deletedFirst?.lost ?: emptyList()) + absorbedLost
+        var keptLost = (deletedFirst?.kept ?: emptyMap()) + absorbedKept
         if (previous != null && deletedFirst == null) {
             phase(SyncPhase.DELETING, item.key)
             port.deleteElement(item.kind, previous.id)?.let { reason ->

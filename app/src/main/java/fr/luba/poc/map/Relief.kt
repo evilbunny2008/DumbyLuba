@@ -92,6 +92,17 @@ data class TiltCalibration(val reference: PhoneGravity, val angle: Double?, val 
 
     /** Corrected reading: rotation that brings the reference back to the phone vertical (Rodrigues' formula). */
     fun level(g: PhoneGravity): PhoneGravity {
+        // Face down (screen to the ground: 2026-12-11, user, the gateway turned over so a prism reaches its cameras):
+        // turned back over about the phone's long axis first ([faceUp]), so the top of the phone keeps pointing the
+        // same way and the mount angle keeps its meaning; the small rotation below then levels the rest.
+        // Only past [FACE_DOWN_COS]: a steep face-up holder (2026-12-05, up to 100° and more) keeps the plain rotation.
+        val down = reference.z / reference.norm < FACE_DOWN_COS
+        val ref = if (down) faceUp(reference) else reference
+        val h = if (down) faceUp(g) else g
+        return rotateLevel(ref, h)
+    }
+
+    private fun rotateLevel(reference: PhoneGravity, g: PhoneGravity): PhoneGravity {
         val n = reference.norm
         val ux = reference.x / n; val uy = reference.y / n; val uz = reference.z / n
         // Axis u × z = (uy, −ux, 0), sin θ = |axis|, cos θ = uz.
@@ -111,8 +122,11 @@ data class TiltCalibration(val reference: PhoneGravity, val angle: Double?, val 
         const val MIN_READINGS = 5
         /** Spread tolerated between readings during the capture: beyond it, the robot or the phone is moving. */
         const val MAX_SPREAD = 0.15
-        /** Cosine of the tilt (170°) beyond which the phone is taken as upside down. */
-        const val UPSIDE_DOWN_COS = -0.985
+        /** Cosine of the tilt (135°) beyond which the phone is taken as lying face down. */
+        const val FACE_DOWN_COS = -0.7071
+
+        /** A reading of a phone lying face down, as the same phone turned face up about its long (y) axis would read it. */
+        fun faceUp(g: PhoneGravity) = PhoneGravity(-g.x, g.y, -g.z)
 
         /** Reference from the readings received over a few seconds, or the reason for the refusal. */
         fun capture(readings: List<PhoneGravity>, angle: Double?, at: Long): Pair<TiltCalibration?, String?> {
@@ -122,9 +136,7 @@ data class TiltCalibration(val reference: PhoneGravity, val angle: Double?, val 
             if (spread > MAX_SPREAD) return null to tr("Unstable readings (%.2f m/s²): robot or phone moving. Try again with the robot stopped.", "Mesures instables (%.2f m/s²) : robot ou téléphone en mouvement. Recommencer robot arrêté.").format(spread)
             if (mean.norm !in 8.8..10.8) return null to tr("Inconsistent reading (%.1f m/s²): try again.", "Mesure incohérente (%.1f m/s²) : recommencer.").format(mean.norm)
             // Any mounting angle: the reference is rotated back to the vertical ([level]), whatever the holder's tilt
-            // (2026-12-05, user: the gateway must be mounted tilted more than 30°). Only a phone nearly upside down is
-            // refused, where that rotation is undefined.
-            if (mean.z / mean.norm < UPSIDE_DOWN_COS) return null to tr("Phone upside down (screen facing the ground): turn it over in its holder.", "Téléphone à l'envers (écran vers le sol) : le retourner dans son support.")
+            // (2026-12-05, user: the gateway must be mounted tilted more than 30°), face down included (2026-12-11).
             return TiltCalibration(mean, angle?.let(PhoneTilt::normalize), at) to null
         }
     }

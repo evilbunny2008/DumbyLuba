@@ -7,6 +7,7 @@ import fr.luba.poc.map.CorrectedMap
 import fr.luba.poc.map.MapCorrection
 import fr.luba.poc.map.MapCorrections
 import fr.luba.poc.map.MapShape
+import fr.luba.poc.map.MergedZones
 import fr.luba.poc.map.Point
 import fr.luba.poc.map.RecordedBoundary
 import fr.luba.poc.map.RobotMap
@@ -101,6 +102,8 @@ data class SyncItem(
     val exact: Boolean = false,
     /** Restored zone retraced on its edge ([fr.luba.poc.map.AddedZone.restored]): driven without the saved obstacles, like [exact]. */
     val drivenEdge: Boolean = false,
+    /** Robot zones merged into this one ([fr.luba.poc.map.MergedZones]): deleted from the robot before it is recorded. */
+    val absorbed: List<Long> = emptyList(),
 ) {
     val possible: Boolean get() = refusal == null && trace.size >= 2
     val traceM: Double get() = trace.zipWithNext().sumOf { (a, b) -> a.distance(b) }
@@ -220,7 +223,23 @@ object MapSyncPlanner {
                 else item("replace:$id", SyncAction.REPLACE, kind, shape, before, ids, robot, station, zoneCheck, stationClearanceM, obstacles = zoneObstacles, exact = id in exact)
             }
         }
-        return ordered(items.map { item -> if (needsDeleteFirst(raw, item)) item.copy(deletesFirst = true, warnings = item.warnings + tr(
+        // Merged zones ([MergedZones]): the zones joined into an item are deleted from the robot first (it keeps only the
+        // part of a new outline outside its existing zones), and their own corrections go with the item's.
+        val merges = applied.filterIsInstance<MergedZones>()
+        val withMerges = items.map { item ->
+            val mine = item.shapeId?.let { sid -> merges.filter { it.target == sid } }.orEmpty()
+            if (mine.isEmpty()) return@map item
+            val absorbed = mine.map { it.absorbed }
+            val inRobot = absorbed.filter { a -> raw.shapes.any { it.id == a } }
+            val extra = applied.filter { MapCorrections.shapeOf(it) in absorbed }.map { it.id }
+            item.copy(absorbed = inRobot, correctionIds = (item.correctionIds + extra).distinct(), warnings = item.warnings + if (inRobot.isEmpty())
+                tr("Merged with ${mine.joinToString { it.absorbedName }}: already gone from the robot, the joined outline is recorded",
+                    "Fusionnée avec ${mine.joinToString { it.absorbedName }} : déjà absente du robot, le contour réuni est enregistré")
+                else tr("Merged with ${mine.joinToString { it.absorbedName }}: deleted from the robot first (with the passages and no-go zones inside it, recorded again next), then the joined outline is recorded. Mammotion schedules of both are to be set again",
+                    "Fusionnée avec ${mine.joinToString { it.absorbedName }} : supprimée d'abord du robot (avec les passages et zones interdites qu'elle contient, réenregistrés ensuite), puis le contour réuni est enregistré. Les plannings Mammotion des deux sont à refaire"))
+        }
+        return ordered(withMerges.map { item -> val raw = if (item.absorbed.isEmpty()) raw else raw.copy(shapes = raw.shapes.filterNot { it.id in item.absorbed })
+            if (needsDeleteFirst(raw, item)) item.copy(deletesFirst = true, warnings = item.warnings + tr(
             "Its whole new outline lies inside the current zone, where the robot refuses to start recording: the current zone is deleted from the robot first, with the passages and no-go zones inside it, then recorded again. If the recording fails, the corrected outline stays on the phone as a zone to create.",
             "Tout son nouveau contour est à l'intérieur de la zone actuelle, où le robot refuse de démarrer un enregistrement : la zone actuelle est d'abord supprimée du robot, avec les passages et zones interdites qu'elle contient, puis enregistrée de nouveau. Si l'enregistrement échoue, le contour corrigé reste sur le téléphone comme zone à créer."))
             else if (item.action == SyncAction.REPLACE && item.kind == SyncKind.ZONE && item.previous != null && splitUnlessDeleted(raw, item.trace, item.previous.id))
