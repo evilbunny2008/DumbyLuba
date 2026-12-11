@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.TextFields
@@ -126,6 +127,9 @@ fun MapSettingsSheet(
     recordEnabled: Boolean = false,
     onRecord: () -> Unit = {},
     mapReadFailure: String? = null,
+    accessCount: Int = 0,
+    onAccess: (() -> Unit)? = null,
+    onClearAccesses: () -> Unit = {},
 ) {
     val colors = MammotionColors
     // Full page rather than a bottom sheet: the pages opened from it (sync, border types, corrections…) stack above it,
@@ -134,7 +138,8 @@ fun MapSettingsSheet(
         MapSettingsContent(source, summary, heat, mapLoading, fetchEnabled, accountEnabled, demoEnabled, onSignal, onHeatVisible,
             onLayerBar, onFetch, onAccount, onToggleDemo, onHistory, onCalibration, corrections, correctionsEnabled, onCorrections,
             recordEnabled, onRecord, onBorderTypes = { BorderTypeRepository.editorOpen = true },
-            onSync = { MapSyncScreen.open = true }, mapReadFailure = mapReadFailure, header = false)
+            onSync = { MapSyncScreen.open = true }, mapReadFailure = mapReadFailure, header = false,
+            accessCount = accessCount, onAccess = onAccess, onClearAccesses = onClearAccesses)
     }
 }
 
@@ -166,6 +171,9 @@ fun MapSettingsContent(
     mapReadFailure: String? = null,
     /** Title and summary at the top (false on the full page, which shows them in its top bar). */
     header: Boolean = true,
+    accessCount: Int = 0,
+    onAccess: (() -> Unit)? = null,
+    onClearAccesses: () -> Unit = {},
 ) {
     val colors = MammotionColors
     val display = MapDisplaySettings.current
@@ -243,6 +251,14 @@ fun MapSettingsContent(
                 subtitle = tr("New DumbyLuba zone, passage or no-go zone, driven with the joystick like in the Mammotion app; kept on this phone only",
                     "Nouvelle zone DumbyLuba, passage ou no-go, parcourus au joystick comme dans l'app Mammotion ; gardés sur ce téléphone uniquement"),
                 enabled = recordEnabled, onClick = onRecord)
+            // Manual access: a passage drawn on the map where the robot's zones leave a gap (2026-12-11: the base cut off
+            // from every zone by a zone the robot saved short).
+            if (onAccess != null) NavRow(tr("Draw a manual access", "Tracer un accès manuel"), icon = Icons.Rounded.Route,
+                subtitle = tr("A clear passage between zones, or from the base into a zone, that the robot may drive along with the blades stopped; tap its points on the map",
+                    "Un passage libre entre zones, ou de la base vers une zone, que le robot peut emprunter lames arrêtées ; touchez ses points sur la carte"),
+                value = if (accessCount > 0) tr("$accessCount saved", "$accessCount enregistré${if (accessCount > 1) "s" else ""}") else null, onClick = onAccess)
+            if (onAccess != null && accessCount > 0) NavRow(tr("Delete the manual accesses", "Supprimer les accès manuels"), icon = Icons.Rounded.Route,
+                subtitle = tr("Removes all $accessCount drawn access(es)", "Retire les $accessCount accès tracés"), onClick = onClearAccesses)
             NavRow(tr("Sync with the Mammotion app", "Synchroniser avec l'app Mammotion"), icon = Icons.Rounded.Sync,
                 subtitle = tr("Writes the corrections into the map stored in the robot (the robot drives each outline on its own while it records it), or deletes a zone, no-go zone or passage from it",
                     "Écrit les corrections dans la carte enregistrée dans le robot (le robot parcourt seul chaque contour en l'enregistrant), ou en supprime une zone, zone interdite ou passage"),

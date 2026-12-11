@@ -145,6 +145,9 @@ internal fun MapSettingsDialogs(
     onToggleDemo: () -> Unit, onFetchMap: () -> Unit, onOpenAccount: () -> Unit, onOpenDrivenRecord: () -> Unit,
     onSaveCorrections: (List<MapCorrection>) -> Boolean,
     correctionDrive: (@Composable () -> Unit)? = null,
+    accessCount: Int = 0,
+    onAccess: (() -> Unit)? = null,
+    onClearAccesses: () -> Unit = {},
 ) {
     if (sheets.mapActions) MapSettingsSheet(
         source = source,
@@ -170,7 +173,8 @@ internal fun MapSettingsDialogs(
         correctionsEnabled = !demo && !simulating && !state.robotRoute.running && !state.mowing.active && state.mammotionMap.complete,
         onCorrections = { sheets.correcting = true },
         recordEnabled = state.ready && !demo && !cloud && !simulating && !state.robotRoute.running && !state.mowing.active && state.mammotionMap.complete,
-        onRecord = { MapReturn.leave(sheets); onOpenDrivenRecord() })
+        onRecord = { MapReturn.leave(sheets); onOpenDrivenRecord() },
+        accessCount = accessCount, onAccess = onAccess?.let { open -> { sheets.mapActions = false; open() } }, onClearAccesses = onClearAccesses)
     if (sheets.correcting) Dialog(onDismissRequest = { sheets.correcting = false },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
             dismissOnBackPress = false, dismissOnClickOutside = false)) {

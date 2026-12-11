@@ -3947,3 +3947,7 @@ Version 1.44.5: a re-synced area keeps its app name.
   1 m of another part of the outline are now used only when no other start remains. A zone the robot saves noticeably
   smaller than its placed points (over 1 m², or 5 %) is now reported, and the phone shows the zone as the robot holds it
   instead of the placed points, so the missing part is visible.
+- 1.45.14: Map → "Draw a manual access" opens the existing access drawing, which nothing in the app could reach: tap
+  the points of a clear passage on the map (from the base into a zone, or between zones) and validate. Routes may use it
+  with the blades stopped. "Delete the manual accesses" removes them. A short access from the base's approach point
+  into the neighbouring zone lets the front areas plan again while the merged back area is missing its arm to the base.

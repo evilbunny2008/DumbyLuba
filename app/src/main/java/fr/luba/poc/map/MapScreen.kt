@@ -705,7 +705,10 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
     MapSettingsDialogs(sheets, layers, state, map, mapSource, signals.signalView, signals.displayedSignalSamples, signals.surveyMatches, signals.simulatedSurvey,
         simulating = sim.engine != null, demo = mapView.demo, cloud = args.cloud, prep = prep,
         onToggleDemo = { mapView.demo = !mapView.demo; preview = null }, onFetchMap = { mapView.demo = false; args.onFetchMap() }, onOpenAccount = args.onOpenAccount,
-        onOpenDrivenRecord = args.onOpenDrivenRecord, onSaveCorrections = args.onSaveCorrections, correctionDrive = args.correctionDrive)
+        onOpenDrivenRecord = args.onOpenDrivenRecord, onSaveCorrections = args.onSaveCorrections, correctionDrive = args.correctionDrive,
+        accessCount = accesses.size,
+        onAccess = { preview = null; actions.draftAccess = emptyList(); actions.placingAccess = true }.takeIf { !mapView.demo && sim.engine == null && !state.robotRoute.running },
+        onClearAccesses = { accesses = emptyList(); baseStore.saveAccesses(accesses) })
     MapSimulationDialog(sheets, form, sim, simulation, preview.takeIf { preparedSimulation != null }, mapBase, planningMap, frame.selected, { frame.selected = it },
         mapView.demo, zoneSelectionAllowed, prep, state.robotRoute.running, latestAction(::startMowingSimulation),
         sim.engine?.takeIf { state.ready && !mapView.demo && !args.cloud && !state.robotRoute.running && it.preview.localOnly != true && !it.preview.mode.isSurvey }
