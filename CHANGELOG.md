@@ -3965,3 +3965,11 @@ Version 1.44.5: a re-synced area keeps its app name.
   robot's recorded trace. In 1.45.16 the split swapped the merged back area's placed waypoints for the robot's
   72-point trace, and the split-off part followed that trace too. When a straight line between two placed points would
   leave the zone, no split is offered, with a note saying why.
+- 1.45.18: routes now plan on the waypoint outlines where a zone has them, widened by half the mower's width (the
+  waypoints are where the mower's centre went, a robot outline is the chassis side), instead of the robot's wobbly
+  recorded outline. Raw waypoints are still never planned on: in 1.43.0 that shrank every zone and no zone reached the
+  base. A zone the robot saved smaller than its waypoints keeps the robot's outline for routes until it is synced, since
+  its waypoints cover ground outside the robot's task area. Planning dumps now include the waypoint outlines.
+  The app also keeps a read-only copy of its map state (waypoint outlines, corrections, area names, obstacles,
+  difficulties, border types, zone orientations, mowing history) in `files/state` of its external folder, refreshed
+  every 30 s, so it can be read with adb. Nothing is read back from it and no credentials are copied.

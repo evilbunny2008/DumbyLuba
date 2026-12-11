@@ -103,10 +103,11 @@ fun RobotUi.withMammotionMap(raw: RobotMap, corrections: List<MapCorrection> = m
     // it replaces; the app names shown and used in place of the robot's.
     AreaNames.observe(raw, corrections)
     val shown = AreaNames.over(PlacedOutlines.over(raw))
-    val own = PlacedOutlines.robotOwn(shown)
+    // Routes plan on the waypoints widened to the chassis side ([PlacedOutlines.planning]), the robot's outline elsewhere.
+    val own = AreaNames.over(PlacedOutlines.planning(raw))
     val corrected = AreaNames.over(MapCorrections.apply(shown, corrections))
     return withCorrectedMap(shown, corrected, corrections,
-        travel = if (own === shown) corrected.map else AreaNames.over(MapCorrections.apply(own, corrections).map))
+        travel = if (shown.mammotionShapes == null) corrected.map else AreaNames.over(MapCorrections.apply(own, corrections).map))
 }
 
 /**

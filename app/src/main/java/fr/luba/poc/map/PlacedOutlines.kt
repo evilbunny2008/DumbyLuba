@@ -48,6 +48,39 @@ object PlacedOutlines {
             mammotionShapes = own)
     }
 
+    /**
+     * [map] (the robot's own outlines) for route planning, each kept zone replaced by its placed points widened by half
+     * the chassis ([widened]): the points are where the mower's centre went, a robot outline is the chassis side, so the
+     * widened points mean the same as the robot's outline without its wobble. A zone the robot saved short
+     * ([fr.luba.poc.mapsync.MapSyncPlanner.recordedShort]) keeps the robot's outline: its points cover ground outside the
+     * robot's task area.
+     *
+     * 2026-12-11, user: if waypoint maps exist they should be shown and used, they are more accurate than the wobbly
+     * mower-driven ones. (1.43.9 planned on the robot's outlines because the raw points, read as the chassis side,
+     * shrank every zone and no zone reached the base.)
+     */
+    fun planning(map: RobotMap, kept: Map<Long, List<Point>> = current,
+                 halfWidthM: Double = fr.luba.poc.obstacles.RobotEnvelope.active.halfWidthM): RobotMap {
+        val own = map.originalShapes
+        if (own.none { it.kind == ShapeKind.ZONE && kept[it.id] != null }) return robotOwn(map)
+        return robotOwn(map).copy(shapes = own.map { s ->
+            val placed = kept[s.id]?.takeIf { s.kind == ShapeKind.ZONE && it.size >= 3 && s.points.size >= 3 } ?: return@map s
+            if (fr.luba.poc.mapsync.MapSyncPlanner.recordedShort(placed, s.points) != null) s
+            else widened(placed, halfWidthM)?.let { s.copy(points = it) } ?: s
+        })
+    }
+
+    /** [points] (mower centre) pushed out by [halfWidthM], round corners, as one outline; null if it cannot be built. */
+    fun widened(points: List<Point>, halfWidthM: Double): List<Point>? = runCatching {
+        val f = org.locationtech.jts.geom.GeometryFactory()
+        val ring = (points + points.first()).map { org.locationtech.jts.geom.Coordinate(it.x, it.y) }.toTypedArray()
+        val grown = f.createPolygon(ring).buffer(0.0).buffer(halfWidthM, 4)
+        val outer = (0 until grown.numGeometries).map { grown.getGeometryN(it) }.filterIsInstance<org.locationtech.jts.geom.Polygon>().maxByOrNull { it.area }
+            ?: return@runCatching null
+        val simple = org.locationtech.jts.simplify.TopologyPreservingSimplifier.simplify(outer, 0.02) as org.locationtech.jts.geom.Polygon
+        simple.exteriorRing.coordinates.dropLast(1).map { Point(it.x, it.y) }.takeIf { it.size >= 3 }
+    }.getOrNull()
+
     /** [map] as the robot holds it, without kept outlines (what the Mammotion cache saves). */
     fun robotOwn(map: RobotMap): RobotMap = if (map.mammotionShapes == null) map else map.copy(shapes = map.originalShapes, mammotionShapes = null)
 

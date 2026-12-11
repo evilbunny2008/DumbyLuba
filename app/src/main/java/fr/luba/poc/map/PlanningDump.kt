@@ -33,6 +33,8 @@ object PlanningDump {
             .put("radiusM", o.radiusM).put("marginM", o.marginM).put("label", o.label) }))
         .put("avoidAreas", JSONArray(avoidAreas.map(::points)))
         .put("settings", settings?.let { runCatching { JSONObject(it) }.getOrNull() })
+        // Waypoint outlines kept on the phone, which routes plan on widened ([PlacedOutlines.planning]).
+        .put("placed", JSONArray(PlacedOutlines.current.map { (id, pts) -> JSONObject().put("id", id.toString()).put("points", points(pts)) }))
 
     /** Saved off the main thread by the caller; never throws (a dump must not hide the error it records). */
     fun save(context: Context, dump: JSONObject) {

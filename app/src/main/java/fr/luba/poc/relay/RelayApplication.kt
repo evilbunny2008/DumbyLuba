@@ -18,6 +18,8 @@ class RelayApplication : Application(), ViewModelStoreOwner {
         LanguageStore.init(this)
         // Camera stop photos received from the gateway (pilot), kept to be checked later.
         fr.luba.poc.vision.VisionPhotos.init(this)
+        // Read-only copy of the map state (waypoints, corrections…) where adb can read it ([fr.luba.poc.diagnostics.StateMirror]).
+        fr.luba.poc.diagnostics.StateMirror.install(this)
         // Wireless debugging switched back on when Android turns it off, whatever the phone's role
         // (WRITE_SECURE_SETTINGS permission granted by tools/deploy.sh; without it, nothing happens).
         WirelessDebugKeeper.install(this)

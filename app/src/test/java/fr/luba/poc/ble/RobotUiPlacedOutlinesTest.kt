@@ -7,6 +7,7 @@ import fr.luba.poc.map.RobotMap
 import java.nio.file.Files
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -21,11 +22,17 @@ class RobotUiPlacedOutlinesTest {
 
     @After fun clear() { PlacedOutlines.load(dir.also { it.deleteRecursively(); it.mkdirs() }) }
 
-    @Test fun routesPlanOnTheRobotsOutlineWhileSyncKeepsThePlacedPoints() {
+    /**
+     * 2026-12-11, user: waypoint maps are used, not only shown. Routes plan on the placed points widened to the chassis
+     * side (they are the mower's centre), never on the raw points (1.43.9: those shrank every zone).
+     */
+    @Test fun routesPlanOnThePlacedPointsWidenedWhileSyncKeepsThemAsTheyAre() {
         PlacedOutlines.load(dir)
         PlacedOutlines.keep(101L, placed)
         val ui = RobotUi().withMammotionMap(map, emptyList())
-        assertEquals(recorded, ui.robotMap.shapes.single { it.id == 101L }.points)
+        val planned = ui.robotMap.shapes.single { it.id == 101L }.points
+        assertEquals(PlacedOutlines.widened(placed, fr.luba.poc.obstacles.RobotEnvelope.active.halfWidthM), planned)
+        assertTrue(planned.minOf { it.x } < 0.2 && planned.maxOf { it.x } > 10.0)
         assertEquals(placed, ui.mammotionMap.shapes.single { it.id == 101L }.points)
         assertEquals(placed, ui.correctedMap.map.shapes.single { it.id == 101L }.points)
         // 2026-12-10: the screens draw the placed points.
