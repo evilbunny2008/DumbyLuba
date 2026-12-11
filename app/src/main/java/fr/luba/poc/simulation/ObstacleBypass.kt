@@ -141,6 +141,28 @@ object ObstacleBypass {
             .format(repair.bypassMeters, repair.skippedCuttingMeters, budget)
     }
 
+    /**
+     * Cutting a repair around a camera obstacle may leave out before the mowing stops instead ([abandonRefusal]): at
+     * least [ABANDON_FLOOR_M] and [ABANDON_SHARE] of the cutting still to do. 2026-12-11 08:37, a "car" (76 %) seen
+     * under the carport with nothing there: no way round fitted the narrow passage, the repair kept only the return
+     * to the station (668.9 m of cutting left out, 28.6 m link) and the mower drove back to the dock.
+     */
+    const val ABANDON_FLOOR_M = 10.0
+    const val ABANDON_SHARE = 0.5
+
+    /**
+     * Rule shared by actual mowing and simulation: reason why [repair] gives up most of the mowing for an object only the
+     * camera saw, or null. The caller stops the mowing with its progress kept: the user checks the spot and resumes.
+     */
+    fun abandonRefusal(repair: RouteRepair): String? {
+        val skipped = repair.skippedCuttingMeters
+        val kept = repair.edges.filter { it.cutting }.sumOf { it.meters }
+        if (skipped < ABANDON_FLOOR_M || skipped < ABANDON_SHARE * (skipped + kept)) return null
+        return tr("no way round it without leaving %.0f m of the %.0f m still to cut: mowing stopped, progress kept (check the spot, then resume)",
+            "aucun contournement sans laisser %.0f m des %.0f m restant à couper : tonte arrêtée, progression conservée (vérifier l'endroit, puis reprendre)")
+            .format(skipped, skipped + kept)
+    }
+
     /** Planner for the rest of the mission: navigation exclusions of the discovered obstacles. */
     fun missionRoutes(base: TrajectoryPlanner, discovered: List<LocalObstacle>): TrajectoryPlanner =
         base.withHoles(discovered.map { circle(Point(it.x, it.y), holeRadiusM(it, base.robot)) })

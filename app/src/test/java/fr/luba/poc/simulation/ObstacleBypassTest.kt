@@ -38,6 +38,22 @@ class ObstacleBypassTest {
         return map to edges
     }
 
+    /**
+     * 2026-12-11 08:37: a camera "car" under the carport left only the return to the station (668.9 m of cutting out of
+     * the repair): the mowing stops instead of driving home. A repair keeping most of the cutting goes ahead.
+     */
+    @Test fun cameraRepairGivingUpMostOfTheCuttingIsRefused() {
+        val (map, _) = square()
+        val routes = RoutePlanning.navigation(map, margin, emptyList(), recordedBoundary = true)
+        fun repair(keptCutting: Double, skipped: Double) = RouteRepair(
+            listOf(SimEdge(Point(1.0, 1.0), Point(1.0 + keptCutting, 1.0), true), SimEdge(Point(1.0 + keptCutting, 1.0), Point(1.0, 2.0), false)),
+            listOf(0, 1), routes, null, null, 1, 28.6, skipped)
+        assertNotNull(ObstacleBypass.abandonRefusal(repair(0.0, 668.9)))
+        assertNotNull(ObstacleBypass.abandonRefusal(repair(9.0, 11.0)))
+        assertNull("most of the cutting kept", ObstacleBypass.abandonRefusal(repair(30.0, 20.0)))
+        assertNull("small piece left out", ObstacleBypass.abandonRefusal(repair(2.0, 8.0)))
+    }
+
     @Test fun contactOnAPassBacksOffThenRejoinsBeyondTheObstacleAndAvoidsItOnLaterPasses() {
         val (map, edges) = square()
         val routes = RoutePlanning.navigation(map, margin, emptyList(), recordedBoundary = true)

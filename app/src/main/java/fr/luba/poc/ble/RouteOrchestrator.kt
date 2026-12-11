@@ -1984,6 +1984,13 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     }
                 }
             }
+            // Object only the camera saw, and the repair gives up most of the mowing ([ObstacleBypass.abandonRefusal]):
+            // stop with the progress kept rather than drive the leftover route (2026-12-11: back to the dock).
+            if (contact == null && !encounter.blockage) ObstacleBypass.abandonRefusal(repair)?.let { refusal ->
+                event("route_bypass_abandon_refused",refusal,mapOf("bypassM" to repair.bypassMeters,"skippedCuttingM" to repair.skippedCuttingMeters,
+                    "x" to position.x,"y" to position.y))
+                error("${encounter.message}: $refusal")
+            }
             // Obstacle encountered: on the map (Encountered obstacles layer), linked to its photo by the contact time.
             touched?.let { difficulties.recordDifficulty(if (encounter.blockage) DifficultyKind.BLOCKED else DifficultyKind.CONTACT, encounter.message ?: tr("Bumper contact", "Contact pare-chocs"), position, contact?.code, heading,
                 Point(it.x,it.y), state.value.obstaclePhoto.request?.contactAt ?: contact?.atMs,
@@ -2032,7 +2039,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
          * straight back-off along the trail until the chassis is back within the safe surface, then a blades-OFF link
          * to the route ([DriftRecovery]). Returns the resume edge.
          */
-        suspend fun recoverDrift(drift: RouteDrift, protection: Boolean = false): Int {
+        suspend fun recoverDrift(drift: RouteDrift, protection: Boolean = false, onLine: Boolean = false): Int {
             routeStatus(RoutePhase.FOLLOWING,tr("${drift.message} · stop, blades OFF", "${drift.message} · arrêt, lames OFF"))
             // 2026-12-10, 20:30 and 20:33: the gateway stopped a leg with the chassis over the edge, and a second later
             // the robot raised 25 (outside the task area); the stop confirmation failed with "Robot protection active"
@@ -2071,7 +2078,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 DriftRecovery.plan(routesNow,physical,pathNow,originsNow,drift.index.coerceIn(pathNow.indices),position,heading,trail,
                     skipM=if (protection) 0.0 else driftStreak*DriftRecovery.SAME_SPOT_M,
                     obstacles=dockFitted(state.value.obstacles+presumedObstacles+discovered).map { Point(it.x,it.y) },
-                    rolling=engine.preview.rollingLinks,backOffFirst=RobotEnvelope.active==RobotEnvelope.YUKA_MINI) } }
+                    rolling=engine.preview.rollingLinks,backOffFirst=!onLine && RobotEnvelope.active==RobotEnvelope.YUKA_MINI) } }
                 catch (error: IllegalArgumentException) {
                     // No room to turn where it stands, nose towards the edge: straight back first, then the same recovery.
                     val (escape, escapePhysical) = edgeEscape(engine,physical,position,heading,routesNow)
@@ -2084,7 +2091,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         DriftRecovery.plan(routesNow,physical,pathNow,originsNow,drift.index.coerceIn(pathNow.indices),escape,heading,trail,
                             skipM=if (protection) 0.0 else driftStreak*DriftRecovery.SAME_SPOT_M,
                             obstacles=dockFitted(state.value.obstacles+presumedObstacles+discovered).map { Point(it.x,it.y) },
-                            rolling=engine.preview.rollingLinks,backOffFirst=RobotEnvelope.active==RobotEnvelope.YUKA_MINI) } }
+                            rolling=engine.preview.rollingLinks,backOffFirst=!onLine && RobotEnvelope.active==RobotEnvelope.YUKA_MINI) } }
                     catch (again: IllegalArgumentException) { throw IllegalStateException(tr("${drift.message}: ${again.message}", "${drift.message} : ${again.message}")) }
                 }
             event("route_drift_recovery",tr("Trajectory exit recovered: back-off then link to the route", "Sortie de trajectoire rattrapée : recul puis raccord au trajet"),mapOf("reason" to drift.message,
@@ -2216,7 +2223,9 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     delay(300.milliseconds)
                 }
             }
-            return recoverDrift(RouteDrift(lost.index,lost.message ?: tr("Tracking lost by the gateway", "Suivi perdu par la passerelle")),protection=true)
+            // Camera pause (lost image or object ahead): the robot stopped on its line, so no caster back-off before the link
+            // (2026-12-11: a 30 cm back-off after every lost image).
+            return recoverDrift(RouteDrift(lost.index,lost.message ?: tr("Tracking lost by the gateway", "Suivi perdu par la passerelle")),protection=true,onLine=lost.camera)
         }
         /**
          * Station route (return to base at the low threshold, resume towards the interrupted point after the high

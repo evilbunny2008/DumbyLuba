@@ -3866,3 +3866,10 @@ Version 1.44.5: a re-synced area keeps its app name.
   before each U-turn, then dropped to 0.16 and 0.12 m/s in the last two seconds (braking at 0.25 m/s², about 0.4 m).
   Braking ahead of rolling turns and bends is now 0.12 m/s²: it starts about a metre (3 s) before the turn. Sharp
   pivot corners keep their braking (the vertex is reached precisely). Same in the ESP32 gateway follower.
+
+- 1.45.1: a camera obstacle that would cost most of the mowing now stops it instead of sending the mower home. Under
+  the carport the camera saw a "car" (76 %) with nothing there; no way round fitted the narrow passage, so the repaired
+  route left out all 669 m of cutting still to do and drove the 28 m back to the dock. When a repair around an object
+  only the camera saw would leave out at least 10 m and half of the cutting still to do, the mowing stops with its
+  progress kept: check the spot, then resume. After a camera pause (lost image or object ahead) the mower also resumes
+  from where it stopped, without the 30 cm back-off it makes after leaving its line.
