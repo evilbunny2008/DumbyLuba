@@ -3927,3 +3927,7 @@ Version 1.44.5: a re-synced area keeps its app name.
   the drive with "Control stopped: robot error -1100". Errors dated before the drive started are now logged and ignored,
   as lifts already were. A -1100 never stops the joystick, since driving back onto the map is the way out. Bumper
   contacts still always stop it.
+- 1.45.11: the sync's 1.45.9 wall clearance is withdrawn. On a zone placed with the mower, the points are where the
+  mower's centre already fitted with its side clear of the wall, so keeping it another half width plus 5 cm inside
+  counted the gap twice, and a zone placed 5 cm from the wall was refused as too narrow. Mower-placed edges are traced
+  on their points again. 1.45.9's merge change stays: a merge does not fill the gap across an edge marked as a wall.

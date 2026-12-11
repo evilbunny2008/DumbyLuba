@@ -1,7 +1,6 @@
 @file:Suppress("DEPRECATION")
 package fr.luba.poc.ble
 
-import fr.luba.poc.map.BorderTypeRepository
 import fr.luba.poc.map.PlacedOutlines
 import fr.luba.poc.weather.WeatherService
 import android.annotation.SuppressLint
@@ -2273,10 +2272,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                     check = check(ui.robotMap, ui.obstacles, accesses), stationClearanceM = clearance, obstacles = ui.obstacles,
                     exact = mapSyncExactIds(ui.correctedMap.map), plants = mapSyncPlants.value,
                     plantCheck = check(ui.robotMap, ui.obstacles.filterNot(MapSyncPlants::cameraFixture), accesses),
-                    exactCheck = check(ui.robotMap, emptyList(), accesses),
-                    // Edges marked as a wall or a danger: a mower-placed outline keeps the mower's side clear of them.
-                    // Marked in the border editor on the travel map ([RobotUi.robotMap]), as the mowing routes use them.
-                    walls = BorderTypeRepository.wallLines(ui.robotMap) + BorderTypeRepository.dangerLines(ui.robotMap))
+                    exactCheck = check(ui.robotMap, emptyList(), accesses))
             }
         }
 
