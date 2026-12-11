@@ -3993,3 +3993,17 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.45.24: the "Sync with the Mammotion app" menu entry counts only changes a sync can write to the robot. Short joins
   between zones kept on the phone when a zone was replaced (under 1 m, which the robot cannot record) are no longer
   counted, so it no longer says "3 to review" while the sync page has nothing to sync.
+- 1.45.25: field fixes after a backyard mow.
+  - Sweep rolling joins (from the base to the first pass, and between passes) keep the same distance from walls as
+    planned transits, or at least no closer than their ends already are. A rolling join had cut straight past the end
+    of a wall-marked retaining wall and the robot hit it.
+  - Notifications wait until the app's own retries are finished (mowing recovery, automatic resume, link
+    reconnection) and are dropped if the incident clears by itself. Only alerts no retry can clear (phone fallen off,
+    critical battery, failed return, rain, blade wear) are posted at once.
+  - A map reloaded from the local cache after a short link drop is no longer taken for a changed map: maps are compared
+    by their elements and station, not their label, so the automatic resume uses the route already prepared instead of
+    re-planning and refusing it.
+  - When a back-off spins without moving (sand), the robot drives forward turning towards the inside of its area until
+    the chassis is back on the safe surface, then the recovery is planned again from there.
+  - The gateway decodes only the camera it shows. Decoding every published camera backed up the decoder and the
+    obstacle watch stopped the mower for "No camera image for 4 s" about once a minute.

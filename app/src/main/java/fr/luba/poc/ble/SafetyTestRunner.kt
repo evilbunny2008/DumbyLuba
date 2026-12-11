@@ -18,6 +18,7 @@ import fr.luba.poc.protocol.*
 import fr.luba.poc.simulation.*
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.round
 import kotlin.math.sign
 import kotlin.time.Duration.Companion.milliseconds
@@ -474,9 +475,10 @@ internal class SafetyTestRunner(private val host: RobotBle) {
                     if (now-pivotSince >= BackOffSteering.PIVOT_TIMEOUT_MS) pivotFrom = along+BackOffSteering.RETRY_AFTER_M
                     pivotMs += now-pivotSince; pivotSince = 0L
                 }
-                check(!motionProgress.blocked(position,positionPrevious,now,-BACK_OFF_LINEAR)) {
-                    if (CollisionLatch.latched(live.selfCheck)) tr("Back-off refused by the robot under collision lock (self-check 25): ${StopUnlock.PROTECTION_PHYSICAL}", "Recul refusé par le robot sous verrou de collision (self-check 25) : ${StopUnlock.PROTECTION_PHYSICAL}")
-                    else tr("Back-off blocked for 3 s", "Recul bloqué depuis 3 s") }
+                if (motionProgress.blocked(position,positionPrevious,now,-BACK_OFF_LINEAR)) {
+                    if (CollisionLatch.latched(live.selfCheck)) error(tr("Back-off refused by the robot under collision lock (self-check 25): ${StopUnlock.PROTECTION_PHYSICAL}", "Recul refusé par le robot sous verrou de collision (self-check 25) : ${StopUnlock.PROTECTION_PHYSICAL}"))
+                    throw BackOffBlocked(tr("Back-off blocked for 3 s", "Recul bloqué depuis 3 s"))
+                }
                 // The first 10 centimetres move away from the obstacle that was hit (line already checked at planning time).
                 if (along >= 0.10 && (!recovering || physical.footprintSafe(RobotPose(position,bodyHeading)))) {
                     val step = minOf(0.10,length-along)
@@ -503,6 +505,56 @@ internal class SafetyTestRunner(private val host: RobotBle) {
         event("${prefix.lowercase()}_back_off",if (recovering) tr("Straight back-off to the safe area finished", "Recul rectiligne vers la surface sûre terminé") else tr("Straight back-off after contact finished", "Recul rectiligne après contact terminé"),mapOf("fromX" to from.x,"fromY" to from.y,
             "toX" to target.x,"toY" to target.y,"meters" to length,"durationMs" to SystemClock.elapsedRealtime()-began,
             "headingPivots" to pivots,"maxHeadingErrorDegrees" to maxError,"pivotMs" to pivotMs))
+    }
+
+    /**
+     * Way out when reversing spins on the spot ([BackOffBlocked]): forward with the wheels turning towards [inside] (a
+     * point well inside the zones), so the robot arcs back into its area instead of digging in. 2026-12-12, user: on
+     * the sandy base by the water tanks backing up failed through wheel spin; it should have gone left, back into the
+     * mowing area, while driving forward. Stops as soon as the chassis is back on the safe surface ([physical]), after
+     * [FORWARD_ESCAPE_MAX_M] or [FORWARD_ESCAPE_MS], or when the robot gets no closer to [inside]; blades OFF, bumper
+     * and robot state checked as while reversing. True when the chassis is back on the safe surface.
+     */
+    internal suspend fun forwardEscape(inside: Point, physical: TrajectoryPlanner, heightMm: Int, prefix: String,
+                                       degreesPerUnit: Double = DeadReckoning.DEFAULT_DEGREES_PER_UNIT): Boolean {
+        val began = SystemClock.elapsedRealtime()
+        val start = state.value.telemetry.let { Point(requireNotNull(it.x), requireNotNull(it.y)) }
+        val motionProgress = MotionProgressGuard()
+        var keepalive = 0L; var queryAt = 0L
+        var best = start.distance(inside)
+        var bestAt = began
+        var back = false
+        try {
+            while (true) {
+                val now = SystemClock.elapsedRealtime()
+                check(state.value.ready && !closing && log.healthy && queue.size <= 4) { tr("BLE interrupted during the forward escape", "BLE interrompu pendant le dégagement en avant") }
+                val live = state.value.telemetry
+                NavSafety.automaticPositionFailure(now-positionPrevious,live.x,live.y)?.let { error(it) }
+                check(CollisionLatch.reverseAllowed(live.robotState,live.selfCheck,true)) {
+                    tr("Protection / robot state changed during the forward escape", "Protection / état robot changé pendant le dégagement en avant") }
+                check(((requireNotNull(live.sensorStatus) shr 9) and 7) == 0) { tr("Blades active during the forward escape", "Lames actives pendant le dégagement en avant") }
+                val position = Point(requireNotNull(live.x),requireNotNull(live.y))
+                val heading = requireNotNull(live.heading)
+                if (physical.footprintSafe(RobotPose(position,heading))) { back = true; break }
+                val distance = position.distance(inside)
+                if (distance < best - 0.03) { best = distance; bestAt = now }
+                if (position.distance(start) >= FORWARD_ESCAPE_MAX_M || now-began >= FORWARD_ESCAPE_MS || now-bestAt >= 3_000L) break
+                if (motionProgress.blocked(position,positionPrevious,now,BACK_OFF_LINEAR)) break
+                val bearing = Math.toDegrees(atan2(inside.y-position.y,inside.x-position.x))
+                val error = ((bearing-heading+540.0)%360.0)-180.0
+                val angular = BackOffSteering.pivotAngular(error.coerceIn(-45.0,45.0),degreesPerUnit)
+                if (now >= keepalive) { host.send(commands.manualMow(1,0,heightMm),"${prefix}_ESCAPE_BUMPER_OFF",periodic=true); keepalive = now+500 }
+                if (now >= queryAt) { host.send(commands.errorQuery(),"${prefix}_ESCAPE_ERRORS",periodic=true); queryAt = now+500 }
+                host.send(commands.movement(BACK_OFF_LINEAR,angular),"${prefix}_ESCAPE")
+                delay(200.milliseconds)
+            }
+        } finally { host.purgeQueuedCommands(); host.send(commands.stop(),"${prefix}_ESCAPE_STOP") }
+        val end = state.value.telemetry.let { Point(it.x ?: start.x, it.y ?: start.y) }
+        event("${prefix.lowercase()}_forward_escape", if (back) tr("Back-off spinning: forward escape turning into the area succeeded", "Recul patinant : dégagement en avant vers la zone réussi")
+            else tr("Back-off spinning: forward escape turning into the area did not get the chassis back in", "Recul patinant : dégagement en avant vers la zone sans retour du châssis"),
+            mapOf("fromX" to start.x,"fromY" to start.y,"toX" to end.x,"toY" to end.y,"insideX" to inside.x,"insideY" to inside.y,
+                "meters" to start.distance(end),"durationMs" to SystemClock.elapsedRealtime()-began,"back" to back))
+        return back
     }
 
     /**

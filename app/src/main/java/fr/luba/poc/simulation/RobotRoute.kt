@@ -130,7 +130,7 @@ object RobotRoute {
      */
     fun rollingJoin(routes: TrajectoryPlanner, start: Point, heading: Double, target: Point, targetHeading: Double): List<Point>? {
         if (!heading.isFinite() || !targetHeading.isFinite() || start.distance(target) < 0.02) return null
-        return RollingLink.between(start, heading, target, targetHeading) { p -> routes.pathSafe(p, heading, targetHeading) && routes.baseZoneViolation(p) == null }
+        return RollingLink.between(start, heading, target, targetHeading) { p -> routes.pathSafe(p, heading, targetHeading) && routes.baseZoneViolation(p) == null && routes.wallClear(p) }
     }
 
     /**

@@ -291,6 +291,29 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
         val d = index.distance(factory.createPoint(Coordinate(p.x, p.y)))
         return if (surfaces.dangerIndex?.covers(p) == true) -d else d
     }
+    /** Distance to the WALL portions, indexed (null without WALL portion). */
+    private val wallDistance by lazy {
+        wallLines.filter { it.size >= 2 }.takeIf { it.isNotEmpty() }?.let { lines ->
+            org.locationtech.jts.operation.distance.IndexedFacetDistance(factory.createMultiLineString(lines.map { line ->
+                factory.createLineString(line.map { Coordinate(it.x, it.y) }.toTypedArray()) }.toTypedArray()))
+        }
+    }
+    /**
+     * [path] keeps the robot centre at least half a width plus [WALL_TRANSIT_MARGIN_M] from the WALL portions, or never
+     * closer than its ends already are (a link between two passes along a wall). Links drawn without the planner's search
+     * (sweep rolling joins) are checked with it: 2026-12-12, a rolling join from the base cut 13 m straight past the end
+     * of a retaining wall, the chassis 0.3 m from it, while the planned transit kept 0.78 m, and the robot hit the wall.
+     */
+    fun wallClear(path: List<Point>): Boolean {
+        val index = wallDistance ?: return true
+        if (path.isEmpty()) return true
+        fun d(p: Point) = index.distance(factory.createPoint(Coordinate(p.x, p.y)))
+        val floor = min(robot.halfWidthM + WALL_TRANSIT_MARGIN_M, min(d(path.first()), d(path.last()))) - 0.01
+        return path.zipWithNext().all { (a, b) ->
+            val steps = max(1, ceil(a.distance(b) / 0.05).toInt())
+            (0..steps).all { i -> val t = i.toDouble() / steps; d(Point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) >= floor }
+        }
+    }
     fun safe(a: Point, b: Point): Boolean {
         queryCount.incrementAndGet()
         return if(a.distance(b)<1e-9) navigable.covers(a) else navigable.covers(a,b)

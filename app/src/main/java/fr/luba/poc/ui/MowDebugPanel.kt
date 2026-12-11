@@ -205,7 +205,7 @@ internal fun ColumnScope.MowDebugActions(robot: RobotBle, state: RobotUi, engine
     // Prepared with saved obstacles only (neither presumed obstacles nor avoided areas): the resume prepares the same way.
     PrimaryPillButton(if (blades) tr("Mow · $height mm", "Tondre · $height mm") else tr("Follow · blades OFF", "Suivre · lames OFF"),
         { engine?.let { if (robot.startRobotRoute(it, blades, height, MissionAvoidance(emptyList(), emptyList()))) onStart() } }, Modifier.fillMaxWidth(),
-        enabled = engine != null && supervised && idle && state.robotMap == engine.map, icon = Icons.Rounded.PlayArrow)
+        enabled = engine != null && supervised && idle && state.robotMap.samePlanAs(engine.map), icon = Icons.Rounded.PlayArrow)
     // A single saved task per robot: the new one replaces the one waiting to be resumed on the map.
     if (engine != null) state.missionCheckpoint?.let {
         InfoNote(tr("Starting replaces the saved task “${it.task.title}” (${(it.progress * 100).toInt()} % ${it.task.doneLabel}), resumed from the map.", "Démarrer remplace la sauvegarde « ${it.task.title} » (${(it.progress * 100).toInt()} % ${it.task.doneLabel}), reprise depuis la carte."))

@@ -173,7 +173,8 @@ class RobotBleTonteTest {
         val engine = bench.mowingEngine()
         assertFalse(bench.ble.startRobotRoute(engine, cutting = true, heightMm = 80))
         assertTrue(bench.state.robotRoute.status, bench.state.robotRoute.status.startsWith("Départ refusé : Hauteur hors plage"))
-        val other = fr.luba.poc.map.RobotMap(listOf(RobotBench.ZONE), true, "Autre", bench.state.robotMap.station)
+        // A different map for planning (its elements differ); a different label alone is the same map ([RobotMap.samePlanAs]).
+        val other = fr.luba.poc.map.RobotMap(listOf(RobotBench.ZONE.copy(points = RobotBench.ZONE.points.map { fr.luba.poc.map.Point(it.x + 0.2, it.y) })), true, "Autre", bench.state.robotMap.station)
         val foreign = MowingSimulation(engine.routes, engine.base, engine.preview, other, engine.config)
         assertFalse(bench.ble.startRobotRoute(foreign, cutting = true, heightMm = 60))
         assertTrue(bench.state.robotRoute.status, bench.state.robotRoute.status.contains("carte du robot connecté"))

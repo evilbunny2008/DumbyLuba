@@ -17,11 +17,16 @@ internal const val BACK_OFF_LINEAR = 100
 /** Maximum number of slide map cells sent to the gateway (≈ 20 bytes each, 16 KB frame). */
 internal const val SLIDE_CELLS_TO_GATEWAY = 300
 internal const val BACK_OFF_TIMEOUT_MS = 20_000L
+/** Forward escape after a spinning back-off ([SafetyTestRunner.forwardEscape]): longest distance and time. */
+internal const val FORWARD_ESCAPE_MAX_M = 1.2
+internal const val FORWARD_ESCAPE_MS = 12_000L
 
 /** Bumper contact during a route: pose at contact (fused tracking heading, cleared by the STOP). */
 internal data class RouteContact(val code: Int, val x: Double, val y: Double, val heading: Double, val atMs: Long)
 /** Straight back-off that left its line sideways (wheel slip): after a contact during a mission, recovered like a trajectory exit. */
 internal class BackOffDeviation(message: String) : IllegalStateException(message)
+/** Back-off commanded without progress (wheels spinning on sand or wet ground), outside any collision lock. */
+internal class BackOffBlocked(message: String) : IllegalStateException(message)
 /** Obstacle discovered while tracking a route: [index] = current edge. */
 internal class ObstacleEncounter(val index: Int, val contact: RouteContact?, val added: List<LocalObstacle>,
                                 message: String,

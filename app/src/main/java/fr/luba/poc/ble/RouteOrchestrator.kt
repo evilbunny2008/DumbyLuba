@@ -509,7 +509,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
 
     internal suspend fun reprepared(engine: MowingSimulation): MowingSimulation {
         val map = state.value.robotMap
-        if (engine.map == map || !map.complete) return engine
+        if (engine.map.samePlanAs(map) || !map.complete) return engine
         val checkpoint = state.value.missionCheckpoint ?: return engine
         return try {
             val store = BaseStore(host.getApplication(), map)
@@ -765,7 +765,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 !state.value.navTest.running && !state.value.teach.running && preparationJob?.isActive != true && heightTarget == null && !bladeMayBeOn && !bladeOffPending &&
                 !state.value.backOffPending && !state.value.unlockPending) { tr("Finish the current activity first", "Terminer l'activité en cours") }
             check(state.value.ready && gatt != null && !closing && log.healthy && queue.size <= 4) { tr("BLE not ready", "BLE non prêt") }
-            check(engine.map == state.value.robotMap && engine.map.complete) { tr("The route must use the connected robot's map", "Le trajet doit utiliser la carte du robot connecté") }
+            check(engine.map.samePlanAs(state.value.robotMap) && engine.map.complete) { tr("The route must use the connected robot's map", "Le trajet doit utiliser la carte du robot connecté") }
             NavSafety.startFailure(state.value.selected?.name, SystemClock.elapsedRealtime()-devicePrevious,
                 t.battery,if (initiallyDocked && t.robotState in setOf(11,15,39)) 11 else t.robotState,host.guardSensors(t.sensorStatus),t.selfCheck,state.value.campaign.running,
                 state.value.bladeTestActive,state.value.mapLoading,heightMm,if(initiallyDocked) -1 else RouteRecharge.RESERVE_PERCENT,heights = state.value.cutHeights)?.let { error(it) }
@@ -904,7 +904,15 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         val text = tr("Back-off of %.0f cm into the safe surface before starting · blades OFF",
                             "Recul de %.0f cm vers la surface sûre avant le départ · lames OFF").format(from.distance(target) * 100)
                         update { it.copy(robotRoute = it.robotRoute.copy(status = text)) }
-                        safetyTests.reverseStraight(from, target, requireNotNull(t.heading), startBackOffPhysical, heightMm, "ROUTE", recovering = true)
+                        try { safetyTests.reverseStraight(from, target, requireNotNull(t.heading), startBackOffPhysical, heightMm, "ROUTE", recovering = true) }
+                        catch (spin: BackOffBlocked) {
+                            // Wheels spinning in reverse: forward, turning into the area; the resume then plans from there.
+                            PointPlanner.wellInside(state.value.robotMap, from)?.let { inside ->
+                                update { it.copy(robotRoute = it.robotRoute.copy(status = tr("Back-off spinning: forward escape into the area · blades OFF", "Recul patinant : dégagement en avant vers la zone · lames OFF"))) }
+                                safetyTests.forwardEscape(inside, startBackOffPhysical, heightMm, "ROUTE")
+                            }
+                            throw spin
+                        }
                     }
                     RouteMission(engine, cutting, intent, saved, heightMm, recharge, lowWatch, returnReserve, returnDetour, reserveWatch,
                         reserveWatchAt, t, initiallyDocked, physicalRoutes, resume, ::dockFitted, edges, offContactExit).run()
@@ -2126,7 +2134,15 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 "edges" to plan.edges.size))
             plan.backOff?.let { target ->
                 routeStatus(RoutePhase.FOLLOWING,tr("Back-off of %.0f cm towards the safe surface · blades OFF", "Recul de %.0f cm vers la surface sûre · lames OFF").format(target.distance(position)*100))
-                safetyTests.reverseStraight(position,target,heading,physical,heightMm,"ROUTE",recovering=true,degreesPerUnit=routeReckoning.degreesPerUnit)
+                try { safetyTests.reverseStraight(position,target,heading,physical,heightMm,"ROUTE",recovering=true,degreesPerUnit=routeReckoning.degreesPerUnit) }
+                catch (spin: BackOffBlocked) {
+                    // Wheels spinning in reverse (sand): forward, turning into the area, then the recovery planned again
+                    // from where the robot ends up, without counting it as one more trajectory exit.
+                    val inside=PointPlanner.wellInside(state.value.robotMap,position) ?: throw spin
+                    routeStatus(RoutePhase.FOLLOWING,tr("Back-off spinning: forward escape into the area · blades OFF", "Recul patinant : dégagement en avant vers la zone · lames OFF"))
+                    if (!safetyTests.forwardEscape(inside,physical,heightMm,"ROUTE",routeReckoning.degreesPerUnit)) throw spin
+                    return recoverDrift(drift,protection=true)
+                }
             }
             routeEdges=plan.edges; routeOrigins=plan.origins
             update { it.copy(robotRoute=it.robotRoute.withPlan(plan.edges)) }

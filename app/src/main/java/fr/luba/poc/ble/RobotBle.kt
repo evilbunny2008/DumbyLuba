@@ -2004,6 +2004,12 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             event("link_service_failed", tr("Background link service not stopped: ${failure.message}", "Service de liaison en arrière-plan non arrêté : ${failure.message}"))
         }
     }
+    /**
+     * The link is down and the app is still trying to bring it back by itself (automatic reconnection with attempts
+     * left, or the gateway retry loop): alerts wait for it ([RobotAlertCenter]).
+     */
+    internal fun linkRetryPending(): Boolean = wantLink && !closing && !state.value.ready &&
+        (reconnectTimer?.isActive == true || gatt != null || gatewayFailures > 0) && reconnectAttempts <= MAX_RECONNECTS
     /** Tries to restore the link alone (telemetry); no mission or command is resumed. */
     private fun scheduleReconnect(): Boolean {
         val device = state.value.selected ?: return false

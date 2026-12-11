@@ -116,6 +116,14 @@ data class RobotMap(val shapes: List<MapShape> = emptyList(), val complete: Bool
     val mowPaths: List<AddedMowPath> = emptyList()) {
     /** Boundaries as Mammotion recorded them (same as [shapes] without local correction). */
     val originalShapes: List<MapShape> get() = mammotionShapes ?: shapes
+    /**
+     * Same map for planning: same elements, station and completeness, whatever the label ([source]) or drawings.
+     * 2026-12-12: after a 2 s Wi-Fi drop the map came back from the local cache, identical but labelled
+     * "Local cache · …"; the whole-map comparison took it for a changed map, re-planned the resume and refused it
+     * ("The route must use the connected robot's map").
+     */
+    fun samePlanAs(other: RobotMap): Boolean =
+        this === other || (complete == other.complete && shapes == other.shapes && station == other.station && mowPaths == other.mowPaths)
 }
 data class Preview(val runs: List<List<Point>>, val meters: Double, val angle: Int, val connectors: Int, val mode: CoverageMode = CoverageMode.LINES, val borders: List<List<Point>> = emptyList(), val outerLoops: Int = 0, val noGoLoops: Int = 0, val zoneIds: List<Long> = emptyList(), val zoneAngles: List<Int> = emptyList(), val passes: List<List<Point>> = emptyList(), val skippedBorderLoops: Int = 0, val startWithBorders: Boolean = false, val borderKinds: List<Boolean> = emptyList(),
     val scheduledPaths: List<List<Point>>? = null, val runCellIds: List<Int> = emptyList(),

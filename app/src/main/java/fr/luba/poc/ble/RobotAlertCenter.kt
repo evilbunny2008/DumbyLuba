@@ -125,22 +125,40 @@ internal class RobotAlertCenter(private val host: RobotBle) {
      * runs again, posted otherwise. User 2026-12-06: critical notifications for pauses that then resumed (23:21:30
      * camera feed lost 99.6 s, resumed on its own 9 s later).
      */
+    /**
+     * 2026-12-12, user: "the app shouldn't trigger any notifications until all retries have failed". Every alert raised
+     * while the app is still retrying (mowing running and recovering, automatic resume waiting, link reconnecting) is held
+     * [STOP_ALERT_HOLD_MS], then as long as a retry is still pending (at most [RETRY_HOLD_MAX_MS]); dropped if the
+     * incident is over by then, posted otherwise. Alerts no retry can clear ([IMMEDIATE_ALERTS]) are posted at once.
+     */
     private fun holdDuringResume(kind: AlertKind, severity: Severity, detail: String, photo: String?): Boolean {
-        val s = state.value
-        if (kind !in HELD_STOP_ALERTS || !(s.robotRoute.running || s.autoResumeStatus.isNotBlank())) return false
+        if (kind in IMMEDIATE_ALERTS || !retrying()) return false
+        val mowing = state.value.robotRoute.running || state.value.autoResumeStatus.isNotBlank()
         synchronized(heldAlerts) {
             heldAlerts.remove(kind)?.cancel()
             heldAlerts[kind] = host.viewModelScope.launch {
                 delay(STOP_ALERT_HOLD_MS.milliseconds)
-                val until = SystemClock.elapsedRealtime() + TransientResume.WINDOW_MS
-                while (state.value.autoResumeStatus.isNotBlank() && SystemClock.elapsedRealtime() < until) delay(1_000.milliseconds)
+                val until = SystemClock.elapsedRealtime() + RETRY_HOLD_MAX_MS
+                while (retrying() && !over(kind, mowing) && SystemClock.elapsedRealtime() < until) delay(1_000.milliseconds)
                 synchronized(heldAlerts) { heldAlerts.remove(kind) }
-                if (state.value.robotRoute.running) event("alert_dropped", tr("Stop alert not notified: the mowing resumed by itself (${kind.title})",
-                    "Alerte d'arrêt non notifiée : la tonte a repris seule (${kind.title})"), mapOf("kind" to kind.name, "detail" to detail))
+                if (over(kind, mowing)) event("alert_dropped", tr("Alert not notified: recovered by itself (${kind.title})",
+                    "Alerte non notifiée : rétablie seule (${kind.title})"), mapOf("kind" to kind.name, "detail" to detail))
                 else post(kind, severity, detail, photo)
             }
         }
         return true
+    }
+    /** The app is still retrying by itself: mowing running (its own recoveries), automatic resume waiting, link coming back. */
+    private fun retrying(): Boolean {
+        val s = state.value
+        return s.robotRoute.running || s.autoResumeStatus.isNotBlank() || host.linkRetryPending()
+    }
+    /** Incident of [kind] over: link back for a link alert, condition cleared for an outage, the mowing running again. */
+    private fun over(kind: AlertKind, mowing: Boolean): Boolean {
+        val s = state.value
+        if (kind in OutageAlertSettings.LINK_KINDS) return s.ready
+        if (kind in OutageAlertSettings.KINDS) return alertMonitor.severity(kind) == null && (!mowing || s.robotRoute.running)
+        return mowing && s.robotRoute.running
     }
 
     internal fun alert(kind: AlertKind, severity: Severity, detail: String = kind.title, photo: String? = null) {
@@ -181,6 +199,7 @@ internal class RobotAlertCenter(private val host: RobotBle) {
      * notification (2026-11-30: one more notification per reconnection was tiresome).
      */
     internal fun linkRestored() {
+        synchronized(heldAlerts) { OutageAlertSettings.LINK_KINDS.forEach { heldAlerts.remove(it)?.cancel() } }
         event("alert_resolved", tr("Link back: outage notifications removed", "Liaison revenue : notifications de coupure retirées"))
         notifications.resolve(alertRobotId(), OutageAlertSettings.LINK_KINDS)
     }
@@ -476,7 +495,14 @@ internal class RobotAlertCenter(private val host: RobotBle) {
 /** Time for the link to come back before a stop it caused raises the critical "unexpected stop" alert. */
 private const val LINK_GRACE_MS = 10_000L
 
-/** Stop alerts held while the mowing may resume by itself ([RobotAlertCenter] holdDuringResume). */
-private val HELD_STOP_ALERTS = setOf(AlertKind.VISION_STOP, AlertKind.UNEXPECTED_STOP)
+/**
+ * Alerts no retry can clear, posted at once: phone fallen off, critical battery, failed return or resume, gateway battery
+ * or temperature, questions and requests to the user (camera check, gate, move off the map), reports and reminders.
+ */
+private val IMMEDIATE_ALERTS = setOf(AlertKind.GATEWAY_DETACHED, AlertKind.BATTERY, AlertKind.RETURN_FAILED, AlertKind.RESUME_FAILED,
+    AlertKind.GATEWAY_BATTERY, AlertKind.GATEWAY_TEMPERATURE, AlertKind.CAMERA_CHECK, AlertKind.OFF_MAP, AlertKind.GATE_OUT,
+    AlertKind.GATE_IN, AlertKind.MOWING_REPORT, AlertKind.RAIN, AlertKind.BLADE_WEAR, AlertKind.CASTERS, AlertKind.TEST)
+/** Longest wait for the retries after the first hold before an alert is posted anyway (endless gateway retries). */
+private const val RETRY_HOLD_MAX_MS = 180_000L
 /** Hold of a stop alert before it is posted, long enough for an automatic resume to start (9 s on 2026-12-06). */
 private const val STOP_ALERT_HOLD_MS = 20_000L

@@ -30,7 +30,7 @@
   function t(en, fr) { return FR ? fr : en; }
   document.documentElement.lang = FR ? "fr" : "en";
   document.getElementById("msg").textContent = t("Loading the video SDK…", "Chargement du SDK vidéo…");
-  let client = null, users = {}, target = 1, shown = null, statsTimer = null;
+  let client = null, users = {}, target = 1, shown = null, statsTimer = null, subscribed = null, showing = Promise.resolve();
   // Last frame actually displayed (phone clock) and tracked video element: a photo must not reuse a frozen frame
   // from before the back-off (delayed or frozen stream).
   let watched = null, lastFrameAt = 0;
@@ -52,14 +52,37 @@
     bridge.status(text);
   }
   function publishUsers() { bridge.users(Object.keys(users).join(",")); }
-  function show() {
+  // Only the camera shown is subscribed and decoded: decoding every published camera (up to three) on the gateway
+  // phone backed up its decoder ("Too many frames backed up in the decoder, dropping frame"), and the obstacle watch
+  // stopped the mower for "No camera image for 4 s" about once a minute (2026-12-12).
+  function show() { showing = showing.then(showNow, showNow); return showing; }
+  async function showNow() {
     const uids = Object.keys(users).map(Number);
     if (uids.length === 0) { say(t("Waiting for the robot camera…", "En attente de la caméra du robot…")); return; }
     const uid = uids.includes(target) ? target : uids[0];
-    if (shown === uid) return;
+    if (shown === uid && subscribed === uid) return;
     if (shown !== null && users[shown] && users[shown].videoTrack) users[shown].videoTrack.stop();
+    if (subscribed !== null && subscribed !== uid && client) {
+      const old = users[subscribed]; subscribed = null;
+      if (old) { try { await client.unsubscribe(old, "video"); } catch (e) {} }
+    }
+    const user = users[uid];
+    if (!user || !client) return;
+    if (subscribed !== uid) {
+      try { await client.subscribe(user, "video"); subscribed = uid; }
+      catch (e) { say(t("Camera " + uid + " subscription failed: ", "Abonnement caméra " + uid + " impossible : ") + (e && e.message ? e.message : e)); return; }
+      // First decoded frame: the stream can be used for a photo.
+      // Frame and display area sizes in the player state: a zero-height area makes the video invisible.
+      if (user.videoTrack && user.videoTrack.on) user.videoTrack.on("first-frame-decoded", () => {
+        bridge.frame(user.uid); watchFrames();
+        const v = document.querySelector("#video video"), box = document.getElementById("video");
+        if (shown === user.uid) say(t("Camera ", "Caméra ") + user.uid + t(" live · frame ", " en direct · image ") + (v ? v.videoWidth + "×" + v.videoHeight : "?") +
+          t(" · area ", " · zone ") + box.clientWidth + "×" + box.clientHeight + " px", false);
+      });
+    }
+    if (!user.videoTrack) return;
     const box = document.getElementById("video"); box.innerHTML = "";
-    users[uid].videoTrack.play(box, { fit: "contain" });
+    user.videoTrack.play(box, { fit: "contain" });
     shown = uid; watchFrames();
     say(t("Camera " + uid + " live", "Caméra " + uid + " en direct"), false);
   }
@@ -79,23 +102,14 @@
       if (params.encrypted && params.key) client.setEncryptionConfig("aes-256-gcm2", params.key, base64ToBytes(params.salt));
       client.on("user-published", async (user, mediaType) => {
         if (mediaType !== "video") return;
-        await client.subscribe(user, "video");
         users[user.uid] = user; publishUsers(); show();
-        // First decoded frame: the stream can be used for a photo.
-        // Frame and display area sizes in the player state: a zero-height area makes the video invisible.
-        if (user.videoTrack && user.videoTrack.on) user.videoTrack.on("first-frame-decoded", () => {
-          bridge.frame(user.uid); watchFrames();
-          const v = document.querySelector("#video video"), box = document.getElementById("video");
-          if (shown === user.uid) say(t("Camera ", "Caméra ") + user.uid + t(" live · frame ", " en direct · image ") + (v ? v.videoWidth + "×" + v.videoHeight : "?") +
-            t(" · area ", " · zone ") + box.clientWidth + "×" + box.clientHeight + " px", false);
-        });
       });
       client.on("user-unpublished", (user, mediaType) => {
         if (mediaType !== "video") return;
-        delete users[user.uid]; if (shown === user.uid) shown = null; publishUsers(); show();
+        delete users[user.uid]; if (shown === user.uid) shown = null; if (subscribed === user.uid) subscribed = null; publishUsers(); show();
       });
       client.on("user-left", (user) => {
-        delete users[user.uid]; if (shown === user.uid) shown = null; publishUsers();
+        delete users[user.uid]; if (shown === user.uid) shown = null; if (subscribed === user.uid) subscribed = null; publishUsers();
         if (Object.keys(users).length === 0) bridge.peerLeft();
         show();
       });
@@ -156,7 +170,7 @@
   }
   async function stop(silent) {
     if (statsTimer) { clearInterval(statsTimer); statsTimer = null; }
-    users = {}; shown = null; watched = null; lastFrameAt = 0; publishUsers();
+    users = {}; shown = null; subscribed = null; watched = null; lastFrameAt = 0; publishUsers();
     document.getElementById("video").innerHTML = "";
     if (client) { const c = client; client = null; try { await c.leave(); } catch (e) {} }
     if (!silent) say(t("Stream stopped", "Flux arrêté"));
