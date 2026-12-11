@@ -126,7 +126,8 @@ object MapExtraLayers {
         val ui = latest
         val shown = visible.value
         return when (val hit = ObstacleSelection.pick(p, scale, ui.encounters, ui.presumed, latestObstacles,
-            MapExtraLayer.ENCOUNTERS in shown, presumedShown(ui, shown))) {
+            MapExtraLayer.ENCOUNTERS in shown, presumedShown(ui, shown),
+            difficulties = if (MapExtraLayer.DIFFICULTIES in shown) ui.events.filter { !it.dismissed } else emptyList())) {
             is MapPick.Encounter -> { open(hit.event); true }
             is MapPick.Obstacle -> { openObstacle(hit.obstacle.id); true }
             is MapPick.Presumed -> { openPresumed(hit.obstacle.id); true }
@@ -220,7 +221,8 @@ fun EncounterSheet(ui: DifficultyUi, photos: List<ObstaclePhoto>, obstacles: Lis
     PresumedObstacleSheet(ui)
     val opened by MapExtraLayers.openedEncounter.collectAsState()
     val event = opened ?: return
-    EncounterDialog(event, ui, photos, obstacles, onClose = { MapExtraLayers.close() })
+    if (event.kind != DifficultyKind.CONTACT) DifficultyDialog(event, onClose = { MapExtraLayers.close() })
+    else EncounterDialog(event, ui, photos, obstacles, onClose = { MapExtraLayers.close() })
 }
 
 /**
@@ -237,6 +239,31 @@ fun ManualContactSheet(contactId: String?, ui: DifficultyUi, photos: List<Obstac
 }
 
 /** Contact sheet: photo, details, saved obstacle around it, dismiss or save with the chosen exclusion size. */
+/**
+ * Sheet of a difficulty other than a contact (slip, lift, blockage, no progress, deviation, border contact): what and
+ * when, and Dismiss, which takes it off the map and out of the avoided areas (2026-12-11: a marker left on the back patio
+ * could not be tapped).
+ */
+@Composable
+private fun DifficultyDialog(event: DifficultyEvent, onClose: () -> Unit, actions: (DifficultyAction) -> Unit = { MapExtraLayers.actions?.invoke(it) }) {
+    val date = SimpleDateFormat(tr("yyyy-MM-dd HH:mm", "dd/MM/yyyy HH:mm"), I18n.locale).format(Date(event.atMs))
+    LubaDialog(onDismissRequest = onClose, title = event.kind.label, content = {
+        KeyValueRow(tr("Recorded", "Enregistré"), date)
+        KeyValueRow(tr("Origin", "Origine"), difficultySourceLabel(event.source))
+        event.code?.let { KeyValueRow("Code", "$it") }
+        KeyValueRow(tr("Position", "Position"), "${Format.num(event.point.x, 2)} / ${Format.num(event.point.y, 2)} m")
+        if (event.note.isNotBlank()) Text(event.note, style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
+        Text(tr("Dismiss it if nothing there makes driving hard: it leaves the map and routes no longer avoid it.",
+            "Écartez-la si rien à cet endroit ne gêne la conduite : elle quitte la carte et les trajets ne l'évitent plus."),
+            style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
+    }, footer = {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryPillButton(tr("Close", "Fermer"), onClose, Modifier.weight(1f))
+            PrimaryPillButton(tr("Dismiss", "Écarter"), { actions(DifficultyAction.Dismiss(event.id)); onClose() }, Modifier.weight(1f))
+        }
+    })
+}
+
 @Composable
 private fun EncounterDialog(event: DifficultyEvent, ui: DifficultyUi, photos: List<ObstaclePhoto>, obstacles: List<LocalObstacle>,
                             onClose: () -> Unit, actions: (DifficultyAction) -> Unit = { MapExtraLayers.actions?.invoke(it) },

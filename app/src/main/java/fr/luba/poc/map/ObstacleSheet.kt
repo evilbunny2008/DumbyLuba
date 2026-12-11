@@ -62,13 +62,16 @@ object ObstacleSelection {
      * inside their exclusion zone or within finger reach.
      */
     fun pick(p: Point, scale: Double, encounters: List<DifficultyEvent>, presumed: List<LocalObstacle>,
-             obstacles: List<LocalObstacle>, encountersVisible: Boolean, presumedVisible: Boolean = encountersVisible): MapPick? {
+             obstacles: List<LocalObstacle>, encountersVisible: Boolean, presumedVisible: Boolean = encountersVisible,
+             difficulties: List<DifficultyEvent> = emptyList()): MapPick? {
         val reach = maxOf(0.6, 28.0 / scale.coerceAtLeast(1e-6))
         val candidates = mutableListOf<Pair<Double, MapPick>>()
         fun reached(o: LocalObstacle): Double? = Point(o.x, o.y).distance(p).takeIf { it <= maxOf(reach, o.exclusionRadiusM) }
         if (encountersVisible) encounters.forEach { e -> val d = e.point.distance(p); if (d <= reach) candidates += d to MapPick.Encounter(e) }
         if (presumedVisible) presumed.forEach { o -> reached(o)?.let { candidates += it to MapPick.Presumed(o) } }
         obstacles.forEach { o -> reached(o)?.let { candidates += it to MapPick.Obstacle(o) } }
+        // Difficulties layer: its dots and the heat around them (1 m cells) open the difficulty they come from.
+        if (candidates.isEmpty()) difficulties.forEach { e -> val d = e.point.distance(p); if (d <= maxOf(reach, 1.0)) candidates += d to MapPick.Encounter(e) }
         return candidates.minByOrNull { it.first }?.second
     }
 

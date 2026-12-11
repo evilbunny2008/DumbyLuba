@@ -832,6 +832,44 @@ object MapSyncPlanner {
         return lost.takeIf { it > max(SHORT_M2, SHORT_SHARE * area) }
     }
 
+    /** A zone the robot saved smaller than its placed points ([shortZones]): its [id], and the [parts] it lacks as new zones. */
+    data class ShortZone(val id: Long, val name: String, val missingM2: Double, val parts: List<List<Point>>)
+
+    /** The parts split off overlap the robot's zone by this much, so the two stay joined for routes. */
+    const val SPLIT_OVERLAP_M = 0.4
+    /** Slivers thinner than twice this along the edges are not parts. */
+    private const val SLIVER_M = 0.15
+
+    /**
+     * Zones of [map] whose points kept on the phone ([PlacedOutlines]) cover noticeably more than the zone the robot holds
+     * ([recordedShort]), with the missing parts as outlines to record as new zones.
+     *
+     * 2026-12-11, user: add an option to split an area that did not actually sync (the robot saved a merged back area
+     * without its arm out to the base, shown hatched on the map, while the sync reported it done).
+     */
+    fun shortZones(map: RobotMap, kept: Map<Long, List<Point>>): List<ShortZone> {
+        val own = map.mammotionShapes ?: return emptyList()
+        return own.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }.mapNotNull { zone ->
+            val placed = kept[zone.id]?.takeIf { it.size >= 3 } ?: return@mapNotNull null
+            val missing = recordedShort(placed, zone.points) ?: return@mapNotNull null
+            val parts = splitParts(placed, zone.points)
+            if (parts.isEmpty()) null else ShortZone(zone.id, zone.name, missing, parts)
+        }
+    }
+
+    /** Parts of [placed] missing from [recorded], each widened by [SPLIT_OVERLAP_M] into the recorded zone, within [placed]. */
+    fun splitParts(placed: List<Point>, recorded: List<Point>): List<List<Point>> = runCatching {
+        val whole = valid(polygon(placed))
+        val missing = OverlayNGRobust.overlay(whole, valid(polygon(recorded)), OverlayNG.DIFFERENCE).buffer(-SLIVER_M).buffer(SLIVER_M)
+        (0 until missing.numGeometries).map { missing.getGeometryN(it) }.filter { it.area >= SHORT_M2 }.mapNotNull { part ->
+            val widened = OverlayNGRobust.overlay(part.buffer(SPLIT_OVERLAP_M), whole, OverlayNG.INTERSECTION)
+            val largest = (0 until widened.numGeometries).map { widened.getGeometryN(it) }.filterIsInstance<Polygon>().maxByOrNull { it.area }
+                ?: return@mapNotNull null
+            val ring = (DouglasPeuckerSimplifier.simplify(largest, 0.03) as? Polygon ?: largest).exteriorRing.coordinates.map { Point(it.x, it.y) }.dropLast(1)
+            ring.takeIf { it.size >= 3 }
+        }
+    }.getOrDefault(emptyList())
+
     /** [loop] (open ring) with intermediate points so that no edge is longer than [JOIN_STEP_M]. */
     private fun densify(loop: List<Point>): List<Point> = (loop + loop.first()).zipWithNext().flatMap { (a, b) ->
         val n = max(1, ceil(a.distance(b) / JOIN_STEP_M).toInt())

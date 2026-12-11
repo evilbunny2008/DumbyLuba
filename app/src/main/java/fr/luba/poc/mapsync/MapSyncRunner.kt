@@ -783,9 +783,11 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         val short = if (item.kind == SyncKind.ZONE) MapSyncPlanner.recordedShort(item.outline, created.points) else null
         if (short != null) port.log("map_sync_recorded_short", tr("The robot saved the zone short: %.1f m² of the placed points missing".format(short),
             "Le robot a enregistré la zone incomplète : %.1f m² des points placés manquent".format(short)), mapOf("key" to item.key, "hash" to created.id, "missingM2" to short))
-        else if (item.kind == SyncKind.ZONE) port.keepOutline(created.id, item.outline, listOfNotNull(previous?.id, older?.id) + item.absorbed)
-        val shortNote = short?.let { tr("the robot closed the zone early: about %.0f m² of it is missing from its map (shown as recorded); add it back and sync again".format(it),
-            "le robot a fermé la zone trop tôt : environ %.0f m² manquent dans sa carte (affichée telle qu'enregistrée) ; ajoutez-les et resynchronisez".format(it)) }
+        // Placed points kept even when short: the missing part shows hatched, and the sync page offers to split it off
+        // as a new zone ([MapSyncPlanner.shortZones]).
+        if (item.kind == SyncKind.ZONE) port.keepOutline(created.id, item.outline, listOfNotNull(previous?.id, older?.id) + item.absorbed)
+        val shortNote = short?.let { tr("the robot closed the zone early: about %.0f m² of it is missing from its map (hatched); split it off at the top of this page and sync it".format(it),
+            "le robot a fermé la zone trop tôt : environ %.0f m² manquent dans sa carte (hachurés) ; séparez-les en haut de cette page et synchronisez-les".format(it)) }
         if (shortNote != null) port.failed(shortNote)
         var map = read
         var lost = (deletedFirst?.lost ?: emptyList()) + absorbedLost

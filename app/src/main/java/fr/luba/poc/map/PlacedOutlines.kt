@@ -37,6 +37,9 @@ object PlacedOutlines {
         return write(next)
     }
 
+    /** Kept points of [hash] replaced by [points] ([MapSyncPlanner.shortZones] split: the robot's own outline). */
+    fun replace(hash: Long, points: List<Point>): Boolean = if (points.size < 3) false else write(current + (hash to points))
+
     /** [map] with each kept zone drawn from its kept points; the robot's own shapes kept in [RobotMap.mammotionShapes]. */
     fun over(map: RobotMap, kept: Map<Long, List<Point>> = current): RobotMap {
         val own = map.originalShapes

@@ -13,6 +13,17 @@ class ObstacleSelectionTest {
     private val pole = LocalObstacle("pole", ObstacleKind.POLE, 10.0, 5.0, radiusM = 0.1, marginM = 1.0)
     private val contact = DifficultyEvent("c", 1_000_000L, DifficultyKind.CONTACT, 2.5, 2.0, obstacleX = 3.0, obstacleY = 2.0)
 
+    /** 2026-12-11: a difficulty left on the back patio could not be tapped. */
+    @Test fun difficultyIsPickedWithItsLayerOnly() {
+        val slip = DifficultyEvent("s", 1_000_000L, DifficultyKind.SLIP, -4.2, 1.1)
+        val hit = ObstacleSelection.pick(Point(-4.0, 1.5), 40.0, emptyList(), emptyList(), emptyList(), encountersVisible = true, difficulties = listOf(slip))
+        assertEquals(slip, (hit as MapPick.Encounter).event)
+        assertNull(ObstacleSelection.pick(Point(-4.0, 1.5), 40.0, emptyList(), emptyList(), emptyList(), encountersVisible = true))
+        // A saved obstacle there wins.
+        val near = pole.copy(x = -4.1, y = 1.4)
+        assertTrue(ObstacleSelection.pick(Point(-4.0, 1.5), 40.0, emptyList(), emptyList(), listOf(near), true, difficulties = listOf(slip)) is MapPick.Obstacle)
+    }
+
     @Test fun registeredObstacleIsPickedInsideItsExclusionZone() {
         // 1.1 m excluded zone: a tap 0.9 m from the center selects the post, even at high zoom.
         val hit = ObstacleSelection.pick(Point(10.9, 5.0), 400.0, emptyList(), emptyList(), listOf(pole), encountersVisible = true)

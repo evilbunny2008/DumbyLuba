@@ -2174,6 +2174,31 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
      * Adds the restore's corrections ([fr.luba.poc.mapsync.MapRestore.Plan.added]); restored zones are driven on the
      * chassis side of their saved outline, not exactly on its points (those are the robot's own boundaries).
      */
+    /** Zones the robot saved smaller than their placed points ([MapSyncPlanner.shortZones]). */
+    fun mapShortZones(): List<MapSyncPlanner.ShortZone> = MapSyncPlanner.shortZones(state.value.mammotionMap, PlacedOutlines.current)
+
+    /**
+     * Splits [short] (user, 2026-12-11): its missing parts become new phone zones, ready to sync (driven on their points),
+     * and the zone keeps the outline the robot really holds.
+     */
+    fun splitShortZone(short: MapSyncPlanner.ShortZone): Boolean {
+        val own = state.value.mammotionMap.originalShapes.firstOrNull { it.id == short.id } ?: return false
+        var corrections = state.value.mapCorrections
+        val now = Clock.now()
+        val added = short.parts.mapIndexed { i, part ->
+            val name = short.name.ifBlank { tr("Zone", "Zone") } + tr(" · rest", " · reste") + if (short.parts.size > 1) " ${i + 1}" else ""
+            AddedZone(MapCorrections.nextId(corrections), now, tr("Part of $name the robot did not save", "Partie de $name non enregistrée par le robot"),
+                name, part, driven = false).also { corrections = corrections + it }
+        }
+        if (!saveMapCorrections(corrections)) return false
+        added.forEach { setMapSyncExact(it.shapeId, true) }
+        val kept = PlacedOutlines.replace(short.id, own.points)
+        if (kept) update { it.withMammotionMap(it.mammotionMap) }
+        event("map_short_split", tr("Zone saved short split: ${added.size} part(s) to sync", "Zone enregistrée incomplète séparée : ${added.size} partie(s) à synchroniser"),
+            mapOf("zone" to short.id, "missingM2" to short.missingM2, "parts" to added.map { it.id }, "outlineReplaced" to kept))
+        return true
+    }
+
     fun applyMapRestore(plan: MapRestore.Plan): Boolean {
         if (plan.added.isEmpty()) return true
         val ok = saveMapCorrections(state.value.mapCorrections + plan.added)

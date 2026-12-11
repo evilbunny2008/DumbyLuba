@@ -3951,3 +3951,11 @@ Version 1.44.5: a re-synced area keeps its app name.
   the points of a clear passage on the map (from the base into a zone, or between zones) and validate. Routes may use it
   with the blades stopped. "Delete the manual accesses" removes them. A short access from the base's approach point
   into the neighbouring zone lets the front areas plan again while the merged back area is missing its arm to the base.
+- 1.45.15: difficulty markers (wheel slip, lift, blockage, no progress, deviation, border contact) can now be tapped on
+  the map while the Difficulties layer is shown, including the heat around them. Their sheet shows what was recorded
+  and when, and Dismiss takes them off the map and out of the areas routes avoid. Before, only bumper contacts, presumed
+  obstacles and saved obstacles opened with a tap.
+- 1.45.16: the map sync page lists zones the robot saved smaller than their placed points (the hatched part of the
+  map, which routes cannot use), with "Split off the missing part". Each missing part becomes a new zone in the sync
+  list, overlapping the robot's zone by 0.4 m so the two stay joined, and is driven on its points; the original zone then
+  shows what the robot really holds. A sync that saves a zone short now keeps the placed points so the split is offered.

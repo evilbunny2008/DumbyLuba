@@ -150,7 +150,41 @@ fun MapSyncPage(robot: RobotBle, state: RobotUi, onClose: () -> Unit) {
         onDiscard = { item -> robot.saveMapCorrections(MapSyncPlanner.discarded(state.mapCorrections, item)) },
         plants = plants, onPlants = { item, on -> item.shapeId?.let { robot.setMapSyncPlants(it, on) } },
         driveControls = { CorrectionDrivePanel(robot, state) },
-        restore = { RestorePanel(robot, onDelete = { robot.mapSync.delete(it) }) })
+        restore = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!run.running) ShortZonesPanel(robot, state)
+                RestorePanel(robot, onDelete = { robot.mapSync.delete(it) })
+            }
+        })
+}
+
+/**
+ * Zones the robot saved smaller than their placed points (hatched on the map) and "Split off the missing part": the
+ * parts become new zones in the list above, and the zone keeps what the robot holds (user, 2026-12-11).
+ */
+@Composable
+private fun ShortZonesPanel(robot: RobotBle, state: RobotUi) {
+    val shorts = remember(state.mammotionMap, state.mapCorrections) { runCatching { robot.mapShortZones() }.getOrDefault(emptyList()) }
+    var note by remember { mutableStateOf<Pair<String, NoteTone>?>(null) }
+    if (shorts.isEmpty() && note == null) return
+    Surface(shape = MaterialTheme.shapes.large, color = MammotionColors.Surface, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(tr("Zones the robot saved short", "Zones enregistrées incomplètes"), style = MaterialTheme.typography.titleSmall)
+            Text(tr("The robot holds less than the points placed on the phone (hatched on the map): routes only use what the robot holds. Splitting makes the missing part a new zone to sync; the zone keeps what the robot really saved.",
+                "Le robot a moins que les points placés sur le téléphone (hachuré sur la carte) : les trajets n'utilisent que ce que le robot a. Séparer fait de la partie manquante une nouvelle zone à synchroniser ; la zone garde ce que le robot a vraiment enregistré."),
+                style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
+            shorts.forEach { s ->
+                val name = s.name.ifBlank { tr("Zone ${s.id}", "Zone ${s.id}") }
+                Text(tr("$name: about %.0f m² missing, %d part(s)".format(s.missingM2, s.parts.size), "$name : environ %.0f m² manquants, %d partie(s)".format(s.missingM2, s.parts.size)),
+                    style = MaterialTheme.typography.bodyMedium)
+                PrimaryPillButton(tr("Split off the missing part", "Séparer la partie manquante"), {
+                    note = if (robot.splitShortZone(s)) tr("Split: the missing part is now in the list above, ready to sync.", "Séparé : la partie manquante est dans la liste ci-dessus, prête à synchroniser.") to NoteTone.INFO
+                        else tr("Not saved on the phone", "Pas enregistré sur le téléphone") to NoteTone.DANGER
+                }, Modifier.fillMaxWidth())
+            }
+            note?.let { (text, tone) -> StatusNote(text, tone = tone) }
+        }
+    }
 }
 
 /**
