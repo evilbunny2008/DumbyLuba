@@ -172,6 +172,8 @@ object GatewayVision {
         private set
     /** Detections driven through in a zone recorded through plants ([PathAhead.throughPlants]). */
     @Volatile var plantsSkipped = 0L
+    /** Detections dropped because the user said to ignore them there ([CameraCheck]). */
+    @Volatile var ignoredSkipped = 0L
         private set
     private val track = MotionTrack()
 
@@ -282,8 +284,12 @@ object GatewayVision {
         }
         // Zone recorded through plants (user, 2026-12-05: weeping plants on Area A's edge): only people, animals and
         // vehicles stop it; the model reads foliage as pots, chairs and benches.
-        val kept = if (!PathAhead.throughPlants && !PathAhead.seekWeeds) onMap else onMap.filter { !ObstacleRules.blocking(it) || it.label in ObstacleRules.ALWAYS_STOP }
+        val planted = if (!PathAhead.throughPlants && !PathAhead.seekWeeds) onMap else onMap.filter { !ObstacleRules.blocking(it) || it.label in ObstacleRules.ALWAYS_STOP }
             .also { if (it.size < onMap.size) plantsSkipped += onMap.size - it.size }
+        // Detections the user said to ignore here, from the frame of an earlier stop ([CameraCheck]).
+        val ignored = PathAhead.ignored
+        val kept = if (ignored.isEmpty() || planted.isEmpty()) planted else planted.filterNot { CameraCheck.isIgnored(it.label, here, ignored) }
+            .also { if (it.size < planted.size) ignoredSkipped += planted.size - it.size }
         when (val decision = watch.frame(kept, frameAt, now)) {
             ObstacleWatch.Decision.None -> Unit
             is ObstacleWatch.Decision.Stop -> {

@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION")
 package fr.luba.poc.ble
 
+import fr.luba.poc.vision.CameraCheck
 import fr.luba.poc.map.PlacedOutlines
 import fr.luba.poc.weather.WeatherService
 import android.annotation.SuppressLint
@@ -363,9 +364,14 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             val map = mutable.value.robotMap
             if (map !== visionAreasMap) { visionAreasMap = map
                 link.visionAreas = map.shapes.filter { it.kind == ShapeKind.ZONE || it.kind == ShapeKind.PASSAGE }.map { it.points }.filter { it.size >= 3 } }
+            link.visionIgnored = CameraCheck.ignored.value
             link.visionArmed = driving
         }
         driveLamp.armed(driving)
+        // A camera question outlives no task: withdrawn once neither a mowing nor a sync runs ([CameraCheck]).
+        if (CameraCheck.pending.value != null && !mutable.value.robotRoute.running && !mapSync.state.value.running) {
+            CameraCheck.withdraw(); alerts.resolve(AlertKind.CAMERA_CHECK)
+        }
     }
     /** Map whose areas were last given to the gateway camera ([fr.luba.poc.vision.PathAhead.areas]). */
     private var visionAreasMap: RobotMap? = null
@@ -1050,6 +1056,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             if (!visionHandled) alerts.gatewayEvent(kind, text)
             if (kind == "gateway_" + GatewayProtocol.OTA_BEGIN_EVENT) routes.gatewayUpdateAnnounced(text)
             if (kind == "gateway_" + GatewayProtocol.VISION_DARK_EVENT) driveLamp.darkSeen()
+            if (kind == "gateway_vision_photo") cameraPhoto(fields)
             if (kind == "gateway_" + GatewayProtocol.WEEDS_EVENT) routes.weedsSeen(text)
             // Wi-Fi cut during autonomous tracking: the link is resumed, the robot carries on alone.
             if (kind == "gateway_outage") { gatewayOutageSince = SystemClock.elapsedRealtime(); update { it.copy(gatewayOutage = true) } }
@@ -2559,6 +2566,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 
         override fun saveCorrections(corrections: List<MapCorrection>): Boolean = saveMapCorrections(corrections)
 
+        override fun cameraIgnored(question: CameraCheck.Question) = update { it }
+
         override fun keepOutline(hash: Long, points: List<Point>, replaced: Collection<Long>) {
             // The recorded zone takes the app name of the one it replaces, before that one is deleted (user, 2026-12-10).
             if (AreaNames.transfer(hash, replaced, points)) event("area_name_transferred", tr("Area name kept for the re-synced area", "Nom de zone gardé pour la zone resynchronisée"),
@@ -2590,6 +2599,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         val reason = VisionStopWire.display(wire)
         if (!state.value.let { it.robotRoute.running || it.navTest.running }) return false
         val obstacle = learnVisionObstacle(wire)
+        val asked = askCameraCheck(wire, obstacle)
         routes.cancelLiftResume(reason)
         // Mowing tracked by the gateway: the gateway has stopped the robot and ends its tracking; the route goes round the
         // object or pauses, instead of ending ([CameraStop]).
@@ -2601,7 +2611,53 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         if (state.value.navTest.running) stopNavTest(reason, userInitiated = true)
         requestStop(false, reason, intentional = true)
         status(reason)
-        return false
+        // Asked with the frame instead of the plain camera stop alert.
+        return asked
+    }
+
+    /**
+     * Object stop during a mowing or a map sync: the user is asked, with the frame, whether to ignore it ([CameraCheck]);
+     * the mowing ([RouteOrchestrator]) or the sync ([MapSyncRunner]) waits for the answer. False for a lost image.
+     */
+    private fun askCameraCheck(wire: String, obstacle: LocalObstacle?): Boolean {
+        val detection = VisionStopWire.detection(wire) ?: return false
+        if (!state.value.robotRoute.running && !mapSync.state.value.running) return false
+        val t = state.value.telemetry
+        val spot = t.x?.let { x -> t.y?.let { y -> Point(x, y) } }
+        val q = CameraCheck.ask(detection.label, Math.round(detection.score * 100), spot,
+            obstacle?.id?.takeIf { id -> state.value.obstacles.any { it.id == id } })
+        event("camera_check_asked", tr("Camera stop: asking whether to ignore ${detection.label}", "Arrêt caméra : demande s'il faut ignorer ${detection.label}"),
+            mapOf("label" to detection.label, "score" to q.score, "x" to spot?.x, "y" to spot?.y, "obstacle" to q.obstacle))
+        alerts.alert(AlertKind.CAMERA_CHECK, Severity.CRITICAL, cameraCheckText(q))
+        return true
+    }
+
+    private fun cameraCheckText(q: CameraCheck.Question) = tr("${q.label} seen (${q.score} %): robot paused. Ignore it, or keep the robot stopped? Without an answer in ${CameraCheck.WAIT_MS / 60_000} min it carries on as usual.",
+        "${q.label} vu (${q.score} %) : robot en pause. L'ignorer, ou garder le robot arrêté ? Sans réponse sous ${CameraCheck.WAIT_MS / 60_000} min, il continue comme d'habitude.")
+
+    /** The marked frame of a camera stop arrived ([fr.luba.poc.vision.VisionPhotoStore]): the question is shown again with it. */
+    private fun cameraPhoto(fields: Map<String, Any?>) {
+        val name = fields["file"] as? String ?: return
+        val photo = fr.luba.poc.vision.VisionPhotos.store?.list()?.firstOrNull { it.file.name == name } ?: return
+        val q = CameraCheck.attachPhoto(photo.file.absolutePath, photo.at) ?: return
+        alerts.alert(AlertKind.CAMERA_CHECK, Severity.CRITICAL, cameraCheckText(q), photo.file.absolutePath)
+    }
+
+    /** Answer to the camera question, from the notification or the app ([CameraCheck]). */
+    fun answerCameraCheck(answer: CameraCheck.Answer, id: Long? = null) {
+        val q = CameraCheck.pending.value ?: return
+        if (id != null && id != q.id) return
+        CameraCheck.answer(answer, id)
+        alerts.resolve(AlertKind.CAMERA_CHECK)
+        event("camera_check_answered", tr("Camera stop: ${if (answer == CameraCheck.Answer.IGNORE) "ignored" else "kept stopped"} by the user",
+            "Arrêt caméra : ${if (answer == CameraCheck.Answer.IGNORE) "ignoré" else "arrêt maintenu"} par l'utilisateur"), mapOf("label" to q.label, "answer" to answer.name))
+        if (answer == CameraCheck.Answer.IGNORE) cameraIgnored(q)
+    }
+
+    /** Ignored detection: the obstacle saved from it removed, the gateway given the spot to ignore. */
+    private fun cameraIgnored(q: CameraCheck.Question) {
+        q.obstacle?.let { id -> if (state.value.obstacles.any { it.id == id }) { deleteObstacle(id); if (visionObstacles > 0) visionObstacles-- } }
+        update { it }
     }
 
     /** Fixed objects saved from camera stops ([VisionGround]): a map sync recomputes its outline round them. */

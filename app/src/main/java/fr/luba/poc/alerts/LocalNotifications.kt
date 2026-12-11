@@ -120,7 +120,7 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
     private fun deliver(key: String, alert: RobotAlert) {
         val previous = records[key]
         // Gate stops: each arrival rings, not only the first in 15 minutes.
-        val decision = AlertDedup.decide(previous.takeUnless { alert.kind in AlertKind.ALWAYS_POSTED }, alert.severity, clock())
+        val decision = AlertDedup.decide(previous.takeUnless { alert.kind in AlertKind.ALWAYS_POSTED || alert.kind in AlertKind.QUESTIONS }, alert.severity, clock())
         val level = decision.record.severity
         if (!enabled(level)) return
         val count = (previous?.count ?: 0) + alert.count
@@ -140,6 +140,7 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
             .apply { if (picture != null) setLargeIcon(picture) }
             .setWhen(alert.at).setShowWhen(true).setContentIntent(open).setAutoCancel(true)
             .apply { if (alert.kind in AlertKind.ALWAYS_POSTED) addAction(gateOpenAction(tag)) }
+            .apply { if (alert.kind in AlertKind.QUESTIONS) { addAction(cameraAction(tag, true)); addAction(cameraAction(tag, false)) } }
             .setGroup(group)
             // OnlyAlertOnce is not enough after the user dismissed the notification.
             .setGroupAlertBehavior(if(decision.audible) Notification.GROUP_ALERT_CHILDREN else Notification.GROUP_ALERT_SUMMARY)
@@ -164,6 +165,14 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
         val intent = Intent(context, GateOpenReceiver::class.java).setAction(GateOpenReceiver.ACTION).putExtra(GateOpenReceiver.EXTRA_TAG, tag)
         val pending = PendingIntent.getBroadcast(context, tag.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_robot_alert), tr("Gate open", "Portail ouvert"), pending).build()
+    }
+    /** "Ignore" / "Keep stopped" buttons of a camera stop question ([CameraCheckReceiver]). */
+    private fun cameraAction(tag: String, ignore: Boolean): Notification.Action {
+        val intent = Intent(context, CameraCheckReceiver::class.java).setAction(CameraCheckReceiver.ACTION)
+            .putExtra(CameraCheckReceiver.EXTRA_TAG, tag).putExtra(CameraCheckReceiver.EXTRA_IGNORE, ignore)
+        val pending = PendingIntent.getBroadcast(context, tag.hashCode() * 2 + if (ignore) 1 else 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_robot_alert),
+            if (ignore) tr("Ignore", "Ignorer") else tr("Keep stopped", "Rester arrêté"), pending).build()
     }
     /** Attached image downscaled (at most [PICTURE_MAX_SIDE] px), null if the file no longer exists or is unreadable. */
     private fun loadPicture(path: String): Bitmap? = runCatching {

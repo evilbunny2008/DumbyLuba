@@ -49,6 +49,7 @@
         </receiver>
         <!-- Driving and photos from a computer (adb only: DUMP is held by the shell, never granted to an app). -->
         <receiver android:name=".alerts.GateOpenReceiver" android:exported="false" />
+        <receiver android:name=".alerts.CameraCheckReceiver" android:exported="false" />
         <receiver android:name=".diagnostics.AdbDriveReceiver" android:exported="true" android:permission="android.permission.DUMP" />
         <!-- Single instance: service notifications and `am start` reopen the existing activity (onNewIntent)
              instead of stacking a second one, which duplicated the cloud and fought over the video player (camera stuck). -->

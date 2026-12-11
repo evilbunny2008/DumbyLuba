@@ -62,6 +62,9 @@ enum class AlertKind(private val titleEn: String, val titleFr: String, private v
     VISION_STOP("Stopped by the gateway camera", "Arrêt par la caméra de la passerelle",
         "Look at what is in front of the robot (photo kept on the gateway phone, files/vision); remove it or drive around it before restarting.",
         "Regarder ce qui se trouve devant le robot (photo gardée sur le téléphone passerelle, files/vision) ; le retirer ou le contourner avant de relancer."),
+    CAMERA_CHECK("Camera stop: ignore it?", "Arrêt caméra : l'ignorer ?",
+        "The gateway camera stopped the robot for what is boxed in red on the frame. \"Ignore\" resumes and stops for that kind of object near there no more during this task; \"Keep stopped\" ends it with its progress kept.",
+        "La caméra de la passerelle a arrêté le robot pour ce qui est encadré en rouge sur l'image. « Ignorer » reprend et ne s'arrête plus pour ce genre d'objet à cet endroit pendant cette tâche ; « Rester arrêté » y met fin, avancement gardé."),
     OFF_MAP("Move beyond the mapped zones", "Déplacement hors des zones cartographiées",
         "The dotted section is not mapped: no border check, unknown obstacles possible. Stay next to the robot, STOP within reach.",
         "Le tronçon en pointillé n’est pas cartographié : aucun contrôle des bords, obstacles inconnus possibles. Rester près du robot, STOP à portée de main."),
@@ -96,6 +99,8 @@ enum class AlertKind(private val titleEn: String, val titleFr: String, private v
     companion object {
         /** Asked for by the user: posted even outside mowing, and with sound each time ([LocalNotifications]). */
         val ALWAYS_POSTED = setOf(GATE_OUT, GATE_IN)
+        /** Posted on every occurrence too, with "Ignore" / "Keep stopped" buttons ([fr.luba.poc.vision.CameraCheck]). */
+        val QUESTIONS = setOf(CAMERA_CHECK)
     }
 }
 data class AlertContext(val robotId: String, val robotName: String, val state: String, val battery: Int?, val position: String?)

@@ -756,7 +756,8 @@ object MapSyncPlanner {
         // Outside the existing zones first ([insideTaskArea]), then straight stretches, nearest first; corners last
         // ([straightStart], 2026-12-02 10:54). With the robot's [heading]: least turning first ([joinCost]).
         val cost: (Int) -> Double = if (heading == null) { i -> loop[i].distance(from) } else { i -> joinCost(loop, i, from, heading) }
-        return loop.indices.sortedWith(compareBy({ inside(loop[it]) }, { !straightStart(loop, it) }, cost))
+        val pinch = pinches(loop)
+        return loop.indices.sortedWith(compareBy({ inside(loop[it]) }, { pinch[it] }, { !straightStart(loop, it) }, cost))
             .take(MAX_JOINS).map { i ->
             val turned = loop.drop(i) + loop.take(i)
             turned + turned.first()
@@ -785,6 +786,52 @@ object MapSyncPlanner {
         return if (d < JOIN_SHORT_M && turn(bearing, heading) > JOIN_SHORT_TURN) d + 1_000.0 else d
     }
 
+    /** Another part of the outline nearer than this to the start: the robot may take it for the end of the loop. */
+    const val PINCH_M = 1.0
+    /** Parts of the outline this far along it from the start, either way, count as another part ([pinches]). */
+    const val PINCH_ALONG_M = 3.0
+
+    /**
+     * For each point of [loop] (open ring): true when the outline passes again within [PINCH_M] of it, more than
+     * [PINCH_ALONG_M] along the outline either way. The robot closes a recorded zone by itself when it comes back near the
+     * start of the recording, so a start there ends the zone early.
+     *
+     * 2026-12-11 16:06, merged zone of three back areas: the camera stopped the sync and the outline was recorded again
+     * from where the robot stood, where the merged outline touches itself. The robot passed that spot again 17 minutes
+     * later and saved the zone there: the last 28 m (the arm out to the base) were driven but not recorded, and no
+     * route could leave the base afterwards ("No complete reachable order").
+     */
+    internal fun pinches(loop: List<Point>): BooleanArray {
+        val n = loop.size
+        val along = DoubleArray(n + 1)
+        for (k in 1..n) along[k] = along[k - 1] + loop[k - 1].distance(loop[k % n])
+        val total = along[n]
+        if (total <= 2 * PINCH_ALONG_M) return BooleanArray(n)
+        return BooleanArray(n) { i ->
+            (0 until n).any { j ->
+                val d = abs(along[j] - along[i])
+                minOf(d, total - d) > PINCH_ALONG_M && loop[i].distance(loop[j]) < PINCH_M
+            }
+        }
+    }
+
+    /** Area of [placed] that the zone the robot recorded ([recorded]) misses, m². */
+    fun missing(placed: List<Point>, recorded: List<Point>): Double {
+        if (placed.size < 3 || recorded.size < 3) return 0.0
+        return runCatching { OverlayNGRobust.overlay(valid(polygon(placed)), valid(polygon(recorded)), org.locationtech.jts.operation.overlayng.OverlayNG.DIFFERENCE).area }
+            .getOrDefault(0.0)
+    }
+
+    /** Placed area missing from the recorded zone beyond which it was saved short ([missing]): this, or [SHORT_SHARE] of it. */
+    const val SHORT_M2 = 1.0
+    const val SHORT_SHARE = 0.05
+
+    fun recordedShort(placed: List<Point>, recorded: List<Point>): Double? {
+        val lost = missing(placed, recorded)
+        val area = runCatching { valid(polygon(placed)).area }.getOrDefault(0.0)
+        return lost.takeIf { it > max(SHORT_M2, SHORT_SHARE * area) }
+    }
+
     /** [loop] (open ring) with intermediate points so that no edge is longer than [JOIN_STEP_M]. */
     private fun densify(loop: List<Point>): List<Point> = (loop + loop.first()).zipWithNext().flatMap { (a, b) ->
         val n = max(1, ceil(a.distance(b) / JOIN_STEP_M).toInt())
@@ -805,7 +852,8 @@ object MapSyncPlanner {
         if (!closed) return if (trace.last().distance(from) < trace.first().distance(from)) trace.reversed() else trace
         val loop = densify(if (trace.first() == trace.last()) trace.dropLast(1) else trace)
         // Outside the existing zones first: the robot refuses a new zone started inside its task area (error -1122).
-        val i = loop.indices.minWithOrNull(compareBy({ inside(loop[it]) }, { !straightStart(loop, it) }, { loop[it].distance(from) })) ?: 0
+        val pinch = pinches(loop)
+        val i = loop.indices.minWithOrNull(compareBy({ inside(loop[it]) }, { pinch[it] }, { !straightStart(loop, it) }, { loop[it].distance(from) })) ?: 0
         val turned = loop.drop(i) + loop.take(i)
         return turned + turned.first()
     }
@@ -834,7 +882,8 @@ object MapSyncPlanner {
             val bearing = Math.toDegrees(atan2(p.y - from.y, p.x - from.x))
             return floor(abs((bearing - headingDeg + 540.0) % 360.0 - 180.0) / OTHER_START_TURN_STEP)
         }
-        val i = free.minWithOrNull(compareBy({ !straightStart(loop, it) }, { turn(loop[it]) }, { loop[it].distance(from) })) ?: return null
+        val pinch = pinches(loop)
+        val i = free.minWithOrNull(compareBy({ pinch[it] }, { !straightStart(loop, it) }, { turn(loop[it]) }, { loop[it].distance(from) })) ?: return null
         val turned = loop.drop(i) + loop.take(i)
         return turned + turned.first()
     }

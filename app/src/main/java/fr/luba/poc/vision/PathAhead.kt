@@ -47,6 +47,8 @@ object PathAhead {
      * Areas the robot may drive in during a mowing (zones and passages of the robot's map), sent by the pilot; empty when
      * unknown. A vehicle placed beyond them ([offMap]) cannot be reached without leaving the map, which the tracking stops.
      */
+    /** Kinds of object the user said to ignore near where they were seen, for the current task ([CameraCheck]). */
+    @Volatile var ignored: List<CameraCheck.Ignored> = emptyList()
     @Volatile var areas: List<List<Point>> = emptyList()
 
     /** Polygons as sent in the VISION frame: [encode]d outlines separated by '|'. */

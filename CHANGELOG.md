@@ -3931,3 +3931,19 @@ Version 1.44.5: a re-synced area keeps its app name.
   mower's centre already fitted with its side clear of the wall, so keeping it another half width plus 5 cm inside
   counted the gap twice, and a zone placed 5 cm from the wall was refused as too narrow. Mower-placed edges are traced
   on their points again. 1.45.9's merge change stays: a merge does not fill the gap across an edge marked as a wall.
+- 1.45.12: a camera stop on an object now asks before doing anything. During a mowing or a map sync, the robot pauses
+  and a notification shows the frame with what was seen boxed in red, with "Ignore" and "Keep stopped" buttons; the
+  app shows the same question.
+  - Ignore: the task resumes where the robot stands, without going round. The gateway no longer stops for that kind
+    of object within 3 m of there for the rest of the task, and an obstacle the camera had just saved from it is
+    removed.
+  - Keep stopped: the mowing ends with its progress kept, or the outline is abandoned.
+  - No answer within 2 minutes: the task carries on as before (bypass or pause for a mowing, failed outline for a
+    sync).
+  A lost image still pauses and resumes on its own, without a question.
+- 1.45.13: a map sync no longer starts recording a zone where its outline comes back close to itself. The robot closes
+  a zone by itself when it passes near the start of the recording again, so such a start saved a merged back area
+  without its arm out to the base; no route could then leave the base ("No complete reachable order"). Starts within
+  1 m of another part of the outline are now used only when no other start remains. A zone the robot saves noticeably
+  smaller than its placed points (over 1 m², or 5 %) is now reported, and the phone shows the zone as the robot holds it
+  instead of the placed points, so the missing part is visible.

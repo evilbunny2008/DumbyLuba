@@ -101,6 +101,8 @@ interface MapSyncPort {
      * forgotten (PlacedOutlines, in the app).
      */
     fun keepOutline(hash: Long, points: List<Point>, replaced: Collection<Long>) {}
+    /** A camera detection the user said to ignore ([fr.luba.poc.vision.CameraCheck]): its saved obstacle removed, the gateway told. */
+    fun cameraIgnored(question: fr.luba.poc.vision.CameraCheck.Question) {}
     /** Immediate stop of any movement. Never throws. */
     fun stopMotion(reason: String)
     fun log(kind: String, text: String, fields: Map<String, Any?> = emptyMap())
@@ -179,6 +181,8 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         port.refusal()?.let { reason -> mutable.value = MapSyncRun(SyncPhase.FAILED, message = reason, finishedAtMs = now()); return false }
         if (keys.isEmpty()) { mutable.value = MapSyncRun(SyncPhase.FAILED, message = tr("Nothing selected", "Rien de sélectionné"), finishedAtMs = now()); return false }
         mutable.value = MapSyncRun(SyncPhase.READING, message = SyncPhase.READING.label, startedAtMs = now())
+        // A new sync: detections ignored during an earlier task stop again ([CameraCheck]).
+        fr.luba.poc.vision.CameraCheck.clearIgnored()
         port.log("map_sync_start", tr("Sync with the Mammotion map started", "Synchronisation avec la carte Mammotion démarrée"), mapOf("keys" to keys.toList()))
         job = scope.launch { run(keys) }
         return true
@@ -504,6 +508,26 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     }
 
     /**
+     * True when the user, asked with the frame ([CameraCheck]) after a camera stop on an object, says to ignore it: the
+     * outline then goes on from where the robot stands. False when they keep it stopped or do not answer within
+     * [CameraCheck.WAIT_MS] (the stop then fails the outline as before) or when no question explains [reason].
+     */
+    private suspend fun cameraAnswer(reason: String?): Boolean {
+        val question = fr.luba.poc.vision.CameraCheck.fresh() ?: return false
+        port.log("map_sync_camera_question", tr("Camera stop: waiting for the user to say whether to ignore it", "Arrêt caméra : attente de l'avis de l'utilisateur"),
+            mapOf("label" to question.label, "score" to question.score, "reason" to reason))
+        mutable.update { it.copy(message = tr("Stopped by the camera (${question.label}): ignore it or keep stopped? (notification)",
+            "Arrêt par la caméra (${question.label}) : l'ignorer ou rester arrêté ? (notification)")) }
+        val answer = fr.luba.poc.vision.CameraCheck.await(question)
+        port.log("map_sync_camera_answer", tr("Camera stop answered: ${answer?.name ?: "no answer"}", "Arrêt caméra : réponse ${answer?.name ?: "aucune"}"),
+            mapOf("label" to question.label, "answer" to answer?.name))
+        mutable.update { it.copy(message = it.phase.label) }
+        if (answer != fr.luba.poc.vision.CameraCheck.Answer.IGNORE) return false
+        port.cameraIgnored(question)
+        return true
+    }
+
+    /**
      * True after a wait when [reason] is the gateway camera's lost image and the element has retries left
      * ([CAMERA_RETRIES]): the drive is then tried again. 2026-12-05 14:41, user: the move to "Zone" failed on "no image
      * for 2.7 s" right after leaving the dock; it should wait and retry 3 times before failing. The robot stood still
@@ -754,7 +778,15 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         port.log("map_sync_recorded", tr("Element recorded by the robot", "Élément enregistré par le robot"), mapOf("key" to item.key, "hash" to created.id, "points" to created.points.size))
         // User: zones are made of placed points, more exact than the path the robot records round them. Those points
         // stay the zone's outline on the phone, the base of every later edit and sync.
-        if (item.kind == SyncKind.ZONE) port.keepOutline(created.id, item.outline, listOfNotNull(previous?.id, older?.id) + item.absorbed)
+        // Zone saved short (the robot closed it early, [MapSyncPlanner.pinches]): the phone shows what the robot really has,
+        // not the placed points, so the missing part can be seen and added back.
+        val short = if (item.kind == SyncKind.ZONE) MapSyncPlanner.recordedShort(item.outline, created.points) else null
+        if (short != null) port.log("map_sync_recorded_short", tr("The robot saved the zone short: %.1f m² of the placed points missing".format(short),
+            "Le robot a enregistré la zone incomplète : %.1f m² des points placés manquent".format(short)), mapOf("key" to item.key, "hash" to created.id, "missingM2" to short))
+        else if (item.kind == SyncKind.ZONE) port.keepOutline(created.id, item.outline, listOfNotNull(previous?.id, older?.id) + item.absorbed)
+        val shortNote = short?.let { tr("the robot closed the zone early: about %.0f m² of it is missing from its map (shown as recorded); add it back and sync again".format(it),
+            "le robot a fermé la zone trop tôt : environ %.0f m² manquent dans sa carte (affichée telle qu'enregistrée) ; ajoutez-les et resynchronisez".format(it)) }
+        if (shortNote != null) port.failed(shortNote)
         var map = read
         var lost = (deletedFirst?.lost ?: emptyList()) + absorbedLost
         var keptLost = (deletedFirst?.kept ?: emptyMap()) + absorbedKept
@@ -784,7 +816,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         val kept = MapSyncPlanner.remaining(port.corrections(), item).filter { it.id != deletedFirst?.keptZone }
         val savedNote = if (item.correctionIds.isEmpty() || port.saveCorrections(kept)) null
             else tr("the corrections it replaces could not be removed from the phone: disable them", "les corrections qu'il remplace n'ont pas pu être retirées du téléphone : désactivez-les")
-        mark(item.key, ItemStatus.DONE, listOfNotNull(tr("Mammotion element ${created.id}", "Élément Mammotion ${created.id}"), savedNote,
+        mark(item.key, ItemStatus.DONE, listOfNotNull(tr("Mammotion element ${created.id}", "Élément Mammotion ${created.id}"), savedNote, shortNote,
             if (lost.isNotEmpty()) tr("${lost.size} element(s) removed with it, recorded again next", "${lost.size} élément(s) supprimé(s) avec lui, réenregistré(s) ensuite") else null).joinToString(" · "))
         mutable.update { it.copy(progress = null) }
         return Synced(map, lost, keptLost)
@@ -817,7 +849,9 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             // Paused by the user, stopped by the camera's lost image or by a brief lift (tried again after a wait): the robot kept
             // recording where it stopped; the rest is driven from there.
             val userPause = pauses != paused
-            if (userPause || cameraRetry(reason) || liftRetry(reason, true)) {
+            // Stopped by the camera for an object: the user is asked, with the frame, whether to ignore it ([CameraCheck]).
+            val checked = !userPause && cameraAnswer(reason)
+            if (userPause || checked || cameraRetry(reason) || liftRetry(reason, true)) {
                 if (userPause) state.first { !it.paused || !it.running }
                 val here = port.robotPosition() ?: return reason
                 val left = MapSyncPlanner.remaining(rest, here, reached * restM) ?: return tr("Robot ${"%.1f".format(MapSyncPlanner.offLine(rest, here))} m off the outline after the pause, not resumed",

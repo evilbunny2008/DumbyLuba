@@ -306,6 +306,8 @@ private fun BoxScope.RobotOverlays(
 ) {
     // Shared video player: Camera page and obstacle photo after a bumper contact.
     CameraHost(robot, state, cloud, cloudState)
+    // Camera stop of a mowing or a sync: ignore it or keep stopped, with the frame ([fr.luba.poc.vision.CameraCheck]).
+    fr.luba.poc.vision.CameraCheckDialog(onAnswer = { answer, id -> robot.answerCameraCheck(answer, id) })
     // End-of-mowing report (or opened from the history), over the current screen.
     // Detail of a history task: replay of the actual route on the map and report, full screen.
     state.taskDetail?.let { id -> state.mowingHistory.firstOrNull { it.id == id } }?.let { record ->

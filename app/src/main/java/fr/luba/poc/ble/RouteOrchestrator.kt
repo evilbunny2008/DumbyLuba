@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION")
 package fr.luba.poc.ble
 
+import fr.luba.poc.vision.CameraCheck
 import fr.luba.poc.autonomy.WheelStall
 import android.annotation.SuppressLint
 import android.bluetooth.*
@@ -355,6 +356,13 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 val note = takeVisionNote() ?: run { delay(500.milliseconds); takeVisionNote() }
                 if (note != null) {
                     mergeTrail()
+                    // Asked with the frame ([CameraCheck]): ignored, resumed at once without going round; kept stopped, the
+                    // mowing ends with its progress kept; no answer, as before.
+                    when (cameraAnswer(note)) {
+                        CameraCheck.Answer.IGNORE -> throw RouteLegLost(result.index, note.reason, camera = true, settleMs = 0L, stale = false)
+                        CameraCheck.Answer.STOP -> error(tr("${note.reason}: kept stopped by the user", "${note.reason} : arrêt maintenu par l'utilisateur"))
+                        null -> Unit
+                    }
                     if (note.obstacle != null && CameraStop.action(note.label, placed = true) == CameraStop.Action.BYPASS)
                         throw ObstacleEncounter(result.index, null, listOf(note.obstacle), note.reason)
                     throw RouteLegLost(result.index, note.reason, camera = true, settleMs = CameraStop.settleMs(note.label), stale = note.stale)
@@ -389,6 +397,20 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         event("route_camera_stop", reason, mapOf("label" to label, "stale" to stale, "obstacle" to obstacle?.id,
             "action" to CameraStop.action(if (stale) null else label, obstacle != null).name))
         return true
+    }
+
+    /** The user's answer to the camera question of [note] ([CameraCheck]), the robot paused meanwhile; null: none asked or no answer. */
+    private suspend fun cameraAnswer(note: VisionNote): CameraCheck.Answer? {
+        if (note.stale || note.label == null) return null
+        val question = CameraCheck.fresh() ?: return null
+        event("route_camera_question", tr("Camera stop: waiting for the user to say whether to ignore it", "Arrêt caméra : attente de l'avis de l'utilisateur"),
+            mapOf("label" to question.label, "score" to question.score))
+        val waiting = tr("${note.reason} · paused: ignore it or keep stopped? (notification)", "${note.reason} · en pause : l'ignorer ou rester arrêté ? (notification)")
+        update { it.copy(robotRoute = it.robotRoute.copy(phase = RoutePhase.FOLLOWING, status = waiting)) }
+        val answer = CameraCheck.await(question)
+        event("route_camera_answer", tr("Camera stop answered: ${answer?.name ?: "no answer"}", "Arrêt caméra : réponse ${answer?.name ?: "aucune"}"),
+            mapOf("label" to question.label, "answer" to answer?.name))
+        return answer
     }
 
     private fun takeVisionNote(): VisionNote? {
@@ -429,6 +451,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         val wasRecharging = rechargeCycle
         rechargeCycle = false
         visionNote = null
+        // A question left open by the stopped mowing is withdrawn.
+        if (CameraCheck.pending.value != null) { CameraCheck.withdraw(); alerts.resolve(AlertKind.CAMERA_CHECK) }
         (gatt as? GatewayLink)?.visionSeekWeeds = false
         taskHistory.historyEnd(reason, completed = false)
         releaseRemoteLeg()
@@ -698,6 +722,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         // Current height: that of the pass in progress ([SimEdge.heightMm], passes of decreasing height), reused by
         // the runs, the blade keep-alives, the back-offs and the blade stop.
         var heightMm = startHeightMm
+        // A new mowing: detections ignored during an earlier task stop again; a resume keeps them.
+        if (saved == null) CameraCheck.clearIgnored()
         try {
             RobotRoute.requireExecutable(engine.preview)
             check(!state.value.silenceTest.running) { tr("Finish the command cutoff test first", "Terminer l'essai de coupure des commandes") }

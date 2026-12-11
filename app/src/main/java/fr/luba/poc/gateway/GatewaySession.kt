@@ -9,6 +9,7 @@ import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.PhoneGravity
 import fr.luba.poc.vision.GatewayVision
 import fr.luba.poc.vision.KnownDiscs
+import fr.luba.poc.vision.CameraCheck
 import fr.luba.poc.vision.PathAhead
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -145,6 +146,8 @@ class GatewaySession(
                         PathAhead.seekWeeds = parts.getOrNull(5) == "W"
                         // Areas of the map the robot may drive in (1.45.2 on).
                         PathAhead.areas = parts.getOrNull(6)?.takeIf { it.isNotBlank() }?.let(PathAhead::decodeAreas).orEmpty()
+                        // Detections the user said to ignore, for the current task (1.45.12 on).
+                        PathAhead.ignored = parts.getOrNull(7)?.takeIf { it.isNotBlank() }?.let(CameraCheck::decode).orEmpty()
                         GatewayVision.pilotArmed(visionArmed)
                     }
                     else -> {
@@ -159,7 +162,7 @@ class GatewaySession(
                 "Pilote déconnecté : ${error.message ?: error.javaClass.simpleName}"))
         } finally {
             finished = true
-            if (visionArmed) { visionArmed = false; GatewayVision.knownDiscs = emptyList(); PathAhead.pilotRoute = emptyList(); PathAhead.outline = emptyList(); PathAhead.areas = emptyList(); PathAhead.throughPlants = false; PathAhead.seekWeeds = false; GatewayVision.pilotArmed(false) }
+            if (visionArmed) { visionArmed = false; GatewayVision.knownDiscs = emptyList(); PathAhead.pilotRoute = emptyList(); PathAhead.outline = emptyList(); PathAhead.areas = emptyList(); PathAhead.ignored = emptyList(); PathAhead.throughPlants = false; PathAhead.seekWeeds = false; GatewayVision.pilotArmed(false) }
             if (attached) {
                 val detached = robot.detachWithResult(pilot, emergency = !intentional)
                 val outcome = detached.outcome
