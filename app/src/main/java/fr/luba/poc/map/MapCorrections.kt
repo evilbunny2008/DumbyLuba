@@ -145,6 +145,25 @@ data class ShapeOffset(
     override fun withEnabled(on: Boolean) = copy(enabled = on)
 }
 
+/**
+ * Zone [absorbed] joined into zone [target] (user, 2026-12-11: merge areas): [target] takes the joined outline and
+ * keeps its identifier and name, [absorbed] disappears from the map. [absorbedPoints] keeps the outline it had when it
+ * was merged: the merge still applies once the sync has deleted [absorbed] from the robot and before the joined
+ * outline is recorded. A gap of up to [MapCorrections.MERGE_GAP_M] between the two is filled where they face each other.
+ */
+data class MergedZones(
+    override val id: Long,
+    override val createdAtMs: Long,
+    override val label: String,
+    val target: Long,
+    val absorbed: Long,
+    val absorbedName: String,
+    val absorbedPoints: List<Point>,
+    override val enabled: Boolean = true,
+) : MapCorrection {
+    override fun withEnabled(on: Boolean) = copy(enabled = on)
+}
+
 /** New no-go zone (drawn, laid shape or round obstacle). Its shape identifier is [shapeId]. */
 data class AddedNoGo(
     override val id: Long,
@@ -312,6 +331,21 @@ object MapCorrections {
                     is ShapeResult.Ok -> status[c.id] = CorrectionStatus.APPLIED
                     is ShapeResult.Refused -> { status[c.id] = CorrectionStatus.REFUSED; reasons[c.id] = r.reason }
                 }
+                is MergedZones -> {
+                    val target = shapes[c.target]
+                    if (target == null || target.kind != ShapeKind.ZONE) { status[c.id] = CorrectionStatus.MISSING; continue }
+                    // The absorbed zone as it stands now (its own corrections applied), or as it was merged once gone.
+                    val other = shapes[c.absorbed]?.takeIf { it.kind == ShapeKind.ZONE }?.points ?: c.absorbedPoints
+                    when (val result = merged(target, other)) {
+                        is ShapeResult.Ok -> {
+                            shapes[c.target] = target.copy(points = result.points)
+                            shapes.remove(c.absorbed)
+                            status[c.id] = CorrectionStatus.APPLIED
+                            edited.getOrPut(c.target) { mutableListOf() }.add(c.id)
+                        }
+                        is ShapeResult.Refused -> { status[c.id] = CorrectionStatus.REFUSED; reasons[c.id] = result.reason }
+                    }
+                }
                 is ShapePatch, is ShapeOffset -> {
                     val targetId = if (c is ShapePatch) c.target else (c as ShapeOffset).target
                     val fingerprint = if (c is ShapePatch) c.baseFingerprint else (c as ShapeOffset).baseFingerprint
@@ -346,6 +380,7 @@ object MapCorrections {
     fun target(c: MapCorrection): Long? = when (c) {
         is ShapePatch -> c.target
         is ShapeOffset -> c.target
+        is MergedZones -> c.target
         is AddedNoGo, is AddedZone, is AddedPassage, is AddedMowPath -> null
     }
 
@@ -354,7 +389,7 @@ object MapCorrections {
         is AddedNoGo -> c.shapeId
         is AddedZone -> c.shapeId
         is AddedPassage -> c.shapeId
-        is ShapePatch, is ShapeOffset, is AddedMowPath -> null
+        is ShapePatch, is ShapeOffset, is AddedMowPath, is MergedZones -> null
     }
 
     /** Shape created or targeted by [c]. */
@@ -432,6 +467,33 @@ object MapCorrections {
         read(add)?.let { g = OverlayNGRobust.overlay(g, it, OverlayNG.UNION) }
         read(cut)?.let { g = OverlayNGRobust.overlay(g, it, OverlayNG.DIFFERENCE) }
         g
+    }, shape.kind, shape.points)
+
+    /** Largest gap between two zones that [merged] fills (recorded outlines of a shared edge rarely touch). */
+    const val MERGE_GAP_M = 0.6
+
+    /** Zones of [map] that [zone] can be merged with: other zones at most [MERGE_GAP_M] from it, nearest first. */
+    fun mergeable(map: RobotMap, zone: MapShape): List<MapShape> {
+        if (zone.kind != ShapeKind.ZONE || zone.points.size < 3) return emptyList()
+        val a = runCatching { polygon(zone.points) }.getOrNull() ?: return emptyList()
+        return map.shapes.filter { it.id != zone.id && it.kind == ShapeKind.ZONE && it.points.size >= 3 }
+            .mapNotNull { s -> runCatching { a.distance(polygon(s.points)) }.getOrNull()?.takeIf { it <= MERGE_GAP_M }?.let { s to it } }
+            .sortedBy { it.second }.map { it.first }
+    }
+
+    /**
+     * [shape] joined with the zone [other]: their union, plus the gap between them where they face each other (the gap
+     * closed, but only where it lies within half of [MERGE_GAP_M] of both, so the rest of either outline is unchanged).
+     * Refused when they stay apart or the result has a hole.
+     */
+    fun merged(shape: MapShape, other: List<Point>): ShapeResult = normalize({
+        val a = polygon(shape.points); val b = polygon(other)
+        val half = MERGE_GAP_M / 2
+        val params = BufferParameters(8, BufferParameters.CAP_ROUND, BufferParameters.JOIN_MITRE, 3.0)
+        val union = OverlayNGRobust.overlay(a, b, OverlayNG.UNION)
+        val closed = BufferOp.bufferOp(BufferOp.bufferOp(union, half, params), -half, params)
+        val near = OverlayNGRobust.overlay(BufferOp.bufferOp(a, half, params), BufferOp.bufferOp(b, half, params), OverlayNG.INTERSECTION)
+        OverlayNGRobust.overlay(union, OverlayNGRobust.overlay(closed, near, OverlayNG.INTERSECTION), OverlayNG.UNION)
     }, shape.kind, shape.points)
 
     /** Boundary [shape] offset by [distanceM] (corners kept, sharp angles bounded). */

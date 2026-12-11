@@ -211,13 +211,15 @@ internal fun CreatePanel(
 internal fun ShapePanel(
     target: MapShape, tool: EditTool, reopened: Boolean, draft: List<Point>?, draftBase: List<Point>?, edgeLine: List<Point>, otherSide: Boolean,
     selectedVertex: Int?, primitive: PrimitiveShape?, removing: Boolean, offset: Float, preview: EditorPreview?, canUndo: Boolean,
+    mergeable: List<MapShape>, mergeWith: Long?, mergeName: String?, onMerge: (Long) -> Unit,
     onTool: (EditTool) -> Unit, onEdgeApply: () -> Unit, onEdgeUndo: () -> Unit, onOtherSide: () -> Unit, onDeleteVertex: (Int) -> Unit,
     onUndo: () -> Unit, onKind: (PrimitiveKind) -> Unit, onRemoving: (Boolean) -> Unit, onOffset: (Float) -> Unit,
     onCancel: () -> Unit, onValidate: (MapCorrection) -> Unit,
 ) {
     val name = MapCorrections.shapeName(target)
     Text(if (target.kind == ShapeKind.NO_GO) "No-go · $name".takeIf { name != "No-go" } ?: "No-go" else name, style = MaterialTheme.typography.titleSmall)
-    if (!reopened) Segmented(EditTool.entries.map { it to it.label }, tool, onTool)
+    // Merging is for zones: a no-go zone keeps the four tools.
+    if (!reopened) Segmented(EditTool.entries.filter { it != EditTool.MERGE || target.kind == ShapeKind.ZONE }.map { it to it.label }, tool, onTool)
     when (tool) {
         EditTool.POINTS -> {
             Hint(tr("Drag a point to move it; \"+\" adds a point; zoom in to see all the points.", "Glissez un point pour le déplacer ; « + » ajoute un point ; zoomez pour voir tous les points."))
@@ -241,6 +243,18 @@ internal fun ShapePanel(
             KindChips(PrimitiveKind.entries, primitive?.kind, onKind)
             Hint(tr("Drag the shape, the white square for the size, the top circle for the rotation.", "Glissez la forme, le carré blanc pour la taille, le rond du haut pour la rotation.") + (primitive?.let { " ${it.sizeText()}" } ?: ""))
             PreviewLine(preview, tr("Place the shape", "Placez la forme"))
+            ValidateRow(preview, onCancel, onValidate)
+        }
+        EditTool.MERGE -> {
+            if (mergeable.isEmpty() && mergeWith == null) Hint(tr("No zone within ${MapCorrections.centimeters(MapCorrections.MERGE_GAP_M)} of this one: only touching or nearly touching zones can be merged.",
+                "Aucune zone à moins de ${MapCorrections.centimeters(MapCorrections.MERGE_GAP_M)} de celle-ci : seules des zones qui se touchent ou presque peuvent être fusionnées."))
+            else {
+                Hint(tr("Choose the zone to join into this one: it keeps this zone's name, the other one disappears. The sync deletes the other zone from the robot, then records the joined outline; Mammotion schedules of both are to be set again.",
+                    "Choisissez la zone à réunir à celle-ci : elle garde le nom de cette zone, l'autre disparaît. La synchro supprime l'autre zone du robot, puis enregistre le contour réuni ; les plannings Mammotion des deux sont à refaire."))
+                KindChips(mergeable.map { it.id }.let { ids -> if (mergeWith != null && mergeWith !in ids) listOf(mergeWith) + ids else ids }, mergeWith, onMerge) { id ->
+                    mergeable.firstOrNull { it.id == id }?.let(MapCorrections::shapeName) ?: mergeName ?: "Zone" }
+            }
+            PreviewLine(preview, tr("Choose a zone", "Choisissez une zone"))
             ValidateRow(preview, onCancel, onValidate)
         }
         EditTool.OFFSET -> {

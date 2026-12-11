@@ -8,7 +8,7 @@ import org.json.JSONObject
 /**
  * Format of the local corrections (`map-corrections.json`): `{schemaVersion: 1, corrections: [...]}` in application
  * order. An unreadable entry is ignored without losing the others. Types: `patch`, `offset`, `nogo`, `zone` and
- * `passage` (DumbyLuba zone and passage, 1.4.0; an older version ignores them).
+ * `passage` (DumbyLuba zone and passage, 1.4.0; an older version ignores them), `merge` (merged zones, 1.46.0).
  */
 object MapCorrectionJson {
     const val SCHEMA_VERSION = 1
@@ -61,6 +61,8 @@ object MapCorrectionJson {
             }
             is AddedPassage -> o.put("type", "passage").put("points", points(c.points))
             is AddedMowPath -> o.put("type", "mowpath").put("name", c.name).put("points", points(c.points))
+            is MergedZones -> o.put("type", "merge").put("target", c.target.toString()).put("absorbed", c.absorbed.toString())
+                .put("absorbedName", c.absorbedName).put("points", points(c.absorbedPoints))
         }
         return o
     }
@@ -89,6 +91,8 @@ object MapCorrectionJson {
             "passage" -> AddedPassage(id, created, label, points(o.getJSONArray("points")), enabled).also { require(it.points.size >= 2) }
             "mowpath" -> AddedMowPath(id, created, label, o.optString("name", label), points(o.getJSONArray("points")), enabled)
                 .also { require(it.points.size >= 2) }
+            "merge" -> MergedZones(id, created, label, o.getString("target").toLong(), o.getString("absorbed").toLong(),
+                o.optString("absorbedName", ""), points(o.getJSONArray("points")), enabled).also { require(it.absorbedPoints.size >= 3 && it.target != it.absorbed) }
             else -> error(tr("Unknown type", "Type inconnu"))
         }
     }

@@ -70,7 +70,9 @@ import fr.luba.poc.ui.MowPathActions
 
 /** Edit tool of the selected shape. */
 internal enum class EditTool(private val en: String, private val fr: String) {
-    POINTS("Points", "Points"), EDGE("Edge", "Bord"), SHAPE("Shape", "Forme"), OFFSET("Offset", "Décalage");
+    POINTS("Points", "Points"), EDGE("Edge", "Bord"), SHAPE("Shape", "Forme"), OFFSET("Offset", "Décalage"),
+    /** Zones only: join a neighbouring zone into this one ([MergedZones]). */
+    MERGE("Merge", "Fusion");
     val label: String get() = tr(en, fr)
 }
 
@@ -166,6 +168,7 @@ fun MapCorrectionEditor(
     var primitive by remember { mutableStateOf<PrimitiveShape?>(null) }
     var removing by remember { mutableStateOf(false) }
     var offset by remember { mutableFloatStateOf(0f) }
+    var mergeWith by remember { mutableStateOf<Long?>(null) }
     var obstacleKind by remember { mutableStateOf(ObstacleKind.TREE) }
     var listOpen by remember { mutableStateOf(false) }
     var showOriginal by remember { mutableStateOf(false) }
@@ -195,6 +198,7 @@ fun MapCorrectionEditor(
         selectedId = null; tool = EditTool.POINTS; creating = null; editingId = null
         draft = null; draftBase = null; history = emptyList(); usedPoints = false; usedEdge = false
         edgeLine = emptyList(); otherSide = false; selectedVertex = null; primitive = null; removing = false; offset = 0f
+        mergeWith = null
     }
 
     fun commit(list: List<MapCorrection>, message: String, undoable: Boolean = false) {
@@ -220,6 +224,7 @@ fun MapCorrectionEditor(
         }
         if (t != EditTool.SHAPE) primitive = null
         if (t != EditTool.OFFSET) offset = 0f
+        if (t != EditTool.MERGE) mergeWith = null
         if (t !in pointTools) { draft = null; draftBase = null; history = emptyList() }
         tool = t; selectedVertex = null; edgeLine = emptyList()
         if ((t == EditTool.POINTS || t == EditTool.EDGE) && draft == null) { draft = shape.points; draftBase = shape.points }
@@ -233,6 +238,7 @@ fun MapCorrectionEditor(
         when (c) {
             is ShapeOffset -> { selectedId = c.target; tool = EditTool.OFFSET; offset = c.distanceM.toFloat() }
             is ShapePatch -> { selectedId = c.target; tool = EditTool.SHAPE; primitive = c.primitive; removing = c.removing }
+            is MergedZones -> { selectedId = c.target; tool = EditTool.MERGE; mergeWith = c.absorbed }
             is AddedNoGo -> when (c.origin) {
                 NoGoOrigin.TRACE -> { creating = Creating.TRACE; draft = c.points }
                 NoGoOrigin.SHAPE -> { creating = Creating.SHAPE; primitive = c.primitive }
@@ -247,9 +253,12 @@ fun MapCorrectionEditor(
     }
 
     // Candidate correction and resulting map, recomputed after a short pause (smooth dragging).
-    val previewKey = listOf<Any?>(corrections, raw, selectedId, tool, creating, editingId, draft, draftBase, primitive, removing, offset, obstacleKind)
+    // Zone chosen to merge into the selected one: as it stands now, or as it was merged when the merge is reopened.
+    val mergePartner: MapShape? = mergeWith?.let { id -> corrected.map.shapes.firstOrNull { it.id == id }
+        ?: (editing as? MergedZones)?.takeIf { it.absorbed == id }?.let { MapShape(id, 0, it.absorbedPoints, it.absorbedName) } }
+    val previewKey = listOf<Any?>(corrections, raw, selectedId, tool, creating, editingId, draft, draftBase, primitive, removing, offset, obstacleKind, mergeWith)
     val preview by produceState<EditorPreview?>(null, corrections, raw, selectedId, tool, creating, editingId, draft, draftBase,
-        primitive, removing, offset, obstacleKind, dragging) {
+        primitive, removing, offset, obstacleKind, dragging, mergeWith) {
         if (dragging) return@produceState
         val key = previewKey
         delay(40.milliseconds)
@@ -259,7 +268,7 @@ fun MapCorrectionEditor(
                 val drafted = creating == Creating.TRACE || (creating == null && target != null && (tool == EditTool.POINTS || tool == EditTool.EDGE))
                 val refusal = draft?.takeIf { drafted && it.size >= 3 }?.let { (MapCorrections.check(it, draftKind) as? ShapeResult.Refused)?.reason }
                 val candidate = if (refusal != null) null else candidate(corrections, raw, target, editing, editingId, tool, creating, draft, draftBase,
-                    usedPoints, usedEdge, primitive, removing, offset.toDouble(), obstacleKind)
+                    usedPoints, usedEdge, primitive, removing, offset.toDouble(), obstacleKind, mergePartner)
                 val list = when {
                     candidate == null -> corrections
                     editingId != null -> corrections.map { if (it.id == candidate.id) candidate else it }
@@ -559,6 +568,8 @@ fun MapCorrectionEditor(
                             tr("Correction saved: ${c.label}", "Correction enregistrée : ${c.label}") + stationWarning(raw, c)) })
                     target != null -> ShapePanel(target, tool, editing != null, draft, draftBase, edgeLine, otherSide, selectedVertex, primitive,
                         removing, offset, freshPreview, history.isNotEmpty(),
+                        mergeable = if (target.kind == ShapeKind.ZONE) MapCorrections.mergeable(corrected.map, target) else emptyList(),
+                        mergeWith = mergeWith, mergeName = mergePartner?.let(MapCorrections::shapeName), onMerge = { mergeWith = it },
                         onTool = { startTool(it) },
                         onEdgeApply = {
                             val replaced = draft?.let { EdgeRedraw.replace(it, edgeLine, otherSide) }
@@ -634,7 +645,7 @@ private fun stationWarning(raw: RobotMap, c: MapCorrection): String {
 private fun candidate(
     corrections: List<MapCorrection>, raw: RobotMap, target: MapShape?, editing: MapCorrection?, editingId: Long?,
     tool: EditTool, creating: Creating?, draft: List<Point>?, draftBase: List<Point>?, usedPoints: Boolean, usedEdge: Boolean,
-    primitive: PrimitiveShape?, removing: Boolean, offset: Double, obstacleKind: ObstacleKind,
+    primitive: PrimitiveShape?, removing: Boolean, offset: Double, obstacleKind: ObstacleKind, mergePartner: MapShape? = null,
 ): MapCorrection? {
     val id = editingId ?: MapCorrections.nextId(corrections)
     val created = editing?.createdAtMs ?: Clock.now()
@@ -655,6 +666,10 @@ private fun candidate(
             ShapePatch(id, created, if (removing) tr("$name · ${p.kind.label.lowercase()} removed ${p.sizeText()}", "$name · ${p.kind.label.lowercase()} retiré ${p.sizeText()}")
                 else tr("$name · ${p.kind.label.lowercase()} added ${p.sizeText()}", "$name · ${p.kind.label.lowercase()} ajouté ${p.sizeText()}"), shape.id, fingerprint,
                 if (removing) "" else wkt, if (removing) wkt else "", CorrectionTool.SHAPE, p, removing, enabled)
+        }
+        EditTool.MERGE -> mergePartner?.let { other ->
+            val otherName = MapCorrections.shapeName(other)
+            MergedZones(id, created, tr("$name + $otherName merged", "$name + $otherName fusionnées"), shape.id, other.id, otherName, other.points, enabled)
         }
         EditTool.OFFSET -> offset.takeIf { abs(it) >= 0.01 }?.let {
             ShapeOffset(id, created, tr("$name · offset ${MapCorrections.centimeters(it)}", "$name · décalage ${MapCorrections.centimeters(it)}"), shape.id, fingerprint, it, enabled)
