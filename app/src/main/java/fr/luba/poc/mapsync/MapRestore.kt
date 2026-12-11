@@ -48,7 +48,13 @@ object MapRestore {
      * [saved]: the copy; [current]: the robot map with the phone's corrections applied; [robot]: the robot map alone;
      * [corrections]: the phone's corrections, for the new identifiers.
      */
-    fun plan(saved: RobotMap, current: RobotMap, robot: RobotMap, corrections: List<MapCorrection>, now: Long): Plan {
+    /**
+     * [placed]: waypoint outlines kept on the phone ([fr.luba.poc.map.PlacedOutlines]) by robot zone id. A zone of the copy
+     * that has them is restored on the waypoints, driven on its points, not on the robot's recorded outline (2026-12-11,
+     * user: old maps were recovered instead of the waypoint maps).
+     */
+    fun plan(saved: RobotMap, current: RobotMap, robot: RobotMap, corrections: List<MapCorrection>, now: Long,
+             placed: Map<Long, List<Point>> = emptyMap()): Plan {
         // Only elements the robot can record: the robot map lists single-point "passages" (2026-12-08: 13 of them
         // restored, unreadable once saved, dropped from the phone at the next start).
         val wanted = saved.shapes.filter { recordable(it) }
@@ -62,7 +68,8 @@ object MapRestore {
             val name = s.name.ifBlank { kind.label }
             val label = tr("Restored: $name", "Restauré : $name")
             added += when (kind) {
-                SyncKind.ZONE -> AddedZone(nextId, now, label, name, open(s.points), driven = true, restored = true)
+                SyncKind.ZONE -> placed[s.id]?.takeIf { it.size >= 3 }?.let { AddedZone(nextId, now, label, name, open(it), driven = false) }
+                    ?: AddedZone(nextId, now, label, name, open(s.points), driven = true, restored = true)
                 SyncKind.NO_GO -> AddedNoGo(nextId, now, label, open(s.points), NoGoOrigin.SHAPE)
                 SyncKind.PASSAGE -> AddedPassage(nextId, now, label, s.points)
             }

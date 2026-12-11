@@ -35,6 +35,19 @@ class MapRestoreTest {
         assertEquals(listOf(103L), plan.changed.map { it.id })
     }
 
+    /** 2026-12-11, user: old maps were recovered instead of the waypoint maps. */
+    @Test fun aZoneWithWaypointsIsRestoredOnTheWaypoints() {
+        val wobbly = rect(2, 0, 20.0, 0.0, 6.0, 6.0, "Area B")
+        val other = rect(3, 0, 40.0, 0.0, 4.0, 4.0, "Area C")
+        val waypoints = listOf(Point(20.3, 0.3), Point(25.7, 0.3), Point(25.7, 5.7), Point(20.3, 5.7))
+        val robot = RobotMap(emptyList(), true, "robot")
+        val zones = MapRestore.plan(RobotMap(listOf(wobbly, other), true, "copy"), robot, robot, emptyList(), 0L, mapOf(2L to waypoints))
+            .added.filterIsInstance<AddedZone>().associateBy { it.name }
+        assertEquals(waypoints, zones.getValue("Area B").points)
+        assertTrue(!zones.getValue("Area B").driven)
+        assertTrue(zones.getValue("Area C").driven)
+    }
+
     /** 2026-12-08: the robot map lists single-point "passages"; restored, they could not be read back and were dropped. */
     @Test fun elementsTheRobotCannotRecordAreNotRestored() {
         val dot = MapShape(6, 2, listOf(Point(1.0, 1.0)), "")

@@ -3973,3 +3973,13 @@ Version 1.44.5: a re-synced area keeps its app name.
   The app also keeps a read-only copy of its map state (waypoint outlines, corrections, area names, obstacles,
   difficulties, border types, zone orientations, mowing history) in `files/state` of its external folder, refreshed
   every 30 s, so it can be read with adb. Nothing is read back from it and no credentials are copied.
+- 1.45.19: "Restore from a saved copy" restores a zone on the user's waypoint outline when the phone still keeps one
+  for that zone, driven on its points, instead of the robot's recorded outline from the copy. Zones without waypoints
+  are restored on the copy's outline as before.
+- 1.45.20: a robot error that only reports poor or lost positioning (-1300 and the like) no longer stops joystick
+  driving: it is shown in the status line and logged, and the joystick stays active, since driving by hand is how the
+  robot is taken back under open sky. Routes, navigation tests and syncs still stop on it. Telemetry now logs the
+  charging state, so a charging (docked) robot can be recognised from the logs.
+- 1.45.21: an error read from the robot's error history more than a minute after it happened no longer stops joystick
+  driving or raises an alert; it is logged as stale. A poor-positioning error from 18 minutes earlier had stopped the
+  joystick.

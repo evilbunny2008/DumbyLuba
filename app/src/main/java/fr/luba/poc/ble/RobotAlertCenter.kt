@@ -198,6 +198,9 @@ internal class RobotAlertCenter(private val host: RobotBle) {
      * Start (Unix ms) of the route or map navigation in progress when it is the only movement; 0 otherwise (manual
      * control, mowing or a test: every error stops them).
      */
+    /** Age past which a robot-history error no longer stops joystick driving. */
+    private val MANUAL_STALE_MS = 60_000L
+
     private fun motionStartedAt(): Long {
         val s = state.value
         if (s.manualActive || s.mowing.running || s.teach.running || s.silenceTest.running || s.bladeTestActive || s.heightSequence.running) return 0L
@@ -253,6 +256,22 @@ internal class RobotAlertCenter(private val host: RobotBle) {
                     host.handler.postDelayed({
                         if (host.routes.wheelStallPending()) host.requestStop(false, tr("Robot error ${info.summary}", "Erreur robot ${info.summary}"))
                     }, WheelStall.TAKEOVER_MS)
+                    return false
+                }
+                // Joystick: an error read from the robot's history more than a minute after it happened is not about this
+                // drive (2026-12-11 21:32: a -1300 of 21:14 stopped the joystick near the carport).
+                if (state.value.manualActive && !state.value.robotRoute.running && !state.value.navTest.running &&
+                    RobotErrorAge.predatesMotion(error, Clock.now() - MANUAL_STALE_MS)) {
+                    event("robot_error_stale", tr("Robot error ${info.summary} dated before this joystick drive: not stopped", "Erreur robot ${info.summary} antérieure à cette conduite au joystick : pas d'arrêt"),
+                        mapOf("code" to error.code, "robotErrorTime" to error.timestamp, "manual" to true))
+                    return false
+                }
+                // Joystick only: a positioning error does not apply (the joystick needs no position); shown, not stopped.
+                if (state.value.manualActive && !state.value.robotRoute.running && !state.value.navTest.running &&
+                    fr.luba.poc.protocol.RobotErrorCatalog.positioningLoss(error.code)) {
+                    event("robot_error_manual_kept", tr("Robot error ${info.summary} during joystick driving: not stopped", "Erreur robot ${info.summary} pendant la conduite au joystick : pas d'arrêt"),
+                        mapOf("code" to error.code))
+                    host.status(tr("Robot: ${info.summary} (joystick still active)", "Robot : ${info.summary} (joystick toujours actif)"))
                     return false
                 }
                 val active = motionActive()

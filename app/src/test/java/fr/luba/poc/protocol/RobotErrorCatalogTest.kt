@@ -110,4 +110,12 @@ class RobotErrorCatalogTest {
         // No French solution upstream for 2801: the French category action is shown.
         assertEquals(RobotErrorCategory.LIFT.action, RobotErrorCatalog.describe(2801).advice)
     }
+
+    /** 2026-12-11, user: -1300 stopped the joystick near the carport; positioning errors do not apply to manual driving. */
+    @Test fun positioningLossCodesAreToldApart() {
+        org.junit.Assert.assertTrue(RobotErrorCatalog.positioningLoss(-1300))
+        org.junit.Assert.assertTrue(RobotErrorCatalog.positioningLoss(1314))
+        org.junit.Assert.assertFalse(RobotErrorCatalog.positioningLoss(1032))
+        org.junit.Assert.assertFalse(RobotErrorCatalog.positioningLoss(-1100))
+    }
 }

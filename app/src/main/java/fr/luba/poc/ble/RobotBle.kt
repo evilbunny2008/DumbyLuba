@@ -1527,7 +1527,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     }
     private fun logTelemetry(message: LubaMsg, t: Telemetry) {
         event("telemetry", tr("State / position received", "État / position reçus"), mapOf("batteryPercent" to t.battery,
-            "robotState" to t.robotState, "sensorStatus" to t.sensorStatus, "selfCheck" to t.selfCheck,
+            "robotState" to t.robotState, "chargeState" to t.chargeState, "sensorStatus" to t.sensorStatus, "selfCheck" to t.selfCheck,
             "xMeters" to t.x, "yMeters" to t.y, "headingDegrees" to t.heading, "rawCompassHeadingDegrees" to t.rawHeading, "positionType" to t.positionType,
             "rtkStatus" to t.rtkStatus, "positioningLevel" to t.positioningLevel, "firmware" to t.firmware,
             "heightMoving" to t.heightMoving, "heightTargetMm" to t.heightTargetMm, "bladeHeightMm" to t.bladeHeightMm, "cutterRpm" to t.cutterRpm, "hasDeviceState" to message.sys.toappReportData.hasDev(), "hasPosition" to (message.sys.toappReportData.locationsCount > 0),
@@ -2163,7 +2163,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         val fresh = MapSyncLink().readMap() ?: return null to tr("the robot map could not be read", "la carte du robot n'a pas pu être lue")
         val corrections = state.value.mapCorrections
         val current = MapCorrections.apply(fresh, corrections).map
-        val plan = withContext(Dispatchers.Default) { MapRestore.plan(copy, current, fresh, corrections, Clock.now()) }
+        val plan = withContext(Dispatchers.Default) { MapRestore.plan(copy, current, fresh, corrections, Clock.now(), PlacedOutlines.current) }
         event("map_restore_plan", tr("Restore from a saved map copy: ${plan.added.size} to record, ${plan.present} present, ${plan.changed.size} older version(s), ${plan.extra.size} not in the copy",
             "Restauration depuis une copie de carte : ${plan.added.size} à enregistrer, ${plan.present} présents, ${plan.changed.size} ancienne(s) version(s), ${plan.extra.size} absents de la copie"),
             mapOf("added" to plan.added.size, "present" to plan.present, "changed" to plan.changed.size, "extra" to plan.extra.size))
@@ -2204,7 +2204,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     fun applyMapRestore(plan: MapRestore.Plan): Boolean {
         if (plan.added.isEmpty()) return true
         val ok = saveMapCorrections(state.value.mapCorrections + plan.added)
-        if (ok) plan.added.filterIsInstance<AddedZone>().forEach { setMapSyncExact(it.shapeId, false) }
+        // Waypoint zones driven on their points, robot outlines on the chassis side.
+        if (ok) plan.added.filterIsInstance<AddedZone>().forEach { setMapSyncExact(it.shapeId, !it.driven) }
         event("map_restore_applied", tr("Restore: ${plan.added.size} element(s) added to the sync", "Restauration : ${plan.added.size} élément(s) ajouté(s) à la synchronisation"),
             mapOf("added" to plan.added.size, "saved" to ok))
         return ok

@@ -149,6 +149,15 @@ object RobotErrorCatalog {
         add(11103); add(11137); addAll(1000003..1000009); add(1000012); add(1000013); addAll(1000016..1000018)
     }
     private val CONNECTIVITY_CODES = setOf(2806, 2807, 5001, 9008, 9021)
+    /**
+     * Errors that only say the robot's positioning (RTK) is poor or lost. They block the robot's own tasks, not the
+     * joystick: manual driving is how the robot is taken back under open sky (2026-12-11, user: -1300 stopped the
+     * joystick near the carport, which does not apply to manual driving).
+     */
+    private val POSITIONING_LOSS_CODES = setOf(1010, 1017, 1300, 1303, 1304, 1314)
+
+    fun positioningLoss(code: Int): Boolean = kotlin.math.abs(code) in POSITIONING_LOSS_CODES || kotlin.math.abs(code) in POSITIONING_CODES
+
     private val POSITIONING_CODES = setOf(1010, 1194, 1308, 1312, 1423, 1555, 11109, 1000019, 1000020)
     private val WATER_CODES = setOf(5002, 5004, 11116, 2001101, 2001102)
     private val BATTERY_CODES = setOf(218, 1005, 1027, 2728, 2729, 2735, 2831, 2832, 8003, 8101, 8102, 1000011)
