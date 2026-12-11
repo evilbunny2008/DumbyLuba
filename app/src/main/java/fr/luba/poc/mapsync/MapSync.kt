@@ -149,8 +149,13 @@ object MapSyncPlanner {
     const val TRACE_ANGULAR = 100
     /** Change of a Mammotion outline below this area: computation noise, nothing to send. */
     const val MIN_CHANGE_M2 = 0.05
-    /** Longest drive of one outline (the supervised drive is bounded to 600 s). */
-    const val MAX_DRIVE_S = 540.0
+    /**
+     * Longest outline one recording can drive: its time limit grows with its length (1.43.5,
+     * [fr.luba.poc.diagnostics.NavConfig.recordingDurationMs]) up to [fr.luba.poc.diagnostics.NavConfig.MAX_RECORDING_DURATION_MS]
+     * at [fr.luba.poc.diagnostics.NavConfig.RECORDING_MIN_SPEED_MPS]. 2026-12-11: the sync page still warned past the old
+     * fixed 540 s at route speed, so merged Area zones (user) were flagged although they fit.
+     */
+    val MAX_TRACE_M = fr.luba.poc.diagnostics.NavConfig.MAX_RECORDING_DURATION_MS / 1000.0 * fr.luba.poc.diagnostics.NavConfig.RECORDING_MIN_SPEED_MPS
     /** Share of the wanted outline that the recorded element must overlap to be recognised. */
     const val MIN_MATCH = 0.5
     /** Passage: mean distance of the recorded axis to the wanted one. */
@@ -191,7 +196,7 @@ object MapSyncPlanner {
                     station: Point? = null, check: (List<Point>) -> String? = { null }, stationClearanceM: Double = STATION_CLEARANCE_M,
                     obstacles: List<LocalObstacle> = emptyList(), exact: Set<Long> = emptySet(),
                     plants: Set<Long> = emptySet(), plantCheck: (List<Point>) -> String? = check,
-                    exactCheck: (List<Point>) -> String? = check): List<SyncItem> {
+                    exactCheck: (List<Point>) -> String? = check, walls: List<List<Point>> = emptyList()): List<SyncItem> {
         // Zones recorded through plants ([MapSyncPlants]): the camera's plant and furniture finds are not obstacles there.
         val plantFree = obstacles.filterNot(MapSyncPlants::cameraFixture)
         if (!raw.complete || raw.source.contains("DÉMONSTRATION", true)) return emptyList()
@@ -216,11 +221,11 @@ object MapSyncPlanner {
             val zoneCheck = if ((id in exact || restoredZone) && kind == SyncKind.ZONE) exactCheck else if (through) plantCheck else check
             val zoneObstacles = if (restoredZone) emptyList() else if (through) plantFree else obstacles
             if (MapCorrections.isAdded(id)) item("create:$id", SyncAction.CREATE, kind, shape, null, ids, robot, station, zoneCheck, stationClearanceM,
-                driven = drivenZone, obstacles = zoneObstacles, exact = id in exact).let { if (restoredZone && !it.exact) it.copy(drivenEdge = true) else it }
+                driven = drivenZone, obstacles = zoneObstacles, exact = id in exact, walls = walls).let { if (restoredZone && !it.exact) it.copy(drivenEdge = true) else it }
             else {
                 val before = original[id] ?: return@mapNotNull null
                 if (kind == SyncKind.PASSAGE || changedArea(before.points, shape.points) < MIN_CHANGE_M2) null
-                else item("replace:$id", SyncAction.REPLACE, kind, shape, before, ids, robot, station, zoneCheck, stationClearanceM, obstacles = zoneObstacles, exact = id in exact)
+                else item("replace:$id", SyncAction.REPLACE, kind, shape, before, ids, robot, station, zoneCheck, stationClearanceM, obstacles = zoneObstacles, exact = id in exact, walls = walls)
             }
         }
         // Merged zones ([MergedZones]): the zones joined into an item are deleted from the robot first (it keeps only the
@@ -311,7 +316,7 @@ object MapSyncPlanner {
 
     private fun item(key: String, action: SyncAction, kind: SyncKind, shape: MapShape, previous: MapShape?, ids: List<Long>,
                      robot: RobotEnvelope, station: Point?, check: (List<Point>) -> String?, clearanceM: Double, driven: Boolean = false,
-                     obstacles: List<LocalObstacle> = emptyList(), exact: Boolean = false): SyncItem {
+                     obstacles: List<LocalObstacle> = emptyList(), exact: Boolean = false, walls: List<List<Point>> = emptyList()): SyncItem {
         val exactZone = exact && kind == SyncKind.ZONE
         val name = MapCorrections.shapeName(shape)
         val title = when (kind) {
@@ -334,11 +339,14 @@ object MapSyncPlanner {
                 "Réenregistrée en entier : le robot lui donne un nouvel identifiant, les plannings Mammotion de cette zone sont à refaire"))
             if (exactZone) add(tr("Edge placed with the mower: driven exactly along its points, no inset, width not checked",
                 "Bord placé avec le robot : parcouru exactement sur ses points, sans retrait, largeur non vérifiée"))
+            val wallM = if (exactZone) wallMeters(shape.points, walls, robot) else 0.0
+            if (wallM > 0) add(tr("Along ${MapCorrections.meters(wallM)} m marked as a wall, the mower's side is kept ${Math.round(WALL_GAP_M * 100)} cm clear of the edge (the zone ends ${Math.round(wallClearanceM(robot) * 100)} cm inside it there)",
+                "Sur ${MapCorrections.meters(wallM)} m marqués comme mur, le côté du robot reste à ${Math.round(WALL_GAP_M * 100)} cm du bord (la zone finit ${Math.round(wallClearanceM(robot) * 100)} cm en retrait à cet endroit)"))
             else if (kind == SyncKind.ZONE && driven) add(tr("Driven again where it was recorded by driving",
                 "Parcourue à nouveau là où elle a été enregistrée en pilotant"))
         }
         val margin = traceMargin(kind, robot)
-        var trace = try { if (exactZone) exactTrace(shape.points, station, clearanceM) else trace(kind, shape.points, robot, station, clearanceM, driven, obstacles, margin) }
+        var trace = try { if (exactZone) exactTrace(shape.points, station, clearanceM, walls, robot) else trace(kind, shape.points, robot, station, clearanceM, driven, obstacles, margin) }
             catch (e: IllegalArgumentException) {
                 return SyncItem(key, action, kind, title, detail, shape.points, previous, ids, emptyList(), e.message, warnings, shapeId = shape.id, exact = exactZone)
             }
@@ -370,7 +378,8 @@ object MapSyncPlanner {
      * [trace] would put the centre another half width plus a margin inside, and a channel the mower fits through came
      * out 0.36-0.40 m wide, "narrower than the robot".
      */
-    fun exactTrace(points: List<Point>, station: Point? = null, stationClearanceM: Double = STATION_CLEARANCE_M): List<Point> {
+    fun exactTrace(points: List<Point>, station: Point? = null, stationClearanceM: Double = STATION_CLEARANCE_M,
+                   walls: List<List<Point>> = emptyList(), robot: RobotEnvelope = RobotEnvelope.active): List<Point> {
         fun closed(ring: List<Point>): List<Point> {
             val open = ring.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 0.01) acc.add(p); acc }
                 .let { if (it.size > 1 && it.first().distance(it.last()) <= 0.01) it.dropLast(1) else it }
@@ -384,20 +393,37 @@ object MapSyncPlanner {
         // buffer away from all obstacles, the mower should trace it exactly and only learn they are there): the 0.92 m disc
         // of a camera detection by the retaining blocks cut its channel, and area B was about to be recorded as its
         // north arm alone. The camera does not stop for saved furniture ([fr.luba.poc.vision.KnownDiscs]); the bumper stays.
-        val near = station?.takeIf { distanceTo(ring, it) < stationClearanceM } ?: return ring
-        val disc = factory.createPoint(Coordinate(near.x, near.y)).buffer(stationClearanceM + STATION_BEND_MARGIN_M, 16)
-        val rest = OverlayNGRobust.overlay(valid(polygon(ring)), disc, OverlayNG.DIFFERENCE)
+        val near = station?.takeIf { distanceTo(ring, it) < stationClearanceM }
+        // Edges marked as a wall or a danger ([fr.luba.poc.map.BorderTypes]): the points are the mower's centre, so its side
+        // reaches half a width past them; along such an edge the centre is kept [wallClearanceM] inside (2026-12-11, user:
+        // the sync drove into the retaining blocks along an edge marked as a wall).
+        val blocking = walls.filter { it.size >= 2 && distanceTo(ring, it) < wallClearanceM(robot) }
+        if (near == null && blocking.isEmpty()) return ring
+        val keepOut = listOfNotNull(near?.let { factory.createPoint(Coordinate(it.x, it.y)).buffer(stationClearanceM + STATION_BEND_MARGIN_M, 16) }) +
+            blocking.map { line(it).buffer(wallClearanceM(robot), 8) }
+        val rest = OverlayNGRobust.overlay(valid(polygon(ring)), OverlayNGRobust.union(keepOut), OverlayNG.DIFFERENCE)
         val pieces = (0 until rest.numGeometries).map { rest.getGeometryN(it) }.filterIsInstance<Polygon>().filter { it.area > MIN_PIECE_M2 }
         require(pieces.isNotEmpty()) {
-            tr("The outline lies around the charging station: record it with the Mammotion app", "Le contour entoure la station de charge : enregistrez-le avec l'app Mammotion")
+            if (near != null) tr("The outline lies around the charging station: record it with the Mammotion app", "Le contour entoure la station de charge : enregistrez-le avec l'app Mammotion")
+            else tr("The clearance kept from the edges marked as a wall covers the whole zone", "Le dégagement gardé le long des bords marqués comme mur couvre toute la zone")
         }
         // Never part of the zone only, without a word.
         require(pieces.size == 1) {
-            tr("The charging station's clearance cuts the outline in ${pieces.size}: move its edge away from the station, or record it with the Mammotion app",
+            if (blocking.isEmpty()) tr("The charging station's clearance cuts the outline in ${pieces.size}: move its edge away from the station, or record it with the Mammotion app",
                 "Le dégagement de la station de charge coupe le contour en ${pieces.size} : éloignez son bord de la station, ou enregistrez-le avec l'app Mammotion")
+            else tr("Keeping the mower's side ${Math.round(wallClearanceM(robot) * 100)} cm clear of the edges marked as a wall (or of the charging station) cuts the outline in ${pieces.size}: move the edge away from the wall where it gets narrow",
+                "Garder le côté du robot à ${Math.round(wallClearanceM(robot) * 100)} cm des bords marqués comme mur (ou de la station de charge) coupe le contour en ${pieces.size} : éloignez le bord du mur là où il se resserre")
         }
         return closed(pieces.single().exteriorRing.coordinates.map { Point(it.x, it.y) })
     }
+
+    /** Gap kept beside a wall-marked edge of a mower-placed zone: from the mower's centre, half its width plus 5 cm. */
+    fun wallClearanceM(robot: RobotEnvelope = RobotEnvelope.active) = robot.halfWidthM + WALL_GAP_M
+    const val WALL_GAP_M = 0.05
+
+    /** Length of [walls] that come close enough to the mower-placed [points] to move its trace ([exactTrace]). */
+    fun wallMeters(points: List<Point>, walls: List<List<Point>>, robot: RobotEnvelope = RobotEnvelope.active): Double =
+        walls.filter { it.size >= 2 && distanceTo(points + points.first(), it) < wallClearanceM(robot) }.sumOf { length(it) }
 
     /**
      * Closed [ring] with the convex corners within [BEND_REACH_M] of [near] (a spot the drive check refused) turning more
@@ -963,6 +989,7 @@ object MapSyncPlanner {
     private fun changedArea(before: List<Point>, after: List<Point>): Double =
         if (before.size < 3 || after.size < 3) Double.MAX_VALUE else balance(before, after).let { it.first + it.second }
 
+    private fun distanceTo(path: List<Point>, other: List<Point>): Double = line(path).distance(line(other))
     private fun distanceTo(path: List<Point>, p: Point): Double = line(path).distance(factory.createPoint(Coordinate(p.x, p.y)))
 
     fun length(points: List<Point>) = points.zipWithNext().sumOf { (a, b) -> a.distance(b) }

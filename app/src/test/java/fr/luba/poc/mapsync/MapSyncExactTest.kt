@@ -95,6 +95,31 @@ class MapSyncExactTest {
      * 2026-12-11: a zone extended on the phone with mower-placed points was refused "Route outside the safe surface". The
      * check planned on ground without the extension; the corrected outline itself now counts as ground.
      */
+    /** 2026-12-11, user: the sync drove into retaining blocks along an edge marked as a wall. */
+    @Test fun aWallMarkedEdgeKeepsTheMowersSideClear() {
+        val lawn = listOf(Point(0.0, 0.0), Point(10.0, 0.0), Point(10.0, 6.0), Point(0.0, 6.0))
+        val wall = listOf(Point(10.0, 0.0), Point(10.0, 6.0))
+        val robot = fr.luba.poc.obstacles.RobotEnvelope.active
+        val trace = MapSyncPlanner.exactTrace(lawn, walls = listOf(wall), robot = robot)
+        val clear = MapSyncPlanner.wallClearanceM(robot)
+        assertTrue(trace.all { it.x <= 10.0 - clear + 1e-6 })
+        // The other edges stay on their points.
+        assertTrue(trace.any { it.x == 0.0 && it.y == 0.0 } && trace.any { it.x == 0.0 && it.y == 6.0 })
+        assertEquals(6.0, MapSyncPlanner.wallMeters(lawn, listOf(wall, listOf(Point(30.0, 0.0), Point(30.0, 1.0))), robot), 1e-9)
+        // No wall: the points as they are.
+        assertEquals(lawn + lawn.first(), MapSyncPlanner.exactTrace(lawn))
+    }
+
+    @Test fun aWallClearanceThatSplitsTheZoneIsRefused() {
+        // Two lawns joined by a 0.3 m neck, walls marked along both its sides.
+        val zone = listOf(Point(0.0, 0.0), Point(4.0, 0.0), Point(4.0, 1.85), Point(6.0, 1.85), Point(6.0, 0.0), Point(10.0, 0.0),
+            Point(10.0, 4.0), Point(6.0, 4.0), Point(6.0, 2.15), Point(4.0, 2.15), Point(4.0, 4.0), Point(0.0, 4.0))
+        val e = assertThrows(IllegalArgumentException::class.java) {
+            MapSyncPlanner.exactTrace(zone, walls = listOf(listOf(Point(4.0, 2.15), Point(6.0, 2.15)), listOf(Point(4.0, 1.85), Point(6.0, 1.85))))
+        }
+        assertTrue(e.message!!.let { it.contains("wall") || it.contains("mur") })
+    }
+
     @Test fun aCorrectedZoneIsGroundForItsOwnSync() {
         val lawn = listOf(Point(0.0, 0.0), Point(10.0, 0.0), Point(10.0, 6.0), Point(0.0, 6.0))
         val extended = listOf(Point(0.0, 0.0), Point(14.0, 0.0), Point(14.0, 6.0), Point(0.0, 6.0))

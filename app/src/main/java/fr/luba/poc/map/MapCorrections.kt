@@ -160,6 +160,11 @@ data class MergedZones(
     val absorbedName: String,
     val absorbedPoints: List<Point>,
     override val enabled: Boolean = true,
+    /**
+     * Edges marked as a wall or a danger near the two zones when they were merged ([BorderTypes]): the gap is not filled
+     * across them (2026-12-11, user: a merge filled the gap where retaining blocks stand, the sync then drove into them).
+     */
+    val walls: List<List<Point>> = emptyList(),
 ) : MapCorrection {
     override fun withEnabled(on: Boolean) = copy(enabled = on)
 }
@@ -336,7 +341,7 @@ object MapCorrections {
                     if (target == null || target.kind != ShapeKind.ZONE) { status[c.id] = CorrectionStatus.MISSING; continue }
                     // The absorbed zone as it stands now (its own corrections applied), or as it was merged once gone.
                     val other = shapes[c.absorbed]?.takeIf { it.kind == ShapeKind.ZONE }?.points ?: c.absorbedPoints
-                    when (val result = merged(target, other)) {
+                    when (val result = merged(target, other, c.walls)) {
                         is ShapeResult.Ok -> {
                             shapes[c.target] = target.copy(points = result.points)
                             shapes.remove(c.absorbed)
@@ -486,15 +491,33 @@ object MapCorrections {
      * closed, but only where it lies within half of [MERGE_GAP_M] of both, so the rest of either outline is unchanged).
      * Refused when they stay apart or the result has a hole.
      */
-    fun merged(shape: MapShape, other: List<Point>): ShapeResult = normalize({
-        val a = polygon(shape.points); val b = polygon(other)
-        val half = MERGE_GAP_M / 2
-        val params = BufferParameters(8, BufferParameters.CAP_ROUND, BufferParameters.JOIN_MITRE, 3.0)
-        val union = OverlayNGRobust.overlay(a, b, OverlayNG.UNION)
-        val closed = BufferOp.bufferOp(BufferOp.bufferOp(union, half, params), -half, params)
-        val near = OverlayNGRobust.overlay(BufferOp.bufferOp(a, half, params), BufferOp.bufferOp(b, half, params), OverlayNG.INTERSECTION)
-        OverlayNGRobust.overlay(union, OverlayNGRobust.overlay(closed, near, OverlayNG.INTERSECTION), OverlayNG.UNION)
-    }, shape.kind, shape.points)
+    fun merged(shape: MapShape, other: List<Point>, walls: List<List<Point>> = emptyList()): ShapeResult {
+        val result = normalize({
+            val a = polygon(shape.points); val b = polygon(other)
+            val half = MERGE_GAP_M / 2
+            val params = BufferParameters(8, BufferParameters.CAP_ROUND, BufferParameters.JOIN_MITRE, 3.0)
+            val union = OverlayNGRobust.overlay(a, b, OverlayNG.UNION)
+            val closed = BufferOp.bufferOp(BufferOp.bufferOp(union, half, params), -half, params)
+            val near = OverlayNGRobust.overlay(BufferOp.bufferOp(a, half, params), BufferOp.bufferOp(b, half, params), OverlayNG.INTERSECTION)
+            var fill = OverlayNGRobust.overlay(closed, near, OverlayNG.INTERSECTION)
+            // Not across an edge marked as a wall or a danger: what stands in the gap there is not ground.
+            val blocked = walls.filter { it.size >= 2 }.map { w -> factory.createLineString(w.map { Coordinate(it.x, it.y) }.toTypedArray()).buffer(half, 8) }
+            if (blocked.isNotEmpty()) fill = OverlayNGRobust.overlay(fill, OverlayNGRobust.union(blocked), OverlayNG.DIFFERENCE)
+            OverlayNGRobust.overlay(union, fill, OverlayNG.UNION)
+        }, shape.kind, shape.points)
+        if (result is ShapeResult.Refused && walls.isNotEmpty() && merged(shape, other) is ShapeResult.Ok)
+            return ShapeResult.Refused(tr("An edge marked as a wall lies between them: the gap is not filled there, so they do not join",
+                "Un bord marqué comme mur les sépare : l'écart n'y est pas comblé, elles ne se rejoignent donc pas"))
+        return result
+    }
+
+    /** Lines of [walls] within [MERGE_GAP_M] of both zones: those that can stand between them in a merge. */
+    fun wallsBetween(a: List<Point>, b: List<Point>, walls: List<List<Point>>): List<List<Point>> {
+        val pa = runCatching { polygon(a) }.getOrNull() ?: return emptyList()
+        val pb = runCatching { polygon(b) }.getOrNull() ?: return emptyList()
+        return walls.filter { w -> w.size >= 2 && factory.createLineString(w.map { Coordinate(it.x, it.y) }.toTypedArray()).let { l ->
+            l.distance(pa) <= MERGE_GAP_M && l.distance(pb) <= MERGE_GAP_M } }
+    }
 
     /** Boundary [shape] offset by [distanceM] (corners kept, sharp angles bounded). */
     fun offset(shape: MapShape, distanceM: Double): ShapeResult = normalize({

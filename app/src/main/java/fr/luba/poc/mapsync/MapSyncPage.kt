@@ -1,5 +1,6 @@
 package fr.luba.poc.mapsync
 
+import fr.luba.poc.ui.components.DialogSystemBars
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import fr.luba.poc.camera.LiveCameraView
@@ -115,6 +116,7 @@ fun MapSyncHost(robot: RobotBle, state: RobotUi) {
     Dialog(onDismissRequest = { MapSyncScreen.open = false },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
             dismissOnBackPress = false, dismissOnClickOutside = false)) {
+        DialogSystemBars()
         MapSyncPage(robot, state, onClose = { MapSyncScreen.open = false })
     }
 }
@@ -288,9 +290,9 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
                 val meters = chosen.sumOf { it.traceM }
                 val minutes = ceil(chosen.sumOf { MapSyncPlanner.durationS(it, speedMps) } / 60.0).toInt()
                 refusal?.let { StatusNote(it, tone = NoteTone.WARNING) }
-                chosen.firstOrNull { MapSyncPlanner.durationS(it, speedMps) > MapSyncPlanner.MAX_DRIVE_S }?.let {
-                    StatusNote(tr("${it.title}: outline too long for one drive at this speed, raise the route speed (Map → mowing settings)",
-                        "${it.title} : contour trop long pour un seul parcours à cette vitesse, augmentez la vitesse des trajets (Carte → réglages de tonte)"), tone = NoteTone.WARNING)
+                chosen.firstOrNull { it.traceM > MapSyncPlanner.MAX_TRACE_M }?.let {
+                    StatusNote(tr("${it.title}: outline of ${MapCorrections.meters(it.traceM)} m, longer than one recording allows (${MapCorrections.meters(MapSyncPlanner.MAX_TRACE_M)} m): split the zone",
+                        "${it.title} : contour de ${MapCorrections.meters(it.traceM)} m, plus long qu'un enregistrement ne le permet (${MapCorrections.meters(MapSyncPlanner.MAX_TRACE_M)} m) : divisez la zone"), tone = NoteTone.WARNING)
                 }
                 PrimaryPillButton(if (chosen.isEmpty()) tr("Nothing selected", "Rien de sélectionné")
                     else tr("Start the sync · ${chosen.size} element(s) · ${MapCorrections.meters(meters)} m · ≈ $minutes min",

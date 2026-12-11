@@ -187,6 +187,8 @@ object GatewayVision {
 
     /** Stop written by the gateway's robot link (wire text for the pilot). */
     @Volatile var stopper: ((wire: String, reason: String) -> Unit)? = null
+    /** Marked stop frame for the pilot ([VisionPhotoWire]): time, name stem, JPEG. */
+    @Volatile var photoSender: ((at: Long, stem: String, jpeg: ByteArray) -> Unit)? = null
     private var disarmedAt = 0L
     private val watch = ObstacleWatch()
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "gateway-vision-stop").apply { isDaemon = true } }
@@ -286,8 +288,9 @@ object GatewayVision {
             ObstacleWatch.Decision.None -> Unit
             is ObstacleWatch.Decision.Stop -> {
                 val detection = decision.detection ?: return
-                keep(context, jpeg, detection.label, now)
+                // The stop first; the photo (marked, kept here and sent to the pilot) after it, on the worker.
                 stop(VisionStopWire.obstacle(detection), decision.reason)
+                keep(context, jpeg, detection, now)
             }
         }
     }
@@ -363,14 +366,21 @@ object GatewayVision {
         worker.execute { runCatching { target(wire, reason) } }
     }
 
-    private fun keep(context: Context, jpeg: ByteArray, label: String, now: Long) {
+    /**
+     * Keeps the stop frame with its detection marked ([VisionPhotoMark]) and sends it to the pilot, which keeps it to be
+     * checked later (2026-12-11, user: a map sync stopped for a person nobody could see).
+     */
+    private fun keep(context: Context, jpeg: ByteArray, detection: Detection, now: Long) {
         if (jpeg.isEmpty()) return
+        val here = position()
         worker.execute {
+            val marked = VisionPhotoMark.mark(jpeg, detection)
             runCatching {
                 val dir = File(context.filesDir, "vision").apply { mkdirs() }
-                File(dir, "$now-${label.replace(' ', '_')}.jpg").writeBytes(jpeg)
+                File(dir, "$now-${detection.label.replace(' ', '_')}.jpg").writeBytes(marked)
                 dir.listFiles()?.sortedByDescending { it.name }?.drop(KEPT_PHOTOS)?.forEach { it.delete() }
             }
+            runCatching { photoSender?.invoke(now, VisionPhotoWire.stem(detection.label, detection.score, here?.x, here?.y), marked) }
         }
     }
 }

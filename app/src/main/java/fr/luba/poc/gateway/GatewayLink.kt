@@ -21,6 +21,8 @@ import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.TimeUnit
 import fr.luba.poc.map.Point
 import fr.luba.poc.vision.PathAhead
+import fr.luba.poc.vision.VisionPhotoStore
+import fr.luba.poc.vision.VisionPhotos
 
 /**
  * Explicit refusal from the gateway (wrong code, busy, version): it is reachable, it answered. [wire] is the refusal as
@@ -260,6 +262,10 @@ class GatewayLink private constructor(private val host: String, private val port
                 }
                 GatewayProtocol.RSSI_RESULT -> listener.onRssi(this, frame.int(0), frame.int(4))
                 GatewayProtocol.NOTIFY -> listener.onNotification(this, frame.payload)
+                GatewayProtocol.VISION_PHOTO -> VisionPhotos.store?.receive(frame.payload)?.let { photo ->
+                    listener.onEvent(this, "gateway_vision_photo", tr("Camera stop photo kept: ${VisionPhotoStore.describe(photo)}",
+                        "Photo d'arrêt caméra gardée : ${VisionPhotoStore.describe(photo)}"), mapOf("file" to photo.file.name))
+                }
                 GatewayProtocol.EVENT -> frame.text().split('\n', limit = 2).let { parts ->
                     listener.onEvent(this, "gateway_" + parts[0], tr("Gateway: ", "Passerelle : ") + GatewayWireText.display(parts.getOrElse(1) { "" }))
                 }

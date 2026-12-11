@@ -96,3 +96,21 @@ object LiftResume {
     /** Robot level: not reporting itself lifted. */
     fun level(selfCheck: Long?): Boolean = selfCheck != null && selfCheck != LIFTED_SELF_CHECK
 }
+
+/**
+ * Robot errors that do not stop a joystick drive (2026-12-11, user: a manual drive stopped at once with a "stale" error):
+ * the error list read as the drive starts held the -1100 "out of a task area" of a return to base refused 14 s earlier.
+ * Bumper contacts always stop it; lifts have their own rule ([LiftResume.stale]).
+ */
+object ManualDriveErrors {
+    /** Out of a task area or in a no-go zone: driving back onto the map by hand is the way out. */
+    const val OFF_MAP = 1100
+
+    /** Why [code] does not stop the joystick drive started at [startedAtMs] (Unix ms), or null when it does. */
+    fun ignored(code: Int, timestamp: Long?, startedAtMs: Long, contact: Boolean): String? = when {
+        contact -> null
+        LiftResume.predates(timestamp, startedAtMs) -> tr("dated before the drive started", "antérieure au début du pilotage")
+        kotlin.math.abs(code) == OFF_MAP -> tr("off the map: driving back onto it by hand", "hors de la carte : le retour sur la carte se fait à la main")
+        else -> null
+    }
+}

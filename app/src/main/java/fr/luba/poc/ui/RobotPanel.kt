@@ -406,6 +406,15 @@ private fun ServiceHub(robot: RobotBle, state: RobotUi, modifier: Modifier, open
             rememberPilotGatewayHealth(pilot)?.let { health ->
                 HorizontalDivider(color = colors.Hairline)
                 GatewayHealthStrip(health, Modifier.padding(horizontal = Dimens.Lg, vertical = Dimens.Md))
+                // Frames the gateway's camera watch stopped the robot on (2026-12-11), kept on this phone.
+                fr.luba.poc.vision.VisionPhotos.store?.let { store ->
+                    val photos by store.count.collectAsStateWithLifecycle()
+                    var photosOpen by remember { mutableStateOf(false) }
+                    TextButton(onClick = { photosOpen = true }, modifier = Modifier.padding(horizontal = Dimens.Sm)) {
+                        Text(tr("Camera stop photos ($photos)", "Photos d'arrêt caméra ($photos)"))
+                    }
+                    if (photosOpen) fr.luba.poc.vision.VisionPhotosPage(onClose = { photosOpen = false })
+                }
             }
             }
         }

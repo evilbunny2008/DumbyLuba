@@ -154,6 +154,8 @@ object GatewayProtocol {
      * joystick still worked, five times; restarting the gateway app (which drops that link) cured it each time.
      */
     const val RELINK = 0x63
+    /** Gateway → pilot: one chunk of a camera stop photo ([fr.luba.poc.vision.VisionPhotoWire], 1.45.8 on). */
+    const val VISION_PHOTO = 0x72
 
     // Both directions
     /** Keep-alive; from the pilot it carries the pilot's wall clock (8 bytes, [pilotPing]), read by [PilotClock]. */

@@ -16,6 +16,8 @@ class RelayApplication : Application(), ViewModelStoreOwner {
         super.onCreate()
         // Interface language chosen in the app, applied before any text (notifications, services) is built.
         LanguageStore.init(this)
+        // Camera stop photos received from the gateway (pilot), kept to be checked later.
+        fr.luba.poc.vision.VisionPhotos.init(this)
         // Wireless debugging switched back on when Android turns it off, whatever the phone's role
         // (WRITE_SECURE_SETTINGS permission granted by tools/deploy.sh; without it, nothing happens).
         WirelessDebugKeeper.install(this)

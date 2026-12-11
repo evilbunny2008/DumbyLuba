@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION")
 package fr.luba.poc.ble
 
+import fr.luba.poc.map.BorderTypeRepository
 import fr.luba.poc.map.PlacedOutlines
 import fr.luba.poc.weather.WeatherService
 import android.annotation.SuppressLint
@@ -1323,7 +1324,11 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         }
         if (state.value.manualActive) {
             // Contact while driving: STOP, and the obstacle sheet (recorded above) replaces the critical alert.
-            if (BumperEvents.confirmsContact(error)) stopManual(tr("Bumper contact (${error.code}): robot stopped, obstacle to check", "Contact pare-chocs (${error.code}) : robot arrêté, obstacle à vérifier"))
+            val contact = BumperEvents.confirmsContact(error)
+            val ignored = if (state.value.robotRoute.running) null else ManualDriveErrors.ignored(error.code, error.timestamp, manualDrive.startedAt, contact)
+            if (ignored != null) event("manual_error_ignored", tr("Robot error ${error.code} not stopping the joystick: $ignored", "Erreur robot ${error.code} sans arrêt du pilotage : $ignored"),
+                mapOf("code" to error.code, "robotErrorTime" to error.timestamp, "manualStartedAt" to manualDrive.startedAt))
+            else if (contact) stopManual(tr("Bumper contact (${error.code}): robot stopped, obstacle to check", "Contact pare-chocs (${error.code}) : robot arrêté, obstacle à vérifier"))
             else { alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, tr("Control stopped: robot error ${error.code}", "Pilotage arrêté : erreur robot ${error.code}")); stopManual(tr("Robot error ${error.code}", "Erreur robot ${error.code}")); RobotErrorCatalog.describe(error.code).let { manualDrive.manualFault(tr("Robot error ${it.summary}. ${it.advice}", "Erreur robot ${it.summary}. ${it.advice}")) } }
         }
         event("robot_error", tr("Robot error ${error.code}", "Erreur robot ${error.code}"), mapOf("code" to error.code, "source" to error.source, "robotErrorTime" to error.timestamp))
@@ -2268,7 +2273,10 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                     check = check(ui.robotMap, ui.obstacles, accesses), stationClearanceM = clearance, obstacles = ui.obstacles,
                     exact = mapSyncExactIds(ui.correctedMap.map), plants = mapSyncPlants.value,
                     plantCheck = check(ui.robotMap, ui.obstacles.filterNot(MapSyncPlants::cameraFixture), accesses),
-                    exactCheck = check(ui.robotMap, emptyList(), accesses))
+                    exactCheck = check(ui.robotMap, emptyList(), accesses),
+                    // Edges marked as a wall or a danger: a mower-placed outline keeps the mower's side clear of them.
+                    // Marked in the border editor on the travel map ([RobotUi.robotMap]), as the mowing routes use them.
+                    walls = BorderTypeRepository.wallLines(ui.robotMap) + BorderTypeRepository.dangerLines(ui.robotMap))
             }
         }
 

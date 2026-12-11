@@ -268,7 +268,8 @@ fun MapCorrectionEditor(
                 val drafted = creating == Creating.TRACE || (creating == null && target != null && (tool == EditTool.POINTS || tool == EditTool.EDGE))
                 val refusal = draft?.takeIf { drafted && it.size >= 3 }?.let { (MapCorrections.check(it, draftKind) as? ShapeResult.Refused)?.reason }
                 val candidate = if (refusal != null) null else candidate(corrections, raw, target, editing, editingId, tool, creating, draft, draftBase,
-                    usedPoints, usedEdge, primitive, removing, offset.toDouble(), obstacleKind, mergePartner)
+                    usedPoints, usedEdge, primitive, removing, offset.toDouble(), obstacleKind, mergePartner,
+                    if (tool == EditTool.MERGE) BorderTypeRepository.wallLines(corrected.map) + BorderTypeRepository.dangerLines(corrected.map) else emptyList())
                 val list = when {
                     candidate == null -> corrections
                     editingId != null -> corrections.map { if (it.id == candidate.id) candidate else it }
@@ -646,6 +647,7 @@ private fun candidate(
     corrections: List<MapCorrection>, raw: RobotMap, target: MapShape?, editing: MapCorrection?, editingId: Long?,
     tool: EditTool, creating: Creating?, draft: List<Point>?, draftBase: List<Point>?, usedPoints: Boolean, usedEdge: Boolean,
     primitive: PrimitiveShape?, removing: Boolean, offset: Double, obstacleKind: ObstacleKind, mergePartner: MapShape? = null,
+    walls: List<List<Point>> = emptyList(),
 ): MapCorrection? {
     val id = editingId ?: MapCorrections.nextId(corrections)
     val created = editing?.createdAtMs ?: Clock.now()
@@ -669,7 +671,8 @@ private fun candidate(
         }
         EditTool.MERGE -> mergePartner?.let { other ->
             val otherName = MapCorrections.shapeName(other)
-            MergedZones(id, created, tr("$name + $otherName merged", "$name + $otherName fusionnées"), shape.id, other.id, otherName, other.points, enabled)
+            MergedZones(id, created, tr("$name + $otherName merged", "$name + $otherName fusionnées"), shape.id, other.id, otherName, other.points, enabled,
+                MapCorrections.wallsBetween(shape.points, other.points, walls))
         }
         EditTool.OFFSET -> offset.takeIf { abs(it) >= 0.01 }?.let {
             ShapeOffset(id, created, tr("$name · offset ${MapCorrections.centimeters(it)}", "$name · décalage ${MapCorrections.centimeters(it)}"), shape.id, fingerprint, it, enabled)

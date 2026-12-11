@@ -38,6 +38,7 @@ fun FullScreenPage(title: String, onClose: () -> Unit, subtitle: String? = null,
     Dialog(onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
             dismissOnBackPress = false, dismissOnClickOutside = false)) {
+        DialogSystemBars()
         BackHandler(onBack = onClose)
         Column(Modifier.fillMaxSize().background(MammotionColors.Background).safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {

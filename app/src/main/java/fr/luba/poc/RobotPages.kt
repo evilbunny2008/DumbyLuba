@@ -1,5 +1,6 @@
 package fr.luba.poc
 
+import fr.luba.poc.ui.components.DialogSystemBars
 import fr.luba.poc.vision.GatewayVisionCard
 import fr.luba.poc.vision.GatewayVisionHost
 import android.app.Activity
@@ -310,6 +311,7 @@ private fun BoxScope.RobotOverlays(
     state.taskDetail?.let { id -> state.mowingHistory.firstOrNull { it.id == id } }?.let { record ->
         Dialog(onDismissRequest = { robot.showTaskDetail(null) },
             properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            DialogSystemBars()
             TaskDetailPage(record, state.mowingHistory,
                 fallbackMap = state.robotMap.takeIf { it.complete && state.selected?.address == record.robotId },
                 loadTrack = robot::loadTaskTrack, onExcluded = { robot.setMowingExcluded(record.id, it) },

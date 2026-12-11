@@ -81,6 +81,7 @@ class GatewaySession(
         override fun written(code: Int, gattMs: Int) = send(GatewayProtocol.WRITTEN, GatewayProtocol.ints(code, gattMs))
         override fun rssi(rssi: Int, code: Int) = send(GatewayProtocol.RSSI_RESULT, GatewayProtocol.ints(rssi, code))
         override fun notification(bytes: ByteArray) = send(GatewayProtocol.NOTIFY, bytes)
+        override fun photo(chunks: List<ByteArray>) = chunks.forEach { send(GatewayProtocol.VISION_PHOTO, it) }
         override fun event(kind: String, text: String) {
             val bytes = "$kind\n$text".toByteArray(Charsets.UTF_8)
             send(GatewayProtocol.EVENT, bytes.copyOf(minOf(bytes.size, GatewayProtocol.MAX_PAYLOAD)))

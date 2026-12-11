@@ -1,5 +1,6 @@
 package fr.luba.poc.map
 
+import fr.luba.poc.ui.components.DialogSystemBars
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -119,6 +120,7 @@ fun BorderTypeEditorHost(map: RobotMap) {
     Dialog(onDismissRequest = { BorderTypeRepository.editorOpen = false },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
             dismissOnBackPress = false, dismissOnClickOutside = false)) {
+        DialogSystemBars()
         BorderTypeEditor(map, BorderTypeRepository.annotations, BorderTypeRepository::save, onClose = { BorderTypeRepository.editorOpen = false })
     }
 }

@@ -3901,3 +3901,29 @@ Version 1.44.5: a re-synced area keeps its app name.
   prism in front of its cameras). Before, it refused it as "upside down". A face-down reading is turned back over about
   the phone's long axis, so the top of the phone keeps pointing the same way and the mount angle keeps its meaning.
   Steep face-up holders (up to 135°) are levelled as before.
+- 1.45.6: the sync page no longer warns "outline too long for one drive at this speed" on a long zone (for example
+  several zones merged). The warning still checked the old fixed 9-minute drive. Since 1.43.5 a recorded outline's time
+  limit has grown with its length, up to an hour. The warning now appears only past what one recording can drive
+  (144 m) and suggests splitting the zone.
+- 1.45.7: in the light theme, the status and navigation bars no longer turn blank white when a full-screen page opens
+  (sync, map corrections, border types, task detail, other full-screen pages and dialogs). Each of these opens in its
+  own window, which kept white bar icons over its white background. The icons now follow the app's theme in every
+  window, as 1.43.17/1.43.18 did for the main screen.
+- 1.45.8: camera stop photos are kept on the pilot. When the gateway's camera watch stops the robot, it draws what it
+  saw (red box, label, score) on the frame it stopped on and sends that frame to the pilot. The pilot keeps the last
+  200 in its app folder (`vision-stops`, readable over adb). A new "Camera stop photos" entry under the gateway's health
+  on the Service screen lists them by time, with label, score and robot position; tap one to view it full width or to
+  delete it. Before, the frame stayed only inside the gateway app, where it could not be checked.
+- 1.45.9: the map sync respects edges marked as a wall or a danger. A zone whose edge was placed with the mower is
+  traced on its points, which are the mower's centre, so its side reached half a width past them. Along a wall-marked
+  edge it went into the retaining blocks. Along such an edge the centre is now kept half a width plus 5 cm inside, so
+  the zone ends there, and the sync screen says over how many metres. If keeping clear would cut the zone in two, the
+  sync refuses with a reason.
+  Also in 1.45.9: merging two zones no longer fills the gap where an edge marked as a wall or danger lies between
+  them. Before, the merge joined two zones across the gap where retaining blocks stand. A merge that can only join
+  across a wall is refused and says why.
+- 1.45.10: an old robot error no longer stops a joystick drive as soon as it starts. The error list read as the drive
+  starts held the -1100 ("out of a task area") from a return to base the robot had refused 14 s earlier, and it stopped
+  the drive with "Control stopped: robot error -1100". Errors dated before the drive started are now logged and ignored,
+  as lifts already were. A -1100 never stops the joystick, since driving back onto the map is the way out. Bumper
+  contacts still always stop it.

@@ -63,6 +63,8 @@ interface GatewayPilot : PilotSink {
     fun rssi(rssi: Int, code: Int)
     fun notification(bytes: ByteArray)
     fun event(kind: String, text: String)
+    /** Camera stop photo chunks ([fr.luba.poc.vision.VisionPhotoWire]). */
+    fun photo(chunks: List<ByteArray>) {}
 }
 
  data class GatewayRobotState(val address: String? = null, val name: String? = null, val connecting: Boolean = false,
@@ -377,6 +379,13 @@ class GatewayRobot(
         }, after, TimeUnit.MILLISECONDS)
         report("$reason — ${GatewayWireText.display(outcome)}")
         trace("vision_stop", reason, mapOf("wire" to wire, "outcome" to outcome))
+    }
+
+    /** Marked camera stop frame: sent to the pilot, which keeps it ([fr.luba.poc.vision.VisionPhotoStore]). */
+    fun visionPhoto(at: Long, stem: String, jpeg: ByteArray) {
+        val chunks = fr.luba.poc.vision.VisionPhotoWire.chunks(at, stem, jpeg)
+        synchronized(lock) { pilot }?.photo(chunks)
+        trace("vision_photo", "camera stop photo sent to the pilot", mapOf("bytes" to jpeg.size, "chunks" to chunks.size, "stem" to stem))
     }
 
     /** The camera watch finds the image too dark during a drive: the pilot switches the headlamp on ([fr.luba.poc.ble.DriveLamp]). */

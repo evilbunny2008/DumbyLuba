@@ -190,6 +190,7 @@ fun LubaDialog(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Dialog(onDismissRequest = { if (dismissEnabled) onDismissRequest() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        DialogSystemBars()
         BoxWithConstraints(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 12.dp, vertical = 16.dp),
             contentAlignment = Alignment.Center,

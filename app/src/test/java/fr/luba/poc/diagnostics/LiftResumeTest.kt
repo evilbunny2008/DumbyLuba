@@ -7,6 +7,7 @@ import fr.luba.poc.proto.MctrlSysProto.MctlSys
 import fr.luba.poc.proto.MctrlSysProto.systemUpdateBuf_msg
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -92,5 +93,16 @@ class LiftResumeTest {
         assertEquals(LiftResume.Decision.Resume, LiftResume.decide(listOf(spot.at), lift, near = later))
         // Still counted towards the limit per mowing.
         assertTrue(LiftResume.decide(List(LiftResume.MAX_PER_MISSION) { spot.at }, lift, near = later) is LiftResume.Decision.Refuse)
+    }
+
+    /** 2026-12-11: a joystick drive stopped at once by the -1100 of a return to base refused 14 s before it. */
+    @Test fun oldOrOffMapErrorsDoNotStopTheJoystick() {
+        val startMs = 1_796_961_472_000L
+        assertNotNull(ManualDriveErrors.ignored(-1100, 1_796_961_459L, startMs, contact = false))
+        assertNotNull(ManualDriveErrors.ignored(-1100, 1_796_961_475L, startMs, contact = false))
+        assertNotNull(ManualDriveErrors.ignored(-2804, 1_796_961_400L, startMs, contact = false))
+        // A fresh error of another kind still stops it; a bumper contact always does.
+        assertNull(ManualDriveErrors.ignored(-2804, 1_796_961_475L, startMs, contact = false))
+        assertNull(ManualDriveErrors.ignored(-1100, 1_796_961_400L, startMs, contact = true))
     }
 }

@@ -63,6 +63,7 @@ object MapCorrectionJson {
             is AddedMowPath -> o.put("type", "mowpath").put("name", c.name).put("points", points(c.points))
             is MergedZones -> o.put("type", "merge").put("target", c.target.toString()).put("absorbed", c.absorbed.toString())
                 .put("absorbedName", c.absorbedName).put("points", points(c.absorbedPoints))
+                .put("walls", JSONArray().apply { c.walls.forEach { put(points(it)) } })
         }
         return o
     }
@@ -92,7 +93,8 @@ object MapCorrectionJson {
             "mowpath" -> AddedMowPath(id, created, label, o.optString("name", label), points(o.getJSONArray("points")), enabled)
                 .also { require(it.points.size >= 2) }
             "merge" -> MergedZones(id, created, label, o.getString("target").toLong(), o.getString("absorbed").toLong(),
-                o.optString("absorbedName", ""), points(o.getJSONArray("points")), enabled).also { require(it.absorbedPoints.size >= 3 && it.target != it.absorbed) }
+                o.optString("absorbedName", ""), points(o.getJSONArray("points")), enabled,
+                o.optJSONArray("walls")?.let { a -> (0 until a.length()).map { points(a.getJSONArray(it)) } }.orEmpty()).also { require(it.absorbedPoints.size >= 3 && it.target != it.absorbed) }
             else -> error(tr("Unknown type", "Type inconnu"))
         }
     }

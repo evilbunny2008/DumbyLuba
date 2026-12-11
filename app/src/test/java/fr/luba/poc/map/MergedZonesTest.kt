@@ -51,8 +51,18 @@ class MergedZonesTest {
         assertEquals(36.0, MapCorrections.polygonArea(corrected.map.shapes.single { it.id == a.id }.points), 0.05)
     }
 
+    @Test fun noFillAcrossAWallMarkedEdge() {
+        // Retaining blocks between the two: Area A's facing edge marked as a wall.
+        val wall = listOf(Point(5.0, 0.0), Point(5.0, 4.0))
+        assertEquals(listOf(wall), MapCorrections.wallsBetween(a.points, b.points, listOf(wall, listOf(Point(20.0, 0.0), Point(20.0, 4.0)))))
+        val corrected = MapCorrections.apply(map, listOf(merge().copy(walls = listOf(wall))))
+        assertEquals(CorrectionStatus.REFUSED, corrected.status[1L])
+        assertTrue(corrected.reasons[1L]!!.let { it.contains("wall") || it.contains("mur") })
+        assertTrue(corrected.map.shapes.any { it.id == b.id })
+    }
+
     @Test fun theMergeIsSavedAndReadBack() {
-        val list = listOf<MapCorrection>(merge())
+        val list = listOf<MapCorrection>(merge(), merge(id = 2L).copy(walls = listOf(listOf(Point(5.0, 0.0), Point(5.0, 4.0)))))
         assertEquals(list, MapCorrectionJson.decode(MapCorrectionJson.encode(list)))
     }
 
