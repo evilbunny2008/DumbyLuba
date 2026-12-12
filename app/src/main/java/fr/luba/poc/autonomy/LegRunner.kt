@@ -533,6 +533,11 @@ class LegRunner(
                     PathFollower.angularLimit(speedPercent), reckoning.degreesPerUnit, reckoning.metersPerUnit,
                     RangeArrival.APPROACH_MIN_LINEAR, follower.deviation(position), reckoning.rotationCalibrated)
                 index = follower.index
+                // Slope state and the command it gave, in the failure report (2026-12-12: no way to tell from the logs
+                // why the mower kept turning towards the fence on the footpath slope).
+                val tilt = env.tilt()
+                lastDiagnostic = lastDiagnostic + follower.slopeDiagnostics() + mapOf("linearCmd" to command.linear,
+                    "angularCmd" to command.angular, "tiltX" to tilt?.x, "tiltY" to tilt?.y, "tiltZ" to tilt?.z)
                 // Route ahead for the gateway camera: an object beside it is no reason to stop ([PathAhead]).
                 PathAhead.points = PathAhead.ahead(position, (follower.index until to).map { path[it].b })
                 if (follower.index != previousIndex) showIndex(follower.index)

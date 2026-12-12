@@ -42,6 +42,33 @@ class SlopeMemory {
 
     val isEmpty get() = cells.isEmpty()
 
+    /**
+     * Cells as JSON, for the gateway to keep across restarts ([fr.luba.poc.autonomy.SlopeStateStore]). 2026-12-12: the
+     * memory lived only in the gateway app, and three installs in an evening sent the mower back to the slope by the
+     * footpath knowing nothing about it each time.
+     */
+    @Synchronized
+    fun toJson(): org.json.JSONObject {
+        val array = org.json.JSONArray()
+        cells.forEach { (k, c) -> array.put(org.json.JSONObject().put("i", (k shr 32).toInt()).put("j", k.toInt())
+            .put("sx", c.sx).put("sy", c.sy).put("m", c.metres)) }
+        return org.json.JSONObject().put("version", 1).put("cells", array)
+    }
+
+    /** Cells of [json] ([toJson]) in place of the current ones; invalid entries skipped. */
+    @Synchronized
+    fun restore(json: org.json.JSONObject) {
+        if (json.optInt("version") != 1) return
+        val array = json.optJSONArray("cells") ?: return
+        cells.clear(); pending.clear()
+        for (n in 0 until array.length()) {
+            val o = array.optJSONObject(n) ?: continue
+            val sx = o.optDouble("sx"); val sy = o.optDouble("sy"); val m = o.optDouble("m")
+            if (!(sx.isFinite() && sy.isFinite() && m.isFinite() && m > 0 && hypot(sx, sy) <= MAX_RATIO + 1e-9)) continue
+            cells[key(o.optInt("i"), o.optInt("j"))] = Cell(sx, sy, m)
+        }
+    }
+
     /** Remembered slip at [p] (world vector, share of the distance driven), or null without enough driving there. */
     @Synchronized
     fun slip(p: Point): Point? {

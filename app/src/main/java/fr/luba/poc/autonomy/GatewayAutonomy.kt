@@ -67,15 +67,25 @@ class GatewayAutonomy(
     private val wall: () -> Long = System::currentTimeMillis,
     /** Maximum wait for an interrupted route tracking to stop. */
     private val stopWaitMs: Long = 6000,
+    /** Where the slope knowledge is kept across restarts ([SlopeStateStore]); null: memory only. */
+    private val slopeStore: SlopeStateStore? = null,
 ) {
-    /** Slip remembered by place over the legs of this gateway ([PathFollower.slope]). */
-    private val slopeMemory = SlopeMemory()
+    /** Slip remembered by place over the legs of this gateway ([PathFollower.slope]), restored from [slopeStore]. */
+    private val slopeMemory = SlopeMemory().also { memory -> slopeStore?.let { runCatching { it.restore(memory) } } }
     /** Slip expected from the phone's tilt, for the mount it was built for (a new mount from the pilot starts afresh). */
     private var tiltSlip: Pair<TiltMountSpec?, TiltSlip>? = null
+
+    /** [slopeMemory] and the current tilt model written to [slopeStore], off the tracking thread. */
+    private fun saveSlopes() {
+        val store = slopeStore ?: return
+        val tilt = tiltSlip
+        runCatching { prepare.execute { runCatching { store.write(slopeMemory, tilt?.second, tilt?.let { SlopeStateStore.mountKey(it.first) }) } } }
+    }
 
     private fun tiltSlipFor(spec: LegSpec, env: LegEnv): TiltSlip {
         val current = tiltSlip?.takeIf { it.first == spec.tiltMount }?.second
             ?: TiltSlip({ null }, spec.tiltMount?.angle, spec.tiltMount?.reference?.let { TiltCalibration(it, spec.tiltMount.angle, 0L) })
+                .also { fresh -> slopeStore?.let { runCatching { it.restore(fresh, SlopeStateStore.mountKey(spec.tiltMount)) } } }
                 .also { tiltSlip = spec.tiltMount to it }
         current.tilt = { env.tilt() }
         return current
@@ -262,6 +272,8 @@ class GatewayAutonomy(
             val stop = withContext(NonCancellable) { runCatching { host.emergencyStop() }.getOrElse { tr("stop not transmitted (${it.javaClass.simpleName})", "arrêt non transmis (${it.javaClass.simpleName})") } }
             val confirmed = stop.startsWith("STOP écrit")
             result = result.copy(stopConfirmed = confirmed, text = if (confirmed) result.text else "${result.text} · $stop".trim(' ', '·').take(LegResult.MAX_TEXT))
+            // Robot stopped: what this leg learnt about the slopes kept for the next start of the gateway.
+            saveSlopes()
             // Return to base finished with no reachable pilot: the gateway docks by itself (tests of 2026-10-14).
             val approach = spec.baseApproach
             if (approach != null && OrphanDock.wanted(spec, path, result.outcome, confirmed, synchronized(lock) { sink != null })) {

@@ -74,6 +74,26 @@ class TiltSlip(
         slip += measured * metres; this.metres += metres
     }
 
+    /** Fitted model as JSON, kept by the gateway across restarts ([fr.luba.poc.autonomy.SlopeStateStore]). */
+    @Synchronized
+    fun toJson(): org.json.JSONObject = org.json.JSONObject().put("version", 1).put("lines", lines)
+        .put("theta", org.json.JSONArray(theta.toList()))
+        .put("p", org.json.JSONArray(p.map { row -> org.json.JSONArray(row.toList()) }))
+
+    /** Model of [json] ([toJson]) in place of the prior; ignored if invalid. */
+    @Synchronized
+    fun restore(json: org.json.JSONObject) {
+        if (json.optInt("version") != 1) return
+        val t = json.optJSONArray("theta") ?: return
+        val rows = json.optJSONArray("p") ?: return
+        if (t.length() != 3 || rows.length() != 3) return
+        val nt = DoubleArray(3) { t.optDouble(it) }
+        val np = Array(3) { i -> DoubleArray(3) { j -> rows.optJSONArray(i)?.optDouble(j) ?: Double.NaN } }
+        if (nt.any { !it.isFinite() } || np.any { r -> r.any { !it.isFinite() } }) return
+        for (i in 0..2) { theta[i] = nt[i]; for (j in 0..2) p[i][j] = np[i][j] }
+        lines = json.optInt("lines", 0).coerceAtLeast(0)
+    }
+
     /** End of a line: the model fitted to its mean tilt and mean slip. */
     @Synchronized
     override fun commit() {

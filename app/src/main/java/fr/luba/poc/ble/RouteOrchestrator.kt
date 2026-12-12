@@ -854,6 +854,12 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             routeStartedAt = Clock.now()
             update { it.copy(robotRoute=RobotRouteUi(trail=initialTrail,running=true,started=true,phase=RoutePhase.FOLLOWING,heightMm=heightMm,cutHeights=if (cutting) engine.preview.cutHeights else emptyList(),returnPercent=recharge.low,resumePercent=recharge.high,count=edges.size,planned=listOf(Point(requireNotNull(t.x),requireNotNull(t.y)))+edges.map { edge -> edge.b },status=tr("DumbyLuba BLE control", "Pilotage DumbyLuba BLE"))) }
             event("robot_route_start",tr("Simulated route applied through manual commands", "Trajet simulé appliqué par commandes manuelles"),mapOf("cutting" to cutting,"intent" to intent.name,"linearSpeedRaw" to PathFollower.linearFor(state.value.trajectorySpeedPercent),"returnPercent" to recharge.low,"resumePercent" to recharge.high,"heightMm" to heightMm,"edges" to edges.map { edge -> mapOf("fromX" to edge.a.x,"fromY" to edge.a.y,"toX" to edge.b.x,"toY" to edge.b.y,"cutting" to edge.cutting) }))
+            // Gateway phone's mount not set: its tilt gives no slope until a few passes have taught it, and that is
+            // relearnt after each restart of the gateway; noted in the log and on the route status, no notification.
+            if (intent == RouteIntent.FOLLOW && cutting && tiltMount() == null) {
+                event("slope_tilt_unset", tr("Gateway phone mount not set (terrain settings): the tilt is only used once a few passes have taught it", "Fixation du téléphone passerelle non réglée (réglages du terrain) : l'inclinaison ne sert qu'après quelques passes d'apprentissage"))
+                host.status(tr("Gateway phone mount not set (terrain settings): slopes are learnt from the first passes", "Fixation du téléphone passerelle non réglée (réglages du terrain) : pentes apprises sur les premières passes"))
+            }
             // Progress saved for every coverage task (mowing, blades stopped, survey, border, painted zone):
             // resume after STOP, BLE loss, closing or restarting the app, at the point reached.
             routeCheckpoint = null; routePlan = null

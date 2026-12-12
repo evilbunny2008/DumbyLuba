@@ -4024,3 +4024,12 @@ Version 1.44.5: a re-synced area keeps its app name.
     zones kept from placed points by half the robot's width; after a restart it was built for the default LUBA 2,
     the zones came out 5 cm wider than when the mowing started, and the resume was refused although the map had not
     changed.
+- 1.46.3: slope handling survives gateway restarts and can be diagnosed.
+  - The gateway keeps the slip it remembers by place and the phone tilt model fitted to the slips in a file, restored
+    when it starts and saved after each leg. Both lived only in memory, so every restart or install of the gateway
+    sent the mower back to sloped ground knowing nothing about it.
+  - A failed pass's report from the gateway now includes the slope state: where the expected slip came from (phone
+    tilt, remembered place or none), its value, whether it was dropped, the pass's own measurement, the uphill trim,
+    the commanded speed and turn, and the phone's tilt reading.
+  - A mowing started with the gateway phone's mount not set in the terrain settings notes it on the route status and
+    in the log (no notification): the tilt is then only used once a few passes have taught it.

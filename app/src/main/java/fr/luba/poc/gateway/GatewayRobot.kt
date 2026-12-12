@@ -123,6 +123,8 @@ class GatewayRobot(
     private val trace: (String, String, Map<String, Any?>) -> Unit = { _, _, _ -> },
     /** Automatic retries to the kept robot stop once the gateway has been unused (no pilot, no tracking) this long. */
     private val idleRetryMs: Long = IDLE_RETRY_MS,
+    /** Folder keeping the slope knowledge across restarts ([fr.luba.poc.autonomy.SlopeStateStore]); null: memory only. */
+    private val slopeDir: java.io.File? = null,
 ) {
     /** Last safety stop written by the gateway, handed to the next pilot. */
     private class StopRecord(val at: Long, val outcome: String)
@@ -172,7 +174,8 @@ class GatewayRobot(
     private var ownRssiAt = 0L
 
     /** Autonomous tracking: route prepared by the pilot, run here, without depending on Wi-Fi during tracking. */
-    val autonomy = GatewayAutonomy(LegHostImpl(), report, orphanLimitMs = orphanLimitMs, wall = clock)
+    val autonomy = GatewayAutonomy(LegHostImpl(), report, orphanLimitMs = orphanLimitMs, wall = clock,
+        slopeStore = slopeDir?.let { fr.luba.poc.autonomy.SlopeStateStore(it) })
 
     init {
         timer.scheduleWithFixedDelay({ runCatching { tick() } }, 250, 250, TimeUnit.MILLISECONDS)

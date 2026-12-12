@@ -397,6 +397,20 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
     private var lastLateral = 0.0
     /** Trim of the last command on the current line (°). */
     private var lastTrim = 0.0
+    private var lastExpected: Double? = null
+    private var lastSource = "none"
+    private var lastOwn = 0.0
+    private var lastEstimate = 0.0
+
+    /**
+     * Slope state of the current straight line, for the gateway's failure report: expected slip (share of the distance,
+     * positive to the left) and where it came from (phone tilt, remembered place, none), whether it was dropped, the
+     * line's own measurement, the estimate used and the resulting uphill trim (°, positive turns right).
+     */
+    fun slopeDiagnostics(): Map<String, Any?> = mapOf("slopeSource" to lastSource, "slopeExpected" to lastExpected,
+        "slopeDropped" to expectationDropped, "slopeDroppedLines" to droppedExpectations, "slopeOwn" to lastOwn,
+        "slopeEstimate" to lastEstimate, "slopeTrimDeg" to lastTrim, "slopeIntegralDeg" to slopeTrim)
+
     /** The expected slip was contradicted on the current line ([SLOPE_CONTRADICT_M]). */
     private var expectationDropped = false
     /** Lines whose expected slip was contradicted, for the diagnostics. */
@@ -681,7 +695,9 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
             lastLateral = lateralM
         }
         lastHeading = heading
-        val expected = slipSensor?.expected() ?: slope?.slip(position)?.let { s -> s.x * nx + s.y * ny }
+        val sensed = slipSensor?.expected()
+        val expected = sensed ?: slope?.slip(position)?.let { s -> s.x * nx + s.y * ny }
+        lastExpected = expected; lastSource = if (sensed != null) "tilt" else if (expected != null) "memory" else "none"
         // Positive slip (towards the left) is met by turning right: the robot then right of the line (negative offset)
         // means the expectation pushes it off, wrong sign or too large (tilted holder, wet grass changed).
         if (expected != null && !expectationDropped && abs(lateralM) > SLOPE_CONTRADICT_M && lateralM * expected < 0) {
@@ -693,6 +709,7 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         val beyond = sign(own) * max(0.0, abs(own) - SLOPE_DEAD_BAND)
         val estimate = (((remembered ?: 0.0) * prior + beyond * lineMetres) / (prior + lineMetres)).coerceIn(-SlopeMemory.MAX_RATIO, SlopeMemory.MAX_RATIO)
         lastTrim = (Math.toDegrees(asin(estimate)) + slopeTrim).coerceIn(-SLOPE_TRIM_MAX_DEGREES, SLOPE_TRIM_MAX_DEGREES)
+        lastOwn = own; lastEstimate = estimate
         return lastTrim
     }
 
