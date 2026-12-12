@@ -89,7 +89,8 @@ class RobotErrorCatalogTest {
         val quiet = setOf(RobotErrorCategory.INFO, RobotErrorCategory.CONNECTIVITY, RobotErrorCategory.MAP_EDIT)
         for (code in RobotErrorCatalog.codes) {
             val info = RobotErrorCatalog.describe(code)
-            assertEquals("$code", info.category in quiet, info.response == RobotErrorResponse.LOG)
+            // Exception: the robot's refused own return (1101), which the app replaces by its own drive.
+            assertEquals("$code", info.category in quiet || code == 1101, info.response == RobotErrorResponse.LOG)
         }
     }
 
@@ -117,5 +118,10 @@ class RobotErrorCatalogTest {
         org.junit.Assert.assertTrue(RobotErrorCatalog.positioningLoss(1314))
         org.junit.Assert.assertFalse(RobotErrorCatalog.positioningLoss(1032))
         org.junit.Assert.assertFalse(RobotErrorCatalog.positioningLoss(-1100))
+    }
+
+    /** 2026-12-12: the robot's refused own return (-1101), driven by the app instead, is logged without a notification. */
+    @Test fun `refused firmware return is logged only`() {
+        assertEquals(RobotErrorResponse.LOG, RobotErrorCatalog.describe(-1101).response)
     }
 }

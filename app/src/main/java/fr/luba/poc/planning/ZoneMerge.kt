@@ -23,6 +23,10 @@ import org.locationtech.jts.operation.union.UnaryUnionOp
 internal object ZoneMerge {
     /** Zones at most this far apart count as adjacent (recorded outlines of a shared edge rarely coincide exactly). */
     const val TOUCH_M = 0.05
+    /** Planned apart, how far a zone's passes may run over a shared edge: the pivot radius kept at pass ends, so that
+     * both zones' passes reach the edge. Replayed on two touching areas: further over, the overlap mowed twice made the
+     * plan dearer than one direction for both. */
+    fun seamOverlapM(robot: fr.luba.poc.obstacles.RobotEnvelope) = robot.turnClearanceM
 
     /** [request] on the joined outlines; [groups]: joined zone id → the selected zone ids it stands for. */
     data class Merged(val request: PlanningRequest, val groups: Map<Long, List<Long>>)
@@ -61,6 +65,32 @@ internal object ZoneMerge {
         val zoneIds = request.zoneIds.map { replaced[it] ?: it }.distinct()
         return Merged(request.copy(map = map, zoneIds = zoneIds, navigationMap = request.navigationMap ?: request.map,
             orientationMemory = request.orientationMemory.filterKeys { it !in replaced }), joined)
+    }
+
+    /**
+     * [request] with each selected zone that touches another selected zone grown over the shared edge by [overlapM], into
+     * that neighbour only, for planning the zones apart, each in its own direction. Planned on their own outlines, both
+     * zones stop their passes a pivot radius short of the shared edge and a strip about a metre wide along it stays uncut
+     * (2026-12-12: two touching areas apart at their long directions, 59 U-turns instead of 68, refused at 93.8 %
+     * coverage). The transits keep the recorded outlines ([PlanningRequest.navigationMap]); null when nothing touches.
+     */
+    fun overlapped(request: PlanningRequest, overlapM: Double): PlanningRequest? {
+        val zones = request.zoneIds.mapNotNull { id -> request.map.shapes.singleOrNull { it.id == id && it.kind == ShapeKind.ZONE } }
+        if (zones.size < 2 || zones.size != request.zoneIds.size) return null
+        val polygons = zones.map { z -> runCatching { polygon(z.points).takeIf { it.isValid } }.getOrNull() ?: return null }
+        val grown = HashMap<Long, MapShape>()
+        zones.forEachIndexed { i, zone ->
+            val neighbours = polygons.indices.filter { j -> j != i && polygons[i].distance(polygons[j]) <= TOUCH_M }
+            if (neighbours.isEmpty()) return@forEachIndexed
+            val reach = polygons[i].buffer(overlapM + TOUCH_M, 8)
+            val union = runCatching { UnaryUnionOp.union(listOf(polygons[i].buffer(TOUCH_M / 2, 4)) +
+                neighbours.map { polygons[it].buffer(TOUCH_M / 2, 4).intersection(reach) }).buffer(-TOUCH_M / 2, 4) }.getOrNull()
+            val outline = (union as? Polygon)?.takeIf { it.isValid && it.numInteriorRing == 0 } ?: return@forEachIndexed
+            grown[zone.id] = zone.copy(points = outline.exteriorRing.coordinates.dropLast(1).map { Point(it.x, it.y) })
+        }
+        if (grown.isEmpty()) return null
+        return request.copy(map = request.map.copy(shapes = request.map.shapes.map { grown[it.id] ?: it }),
+            navigationMap = request.navigationMap ?: request.map)
     }
 
     /** [preview] planned on the joined outlines, with the selected zones' ids back ([Preview.zoneIds], [Preview.zoneAngles]). */

@@ -79,13 +79,27 @@ data class MapBounds(val minX: Double, val minY: Double, val width: Double, val 
     }
 }
 
-/** System animations disabled (accessibility, battery saving): frozen effects, no infinite loop. */
+/**
+ * Map motion paused while the robot mows ([mowing]). 2026-12-12, user: the pilot app "keeps doing too much and Android
+ * keeps wanting to kill it". Measured while mowing with the view following the robot: 340 % CPU, 270 % of it drawing
+ * (RenderThread and its workers), frames of 50 ms to over 1 s, an "app not responding" dialog, and Android killing every
+ * other app for memory. Every frame of the robot glide moved the followed view, and every frame of the route comet or
+ * robot halo redrew the whole map (lawn, planned route, mowed trace, all thick round strokes). Without these effects
+ * the map is drawn again only when a position or the view changes.
+ */
+object MapLoad {
+    var mowing by androidx.compose.runtime.mutableStateOf(false)
+}
+
+/** System animations disabled (accessibility, battery saving), or a mowing running ([MapLoad]): frozen effects, no
+ * infinite loop, the robot shown at each position without gliding. */
 @Composable
 fun rememberMapMotion(): Boolean {
     val context = LocalContext.current
-    return remember {
+    val system = remember {
         runCatching { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f) > 0f
     }
+    return system && !MapLoad.mowing
 }
 
 private fun LubaColors.isDark() = Background.luminance() < 0.5f

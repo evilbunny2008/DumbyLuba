@@ -86,6 +86,9 @@ internal fun BoxScope.RobotPages(
     onShowAlerts: () -> Unit,
     me: MeTabSettings,
 ) = RobotStateScope(robot) { state ->
+    // Map effects paused while the robot mows ([fr.luba.poc.map.MapLoad]).
+    val mowing = state.robotRoute.running || state.mowing.active
+    androidx.compose.runtime.SideEffect { fr.luba.poc.map.MapLoad.mowing = mowing }
     val displayCloud = AccountMapDisplay.showAccountMap(state.ready, localOnly, nav.useCloudMap, cloudState.map.shapes.size,
         cloudState.map.complete, state.robotMap.shapes.size)
     // Account map: same local corrections as the Bluetooth map (shapes targeted by their Mammotion identifier),

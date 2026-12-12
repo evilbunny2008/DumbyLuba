@@ -52,6 +52,21 @@ object TransientResume {
         "Robot state stale", "État robot périmé",
     )
 
+    /**
+     * Stops after leaving the trajectory (corridor, deviation, the robot's out-of-area protection). 2026-12-12: twice
+     * in two minutes such a stop left the mower just over the edge of its area with the recovery refused ("Back-off
+     * impossible", "Robot protection active"), and a critical notification each time, though Resume drove it back inside
+     * and carried on at once. With the robot standing over the edge, sensors clear, they are resumed like [OUTSIDE_AREA].
+     */
+    private val EXIT_MARKERS = listOf(
+        "Robot envelope outside the safe corridor", "Enveloppe robot hors du couloir sûr",
+        "Route deviation", "Écart au trajet",
+        "Robot protection active", "Protection robot active",
+    )
+
+    /** Interruption [reason] (either language) that followed a trajectory exit ([EXIT_MARKERS]). */
+    fun exitStop(reason: String?): Boolean = reason != null && EXIT_MARKERS.any { reason.contains(it, ignoreCase = true) }
+
     /** Interruption [reason] (either language) that is a passing fault. */
     fun transient(reason: String?): Boolean = reason != null && MARKERS.any { reason.contains(it, ignoreCase = true) }
 

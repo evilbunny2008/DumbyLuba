@@ -1,6 +1,8 @@
 package fr.luba.poc.simulation
 
 import org.junit.Assert.*
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TransientResumeTest {
@@ -46,5 +48,13 @@ class TransientResumeTest {
         streak = TransientResume.streak(streak, last, 10.5)
         assertFalse(TransientResume.allowed(streak))
         assertEquals(1, TransientResume.streak(streak, 10.0, 10.0 + TransientResume.PROGRESS_M))
+    }
+
+    @Test fun `exit stops are recognised in both languages`() {
+        assertTrue(TransientResume.exitStop("Route interrupted: Robot envelope outside the safe corridor: Back-off impossible: chassis outside the zone"))
+        assertTrue(TransientResume.exitStop("Route interrupted: Robot protection active"))
+        assertTrue(TransientResume.exitStop("Trajet interrompu : Écart au trajet >45 cm (52 cm, arête 59)"))
+        assertFalse(TransientResume.exitStop("Bumper contact (25)"))
+        assertFalse(TransientResume.exitStop("Paused by the user"))
     }
 }

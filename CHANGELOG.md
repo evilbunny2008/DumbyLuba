@@ -4033,3 +4033,41 @@ Version 1.44.5: a re-synced area keeps its app name.
     the commanded speed and turn, and the phone's tilt reading.
   - A mowing started with the gateway phone's mount not set in the terrain settings notes it on the route status and
     in the log (no notification): the tilt is then only used once a few passes have taught it.
+- 1.46.4: fewer notifications for problems the app gets past by itself.
+  - A trajectory exit that leaves the robot with its chassis over the edge of its area (bumper and lift clear) is now
+    resumed automatically, like a passing fault: the robot is driven back inside and the mowing goes on. Recoveries
+    refused there ("Back-off impossible", "Robot protection active") used to end the mowing with a critical
+    notification, though Resume then carried on at once. A second such exit at the same place defers that stretch to
+    the end of the mowing.
+  - Gateway, Bluetooth and offline notifications are held while the link reconnects even when nothing is running, and
+    dropped once it is back (a gateway restart had posted "Gateway disconnected" for a 2 s gap).
+  - The robot's refusal of its own return to base (-1101, no channel between the charging area and a task area) is
+    logged and shown on the status line only: the app drives the return itself, and a failed return keeps its alert.
+- 1.46.5: small areas with Wall sides plan again without a border lap.
+  - Mowing passes keep a whole pivot radius from a side marked Wall, so the strip along it is never mowed when no border
+    lap runs, but the coverage check still counted it as missed grass: two small areas were refused with "Residual area
+    1.6 m²" and "1.8 m²". That strip is now left out of the coverage target, like the ring around a point obstacle. With
+    a border lap it is still counted, since the lap mows it.
+- 1.46.6: the automatic direction also weighs sections and separate areas.
+  - Lines and Sweep with the Automatic direction: the chosen direction is also tried with the area split into sections,
+    the bands that save U-turns turned to their own direction (as Optimized does), and kept when it costs less: long
+    stretches rather than many short passes in the arms of an L-shaped area. The whole mission is then checked as before,
+    and falls back to one direction if the sections leave too much grass at their joins.
+  - Selected areas that touch, which are planned as one block, are also planned apart, each in its own direction; the
+    cheaper mission is kept (robot-measured turn time included), if it mows as much grass within 0.2 point, or within
+    1.5 points with fewer pass turns. Replayed on two small back areas selected together: 71 U-turns instead of 84,
+    about 14 % less work.
+  - A manual or "change every session" direction is unchanged.
+- 1.46.7: touching areas planned apart mow the strip along their shared edge.
+  - Planned apart, each area stopped its passes a pivot radius short of the shared edge, from both sides, so about a
+    metre along it stayed uncut and the plan with each area in its own direction was refused for coverage. Two small
+    back areas selected together were mowed across both at one direction instead of each along its length. Planned
+    apart, each area's passes now run over the shared edge by that pivot radius, into the neighbour only (transits
+    keep the recorded outlines). Replayed: each area along its own length, 64 U-turns instead of 68.
+- 1.46.8: the map no longer overloads the phone while the robot mows.
+  - While mowing with the view following the robot, the pilot app used about 340 % CPU, mostly drawing the map, with
+    frames of up to a second, an "app not responding" dialog, and Android killing other apps for memory. Every frame
+    of the robot's glide between positions moved the followed view, and the route comet and robot halo animated
+    continuously, so the whole map (lawn, planned route, mowed trace) was drawn again many times a second.
+  - While a mowing runs, these map effects pause: the robot and the followed view move at each position report, the
+    comet and halo stop, and the map is drawn again only when something changes. They return when the mowing ends.

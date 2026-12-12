@@ -119,7 +119,8 @@ internal class PlanningTerrain(val request: PlanningRequest) {
                 val loopCenter = RecordedBoundary.centerInsetM(robot) + config.outerOffsetM
                 val bare = maxOf(loopCenter + CoveragePlanner.ZIGZAG_LOOP_INSET_M,
                     robot.turnClearanceM + 0.02 - RecordedBoundary.PHYSICAL_TOLERANCE_M)
-                val inset = if (config.borders && config.borderPasses > 0) loopCenter else bare
+                val lap = config.borders && config.borderPasses > 0
+                val inset = if (lap) loopCenter else bare
                 val noGoInset = if (config.borders && config.noGoPasses > 0) loopCenter else bare
                 val rounding = RecordedBoundary.ringRoundingM(robot)
                 val centers = union(zones.map { polygon(it.points) })
@@ -128,7 +129,12 @@ internal class PlanningTerrain(val request: PlanningRequest) {
                         // Point obstacles kept out like the no-go zones: the robot centre stays at [obstacleDiscs]
                         // (radius, margin and turning clearance), so the ring it cannot reach is not a residue
                         // (2026-11-29: a 5 cm clothes line pole left ~0.5 m² "unmowed" and refused a 21 m² zone).
-                        obstacleDiscs.take(request.obstacles.size).map { disc(Point(it.x,it.y),it.radiusM) }))
+                        obstacleDiscs.take(request.obstacles.size).map { disc(Point(it.x,it.y),it.radiusM) } +
+                        // Without a border lap, the strip along a WALL portion is never mowed: the passes keep a pivot
+                        // radius from its band ([CoveragePlanner.wallKeptM]). 2026-12-12: two small areas with walls were
+                        // refused at 1.6 and 1.8 m² "residual", that strip.
+                        (if (lap) emptyList() else request.wallLines.orEmpty().filter { it.size >= 2 }
+                            .map { line(it).buffer(CoveragePlanner.wallKeptM(robot), 16) })))
                 // Narrow passages mowed by their own passes ([NarrowPassages]): part of the target as well.
                 val necks = NarrowPassages.target(zones.flatMap { NarrowPassages.necks(it.points, holes, obstacleDiscs, robot, config.outerOffsetM, config.spacingM) }, config.cutWidthM)
                 zonesTarget.intersection(centers.buffer(config.cutWidthM / 2, 16).let { c -> necks?.let(c::union) ?: c })

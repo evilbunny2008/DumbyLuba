@@ -40,8 +40,14 @@ object RoutePlanning {
         ZoneMerge.merge(request)?.let { merged ->
             val joined=runCatching { validated(merged.request,mode,checkpoint) }.getOrNull()
             if (joined!=null && !joined.preview.localOnly) {
+                val restored=joined.copy(preview=ZoneMerge.restore(joined.preview,merged,request.zoneIds))
+                // Automatic direction: the zones also planned apart, each in its own direction, and kept that way when
+                // the whole mission costs less (2026-12-12, user: long stretches rather than lots of turns; one
+                // direction across joined zones of different shapes can mean many short passes).
+                val apart=if (!mode.usesOrientation || request.config.orientation!=OrientationMode.AUTOMATIC) null
+                    else try { validated(ZoneMerge.overlapped(request,ZoneMerge.seamOverlapM(request.robot)) ?: request,mode,checkpoint).takeIf { !it.preview.localOnly } } catch (_: IllegalArgumentException) { null }
                 progress(1,1,tr("Route computed", "Trajet calculé"))
-                return joined.copy(preview=ZoneMerge.restore(joined.preview,merged,request.zoneIds))
+                return if (apart!=null && CoverageEngine.cheaperApart(apart.report?.selected,joined.report?.selected,request.config)) apart else restored
             }
         }
         return validated(request,mode,checkpoint).also { progress(1,1,tr("Route computed", "Trajet calculé")) }

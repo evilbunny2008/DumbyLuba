@@ -176,6 +176,7 @@ internal object AutomaticPlanner {
                             c.borderPasses,c.noGoPasses,t.obstacleDiscs,request.robot,
                             c.boundary==BoundaryMeaning.RECORDED_TRACE,entry,
                             sweepOptions=if(mode.isSurvey) null else SweepOptions(angles),continuous=true,outerOffsetM=c.outerOffsetM,facingObstacleClearanceM=c.facingObstacleClearanceM,lawnCostTolerance=c.lawnCostTolerance,turnStyle=c.turnStyle,speedMps=c.speedMps,cutWidthM=c.cutWidthM,zamboniOptions=c.zamboniOptions,wallLines=request.wallLines.orEmpty(),
+                            sections=orientation && !manual && rule==null && c.orientation==OrientationMode.AUTOMATIC,
                             orientationRule=rule,observeAutomatic=if(rule==null) null else { p -> automatic=p },
                             observeCandidate=if(mode.isSurvey) null else { preview ->
                                 // Historical reference chosen in the order of the orientations.

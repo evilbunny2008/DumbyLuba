@@ -464,8 +464,10 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             event("mission_checkpoint_interrupted", tr("Mowing interrupted: progress kept for resume", "Tonte interrompue : avancement conservé pour reprise"),
                 mapOf("reason" to reason, "edge" to checkpoint.edge, "progress" to checkpoint.progress))
             val engine = checkpointEngine
-            if (engine != null && routeIntent == RouteIntent.FOLLOW && !wasRecharging && TransientResume.transient(reason))
+            if (engine != null && routeIntent == RouteIntent.FOLLOW && !wasRecharging && resumable(reason)) {
+                if (!TransientResume.transient(reason)) deferRepeatedExit(engine, checkpoint)
                 planFieldResume(engine, reason)
+            }
         }
         if (state.value.robotRoute.running) update { it.copy(robotRoute = it.robotRoute.copy(running=false,phase=if(it.robotRoute.phase==RoutePhase.COMPLETE) RoutePhase.COMPLETE else RoutePhase.STOPPED,status=reason)) }
         // Difficulties of the finished route: presumed obstacles and avoided zones for the next routes.
@@ -2770,11 +2772,44 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     /** A stop for [reason] now would be resumed in the field by itself ([planFieldResume]): no report nor critical alert yet. */
     internal fun passingFault(reason: String): Boolean {
         if (!state.value.robotRoute.running || routeIntent != RouteIntent.FOLLOW || rechargeCycle || userDisconnected) return false
-        if (routeCheckpoint == null || checkpointEngine == null || !TransientResume.transient(reason)) return false
+        if (routeCheckpoint == null || checkpointEngine == null || !resumable(reason)) return false
         if (fieldResumeJob?.isActive == true || dockResumeJob?.isActive == true || liftResumeJob?.isActive == true || gatewayUpdating()) return false
         val checkpoint = state.value.missionCheckpoint ?: return false
         val streak = if (checkpoint.startedAt != fieldResumeMission) 1 else TransientResume.streak(fieldResumeStreak, fieldResumeDoneM, checkpoint.doneMeters)
         return TransientResume.allowed(streak)
+    }
+
+    /** [reason] is resumed in the field: a passing fault, or a trajectory exit that left the robot over the edge ([overEdge]). */
+    private fun resumable(reason: String): Boolean = TransientResume.transient(reason) || (TransientResume.exitStop(reason) && overEdge())
+
+    /**
+     * Robot standing with its chassis over the edge of its area (or beyond it), bumper and lift clear, away from the base:
+     * the resume drives it back inside first ([startOrDriveIn]), as "Resume" does.
+     */
+    private fun overEdge(): Boolean {
+        val t = state.value.telemetry
+        val x = t.x ?: return false; val y = t.y ?: return false; val heading = t.heading ?: return false
+        if (t.chargeState in setOf(1, 2)) return false
+        val sensors = host.guardSensors(t.sensorStatus) ?: return false
+        if (sensors and 7 != 0) return false
+        val physical = runCatching { RoutePlanning.physical(state.value.robotMap, state.value.planningObstacles) }.getOrNull() ?: return false
+        return !DriftRecovery.bodyInside(physical, Point(x, y), heading)
+    }
+
+    /**
+     * Exit stop resumed in the field ([resumable]) at a place where this mowing already left its area ([exitMemory]):
+     * the stretch is deferred to the end of the mowing ([SmartResume.deferBlocked]) so the resume does not drive down
+     * the same pass over the edge again.
+     */
+    private fun deferRepeatedExit(engine: MowingSimulation, checkpoint: MissionCheckpoint) {
+        val t = state.value.telemetry
+        val spot = t.x?.let { x -> t.y?.let { y -> Point(x, y) } } ?: return
+        if (!exitMemory.record(checkpoint.startedAt, spot)) return
+        val saved = state.value.missionCheckpoint ?: return
+        val deferral = runCatching { SmartResume.deferBlocked(engine.edges, saved, spot) }.getOrNull() ?: return
+        persistCheckpoint(deferral.checkpoint.copy(updatedAt = Clock.now()), force = true)
+        event("route_exit_deferred", tr("Left the area again at the same place: stretch deferred to the end of the mowing", "Sortie de zone de nouveau au même endroit : tronçon reporté en fin de tonte"),
+            mapOf("x" to spot.x, "y" to spot.y, "deferredM" to deferral.deferredM, "abandonedM" to deferral.abandonedM))
     }
 
     private fun planFieldResume(engine: MowingSimulation, cause: String) {

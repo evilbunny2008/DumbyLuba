@@ -132,14 +132,20 @@ internal class RobotAlertCenter(private val host: RobotBle) {
      * incident is over by then, posted otherwise. Alerts no retry can clear ([IMMEDIATE_ALERTS]) are posted at once.
      */
     private fun holdDuringResume(kind: AlertKind, severity: Severity, detail: String, photo: String?): Boolean {
-        if (kind in IMMEDIATE_ALERTS || !retrying()) return false
+        // A lost link is retried by the reconnection even when nothing else is running (2026-12-12: "Gateway
+        // disconnected" posted for a gateway restart that was back 2 s later): held the same way.
+        if (kind in IMMEDIATE_ALERTS || (!retrying() && kind !in OutageAlertSettings.LINK_KINDS)) return false
         val mowing = state.value.robotRoute.running || state.value.autoResumeStatus.isNotBlank()
         synchronized(heldAlerts) {
             heldAlerts.remove(kind)?.cancel()
             heldAlerts[kind] = host.viewModelScope.launch {
                 delay(STOP_ALERT_HOLD_MS.milliseconds)
                 val until = SystemClock.elapsedRealtime() + RETRY_HOLD_MAX_MS
-                while (retrying() && !over(kind, mowing) && SystemClock.elapsedRealtime() < until) delay(1_000.milliseconds)
+                while ((retrying() || kind in OutageAlertSettings.LINK_KINDS) && !over(kind, mowing) && SystemClock.elapsedRealtime() < until) {
+                    // A link not back after the first hold with no retry pending any more: the reconnection gave up.
+                    if (kind in OutageAlertSettings.LINK_KINDS && !retrying()) break
+                    delay(1_000.milliseconds)
+                }
                 synchronized(heldAlerts) { heldAlerts.remove(kind) }
                 if (over(kind, mowing)) event("alert_dropped", tr("Alert not notified: recovered by itself (${kind.title})",
                     "Alerte non notifiée : rétablie seule (${kind.title})"), mapOf("kind" to kind.name, "detail" to detail))

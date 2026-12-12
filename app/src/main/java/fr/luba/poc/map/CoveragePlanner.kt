@@ -57,6 +57,9 @@ object CoveragePlanner {
      * Slightly under [BorderStrategy.WALL_OFFSET_M], the side gap of the border lap along a wall, so that the lap fits.
      */
     const val WALL_BAND_M = 0.10
+    /** Least distance from a WALL portion to a pass centre: its band plus the pivot radius kept at pass ends (line
+     * `pivotFree.buffer(-(turnClearanceM + 0.02))` below). The coverage target leaves this strip out without a border lap. */
+    fun wallKeptM(robot: RobotEnvelope): Double = WALL_BAND_M + robot.turnClearanceM + 0.02
 
     private val factory = GeometryFactory()
     private const val OBSTACLE_SEGMENTS = 64
@@ -206,7 +209,10 @@ object CoveragePlanner {
              /** Zamboni: oblique U-turns along the slanted borders, blocks ordered ([ZamboniOptions]). */
              zamboniOptions: ZamboniOptions = ZamboniOptions(), facingObstacleClearanceM: Double = 0.0, lawnCostTolerance: Double = LAWN_COST_TOLERANCE,
              /** WALL portions of the boundaries ([BorderType.WALL]): no manoeuvre swings the chassis over them ([WALL_BAND_M]). */
-             wallLines: List<List<Point>> = emptyList()): Preview {
+             wallLines: List<List<Point>> = emptyList(),
+             /** Lines with an automatic direction: the chosen zigzag is also tried split into sections, the bands that save
+              * U-turns turned to their own direction ([MixedSweep], as Optimized), kept only when it costs less. */
+             sections: Boolean = false): Preview {
         fun planWith(bendable: List<ObstacleDisc>): Preview {
             val tour = mode == CoverageMode.TOUR
             val withBorders = mode.isSurvey || includeBorders
@@ -868,6 +874,19 @@ object CoveragePlanner {
                     }?.let { plan = it; onProgress(nearBase(it)) }
                 } catch (_: IllegalArgumentException) { // no reoriented band fits: the zigzag is kept
                 } catch (_: org.locationtech.jts.geom.TopologyException) { /* invalid geometry while reorienting: the zigzag is kept */ }
+            }
+            if (sections && mode == CoverageMode.LINES) {
+                // 2026-12-12, user: the automatic direction should also weigh splitting an area into sections, long
+                // stretches rather than lots of turns. The same reoriented bands as Optimized, kept only if cheaper by the
+                // orientation cost (U-turns, pivots and wear included); the full mission is evaluated afterwards.
+                val angle = plan.angle
+                try {
+                    mixed(angle)?.let { lines ->
+                        listOf(route(lines, angle), route(lines.reversed().map { it.copy(path = it.path.reversed()) }, angle))
+                            .filter { it.runs.isNotEmpty() }.minByOrNull(::cost)
+                    }?.takeIf { cost(it) < cost(plan) - 1e-6 }?.let { plan = it; onProgress(nearBase(it)) }
+                } catch (_: IllegalArgumentException) { // no section fits: the single direction is kept
+                } catch (_: org.locationtech.jts.geom.TopologyException) { /* invalid geometry: the single direction is kept */ }
             }
             return nearBase(if (!recordedBoundary || mode.isSurvey) plan else NarrowPassages.appendTo(plan, zone, holes, obstacles, robot, outerOffsetM, spacing, envelope))
         }

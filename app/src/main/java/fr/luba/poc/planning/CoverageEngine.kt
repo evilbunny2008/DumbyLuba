@@ -205,6 +205,18 @@ object CoverageEngine {
             a.durationSeconds<=b.durationSeconds+1e-6 && a.distanceM<=b.distanceM+1e-6 &&
             a.transitM<=b.transitM+1e-6 && scoreA<=scoreB+1e-6
     }
+    /** Zones planned apart ([apart]) kept rather than joined ([joined], [ZoneMerge]): validated, a lower mission score with
+     * the pivot duration measured on the robot, and as much grass mowed within 0.2 point, or within
+     * [TurnPreference.COVERAGE_TOLERANCE] with fewer pass turns (apart, the strip along the shared edge is left). */
+    internal fun cheaperApart(apart: CandidateResult?,joined: CandidateResult?,config: PlanningConfig): Boolean {
+        val a=apart?.metrics ?: return false
+        if(!apart.valid) return false
+        val b=joined?.metrics ?: return true
+        if(!joined.valid) return true
+        val fewer=apart.preview!=null && joined.preview!=null && TurnPreference.fewer(apart.preview,joined.preview)
+        return robotScore(apart,config)<robotScore(joined,config)-1e-6 &&
+            a.coveredAreaM2+1e-6>=b.coveredAreaM2-TurnPreference.tolerance(fewer)*b.targetAreaM2
+    }
     /** The mixed plan [a] sweeps at least the area of the simple plan [b], within 0.2 point of its target. */
     private fun coversAsMuch(a: CandidateResult,b: CandidateResult): Boolean {
         val mixed=a.metrics ?: return false
