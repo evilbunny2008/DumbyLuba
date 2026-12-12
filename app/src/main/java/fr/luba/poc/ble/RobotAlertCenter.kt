@@ -173,6 +173,8 @@ internal class RobotAlertCenter(private val host: RobotBle) {
                 mapOf("kind" to kind.name, "severity" to severity.name, "detail" to detail))
             return
         }
+        event("alert_posted", tr("Notification posted: ${kind.title}", "Notification publiée : ${kind.title}"),
+            mapOf("kind" to kind.name, "severity" to severity.name, "detail" to detail))
         val ui = state.value
         val known = ui.lastKnown?.takeIf { ui.selected == null || it.robotId == ui.selected.address }
         val point = known?.last
@@ -497,10 +499,12 @@ private const val LINK_GRACE_MS = 10_000L
 
 /**
  * Alerts no retry can clear, posted at once: phone fallen off, critical battery, failed return or resume, gateway battery
- * or temperature, questions and requests to the user (camera check, gate, move off the map), reports and reminders.
+ * or temperature, questions and requests to the user (camera check, gate), reports and reminders. A move beyond the map
+ * (OFF_MAP) is held like the others: 2026-12-12, the automatic drive back inside after a trajectory exit raised it
+ * while the mowing was about to resume by itself.
  */
 private val IMMEDIATE_ALERTS = setOf(AlertKind.GATEWAY_DETACHED, AlertKind.BATTERY, AlertKind.RETURN_FAILED, AlertKind.RESUME_FAILED,
-    AlertKind.GATEWAY_BATTERY, AlertKind.GATEWAY_TEMPERATURE, AlertKind.CAMERA_CHECK, AlertKind.OFF_MAP, AlertKind.GATE_OUT,
+    AlertKind.GATEWAY_BATTERY, AlertKind.GATEWAY_TEMPERATURE, AlertKind.CAMERA_CHECK, AlertKind.GATE_OUT,
     AlertKind.GATE_IN, AlertKind.MOWING_REPORT, AlertKind.RAIN, AlertKind.BLADE_WEAR, AlertKind.CASTERS, AlertKind.TEST)
 /** Longest wait for the retries after the first hold before an alert is posted anyway (endless gateway retries). */
 private const val RETRY_HOLD_MAX_MS = 180_000L

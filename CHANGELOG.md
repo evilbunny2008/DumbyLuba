@@ -4007,3 +4007,20 @@ Version 1.44.5: a re-synced area keeps its app name.
     the chassis is back on the safe surface, then the recovery is planned again from there.
   - The gateway decodes only the camera it shows. Decoding every published camera backed up the decoder and the
     obstacle watch stopped the mower for "No camera image for 4 s" about once a minute.
+- 1.46.1: mower kept leaving its area by the fence on the footpath slope.
+  - Slope compensation: when the robot ends up off its line on the side the expected slip (phone tilt or remembered
+    slope) is steering it towards, that expectation is dropped for the rest of the line, and for the rest of the leg
+    after two such lines. A wrong-signed expectation had held the mower downhill towards a fence on three passes in a
+    row until it left its area.
+  - A second trajectory exit beyond the task area at the same place in one mowing, across automatic resumes, defers
+    that stretch to the end of the mowing (given up if it fails again there) instead of driving down the same pass
+    over the edge again.
+  - The robot's out-of-area protection raised during a recovery back-off is handled as a passing fault: the robot is
+    driven back inside and the mowing resumes, instead of the mowing ending with a critical alert.
+  - The "move beyond the mapped zones" warning is held like the other alerts, so the automatic drive back inside no
+    longer raises it. Every posted notification is now logged in the diagnostics.
+- 1.46.2: resume refused with "Map changed" after an app restart.
+  - On connecting, the robot's model (and so its size) is applied before the map is rebuilt. The planning map widens
+    zones kept from placed points by half the robot's width; after a restart it was built for the default LUBA 2,
+    the zones came out 5 cm wider than when the mowing started, and the resume was refused although the map had not
+    changed.

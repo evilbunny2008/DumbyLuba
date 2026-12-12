@@ -1011,11 +1011,14 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         bladeStopVerified = false; bladeOffWrittenAt = 0L; bladeDeviceAt = 0L
         lastTelemetry = 0L; closing = false; stopPending = false; closeAfterStop = false
         positionPreferences.edit { putString("id", device.address) }
+        // Robot's size first: the planning map built just below widens kept outlines by half its width
+        // ([PlacedOutlines.planning]). 2026-12-12: after an app restart the map was built for the default LUBA 2, the
+        // zones came out 5 cm wider than at the start of the mowing and the resume was refused ("Map changed").
+        TrackingTolerance.use(device.name); RobotLook.use(device.name); Geometry.useRobot(device.name)
         val survey = signalSurveys.switchRobot(device.address)
         update { it.copy(signalSurvey = survey, surveySaveError = false, lastKnown = positionStore.read(device.address), positionSaveError = false, washSpot = washSpots.read(device.address), gateInside = gateSpots.read(device.address, GateSide.INSIDE),
             gateOutside = gateSpots.read(device.address, GateSide.OUTSIDE), selected = device, mapReadFailure = null, productType = storedProductType(device.address), missionCheckpoint = it.missionCheckpoint?.takeIf { cp -> cp.robotId == device.address } ?: checkpointStore.read(device.address), pointResume = it.pointResume?.takeIf { p -> p.robotId == device.address } ?: pointResumeStore.read(device.address), motorWatchdog = watchdogResult(device.address), rssi = device.rssi, connection = ConnectionState.Connecting, telemetry = Telemetry(), bumperRest = 0, ageMs = null, ready = false, mtu = 23).withMammotionMap(mapCache.read(device.address) ?: RobotMap()) }
         stationReader = StationReader(state.value.robotMap.station)
-        TrackingTolerance.use(device.name); RobotLook.use(device.name); Geometry.useRobot(device.name)
         event("connect", tr("Connecting ${device.name} ${device.address}", "Connexion ${device.name} ${device.address}"))
         try {
             val gateway = GatewayConfig.read(getApplication())

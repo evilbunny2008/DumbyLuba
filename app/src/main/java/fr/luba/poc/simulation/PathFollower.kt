@@ -154,6 +154,15 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
          */
         const val SLOPE_DEAD_BAND = 0.04
         const val SLOPE_STEADY_DEGREES = 3.0
+        /**
+         * Expected slip ([slipSensor], [slope]) dropped for the rest of the line once the robot sits this far off it on the
+         * side that expectation steers towards: it is holding the robot downhill, not against the slope. 2026-12-12, by
+         * the fence along the footpath: three passes in two minutes yawed 15° towards the fence with no "against its
+         * steering" report (the follower meant it) until the chassis left the area. After [SLOPE_CONTRADICT_LINES]
+         * such lines the expectation is no longer used for the rest of the leg (a tilted holder is wrong on every pass).
+         */
+        const val SLOPE_CONTRADICT_M = 0.08
+        const val SLOPE_CONTRADICT_LINES = 2
         /** Reference heading: direction of the route over this distance ahead of the robot (curved borders). */
         const val PREVIEW_M = 0.25
         /** Pivot along the line only if the lateral offset requires more than this angle. */
@@ -388,6 +397,11 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
     private var lastLateral = 0.0
     /** Trim of the last command on the current line (°). */
     private var lastTrim = 0.0
+    /** The expected slip was contradicted on the current line ([SLOPE_CONTRADICT_M]). */
+    private var expectationDropped = false
+    /** Lines whose expected slip was contradicted, for the diagnostics. */
+    var droppedExpectations = 0
+        private set
     /** Distance driven along the current line and the heading of the last command. */
     private var lineDriven = 0.0
     private var lastHeading = Double.NaN
@@ -646,7 +660,7 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         val line = trimHeading
         if (line == null || abs(wrap(reference - line)) > 30.0) {
             endLine(); trimHeading = reference; trimFrom = position; slopeTrim = 0.0
-            lineSlip = 0.0; lineMetres = 0.0; lastLateral = lateralM; lineDriven = 0.0
+            lineSlip = 0.0; lineMetres = 0.0; lastLateral = lateralM; lineDriven = 0.0; expectationDropped = false
         } else {
             val driven = trimFrom?.distance(position) ?: 0.0
             trimFrom = position
@@ -667,7 +681,13 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
             lastLateral = lateralM
         }
         lastHeading = heading
-        val remembered = slipSensor?.expected() ?: slope?.slip(position)?.let { s -> s.x * nx + s.y * ny }
+        val expected = slipSensor?.expected() ?: slope?.slip(position)?.let { s -> s.x * nx + s.y * ny }
+        // Positive slip (towards the left) is met by turning right: the robot then right of the line (negative offset)
+        // means the expectation pushes it off, wrong sign or too large (tilted holder, wet grass changed).
+        if (expected != null && !expectationDropped && abs(lateralM) > SLOPE_CONTRADICT_M && lateralM * expected < 0) {
+            expectationDropped = true; droppedExpectations++
+        }
+        val remembered = expected.takeUnless { expectationDropped || droppedExpectations >= SLOPE_CONTRADICT_LINES }
         val prior = if (remembered != null) SLOPE_PRIOR_M else SLOPE_FIRST_M
         val own = if (lineMetres > 0) lineSlip / lineMetres else 0.0
         val beyond = sign(own) * max(0.0, abs(own) - SLOPE_DEAD_BAND)

@@ -103,6 +103,40 @@ class SlopeMemoryTest {
         assertTrue("${tilt.drop(6)} vs ${without.drop(6)}", tilt.drop(6).max() < without.drop(6).max() * 0.6)
     }
 
+    /**
+     * 2026-12-12, fence along the footpath: an expected slip of the wrong sign (tilted phone holder) held the mower
+     * downhill until it left the area. Ground pushing it right by [slip], expectation of a strong slip to the left:
+     * dropped once the robot is off its line to the right, then the line's own measurement takes over.
+     */
+    @Test fun `a wrong expected slip is dropped before the mower leaves its line`() {
+        val wrong = object : PathFollower.SlipSensor {
+            override fun expected() = 0.3
+            override fun observe(measured: Double, metres: Double) {}
+            override fun commit() {}
+        }
+        val slip = 0.15
+        fun drive(sensor: PathFollower.SlipSensor?): Pair<Double, PathFollower> {
+            val east = PathFollower(listOf(SimEdge(Point(0.0, 0.0), Point(6.0, 0.0), true)), 0, 1, 0.12).also { it.slipSensor = sensor }
+            var x = 0.0; var y = 0.0; var heading = 0.0; var worst = 0.0
+            val lag = ArrayDeque(List(2) { 0.0 })
+            for (step in 0 until 400) {
+                val c = east.command(Point(x, y), heading, 300, 351, dpu, mpu, 80)
+                if (c.done) break
+                lag.addLast(c.angular * dpu); heading += lag.removeFirst() * 0.2
+                val v = c.linear * mpu * 0.2
+                x += v * cos(Math.toRadians(heading)); y += v * sin(Math.toRadians(heading)) - slip * v
+                worst = maxOf(worst, -y)
+            }
+            return worst to east
+        }
+        val (plain, _) = drive(null)
+        val (worst, follower) = drive(wrong)
+        println("WRONG EXPECTATION: worst %.2f m right of the line (no expectation %.2f)".format(worst, plain))
+        // 0.30 m without dropping it (the field: 0.27–0.35 m, out of the area).
+        assertTrue("$worst vs $plain", worst < 0.22)
+        assertEquals(1, follower.droppedExpectations)
+    }
+
     private companion object { const val MOUNT = 90.0 }
 
     @Test fun `a line learns only across its own direction and both ways agree`() {

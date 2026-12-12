@@ -642,6 +642,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     }
 
     internal var routeCheckpoint: MissionCheckpoint? = null
+    /** Exits beyond the task area of the current mowing, across its automatic resumes ([ExitMemory]). */
+    internal val exitMemory = ExitMemory()
     private var routePlan: MissionEdges? = null
     private var routeEngineEdges: List<SimEdge> = emptyList()
     private var checkpointSavedAt = 0L
@@ -1843,6 +1845,12 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 routeStatus(RoutePhase.FOLLOWING,tr("Blockage: straight back-off of %.0f cm · blades OFF", "Blocage : recul de %.0f cm en ligne droite · lames OFF").format(target.distance(position)*100))
                 try { safetyTests.reverseStraight(position,target,heading,physical,heightMm,"ROUTE",recovering=!contact,afterContact=contact,degreesPerUnit=routeReckoning.degreesPerUnit) }
                 catch (deviation: BackOffDeviation) { event("route_blockage_back_off",deviation.message ?: tr("Back-off deviation", "Écart au recul")) }
+                catch (failure: IllegalStateException) {
+                    // Beyond the task area during the back-off: deferral kept, the automatic resume drives it back inside.
+                    if (contact || offMapTarget()==null) throw failure
+                    routeCheckpoint=deferral.checkpoint.copy(updatedAt=Clock.now()).also { persistCheckpoint(it,force=true) }
+                    error(tr("$reason: ${TransientResume.OUTSIDE_AREA}", "$reason : ${TransientResume.OUTSIDE_AREA_FR}"))
+                }
             }
             if (contact) safetyTests.awaitCollisionLatchCleared("ROUTE",heightMm)
             val after=freshState()
@@ -2065,6 +2073,29 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             routeStatus(RoutePhase.FOLLOWING,tr("Obstacle bypassed${ObstacleBypass.sideLabel(repair.detours.firstOrNull())} · %d link(s), %.1f m of cutting left around it", "Obstacle contourné${ObstacleBypass.sideLabel(repair.detours.firstOrNull())} · %d raccord(s), %.1f m de coupe laissés autour").format(repair.bypasses,repair.skippedCuttingMeters))
             return 0
         }
+        /**
+         * Robot beyond its task area after a trajectory exit, sensors clear ([offMapTarget]): the route stops with a passing
+         * fault ([TransientResume.OUTSIDE_AREA]), which the automatic resume drives back inside and resumes. An exit there
+         * already in this mowing ([ExitMemory]) defers the stretch first ([SmartResume.deferBlocked]), so the resume does
+         * not drive down the same pass over the edge again. Without a way back inside, [cause] (or a protection failure).
+         */
+        fun leftArea(reason: String?,index: Int,live: Telemetry,cause: Throwable?=null): Nothing {
+            val target=offMapTarget() ?: throw (cause ?: IllegalStateException(tr("Robot protection active", "Protection robot active")))
+            event("route_exit_outside_area",tr("Robot outside its task area after a trajectory exit: driven back inside, then the mowing resumes", "Robot hors de sa zone de travail après une sortie de trajectoire : ramené à l'intérieur, puis reprise de la tonte"),
+                mapOf("reason" to reason,"edge" to index,"x" to live.x,"y" to live.y,"heading" to live.heading,"targetX" to target.x,"targetY" to target.y,"cause" to cause?.message))
+            val checkpoint=routeCheckpoint
+            val spot=live.x?.let { x -> live.y?.let { y -> Point(x,y) } }
+            if (checkpoint!=null && spot!=null && !stationActive && intent==RouteIntent.FOLLOW && exitMemory.record(checkpoint.startedAt,spot)) {
+                runCatching { SmartResume.deferBlocked(engine.edges,checkpoint,spot) }.getOrNull()?.let { deferral ->
+                    routeCheckpoint=deferral.checkpoint.copy(updatedAt=Clock.now()).also { persistCheckpoint(it,force=true) }
+                    difficulties.recordDifficulty(DifficultyKind.BLOCKED,reason ?: TransientResume.OUTSIDE_AREA,spot,null,live.heading)
+                    event("route_exit_deferred",tr("Left the area again at the same place: stretch deferred to the end of the mowing", "Sortie de zone de nouveau au même endroit : tronçon reporté en fin de tonte"),
+                        mapOf("x" to spot.x,"y" to spot.y,"deferredM" to deferral.deferredM,"abandonedM" to deferral.abandonedM,
+                            "targetX" to deferral.target.x,"targetY" to deferral.target.y))
+                }
+            }
+            error(tr("$reason: ${TransientResume.OUTSIDE_AREA}", "$reason : ${TransientResume.OUTSIDE_AREA_FR}"))
+        }
         var driftRecoveries=0
         var lastDrift: Point?=null
         var driftStreak=0
@@ -2083,14 +2114,16 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             // which the automatic resume drives back inside and resumes like Resume.
             bladesOff(contactLatch=true)
             val live=freshState(contactLatch=true)
-            if (CollisionLatch.latched(live.selfCheck)) {
-                val target=offMapTarget() ?: error(tr("Robot protection active", "Protection robot active"))
-                event("route_exit_outside_area",tr("Robot outside its task area after a trajectory exit: driven back inside, then the mowing resumes", "Robot hors de sa zone de travail après une sortie de trajectoire : ramené à l'intérieur, puis reprise de la tonte"),
-                    mapOf("reason" to drift.message,"edge" to drift.index,"x" to live.x,"y" to live.y,"heading" to live.heading,"targetX" to target.x,"targetY" to target.y))
-                error(tr("${drift.message}: ${TransientResume.OUTSIDE_AREA}", "${drift.message} : ${TransientResume.OUTSIDE_AREA_FR}"))
-            }
+            if (CollisionLatch.latched(live.selfCheck)) leftArea(drift.message,drift.index,live)
             val position=Point(requireNotNull(live.x),requireNotNull(live.y))
             val heading=routeReckoning.heading(requireNotNull(live.heading))
+            // An earlier exit of this mowing left the area here (before an automatic resume): the same pass again
+            // would only drive it over the edge again; the stretch is deferred to the end of the mowing.
+            if (!protection && !stationActive && routeCheckpoint?.let { exitMemory.repeated(it.startedAt,position) } == true) {
+                event("route_exit_repeated",tr("Trajectory exit where an earlier one left the area: stretch deferred", "Sortie de trajectoire là où une précédente a quitté la zone : tronçon reporté"),
+                    mapOf("reason" to drift.message,"edge" to drift.index,"x" to position.x,"y" to position.y))
+                return deferBlockage(tr("${drift.message}: exit again where the robot left its area", "${drift.message} : nouvelle sortie là où le robot a quitté sa zone"))
+            }
             // Pause on protection: no trajectory exit at the same spot, no skipped cutting.
             if (!protection) {
                 driftStreak=if (lastDrift?.let { it.distance(position) < DriftRecovery.SAME_SPOT_M } == true) driftStreak+1 else 0
@@ -2142,6 +2175,11 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     routeStatus(RoutePhase.FOLLOWING,tr("Back-off spinning: forward escape into the area · blades OFF", "Recul patinant : dégagement en avant vers la zone · lames OFF"))
                     if (!safetyTests.forwardEscape(inside,physical,heightMm,"ROUTE",routeReckoning.degreesPerUnit)) throw spin
                     return recoverDrift(drift,protection=true)
+                }
+                catch (failure: IllegalStateException) {
+                    // 2026-12-12: the robot raised 25 (outside its task area) during the back-off, after the stop; the
+                    // mowing ended with a critical alert. Beyond the area with sensors clear: same passing fault as above.
+                    leftArea(drift.message,drift.index,runCatching { freshState(contactLatch=true) }.getOrElse { throw failure },failure)
                 }
             }
             routeEdges=plan.edges; routeOrigins=plan.origins
