@@ -40,8 +40,8 @@ class CameraCheckTest {
         val q = CameraCheck.ask("car", 70, Point(0.0, 0.0), null, now = 1_000L)
         val waiting = async { CameraCheck.await(q, 5_000L) }
         yield()
-        CameraCheck.answer(CameraCheck.Answer.STOP, q.id)
-        assertEquals(CameraCheck.Answer.STOP, waiting.await())
+        CameraCheck.answer(CameraCheck.Answer.AVOID, q.id)
+        assertEquals(CameraCheck.Answer.AVOID, waiting.await())
         assertTrue(CameraCheck.ignored.value.isEmpty())
     }
 

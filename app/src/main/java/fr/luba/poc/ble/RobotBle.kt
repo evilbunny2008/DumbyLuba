@@ -2677,8 +2677,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    private fun cameraCheckText(q: CameraCheck.Question) = tr("${q.label} seen (${q.score} %): robot paused. Ignore it, or keep the robot stopped? Without an answer in ${CameraCheck.WAIT_MS / 60_000} min it carries on as usual.",
-        "${q.label} vu (${q.score} %) : robot en pause. L'ignorer, ou garder le robot arrêté ? Sans réponse sous ${CameraCheck.WAIT_MS / 60_000} min, il continue comme d'habitude.")
+    private fun cameraCheckText(q: CameraCheck.Question) = tr("${q.label} seen (${q.score} %): robot paused. Ignore it, or go round it? Without an answer in ${CameraCheck.WAIT_MS / 60_000} min it goes round.",
+        "${q.label} vu (${q.score} %) : robot en pause. L'ignorer, ou le contourner ? Sans réponse sous ${CameraCheck.WAIT_MS / 60_000} min, il le contourne.")
 
     /** The marked frame of a camera stop arrived ([fr.luba.poc.vision.VisionPhotoStore]): the question is shown again with it. */
     private fun cameraPhoto(fields: Map<String, Any?>) {

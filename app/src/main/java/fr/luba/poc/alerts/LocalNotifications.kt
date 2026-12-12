@@ -166,13 +166,13 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
         val pending = PendingIntent.getBroadcast(context, tag.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_robot_alert), tr("Gate open", "Portail ouvert"), pending).build()
     }
-    /** "Ignore" / "Keep stopped" buttons of a camera stop question ([CameraCheckReceiver]). */
+    /** "Ignore" / "Go round" buttons of a camera stop question ([CameraCheckReceiver]). */
     private fun cameraAction(tag: String, ignore: Boolean): Notification.Action {
         val intent = Intent(context, CameraCheckReceiver::class.java).setAction(CameraCheckReceiver.ACTION)
             .putExtra(CameraCheckReceiver.EXTRA_TAG, tag).putExtra(CameraCheckReceiver.EXTRA_IGNORE, ignore)
         val pending = PendingIntent.getBroadcast(context, tag.hashCode() * 2 + if (ignore) 1 else 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_robot_alert),
-            if (ignore) tr("Ignore", "Ignorer") else tr("Keep stopped", "Rester arrêté"), pending).build()
+            if (ignore) tr("Ignore", "Ignorer") else tr("Go round", "Contourner"), pending).build()
     }
     /** Attached image downscaled (at most [PICTURE_MAX_SIDE] px), null if the file no longer exists or is unreadable. */
     private fun loadPicture(path: String): Bitmap? = runCatching {

@@ -516,8 +516,8 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         val question = fr.luba.poc.vision.CameraCheck.fresh() ?: return false
         port.log("map_sync_camera_question", tr("Camera stop: waiting for the user to say whether to ignore it", "Arrêt caméra : attente de l'avis de l'utilisateur"),
             mapOf("label" to question.label, "score" to question.score, "reason" to reason))
-        mutable.update { it.copy(message = tr("Stopped by the camera (${question.label}): ignore it or keep stopped? (notification)",
-            "Arrêt par la caméra (${question.label}) : l'ignorer ou rester arrêté ? (notification)")) }
+        mutable.update { it.copy(message = tr("Stopped by the camera (${question.label}): ignore it or go round? (notification)",
+            "Arrêt par la caméra (${question.label}) : l'ignorer ou contourner ? (notification)")) }
         val answer = fr.luba.poc.vision.CameraCheck.await(question)
         port.log("map_sync_camera_answer", tr("Camera stop answered: ${answer?.name ?: "no answer"}", "Arrêt caméra : réponse ${answer?.name ?: "aucune"}"),
             mapOf("label" to question.label, "answer" to answer?.name))

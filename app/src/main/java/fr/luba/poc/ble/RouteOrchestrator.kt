@@ -356,13 +356,11 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 val note = takeVisionNote() ?: run { delay(500.milliseconds); takeVisionNote() }
                 if (note != null) {
                     mergeTrail()
-                    // Asked with the frame ([CameraCheck]): ignored, resumed at once without going round; kept stopped, the
-                    // mowing ends with its progress kept; no answer, as before.
-                    when (cameraAnswer(note)) {
-                        CameraCheck.Answer.IGNORE -> throw RouteLegLost(result.index, note.reason, camera = true, settleMs = 0L, stale = false)
-                        CameraCheck.Answer.STOP -> error(tr("${note.reason}: kept stopped by the user", "${note.reason} : arrêt maintenu par l'utilisateur"))
-                        null -> Unit
-                    }
+                    // Asked with the frame first ([CameraCheck], many false detections): ignored, resumed at once without
+                    // going round; "Go round" or no answer, gone round where possible, else paused and resumed (2026-12-13,
+                    // user: avoid where possible, not stop).
+                    if (cameraAnswer(note) == CameraCheck.Answer.IGNORE)
+                        throw RouteLegLost(result.index, note.reason, camera = true, settleMs = 0L, stale = false)
                     if (note.obstacle != null && CameraStop.action(note.label, placed = true) == CameraStop.Action.BYPASS)
                         throw ObstacleEncounter(result.index, null, listOf(note.obstacle), note.reason)
                     throw RouteLegLost(result.index, note.reason, camera = true, settleMs = CameraStop.settleMs(note.label), stale = note.stale)
@@ -405,7 +403,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         val question = CameraCheck.fresh() ?: return null
         event("route_camera_question", tr("Camera stop: waiting for the user to say whether to ignore it", "Arrêt caméra : attente de l'avis de l'utilisateur"),
             mapOf("label" to question.label, "score" to question.score))
-        val waiting = tr("${note.reason} · paused: ignore it or keep stopped? (notification)", "${note.reason} · en pause : l'ignorer ou rester arrêté ? (notification)")
+        val waiting = tr("${note.reason} · paused: ignore it or go round? (notification)", "${note.reason} · en pause : l'ignorer ou contourner ? (notification)")
         update { it.copy(robotRoute = it.robotRoute.copy(phase = RoutePhase.FOLLOWING, status = waiting)) }
         val answer = CameraCheck.await(question)
         event("route_camera_answer", tr("Camera stop answered: ${answer?.name ?: "no answer"}", "Arrêt caméra : réponse ${answer?.name ?: "aucune"}"),

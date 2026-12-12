@@ -92,7 +92,7 @@ meantime, the view kept loading until it was hidden.
 
 During the pilot's automatic drives (routes, drives to a point, map sync) the gateway phone takes the robot's front
 camera stream through the Mammotion account signed in on it and runs an on-device detector (EfficientDet-Lite0, COCO
-classes) a few times a second. Switch: **Camera obstacle watch → Stop the robot when the camera sees an obstacle** on
+classes) a few times a second. Switch: **Camera obstacle watch → Avoid obstacles the camera sees** on
 the gateway's home screen, which also shows the state, the analysis time, the last stop and the detections set aside.
 Never used for the joysticks or the firmware's own mowing.
 
@@ -102,6 +102,11 @@ Never used for the joysticks or the firmware's own mowing.
 - **Set aside**: furniture standing on a saved obstacle the plan already goes round, objects beside the route ahead,
   fixtures outside an outline being recorded, and, in a zone recorded through plants, everything but people, animals
   and vehicles. People and animals stop the robot wherever they are.
+- **Question first**: on an object stop during a mowing or a map sync, the pilot asks with the frame (`CameraCheck`),
+  as many detections are false: "Ignore" drives on and stops for that kind of object near there no more during the
+  task; "Go round", or no answer within 2 minutes, goes round it (`CameraStop`): a placed object is bypassed by the
+  mowing or the outline planned again round furniture; a person, an animal or an object that cannot be placed pauses
+  the robot, then it resumes.
 - **Log** (gateway's diagnostics): `vision_armed` when a drive starts, `vision_window` every 20 s and `vision_drive` at
   the end, with the frames analysed, the delay to the first frame, the stops, the detections set aside, and the best
   score of each kind the watch stops for, weak ones included; `vision_stop` for each stop. A missed object can then be

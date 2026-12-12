@@ -14,11 +14,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Question asked when the gateway's camera stops a mowing or a map sync for an object (2026-12-11, user: the mower
  * should pause and a notification with the frame should ask whether the detection should be ignored). The task waits
  * up to [WAIT_MS] for the answer: [Answer.IGNORE] resumes on the spot and the gateway ignores that kind of object within
- * [IGNORE_RADIUS_M] of there for the rest of the task ([ignored]); [Answer.STOP] keeps it stopped; no answer: what the
- * task did before (bypass or pause for a mowing, failed outline for a sync).
+ * [IGNORE_RADIUS_M] of there for the rest of the task ([ignored]); [Answer.AVOID] (2026-12-13, user: avoid where possible,
+ * not stop, but ask first as there are many false detections) goes round it at once, as no answer does after the wait:
+ * bypass or pause for a mowing, outline planned again round it (or failed) for a sync.
  */
 object CameraCheck {
-    enum class Answer { IGNORE, STOP }
+    enum class Answer { IGNORE, AVOID }
 
     /** [obstacle]: id of the obstacle saved from this detection, deleted when it is ignored. */
     data class Question(val id: Long, val label: String, val score: Int, val at: Long, val spot: Point?,

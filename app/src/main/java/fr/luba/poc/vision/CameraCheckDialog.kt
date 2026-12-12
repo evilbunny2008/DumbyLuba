@@ -24,7 +24,7 @@ import fr.luba.poc.ui.theme.MammotionColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The open camera question ([CameraCheck]) with its frame: "Ignore" or "Keep stopped". Nothing when none is open. */
+/** The open camera question ([CameraCheck]) with its frame: "Ignore" or "Go round". Nothing when none is open. */
 @Composable
 fun CameraCheckDialog(onAnswer: (CameraCheck.Answer, Long) -> Unit) {
     val q by CameraCheck.pending.collectAsState()
@@ -38,12 +38,12 @@ fun CameraCheckDialog(onAnswer: (CameraCheck.Answer, Long) -> Unit) {
         bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth) }
             ?: Text(tr("Frame on its way from the gateway…", "Image en route depuis la passerelle…"), color = MammotionColors.TextSecondary,
                 style = MaterialTheme.typography.bodySmall)
-        Text(tr("Ignore: the robot carries on and stops for that kind of object near here no more during this task. Keep stopped: the task ends, progress kept. No answer in ${CameraCheck.WAIT_MS / 60_000} min: it carries on as usual.",
-            "Ignorer : le robot continue et ne s'arrête plus pour ce genre d'objet ici pendant cette tâche. Rester arrêté : la tâche s'arrête, avancement gardé. Sans réponse sous ${CameraCheck.WAIT_MS / 60_000} min : il continue comme d'habitude."),
+        Text(tr("Ignore: the robot carries on and stops for that kind of object near here no more during this task. Go round: the robot goes round it where possible (a person or animal: it waits for them to move). No answer in ${CameraCheck.WAIT_MS / 60_000} min: it goes round.",
+            "Ignorer : le robot continue et ne s'arrête plus pour ce genre d'objet ici pendant cette tâche. Contourner : le robot le contourne si possible (une personne ou un animal : il attend qu'ils s'écartent). Sans réponse sous ${CameraCheck.WAIT_MS / 60_000} min : il contourne."),
             style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
     }, footer = {
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
-            SecondaryPillButton(tr("Keep stopped", "Rester arrêté"), { onAnswer(CameraCheck.Answer.STOP, question.id) }, Modifier.weight(1f))
+            SecondaryPillButton(tr("Go round", "Contourner"), { onAnswer(CameraCheck.Answer.AVOID, question.id) }, Modifier.weight(1f))
             PrimaryPillButton(tr("Ignore", "Ignorer"), { onAnswer(CameraCheck.Answer.IGNORE, question.id) }, Modifier.weight(1f))
         }
     })

@@ -4071,3 +4071,10 @@ Version 1.44.5: a re-synced area keeps its app name.
     continuously, so the whole map (lawn, planned route, mowed trace) was drawn again many times a second.
   - While a mowing runs, these map effects pause: the robot and the followed view move at each position report, the
     comet and halo stop, and the map is drawn again only when something changes. They return when the mowing ends.
+- 1.48.1: the camera question offers "Go round" instead of "Keep stopped".
+  - When the gateway camera stops a mowing or a map sync for an object, the pilot still asks first with the frame,
+    since many detections are false. The answers are now "Ignore" (drive on) and "Go round": the mowing goes round the
+    object where it can be placed on the map, and otherwise pauses and resumes (a person or animal is waited for). A
+    map sync plans the outline again round furniture. "Keep stopped" ended the task; the app's STOP still does.
+    No answer in 2 minutes still goes round.
+  - The gateway's switch reads "Avoid obstacles the camera sees", and its note says what is gone round and what pauses.

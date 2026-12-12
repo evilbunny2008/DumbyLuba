@@ -125,7 +125,7 @@ fun GatewayVisionCard(cloudConnected: Boolean) {
     val context = LocalContext.current
     val vision by GatewayVision.status.collectAsStateWithLifecycle()
     SettingsGroup(title = tr("Camera obstacle watch", "Surveillance d'obstacles par caméra")) {
-        LubaCheckRow(title = tr("Stop the robot when the camera sees an obstacle", "Arrêter le robot quand la caméra voit un obstacle"),
+        LubaCheckRow(title = tr("Avoid obstacles the camera sees", "Éviter les obstacles vus par la caméra"),
             checked = vision.enabled, onCheckedChange = { GatewayVision.setEnabled(context, it) })
         if (vision.enabled && !cloudConnected) StatusNote(tr("Sign in to the Mammotion account on this phone (Me tab): the camera stream comes through it.",
             "Connectez le compte Mammotion sur ce téléphone (onglet Moi) : le flux caméra passe par lui."), tone = NoteTone.WARNING)
@@ -140,8 +140,8 @@ fun GatewayVisionCard(cloudConnected: Boolean) {
                 "${GatewayVision.cartSeen} · max ${"%.2f".format(java.util.Locale.ROOT, GatewayVision.cartBest)}")
             if (GatewayVision.outsideSkipped > 0) KeyValueRow(tr("Objects outside the outline being recorded", "Objets hors du contour enregistré"), "${GatewayVision.outsideSkipped}")
         }
-        InfoNote(tr("During the pilot's automatic drives (routes, drives to a point, map sync) this phone watches the robot's front camera: a person, animal, vehicle or furniture close ahead, or the image lost while driving, stops the robot. The robot's own sensors still apply.",
-            "Pendant les trajets automatiques du pilote (parcours, trajets vers un point, synchronisation de carte), ce téléphone surveille la caméra avant du robot : une personne, un animal, un véhicule ou un meuble proche devant, ou l'image perdue en roulant, arrête le robot. Les capteurs du robot restent actifs."),
+        InfoNote(tr("During the pilot's automatic drives (routes, drives to a point, map sync) this phone watches the robot's front camera. An object close ahead pauses the robot and the pilot asks, with the frame, whether to ignore it or go round it (no answer: it goes round). A person or animal, or the image lost while driving, pauses it until the way is clear. Drives to a point stop. The robot's own sensors still apply.",
+            "Pendant les trajets automatiques du pilote (parcours, trajets vers un point, synchronisation de carte), ce téléphone surveille la caméra avant du robot. Un objet proche devant met le robot en pause et le pilote demande, avec l'image, s'il faut l'ignorer ou le contourner (sans réponse : il le contourne). Une personne ou un animal, ou l'image perdue en roulant, le met en pause jusqu'à ce que la voie soit libre. Les trajets vers un point s'arrêtent. Les capteurs du robot restent actifs."),
             Modifier.fillMaxWidth())
     }
 }
