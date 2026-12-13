@@ -32,6 +32,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -269,10 +272,14 @@ fun LiveCameraView(modifier: Modifier = Modifier, large: Boolean = false, width:
  * size saved.
  */
 @Composable
-fun BoxScope.LiveCameraWindow(modifier: Modifier = Modifier, width: Dp = 168.dp) {
+fun BoxScope.LiveCameraWindow(modifier: Modifier = Modifier, width: Dp = 168.dp, onBounds: ((Rect?) -> Unit)? = null) {
     if (!liveCameraShown(button = false, large = false, modifier)) return
     val window = rememberCameraWindowState("map", width)
-    CameraWindow(window, Alignment.TopEnd, modifier) { LiveCameraContent(Modifier.fillMaxWidth(), large = false) }
+    // Bounds in root coordinates for the map's robot following ([fr.luba.poc.map.FollowInsets]); null once hidden.
+    DisposableEffect(Unit) { onDispose { onBounds?.invoke(null) } }
+    CameraWindow(window, Alignment.TopEnd, modifier) {
+        LiveCameraContent(Modifier.fillMaxWidth().onGloballyPositioned { onBounds?.invoke(it.boundsInRoot()) }, large = false)
+    }
 }
 
 /** View to show? Otherwise, a button to show it if [button]. Counts the screen as a host of the view. */

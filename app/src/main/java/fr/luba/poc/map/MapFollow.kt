@@ -60,11 +60,35 @@ fun FollowMowingOnStart(follow: RobotFollow, running: Boolean, bounds: MapBounds
 }
 
 /**
+ * Overlays covering the map while it follows the robot, measured as they are laid out (map pixels; null: none shown):
+ * the live camera thumbnail at the top and the stack of bottom panels. Plain fields, read on each glide frame.
+ */
+class FollowInsets {
+    /** Top of the map box in root coordinates, to bring the camera thumbnail's root bounds into map pixels. */
+    var mapTop = 0f
+    /** Bottom edge of the camera thumbnail, map pixels. */
+    var cameraBottom: Float? = null
+    /** Top edge of the highest bottom panel, map pixels. */
+    var panelsTop: Float? = null
+
+    /**
+     * Top of the visible band: under the camera thumbnail when it sits in the upper half, else [header]. 2026-12-13,
+     * user: the followed robot should sit midway between the video and the mowing panel.
+     */
+    fun top(header: Float, height: Int): Float =
+        maxOf(header, cameraBottom?.takeIf { it < height / 2f } ?: 0f)
+
+    /** Height covered at the bottom: from the highest panel down, else [fallback]. */
+    fun bottom(fallback: Float, height: Int): Float =
+        panelsTop?.takeIf { it > height / 2f }?.let { height - it } ?: fallback
+}
+
+/**
  * Follow driver: recomputes the offset on each frame of the robot glide, at the current zoom and rotation.
- * Target: center of the visible part of the map, between the header ([top]) and the bottom panels ([bottom]).
+ * Target: center of the visible part of the map, between the top overlays ([top]) and the bottom panels ([bottom]).
  */
 @Composable
-fun RobotFollowDriver(follow: RobotFollow, camera: MapCamera, robot: DisplayPose?, size: IntSize, top: Float, bottom: Float,
+fun RobotFollowDriver(follow: RobotFollow, camera: MapCamera, robot: DisplayPose?, size: IntSize, top: () -> Float, bottom: () -> Float,
                       projection: (Size) -> MapProjection) {
     if (!follow.enabled) return
     val pose = rememberSmoothedPose(robot)
@@ -72,7 +96,7 @@ fun RobotFollowDriver(follow: RobotFollow, camera: MapCamera, robot: DisplayPose
         if (pose == null || size.width <= 0 || size.height <= 0) { follow.offset = null; return@SideEffect }
         val w = size.width.toDouble(); val h = size.height.toDouble()
         val at = projection(Size(size.width.toFloat(), size.height.toFloat())).screen(pose.point)
-        val visibleTop = top.toDouble().coerceIn(0.0, h); val visibleBottom = (h - bottom).coerceIn(visibleTop, h)
+        val visibleTop = top().toDouble().coerceIn(0.0, h); val visibleBottom = (h - bottom()).coerceIn(visibleTop, h)
         follow.offset = camera.following(Point(at.x.toDouble(), at.y.toDouble()), Point(w / 2, h / 2),
             Point(w / 2, (visibleTop + visibleBottom) / 2)).offset
     }

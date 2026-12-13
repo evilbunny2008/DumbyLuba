@@ -23,6 +23,8 @@ fun MapOverlayLayout(
     bottom: Dp,
     gap: Dp,
     modifier: Modifier = Modifier,
+    /** Top of the highest bottom panel once placed (null: no panel), for the robot following ([FollowInsets]). */
+    onPanelsTop: ((Int?) -> Unit)? = null,
     side: @Composable () -> Unit,
     panels: @Composable () -> Unit,
 ) {
@@ -50,6 +52,7 @@ fun MapOverlayLayout(
             Triple(p, x, y).also { y -= space }
         }
 
+        onPanelsTop?.invoke(placed.minOfOrNull { it.third })
         layout(width, height) {
             placed.forEach { (p, x, py) -> p.place(x, py) }
             // Placed last: drawn and touched above the panels.

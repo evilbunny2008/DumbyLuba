@@ -30,7 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -554,12 +556,15 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
     // Values read by the gestures in their latest version, without restarting the detector: the robot position is part
     // of the framing and changes on every reading; as a pointerInput key, it interrupted the pinch in progress.
     val gestureViewport by rememberUpdatedState(viewportMap)
+    // Camera thumbnail and bottom panels as laid out: the followed robot is centred in the map left visible between them.
+    val followInsets = remember { FollowInsets() }
     // A single full-screen box: the map takes the whole height, no bar scrolls below it.
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
                 .onSizeChanged { mapView.mapSize = it }
+                .onGloballyPositioned { followInsets.mapTop = it.positionInRoot().y }
                 .clipToBounds()
                 .background(colors.MapBackground)
                 .mapDotGrid(colors.TextTertiary.copy(alpha = 0.16f))
@@ -603,13 +608,15 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
                 robot = fxRobot, robotFresh = marker?.fresh == true,
                 route = fxRoute.takeIf { MapDisplaySettings.current.routeAnimation }.orEmpty(), routeStart = fxRoute.firstOrNull { it.size >= 2 }?.first(), map = shownMap, selected = frame.selected,
                 followOffset = { follow.offset?.takeIf { follow.enabled } })
-            RobotFollowDriver(follow, frame.camera, fxRobot, mapView.mapSize, viewportTop, viewportBottom) { mapScreenProjection(bounds, it, viewportTop, viewportBottom) }
+            RobotFollowDriver(follow, frame.camera, fxRobot, mapView.mapSize, { followInsets.top(viewportTop, mapView.mapSize.height) },
+                { followInsets.bottom(viewportBottom, mapView.mapSize.height) }) { mapScreenProjection(bounds, it, viewportTop, viewportBottom) }
             if (!mapView.demo) FollowMowingOnStart(follow, state.robotRoute.running, bounds, { frame.camera }) { frame.camera = it }
             // Robot camera: button always present at the top right, including with the robot stopped (stream on demand);
             // the live view (moving or requested) shows on its left, can be hidden.
             // Outside the right bar: added to that centered column, it pushed the last button under the panels.
             // Thumbnail that can be moved (drag) and resized (bottom left corner, pinch), position saved.
-            if (!mapView.demo) LiveCameraWindow(Modifier.padding(end = Dimens.Md + 44.dp + Dimens.Sm, top = 72.dp))
+            if (!mapView.demo) LiveCameraWindow(Modifier.padding(end = Dimens.Md + 44.dp + Dimens.Sm, top = 72.dp)) { rect ->
+                followInsets.cameraBottom = rect?.let { it.bottom - followInsets.mapTop } }
             LiveCameraButton(Modifier.align(Alignment.TopEnd).padding(end = Dimens.Md, top = 72.dp), enabled = !mapView.demo)
 
             // Scale: round length in meters, at the top left under the back button, recomputed on zoom.
@@ -627,7 +634,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
             // In the same layout as the bottom panels: the bar stays on top, never hidden by the protection alert, the
             // layers or the other panels, which are narrowed to its left when they rise up to it.
             MapOverlayLayout(sideTop = 72.dp + 44.dp + Dimens.Md, sideEnd = Dimens.Md, horizontal = Dimens.Md, bottom = Dimens.Sm,
-                gap = Dimens.Sm, modifier = Modifier.fillMaxSize(), side = {
+                gap = Dimens.Sm, modifier = Modifier.fillMaxSize(), onPanelsTop = { followInsets.panelsTop = it?.toFloat() }, side = {
                 MapSideBar({ frame.camera }, { frame.camera = it }, follow, scope, sheets, layers, actions, pointMove, pointTarget,
                     stationEnabled = !mapView.demo && (cloudStation || (mapBase != null && !args.cloud)), followEnabled = !mapView.demo && marker != null,
                     moveEnabled = pointIdle && !state.navTest.running && map.complete, layersEnabled = !mapView.demo || signals.simulatedSurvey,

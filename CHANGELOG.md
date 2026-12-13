@@ -4085,3 +4085,9 @@ Version 1.44.5: a re-synced area keeps its app name.
   - The pilot then keeps reconnecting for up to 3 minutes instead of giving up after 5 attempts (about 45 s), and holds
     "Gateway disconnected", "Prolonged BLE loss" and "Robot offline" until then. They are posted only if the gateway is
     still not back. Before, a restart that took longer than 45 s posted all three.
+- 1.48.3: the followed robot sits midway between the camera view and the mowing panel.
+  - With "Follow the robot" on, the map centred the robot between fixed margins (the header and a set height at the
+    bottom), so with the live camera open it sat just under the video, high in the gap above the mowing panel. The
+    follow now measures the camera thumbnail (when it is in the upper half of the map) and the top of the bottom panels
+    as they are laid out, and centres the robot in the map left visible between them. The map's own framing and zoom
+    are unchanged.
