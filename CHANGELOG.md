@@ -4102,3 +4102,8 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.48.5: Planning speed check over adb (`diagnostics/PlanningBenchReceiver`, `DUMP` permission, read only): times the
     demonstration map's navigation on any phone and, where a mowing is saved, re-preparing it with a fingerprint check.
     First step of running the mowing on the gateway: can the gateway phone plan it again fast enough?
+- 1.48.6: A return to the dock was planned down the middle of a carport where a car was parked, outside the robot's
+    own zone; the robot's off-map protection stopped it there. The robot had recorded that zone as a U round the
+    carport; its points placed in the app doubled back on themselves and widening them filled the U. Routes still plan
+    on the placed outlines widened to the chassis side, now cut to the robot's own outline: never on ground the robot
+    will not drive on (the robot's outline as it is when the cut keeps under 80 % of it or leaves holes).
