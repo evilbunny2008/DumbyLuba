@@ -397,6 +397,14 @@ class GatewayRobot(
         trace("vision_dark", "camera image too dark: headlamp asked of the pilot", emptyMap())
     }
 
+    /** The gateway app is about to restart ([GatewayProtocol.RESTARTING_EVENT]); false without a pilot plugged in. */
+    fun announceRestart(reason: String): Boolean {
+        val current = synchronized(lock) { pilot } ?: return false
+        current.event(GatewayProtocol.RESTARTING_EVENT, reason)
+        trace("gateway_restarting", "restart announced to the pilot", mapOf("reason" to reason))
+        return true
+    }
+
     /** Weeds seen by the camera ([fr.luba.poc.vision.GatewayVision.weeds]), for the pilot. */
     fun weedsSeen(wire: String) {
         synchronized(lock) { pilot }?.event(GatewayProtocol.WEEDS_EVENT, wire)

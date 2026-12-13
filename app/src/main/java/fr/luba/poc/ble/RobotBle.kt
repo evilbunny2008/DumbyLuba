@@ -326,6 +326,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     internal var readyAt = 0L
     private var reconnectMark = 0L
     private var reconnectAttempts = 0
+    /** When the gateway announced it is restarting ([gatewayRestarting]), elapsed ms; 0 when none is pending. */
+    @Volatile private var gatewayRestartAt = 0L
     private var reconnectTimer: Job? = null
     private var watchdog = TelemetryWatchdog()
     private var started = 0L
@@ -1058,6 +1060,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             val visionHandled = kind == "gateway_" + GatewayProtocol.VISION_STOP_EVENT && visionStopped(text)
             if (!visionHandled) alerts.gatewayEvent(kind, text)
             if (kind == "gateway_" + GatewayProtocol.OTA_BEGIN_EVENT) routes.gatewayUpdateAnnounced(text)
+            if (kind == "gateway_" + GatewayProtocol.RESTARTING_EVENT) gatewayRestarting(text)
             if (kind == "gateway_" + GatewayProtocol.VISION_DARK_EVENT) driveLamp.darkSeen()
             if (kind == "gateway_vision_photo") cameraPhoto(fields)
             if (kind == "gateway_" + GatewayProtocol.WEEDS_EVENT) routes.weedsSeen(text)
@@ -1124,6 +1127,9 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             update { it.copy(connection = ConnectionState.WaitingTelemetry, ready = true) }
             reconnectTimer?.cancel(); reconnectTimer = null
             readyAt = SystemClock.elapsedRealtime()
+            if (gatewayRestartAt != 0L) event("gateway_restart_back", tr("Gateway back after its restart", "Passerelle revenue après son redémarrage"),
+                mapOf("afterMs" to readyAt - gatewayRestartAt))
+            gatewayRestartAt = 0L
             RobotLinkService.start(getApplication())?.let { failure ->
                 event("link_service_failed", tr("Background link service not started: ${failure.message}", "Service de liaison en arrière-plan non démarré : ${failure.message}"))
             }
@@ -2012,7 +2018,26 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
      * left, or the gateway retry loop): alerts wait for it ([RobotAlertCenter]).
      */
     internal fun linkRetryPending(): Boolean = wantLink && !closing && !state.value.ready &&
-        (reconnectTimer?.isActive == true || gatt != null || gatewayFailures > 0) && reconnectAttempts <= MAX_RECONNECTS
+        ((reconnectTimer?.isActive == true || gatt != null || gatewayFailures > 0) && reconnectAttempts <= MAX_RECONNECTS || gatewayRestartPending())
+
+    /** The gateway announced a restart less than [GATEWAY_RESTART_GRACE_MS] ago and is not back yet. */
+    private fun gatewayRestartPending(): Boolean =
+        gatewayRestartAt != 0L && SystemClock.elapsedRealtime() - gatewayRestartAt < GATEWAY_RESTART_GRACE_MS
+
+    /**
+     * The phone gateway is about to restart ([GatewayProtocol.RESTARTING_EVENT]: update installed, phone restarting).
+     * 2026-12-13, user: no pointless notification when the gateway restarts. 00:10 that night the reconnection gave up
+     * after its 5 attempts (45 s) and "Prolonged BLE loss", "Gateway disconnected" and "Robot offline" were posted. The
+     * reconnection now goes on and the link alerts stay held for [GATEWAY_RESTART_GRACE_MS]; still not back by then, they
+     * are posted.
+     */
+    private fun gatewayRestarting(reason: String) {
+        gatewayRestartAt = SystemClock.elapsedRealtime()
+        event("gateway_restart_announced", tr("Gateway restarting ($reason): reconnecting when it is back", "Passerelle en redémarrage ($reason) : reconnexion à son retour"),
+            mapOf("reason" to reason))
+        status(if (reason == GatewayProtocol.RESTART_SHUTDOWN) tr("Gateway phone restarting: reconnecting when it is back", "Téléphone passerelle en redémarrage : reconnexion à son retour")
+            else tr("Gateway being updated: reconnecting when it is back", "Passerelle en mise à jour : reconnexion à son retour"))
+    }
     /** Tries to restore the link alone (telemetry); no mission or command is resumed. */
     private fun scheduleReconnect(): Boolean {
         val device = state.value.selected ?: return false
@@ -2020,13 +2045,15 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         // Counter reset only if the previous link stayed ready for more than a minute.
         if (readyAt > reconnectMark && now - readyAt > 60_000) reconnectAttempts = 0
         reconnectMark = now
-        if (reconnectAttempts >= MAX_RECONNECTS) {
+        // Announced gateway restart: no give-up while it is expected back, one attempt every 10 s.
+        if (reconnectAttempts >= MAX_RECONNECTS && !gatewayRestartPending()) {
             status(tr("Link lost: automatic reconnection abandoned after $MAX_RECONNECTS attempts", "Liaison perdue : reconnexion automatique abandonnée après $MAX_RECONNECTS essais"))
             return false
         }
-        val attempt = ++reconnectAttempts
+        val attempt = if (reconnectAttempts < MAX_RECONNECTS) ++reconnectAttempts else reconnectAttempts
         val wait = 2000L * attempt
-        status(tr("Link lost — automatic reconnection $attempt/$MAX_RECONNECTS in ${wait / 1000} s; no command resumed", "Liaison perdue — reconnexion automatique $attempt/$MAX_RECONNECTS dans ${wait / 1000} s ; aucune commande reprise"))
+        status(if (gatewayRestartPending()) tr("Gateway restarting — reconnection in ${wait / 1000} s; no command resumed", "Passerelle en redémarrage — reconnexion dans ${wait / 1000} s ; aucune commande reprise")
+            else tr("Link lost — automatic reconnection $attempt/$MAX_RECONNECTS in ${wait / 1000} s; no command resumed", "Liaison perdue — reconnexion automatique $attempt/$MAX_RECONNECTS dans ${wait / 1000} s ; aucune commande reprise"))
         reconnectTimer?.cancel()
         reconnectTimer = viewModelScope.launch {
             delay(wait.milliseconds)

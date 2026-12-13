@@ -4078,3 +4078,10 @@ Version 1.44.5: a re-synced area keeps its app name.
     map sync plans the outline again round furniture. "Keep stopped" ended the task; the app's STOP still does.
     No answer in 2 minutes still goes round.
   - The gateway's switch reads "Avoid obstacles the camera sees", and its note says what is gone round and what pauses.
+- 1.48.2: no lost-gateway notifications when the gateway phone restarts by design.
+  - The gateway tells the pilot just before it goes away and will come back by itself: the phone shutting down or
+    restarting, or an update about to be installed from a computer (`adb shell am broadcast -n
+    fr.luba.poc/.gateway.GatewayRestartReceiver -a fr.luba.poc.GATEWAY_RESTARTING`, adb shell only).
+  - The pilot then keeps reconnecting for up to 3 minutes instead of giving up after 5 attempts (about 45 s), and holds
+    "Gateway disconnected", "Prolonged BLE loss" and "Robot offline" until then. They are posted only if the gateway is
+    still not back. Before, a restart that took longer than 45 s posted all three.

@@ -63,6 +63,14 @@ object GatewayProtocol {
     const val VISION_DARK_EVENT = "vision_dark"
     /** Event (EVENT frame): the gateway is about to restart for an update; robot stopped, back in ~1 min. */
     const val OTA_BEGIN_EVENT = "ota_begin"
+    /**
+     * Event (EVENT frame) of the phone gateway: it is about to go away and come back by itself (an update being installed,
+     * the phone shutting down or restarting). Text: [RESTART_UPDATE] or [RESTART_SHUTDOWN]. The pilot keeps reconnecting
+     * and holds its link alerts for a while instead of notifying a loss that clears itself.
+     */
+    const val RESTARTING_EVENT = "restarting"
+    const val RESTART_UPDATE = "update"
+    const val RESTART_SHUTDOWN = "shutdown"
     /** [CONFIG] setting: update accepted while the pilot holds the robot (mowing in progress). */
     const val CONFIG_OTA_DURING_MOWING = "ota_during_mowing"
     /** [CONFIG] payload: `key=value` lines. */

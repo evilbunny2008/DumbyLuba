@@ -49,6 +49,11 @@ internal const val MAX_LOST_LEG_RECOVERIES = 4
 /** How long a place where the robot refused to turn is remembered, across resumes ([fr.luba.poc.autonomy.TurnStart]). */
 internal const val TURN_REFUSAL_MEMORY_MS = 30 * 60_000L
 internal const val MAX_RECONNECTS = 5
+/**
+ * After the phone gateway announced a restart ([fr.luba.poc.gateway.GatewayProtocol.RESTARTING_EVENT]): the pilot keeps
+ * reconnecting and holds its link alerts this long, then notifies the loss if the gateway is still not back.
+ */
+internal const val GATEWAY_RESTART_GRACE_MS = 3 * 60_000L
 
 internal fun ByteArray.hex() = joinToString("") { "%02x".format(it.toInt() and 255) }
 

@@ -9,6 +9,7 @@ import android.bluetooth.le.ScanSettings
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.LinkProperties
@@ -21,6 +22,7 @@ import android.net.wifi.WifiManager
 import android.os.*
 import android.util.Log
 import androidx.annotation.VisibleForTesting
+import androidx.core.content.ContextCompat
 import fr.luba.poc.BuildConfig
 import fr.luba.poc.Clock
 import fr.luba.poc.MainActivity
@@ -58,6 +60,10 @@ class GatewayService : Service() {
     /** mDNS announcement answered with the screen off: Android drops multicast to apps without this lock. */
     private var multicast: WifiManager.MulticastLock? = null
     private val log by lazy { GatewayLog(filesDir) }
+    /** Phone shutting down or restarting: the pilot is told the gateway will be back ([announceRestart]). */
+    private val shutdownWatch = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { announceRestart(GatewayProtocol.RESTART_SHUTDOWN) }
+    }
     /** Wi-Fi IPv4 address and router of each Wi-Fi network (network callback, read by the Wi-Fi watch thread). */
     private val wifiAddresses = ConcurrentHashMap<String, String>()
     private val wifiRouters = ConcurrentHashMap<String, InetAddress>()
@@ -165,6 +171,7 @@ class GatewayService : Service() {
             GatewayConfig.robot(this)?.let { (address, name) -> shared.connect(address, name) }
             listen()
             register()
+            runCatching { ContextCompat.registerReceiver(this, shutdownWatch, IntentFilter(Intent.ACTION_SHUTDOWN), ContextCompat.RECEIVER_NOT_EXPORTED) }
             runCatching {
                 getSystemService(ConnectivityManager::class.java)?.registerNetworkCallback(
                     NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), networkWatch)
@@ -363,6 +370,7 @@ class GatewayService : Service() {
         if (instance === this) instance = null
         main.removeCallbacks(wifiCheck); main.removeCallbacks(relistenRetry)
         runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkWatch) }
+        runCatching { unregisterReceiver(shutdownWatch) }
         runCatching { server?.close() }; server = null
         unregister()
         screen?.let { if (it.isHeld) it.release() }; screen = null
@@ -419,6 +427,17 @@ class GatewayService : Service() {
                 if (addresses == null) service.wifiNetworks.remove(network) else service.wifiNetworks[network] = GatewayRelisten.keys(network, addresses)
                 service.scheduleWifiCheck()
             }
+        }
+
+        /**
+         * The gateway is about to restart ([GatewayProtocol.RESTARTING_EVENT]): the connected pilot is told, so that it
+         * waits for it instead of notifying a lost gateway. False when no gateway or no pilot is running.
+         */
+        fun announceRestart(reason: String): Boolean {
+            val service = instance ?: return false
+            val told = service.robot?.announceRestart(reason) == true
+            service.log.write("gateway_restarting", "Restart announced ($reason)", mapOf("reason" to reason, "pilotTold" to told))
+            return told
         }
 
         /** Gateway: keep this robot and connect to it over Bluetooth (link maintained). */
