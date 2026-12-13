@@ -58,6 +58,11 @@ object PlacedOutlines {
      * 2026-12-11, user: if waypoint maps exist they should be shown and used, they are more accurate than the wobbly
      * mower-driven ones. (1.43.9 planned on the robot's outlines because the raw points, read as the chassis side,
      * shrank every zone and no zone reached the base.)
+     *
+     * Never beyond the robot's own outline ([clipped]): the robot refuses to drive outside its task area. 2026-12-13: a
+     * zone recorded as a U round a carport had placed points doubling back on themselves; widening filled the U, the
+     * return to the dock was planned down the middle where the car was parked, and the robot's off-map protection
+     * stopped it at the first metre outside its zone.
      */
     fun planning(map: RobotMap, kept: Map<Long, List<Point>> = current,
                  halfWidthM: Double = fr.luba.poc.obstacles.RobotEnvelope.active.halfWidthM): RobotMap {
@@ -66,7 +71,7 @@ object PlacedOutlines {
         return robotOwn(map).copy(shapes = own.map { s ->
             val placed = kept[s.id]?.takeIf { s.kind == ShapeKind.ZONE && it.size >= 3 && s.points.size >= 3 } ?: return@map s
             if (fr.luba.poc.mapsync.MapSyncPlanner.recordedShort(placed, s.points) != null) s
-            else widened(placed, halfWidthM)?.let { s.copy(points = it) } ?: s
+            else widened(placed, halfWidthM)?.let { clipped(it, s.points) }?.let { s.copy(points = it) } ?: s
         })
     }
 
@@ -80,6 +85,25 @@ object PlacedOutlines {
         val simple = org.locationtech.jts.simplify.TopologyPreservingSimplifier.simplify(outer, 0.02) as org.locationtech.jts.geom.Polygon
         simple.exteriorRing.coordinates.dropLast(1).map { Point(it.x, it.y) }.takeIf { it.size >= 3 }
     }.getOrNull()
+
+    /**
+     * [outline] cut to the robot's own [robot] outline (largest piece), or null when that leaves less than [MIN_KEPT]
+     * of the robot's area or has holes (the robot's outline is then used as it is).
+     */
+    fun clipped(outline: List<Point>, robot: List<Point>): List<Point>? = runCatching {
+        val f = org.locationtech.jts.geom.GeometryFactory()
+        fun polygon(points: List<Point>) = f.createPolygon((points + points.first()).map { org.locationtech.jts.geom.Coordinate(it.x, it.y) }.toTypedArray()).buffer(0.0)
+        val own = polygon(robot)
+        val cut = polygon(outline).intersection(own)
+        val piece = (0 until cut.numGeometries).map { cut.getGeometryN(it) }.filterIsInstance<org.locationtech.jts.geom.Polygon>().maxByOrNull { it.area }
+            ?: return@runCatching null
+        // Holes would be filled again by taking the outer ring only.
+        if (piece.area < MIN_KEPT * own.area || piece.numInteriorRing > 0) return@runCatching null
+        piece.exteriorRing.coordinates.dropLast(1).map { Point(it.x, it.y) }.takeIf { it.size >= 3 }
+    }.getOrNull()
+
+    /** Share of the robot's zone area the clipped outline must keep ([clipped]). */
+    const val MIN_KEPT = 0.8
 
     /** [map] as the robot holds it, without kept outlines (what the Mammotion cache saves). */
     fun robotOwn(map: RobotMap): RobotMap = if (map.mammotionShapes == null) map else map.copy(shapes = map.originalShapes, mammotionShapes = null)

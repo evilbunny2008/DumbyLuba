@@ -4091,3 +4091,14 @@ Version 1.44.5: a re-synced area keeps its app name.
     follow now measures the camera thumbnail (when it is in the upper half of the map) and the top of the bottom panels
     as they are laid out, and centres the robot in the map left visible between them. The map's own framing and zoom
     are unchanged.
+- 1.48.4: Steep cross slopes: the mower kept drifting into a fence on a slope. On that slope the robot yaws downhill
+    harder than its heading loop holds, so the slip it measures stays small and the uphill trim of each pass was built up
+    again from zero (about 2.5° per metre) on every pass; one pass reached the fence before the trim was enough. The trim
+    each straight line ends with is now remembered by place with the slope memory (kept across gateway restarts), and the
+    next pass there starts from it (at most 15°, taken back if it pushes the robot uphill). Also fixed: on a straight
+    line the pivot check compared the heading with the line itself rather than the line as held uphill, so a trim of
+    20° or more read as being off the line and the robot pivoted back mid-pass and slid downhill (the 25° trim limit
+    could never hold); mirrored in the ESP32 follower.
+- 1.48.5: Planning speed check over adb (`diagnostics/PlanningBenchReceiver`, `DUMP` permission, read only): times the
+    demonstration map's navigation on any phone and, where a mowing is saved, re-preparing it with a fingerprint check.
+    First step of running the mowing on the gateway: can the gateway phone plan it again fast enough?

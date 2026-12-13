@@ -163,6 +163,11 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
          */
         const val SLOPE_CONTRADICT_M = 0.08
         const val SLOPE_CONTRADICT_LINES = 2
+        /**
+         * Lines of at least this length (settled part) leave the trim they ended with in [slope] ([SlopeMemory.trim]),
+         * and the next line there starts from it.
+         */
+        const val TRIM_LEARN_M = 1.0
         /** Reference heading: direction of the route over this distance ahead of the robot (curved borders). */
         const val PREVIEW_M = 0.25
         /** Pivot along the line only if the lateral offset requires more than this angle. */
@@ -401,6 +406,9 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
     private var lastSource = "none"
     private var lastOwn = 0.0
     private var lastEstimate = 0.0
+    /** Trim the current line started from ([SlopeMemory.trim], °), and the settled samples it will leave its trim on. */
+    private var trimSeed = 0.0
+    private val trimSamples = ArrayList<DoubleArray>()
 
     /**
      * Slope state of the current straight line, for the gateway's failure report: expected slip (share of the distance,
@@ -409,7 +417,7 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
      */
     fun slopeDiagnostics(): Map<String, Any?> = mapOf("slopeSource" to lastSource, "slopeExpected" to lastExpected,
         "slopeDropped" to expectationDropped, "slopeDroppedLines" to droppedExpectations, "slopeOwn" to lastOwn,
-        "slopeEstimate" to lastEstimate, "slopeTrimDeg" to lastTrim, "slopeIntegralDeg" to slopeTrim)
+        "slopeEstimate" to lastEstimate, "slopeTrimDeg" to lastTrim, "slopeIntegralDeg" to slopeTrim, "slopeTrimSeedDeg" to trimSeed)
 
     /** The expected slip was contradicted on the current line ([SLOPE_CONTRADICT_M]). */
     private var expectationDropped = false
@@ -598,7 +606,9 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
                 trim(position, reference, lateral(position, edge), speed, heading)
             else reference - Math.toDegrees(atan(lateral(position, if (curved) edges[near] else edge) / max(CONVERGE_M, speed * CONVERGE_S)))
         val error = wrap(desired - heading)
-        val misaligned = abs(wrap(reference - heading))
+        // On a straight line, against the line as held uphill ([lastTrim]): 2026-12-13, a 20° trim on a steep bench slope
+        // read as 25° off the line, the robot pivoted back mid-pass and slid downhill (the 25° trim cap could never hold).
+        val misaligned = abs(wrap(reference - (if (straight) lastTrim else 0.0) - heading))
         val lateralM = lateral(position, edges[near])
         // Rocking: at a corner the turn is made by strokes; elsewhere an arc back to the line up to [ROCK_MIDPASS_DEGREES].
         val atCorner = stopJustReached(position)
@@ -675,6 +685,10 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         if (line == null || abs(wrap(reference - line)) > 30.0) {
             endLine(); trimHeading = reference; trimFrom = position; slopeTrim = 0.0
             lineSlip = 0.0; lineMetres = 0.0; lastLateral = lateralM; lineDriven = 0.0; expectationDropped = false
+            // The trim lines needed here before, beyond the slip they measured: the integrator starts from it.
+            trimSeed = slope?.trim(position)?.let { t -> Math.toDegrees(asin((t.x * nx + t.y * ny).coerceIn(-1.0, 1.0))) }
+                ?.coerceIn(-SlopeMemory.MAX_TRIM_SEED_DEGREES, SlopeMemory.MAX_TRIM_SEED_DEGREES) ?: 0.0
+            slopeTrim = trimSeed
         } else {
             val driven = trimFrom?.distance(position) ?: 0.0
             trimFrom = position
@@ -690,11 +704,16 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
                     lineSlip += measured; lineMetres += driven
                     slope?.observe(position, nx, ny, measured / driven, driven)
                     slipSensor?.observe(measured / driven, driven)
+                    trimSamples += doubleArrayOf(position.x, position.y, nx, ny, driven)
                 }
             }
             lastLateral = lateralM
         }
         lastHeading = heading
+        // The seed pushes the robot off on the side it steers towards: wrong here (wet grass, another slope), taken back.
+        if (trimSeed != 0.0 && abs(lateralM) > SLOPE_CONTRADICT_M && lateralM * trimSeed < 0) {
+            slopeTrim = (slopeTrim - trimSeed).coerceIn(-SLOPE_TRIM_MAX_DEGREES, SLOPE_TRIM_MAX_DEGREES); trimSeed = 0.0
+        }
         val sensed = slipSensor?.expected()
         val expected = sensed ?: slope?.slip(position)?.let { s -> s.x * nx + s.y * ny }
         lastExpected = expected; lastSource = if (sensed != null) "tilt" else if (expected != null) "memory" else "none"
@@ -714,7 +733,16 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
     }
 
     /** End of a straight line: what it measured goes into [slope]. */
-    private fun endLine() { if (trimHeading != null) { slope?.commit(); slipSensor?.commit() }; trimHeading = null; lastTrim = 0.0 }
+    private fun endLine() {
+        if (trimHeading != null) {
+            if (lineDriven >= TRIM_LEARN_M) {
+                val sine = sin(Math.toRadians(slopeTrim))
+                trimSamples.forEach { (x, y, nx, ny, m) -> slope?.observeTrim(Point(x, y), nx, ny, sine, m) }
+            }
+            slope?.commit(); slipSensor?.commit()
+        }
+        trimSamples.clear(); trimSeed = 0.0; trimHeading = null; lastTrim = 0.0
+    }
 
     private fun endTurn() { endLine(); pivotSign = 0; pivotReversals = 0; slopeTrim = 0.0; turning = false; strokeHeading = null; strokeFrom = null; strokes = 0; strokeCommands = 0; rockDirection = -1 }
 

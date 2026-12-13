@@ -391,7 +391,22 @@ class MissionCheckpointStore(private val directory: File) {
         .digest(id.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) } + ".json")
 
     @Synchronized fun save(value: MissionCheckpoint) {
-        val json = JSONObject().put("version", 1).put("robotId", value.robotId).put("mapKey", value.mapKey)
+        val json = encode(value)
+        val target = file(value.robotId)
+        val tmp = File(target.path + ".tmp")
+        tmp.outputStream().use { it.write(json.toString().toByteArray()); it.fd.sync() }
+        check(tmp.renameTo(target)) { tr("Failed to save the mowing progress", "Échec sauvegarde de l'avancement de tonte") }
+    }
+
+    fun read(id: String): MissionCheckpoint? = runCatching {
+        val f = file(id); require(f.length() in 1..8_000_000)
+        decode(JSONObject(f.readText()), id)
+    }.getOrNull()
+
+    companion object {
+    /** Saved form of a checkpoint, also sent to the gateway with a mowing it runs ([MissionBundle]). */
+    fun encode(value: MissionCheckpoint): JSONObject {
+        return JSONObject().put("version", 1).put("robotId", value.robotId).put("mapKey", value.mapKey)
             .put("planFingerprint", value.planFingerprint).put("edgeCount", value.edgeCount)
             .put("preview", PreviewJson.encode(value.preview)).put("cutting", value.cutting).put("heightMm", value.heightMm)
             .put("returnPercent", value.returnPercent).put("resumePercent", value.resumePercent).put("edge", value.edge)
@@ -409,18 +424,13 @@ class MissionCheckpointStore(private val directory: File) {
             .put("deferred", JSONArray().also { a -> value.deferred.forEach { s -> a.put(JSONObject().put("from", encodePos(s.from))
                 .put("to", encodePos(s.to)).put("blockedAt", s.blockedAt?.let(::encodePoint) ?: JSONObject.NULL)) } })
             .put("activeBlocked", value.activeBlocked?.let(::encodePoint) ?: JSONObject.NULL)
-        val target = file(value.robotId)
-        val tmp = File(target.path + ".tmp")
-        tmp.outputStream().use { it.write(json.toString().toByteArray()); it.fd.sync() }
-        check(tmp.renameTo(target)) { tr("Failed to save the mowing progress", "Échec sauvegarde de l'avancement de tonte") }
     }
 
-    fun read(id: String): MissionCheckpoint? = runCatching {
-        val f = file(id); require(f.length() in 1..8_000_000)
-        val j = JSONObject(f.readText())
+    /** Checkpoint of robot [id] from its saved form; throws when unreadable or of another robot. */
+    fun decode(j: JSONObject, id: String): MissionCheckpoint {
         require(j.getInt("version") == 1 && j.getString("robotId") == id)
         val point = if (j.isNull("x") || j.isNull("y")) null else Point(j.getDouble("x"), j.getDouble("y"))
-        MissionCheckpoint(id, j.getString("mapKey"), j.getString("planFingerprint"), j.getInt("edgeCount"),
+        return MissionCheckpoint(id, j.getString("mapKey"), j.getString("planFingerprint"), j.getInt("edgeCount"),
             PreviewJson.decode(j.getJSONObject("preview")), j.getBoolean("cutting"), j.getInt("heightMm"),
             j.getInt("returnPercent"), j.getInt("resumePercent"), j.getInt("edge"), point, j.getDouble("doneMeters"),
             j.getDouble("totalMeters"), j.getLong("startedAt"), j.getLong("updatedAt"), j.getInt("rechargeCycles"),
@@ -436,12 +446,13 @@ class MissionCheckpointStore(private val directory: File) {
             j.optJSONArray("deferred")?.let { a -> (0 until a.length()).map { i -> a.getJSONObject(i).let { s ->
                 MissionSpan(decodePos(s.getJSONObject("from")), decodePos(s.getJSONObject("to")), s.optJSONObject("blockedAt")?.let(::decodePoint)) } } }.orEmpty(),
             j.optJSONObject("activeBlocked")?.let(::decodePoint))
-    }.getOrNull()
+    }
 
     private fun encodePoint(p: Point) = JSONObject().put("x", p.x).put("y", p.y)
     private fun decodePoint(j: JSONObject) = Point(j.getDouble("x"), j.getDouble("y"))
     private fun encodePos(p: PlanPos) = JSONObject().put("edge", p.edge).put("point", p.point?.let(::encodePoint) ?: JSONObject.NULL)
     private fun decodePos(j: JSONObject) = PlanPos(j.getInt("edge"), j.optJSONObject("point")?.let(::decodePoint))
+    }
 
     @Synchronized fun delete(id: String) { file(id).delete() }
 }

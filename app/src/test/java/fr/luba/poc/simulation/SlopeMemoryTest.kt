@@ -32,7 +32,8 @@ class SlopeMemoryTest {
     private fun phone(tangent: Double) = PhoneTilt.gravity(tangent * sin(Math.toRadians(simHeading)),
         -tangent * cos(Math.toRadians(simHeading)), MOUNT)
 
-    private fun mow(slip: Double, memory: SlopeMemory?, passes: Int = 10, lengthM: Double = 2.5, sensor: TiltSlip? = null): List<Double> = (0 until passes).map { k ->
+    private fun mow(slip: Double, memory: SlopeMemory?, passes: Int = 10, lengthM: Double = 2.5, sensor: TiltSlip? = null,
+                    yaw: Double = 0.0): List<Double> = (0 until passes).map { k ->
         val y = 0.2 * k
         val east = k % 2 == 0
         val a = Point(if (east) 0.0 else lengthM, y); val b = Point(if (east) lengthM else 0.0, y)
@@ -45,6 +46,8 @@ class SlopeMemoryTest {
             val c = follower.command(Point(x, py), heading, 300, 351, dpu, mpu, 80)
             if (c.done) break
             lag.addLast(c.angular * dpu); heading += lag.removeFirst() * 0.2
+            // Yaw towards downhill (−y) of [yaw] °/s while moving: clockwise heading east, anticlockwise heading west.
+            if (c.linear > 0) heading += -cos(Math.toRadians(heading)) * yaw * 0.2
             val v = c.linear * mpu * 0.2
             x += v * cos(Math.toRadians(heading)); py += v * sin(Math.toRadians(heading)) - slip * v
             worst = maxOf(worst, y - py)
@@ -156,5 +159,27 @@ class SlopeMemoryTest {
         // Nothing far away; neighbours count.
         assertNull(m.slip(Point(5.5, 5.5)))
         assertTrue(abs(m.slip(Point(1.5, 0.5))!!.y) > 0.05)
+    }
+
+    /**
+     * 2026-12-13, by the fence along the footpath: the robot yawed downhill harder than its heading loop held, so the
+     * measured slip stayed small and the trim was built again from zero on every pass. The trim each line ended with is
+     * now remembered by place and the next pass there starts from it.
+     */
+    @Test fun `passes against a downhill yaw start from the trim the previous ones needed`() {
+        val without = mow(0.0, null, passes = 8, lengthM = 5.0, yaw = 4.0)
+        val memory = SlopeMemory()
+        val with = mow(0.0, memory, passes = 8, lengthM = 5.0, yaw = 4.0)
+        assertTrue("trim remembered", memory.trim(Point(2.5, 0.6)) != null)
+        assertTrue("later passes stay closer: without $without, with $with", with.drop(4).max() < without.drop(4).max() - 0.03)
+    }
+
+    @Test fun `remembered trim survives a save and restore`() {
+        val memory = SlopeMemory()
+        memory.observeTrim(Point(0.5, 0.5), 0.0, 1.0, 0.15, 2.0); memory.commit()
+        val copy = SlopeMemory().also { it.restore(memory.toJson()) }
+        val t = requireNotNull(copy.trim(Point(0.5, 0.5)))
+        assertEquals(requireNotNull(memory.trim(Point(0.5, 0.5))).y, t.y, 1e-9)
+        assertNull("no slip invented", copy.slip(Point(0.5, 0.5)))
     }
 }

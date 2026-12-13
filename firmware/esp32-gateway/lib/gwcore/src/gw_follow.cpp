@@ -253,7 +253,8 @@ PathFollower::Command PathFollower::command(const Point &position, double headin
                        trim(position, reference, lateral(position, edge), speed, heading)
                  : reference - toDegrees(std::atan(lateral(position, curved ? edges_[near] : edge) / std::max(CONVERGE_M, speed * CONVERGE_S)));
   const double error = wrap(desired - heading);
-  const double misaligned = std::fabs(wrap(reference - heading));
+  // On a straight line, against the line as held uphill (PathFollower.kt: a 20° trim pivoted back mid-pass).
+  const double misaligned = std::fabs(wrap(reference - (straight ? lastTrim_ : 0.0) - heading));
   const double lateralM = lateral(position, edges_[near]);
   const double enter = curved && std::fabs(lateralM) < CURVE_PIVOT_LATERAL_M ? CURVE_PIVOT_DEGREES : PIVOT_ENTER_DEGREES;
   if (pivotHeld_ && position.distance(pivotHold_) >= PIVOT_HOLD_M) pivotHeld_ = false;

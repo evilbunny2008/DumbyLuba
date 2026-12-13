@@ -18,6 +18,11 @@ import kotlin.math.min
  * A line only shows the slip across it, so each line moves the cells it drove through towards what it measured
  * across its own direction ([commit], at the end of the line: within a line the remembered part does not change under
  * the trim). Lines in several directions fill in the whole vector; passes both ways along the same line agree.
+ *
+ * The same cells also keep the trim the lines needed beyond that slip ([trim], [observeTrim]). 2026-12-13, by the fence
+ * along the footpath: the robot yawed downhill harder than its heading loop could hold, so the fused heading followed
+ * the direction of travel and the measured slip stayed near 0.04 while the line needed 10°+ of trim; that trim was built
+ * up again from zero on every pass (2.5° per metre) and the pass ended at the fence before it was enough.
  */
 class SlopeMemory {
     companion object {
@@ -31,14 +36,17 @@ class SlopeMemory {
         const val NEIGHBOR_WEIGHT = 0.5
         /** Metres driven in a cell (with its neighbours) before its slip is used. */
         const val MIN_METRES = 0.5
+        /** Trim seeded at most (°): the line's own integrator does the rest. */
+        const val MAX_TRIM_SEED_DEGREES = 15.0
         private fun key(i: Int, j: Int) = (i.toLong() shl 32) or (j.toLong() and 0xffffffffL)
         fun cellOf(v: Double) = floor(v / CELL_M).toInt()
     }
 
-    private class Cell(var sx: Double, var sy: Double, var metres: Double)
+    private class Cell(var sx: Double, var sy: Double, var metres: Double, var tx: Double = 0.0, var ty: Double = 0.0, var trimMetres: Double = 0.0)
     private val cells = HashMap<Long, Cell>()
     private class Sample(val i: Int, val j: Int, val nx: Double, val ny: Double, val observed: Double, val metres: Double)
     private val pending = ArrayList<Sample>()
+    private val pendingTrim = ArrayList<Sample>()
 
     val isEmpty get() = cells.isEmpty()
 
@@ -51,7 +59,8 @@ class SlopeMemory {
     fun toJson(): org.json.JSONObject {
         val array = org.json.JSONArray()
         cells.forEach { (k, c) -> array.put(org.json.JSONObject().put("i", (k shr 32).toInt()).put("j", k.toInt())
-            .put("sx", c.sx).put("sy", c.sy).put("m", c.metres)) }
+            .put("sx", c.sx).put("sy", c.sy).put("m", c.metres)
+            .also { o -> if (c.trimMetres > 0) o.put("tx", c.tx).put("ty", c.ty).put("tm", c.trimMetres) }) }
         return org.json.JSONObject().put("version", 1).put("cells", array)
     }
 
@@ -60,28 +69,48 @@ class SlopeMemory {
     fun restore(json: org.json.JSONObject) {
         if (json.optInt("version") != 1) return
         val array = json.optJSONArray("cells") ?: return
-        cells.clear(); pending.clear()
+        cells.clear(); pending.clear(); pendingTrim.clear()
         for (n in 0 until array.length()) {
             val o = array.optJSONObject(n) ?: continue
             val sx = o.optDouble("sx"); val sy = o.optDouble("sy"); val m = o.optDouble("m")
-            if (!(sx.isFinite() && sy.isFinite() && m.isFinite() && m > 0 && hypot(sx, sy) <= MAX_RATIO + 1e-9)) continue
-            cells[key(o.optInt("i"), o.optInt("j"))] = Cell(sx, sy, m)
+            val tx = o.optDouble("tx", 0.0); val ty = o.optDouble("ty", 0.0); val tm = o.optDouble("tm", 0.0)
+            if (!(sx.isFinite() && sy.isFinite() && m.isFinite() && m >= 0 && hypot(sx, sy) <= MAX_RATIO + 1e-9)) continue
+            val trimOk = tx.isFinite() && ty.isFinite() && tm.isFinite() && tm >= 0 && hypot(tx, ty) <= MAX_RATIO + 1e-9
+            if (m <= 0 && !(trimOk && tm > 0)) continue
+            cells[key(o.optInt("i"), o.optInt("j"))] = if (trimOk) Cell(sx, sy, m, tx, ty, tm) else Cell(sx, sy, m)
         }
     }
 
     /** Remembered slip at [p] (world vector, share of the distance driven), or null without enough driving there. */
     @Synchronized
-    fun slip(p: Point): Point? {
+    fun slip(p: Point): Point? = around(p, { it.metres }, { it.sx }, { it.sy })
+
+    /**
+     * Remembered trim at [p] (world vector, sine of the trim: positive along a line's left normal turns it right), or
+     * null without enough lines there.
+     */
+    @Synchronized
+    fun trim(p: Point): Point? = around(p, { it.trimMetres }, { it.tx }, { it.ty })
+
+    private fun around(p: Point, metresOf: (Cell) -> Double, xOf: (Cell) -> Double, yOf: (Cell) -> Double): Point? {
         if (cells.isEmpty() || !p.x.isFinite() || !p.y.isFinite()) return null
         val ci = cellOf(p.x); val cj = cellOf(p.y)
         var sx = 0.0; var sy = 0.0; var sw = 0.0; var metres = 0.0
         for (di in -1..1) for (dj in -1..1) {
             val c = cells[key(ci + di, cj + dj)] ?: continue
-            val w = min(c.metres, 4.0) * if (di == 0 && dj == 0) 1.0 else NEIGHBOR_WEIGHT
-            sx += c.sx * w; sy += c.sy * w; sw += w; metres += c.metres
+            val m = metresOf(c)
+            val w = min(m, 4.0) * if (di == 0 && dj == 0) 1.0 else NEIGHBOR_WEIGHT
+            sx += xOf(c) * w; sy += yOf(c) * w; sw += w; metres += m
         }
         if (sw <= 0 || metres < MIN_METRES) return null
         return Point(sx / sw, sy / sw)
+    }
+
+    /** Trim a line needed at its end ([sine] of it, along [nx], [ny]) over [metres] driven at [p]: kept until [commit]. */
+    @Synchronized
+    fun observeTrim(p: Point, nx: Double, ny: Double, sine: Double, metres: Double) {
+        if (!(p.x.isFinite() && p.y.isFinite() && sine.isFinite() && metres > 0 && metres.isFinite())) return
+        pendingTrim += Sample(cellOf(p.x), cellOf(p.y), nx, ny, sine.coerceIn(-MAX_RATIO, MAX_RATIO), metres)
     }
 
     /**
@@ -94,23 +123,27 @@ class SlopeMemory {
         pending += Sample(cellOf(p.x), cellOf(p.y), nx, ny, observed.coerceIn(-MAX_RATIO, MAX_RATIO), metres)
     }
 
-    /** End of a line: the cells it drove through move towards what it measured across its direction. */
+    /** End of a line: the cells it drove through move towards what it measured (slip, trim) across its direction. */
     @Synchronized
     fun commit() {
-        if (pending.isEmpty()) return
-        pending.groupBy { key(it.i, it.j) }.forEach { (k, samples) ->
-            val metres = samples.sumOf { it.metres }
-            // Same line: one direction; the measured slip averaged over the distance.
-            val nx = samples[0].nx; val ny = samples[0].ny
-            val observed = samples.sumOf { it.observed * it.metres } / metres
+        learn(pending, { it.sx }, { it.sy }) { c, x, y, m -> c.sx = x; c.sy = y; c.metres += m }
+        learn(pendingTrim, { it.tx }, { it.ty }) { c, x, y, m -> c.tx = x; c.ty = y; c.trimMetres += m }
+        pending.clear(); pendingTrim.clear()
+    }
+
+    private fun learn(samples: List<Sample>, xOf: (Cell) -> Double, yOf: (Cell) -> Double, set: (Cell, Double, Double, Double) -> Unit) {
+        samples.groupBy { key(it.i, it.j) }.forEach { (k, group) ->
+            val metres = group.sumOf { it.metres }
+            // Same line: one direction; the measured value averaged over the distance.
+            val nx = group[0].nx; val ny = group[0].ny
+            val observed = group.sumOf { it.observed * it.metres } / metres
             val c = cells.getOrPut(k) { Cell(0.0, 0.0, 0.0) }
             val step = min(MAX_STEP, LEARN_PER_M * metres)
-            val gap = observed - (c.sx * nx + c.sy * ny)
-            c.sx += step * gap * nx; c.sy += step * gap * ny
-            val norm = hypot(c.sx, c.sy)
-            if (norm > MAX_RATIO) { c.sx *= MAX_RATIO / norm; c.sy *= MAX_RATIO / norm }
-            c.metres += metres
+            val gap = observed - (xOf(c) * nx + yOf(c) * ny)
+            var x = xOf(c) + step * gap * nx; var y = yOf(c) + step * gap * ny
+            val norm = hypot(x, y)
+            if (norm > MAX_RATIO) { x *= MAX_RATIO / norm; y *= MAX_RATIO / norm }
+            set(c, x, y, metres)
         }
-        pending.clear()
     }
 }
