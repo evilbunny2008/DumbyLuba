@@ -79,4 +79,32 @@ class ReturnLanesTest {
         assertEquals("a long return allows 15 % more", 3, ReturnLanes.choose(listOf(direct, far), worn, directM = 40.0).lane)
         assertEquals("no history: the shortest", 0, ReturnLanes.choose(listOf(direct, clean), emptyList(), directM = 10.0).lane)
     }
+
+    /**
+     * 2026-12-14: a lane 4 m shorter than the direct return because it ran along the outline of a narrow strip was taken;
+     * the robot drifted out of its corridor on the way back to the dock. Lanes now compare as the transits weigh them.
+     */
+    @Test fun aShorterLaneAlongTheOutlineLosesToTheClearerReturn() {
+        val edge = listOf(SimEdge(Point(0.0, 0.0), Point(10.0, 0.0), false))
+        val direct = ReturnLaneChoice(0, edge, 0.0, 0.0)
+        val hugging = ReturnLaneChoice(2, edge, extraM = -4.0, incidentM = 0.0, weightedExtraM = 9.0)
+        assertEquals(0, ReturnLanes.choose(listOf(direct, hugging), emptyList(), directM = 50.0).lane)
+        // Without front casters the weight is the length: the shorter lane is still preferred.
+        assertEquals(2, ReturnLanes.choose(listOf(direct, hugging.copy(weightedExtraM = -4.0)), emptyList(), directM = 50.0).lane)
+    }
+
+    /** The cost the lanes are compared by follows the clearance only for a robot with front casters. */
+    @Test fun transitCostWeighsTheOutlineOnlyForFrontCasters() {
+        val strip = RobotMap(listOf(MapShape(1L, 0, listOf(Point(0.0, 0.0), Point(20.0, 0.0), Point(20.0, 1.4), Point(0.0, 1.4)), "Strip")), true, "BLE")
+        val middle = listOf(Point(2.0, 0.7), Point(18.0, 0.7))
+        val edge = listOf(Point(2.0, 0.3), Point(18.0, 0.3))
+        fun costs(robot: RobotEnvelope): Pair<Double, Double> {
+            val routes = TrajectoryPlanner.withDock(strip, 0.0, emptyList(), emptyList(), Point(1.0, 0.7), null, 1.5, robot)
+            return routes.transitCost(middle) to routes.transitCost(edge)
+        }
+        val (yukaMiddle, yukaEdge) = costs(RobotEnvelope.YUKA_MINI)
+        assertTrue("caster robot: edge $yukaEdge > middle $yukaMiddle", yukaEdge > yukaMiddle + 1.0)
+        val (lubaMiddle, lubaEdge) = costs(RobotEnvelope.LUBA2)
+        assertEquals(16.0, lubaMiddle, 1e-6); assertEquals(16.0, lubaEdge, 1e-6)
+    }
 }

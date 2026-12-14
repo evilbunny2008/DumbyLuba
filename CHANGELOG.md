@@ -4124,3 +4124,10 @@ Version 1.44.5: a re-synced area keeps its app name.
     cleanup, logging, optional hardware) now call `quietly { … }`, which says so and catches the same; other dropped
     results are marked `val _ =`; side-effect `zipWithNext` loops became `for` loops; redundant safe calls and always-true
     conditions removed. No behaviour change. The placed-outline robot UI test now expects the 1.48.6 clipping.
+- 1.48.11: Return lanes compared by the clearance-weighted cost. The anti-rut return lanes ([ReturnLanes]) were ranked
+    by plain length, and a lane 4 m shorter because it ran 1 cm from the outline of a 1.2 m wide strip won over the direct
+    return, which the caster robot's clearance routing plans through the strip's middle. At return speed the robot drifted
+    13 cm, left the safe corridor twice and ended outside its task area. Lanes now compare by
+    `TrajectoryPlanner.transitCost` (length × the clearance weight of `ClearanceRoutes`; plain length for a robot without
+    front casters); the log line gains `weightedExtraM`. A replay of the incident's planning dump picks a return 23 cm or
+    more from the outline whatever the lane history.

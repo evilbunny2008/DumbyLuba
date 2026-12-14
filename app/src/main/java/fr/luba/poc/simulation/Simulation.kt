@@ -887,6 +887,12 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
         return null
     }
     private fun List<Point>.length() = zipWithNext().sumOf { (a,b) -> a.distance(b) }
+    /**
+     * Cost of driving [path] as the transits weigh it: its length, times the clearance weight of [ClearanceRoutes] for a
+     * robot with front casters (a metre along an outline is worth several in the open). Lets alternative transits be
+     * compared the way one is planned ([ReturnLanes]).
+     */
+    fun transitCost(path: List<Point>): Double = surfaces.clearanceRoutes?.cost(path) ?: path.length()
 
     /**
      * Link from the actual robot pose (start of a route, "Recharge"): the perpendicular exit towards the comfort surface

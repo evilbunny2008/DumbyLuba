@@ -8,5 +8,7 @@ package fr.luba.poc
  */
 @Suppress("TooGenericExceptionCaught")
 inline fun quietly(block: () -> Unit) {
-    try { block() } catch (e: Throwable) { }
+    try { block() } catch (e: Throwable) {
+        // Dropped on purpose: the caller chose best effort (see above).
+    }
 }

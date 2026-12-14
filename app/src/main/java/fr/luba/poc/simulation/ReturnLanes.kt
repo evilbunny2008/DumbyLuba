@@ -27,11 +27,13 @@ interface ReturnLaneHistory {
  * Return planned by [lane] (0: direct): [edges] up to the approach point, [extraM] metres longer than the direct return,
  * [incidentM] metres of it inside the difficult areas.
  */
-data class ReturnLaneChoice(val lane: Int, val edges: List<SimEdge>, val extraM: Double, val incidentM: Double) {
+data class ReturnLaneChoice(val lane: Int, val edges: List<SimEdge>, val extraM: Double, val incidentM: Double,
+                            /** [extraM] as the transits weigh it ([TrajectoryPlanner.transitCost]): driving along an outline costs more. */
+                            val weightedExtraM: Double = extraM) {
     /** Event log line and its fields. */
     val logText: String get() = if (lane == 0) tr("Return to base by the direct way", "Retour à la base par le chemin direct")
         else tr("Return to base by lane $lane (+${"%.1f".format(Locale.ROOT, extraM)} m)", "Retour à la base par la voie $lane (+${"%.1f".format(Locale.ROOT, extraM)} m)")
-    val fields: Map<String, Any?> get() = mapOf("lane" to lane, "extraM" to extraM, "incidentM" to incidentM)
+    val fields: Map<String, Any?> get() = mapOf("lane" to lane, "extraM" to extraM, "weightedExtraM" to weightedExtraM, "incidentM" to incidentM)
 }
 
 /**
@@ -83,18 +85,24 @@ object ReturnLanes {
         val direct = link(start, heading, approach, axis)
         if (history == null || !SmartFeatures.returnLanes) return ReturnLaneChoice(0, direct, 0.0, 0.0)
         val directM = direct.sumOf { it.meters }
+        val directCost = cost(routes, direct)
         val candidates = listOf(ReturnLaneChoice(0, direct, 0.0, incidentMeters(routes, direct))) +
             (1..OFFSETS_M.size).mapNotNull { lane -> lane(routes, start, heading, via(base, approach, lane), approach, axis, link)?.let { edges ->
-                ReturnLaneChoice(lane, edges, edges.sumOf { it.meters } - directM, incidentMeters(routes, edges)) } }
+                ReturnLaneChoice(lane, edges, edges.sumOf { it.meters } - directM, incidentMeters(routes, edges), cost(routes, edges) - directCost) } }
         val key = key(base, approach)
         return choose(candidates, history.recent(key), directM).also { history.record(key, it) }
     }
 
-    /** Cheapest candidate: length, recent wear and incidents; lanes too long are left out. */
+    /**
+     * Cheapest candidate: length weighted by the clearance from the outlines, recent wear and incidents; lanes too long
+     * are left out. 2026-12-14: lanes were compared by plain length, and one 4 m shorter because it ran 1 cm from the
+     * outline of a 1.2 m wide strip won over the direct return, planned through the strip's middle; at return speed the
+     * robot drifted 13 cm, left the safe corridor twice and ended outside its task area.
+     */
     fun choose(candidates: List<ReturnLaneChoice>, recent: List<Int>, directM: Double): ReturnLaneChoice {
         val last = recent.takeLast(RECENT)
         return candidates.filter { it.lane == 0 || it.extraM <= max(MAX_EXTRA_M, MAX_EXTRA_SHARE * directM) }
-            .minWith(compareBy<ReturnLaneChoice> { it.extraM + WEAR_M * last.count { lane -> lane == it.lane } + INCIDENT_WEIGHT * it.incidentM }
+            .minWith(compareBy<ReturnLaneChoice> { it.weightedExtraM + WEAR_M * last.count { lane -> lane == it.lane } + INCIDENT_WEIGHT * it.incidentM }
                 .thenBy { it.lane })
     }
 
@@ -115,6 +123,9 @@ object ReturnLanes {
         // No safe lane through this via point: the other lanes and the direct return remain.
         null
     }
+
+    private fun cost(routes: TrajectoryPlanner, edges: List<SimEdge>): Double =
+        if (edges.isEmpty()) 0.0 else routes.transitCost(listOf(edges.first().a) + edges.map { it.b })
 
     private fun incidentMeters(routes: TrajectoryPlanner, edges: List<SimEdge>): Double =
         AdaptiveSpeed.slowedMeters(edges, routes.speedZones.caps(edges))[SpeedReason.INCIDENT] ?: 0.0

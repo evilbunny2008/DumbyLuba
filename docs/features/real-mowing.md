@@ -326,7 +326,9 @@ front of the approach point, on the docking axis shifted 0.8 or 1.6 m to either 
 Switch: **Task settings** → **Smart features** → **Return lanes** (on by default); off, every return is the direct one
 and nothing is recorded.
 
-- Choice: the cheapest of the lanes, each counted as its extra length, plus 4 m for each use among the last 6 returns to
+- Choice: the cheapest of the lanes, each counted as its extra length as transits weigh it (for a robot with front
+  casters, a metre along an outline counts as several, so a lane that saves length by hugging the edge of a narrow strip
+  loses to one through its middle; 1.48.11), plus 4 m for each use among the last 6 returns to
   this base, plus 2 m per metre inside a difficult area of the difficulty heatmap (contacts, slides, blockages). A lane
   more than 3 m (or 15 % on a long return) longer than the direct return is not used. With no history, the direct
   return wins.
