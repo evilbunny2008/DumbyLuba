@@ -26,7 +26,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luba.poc.autonomy.AutonomySettings
-import fr.luba.poc.autonomy.GatewayAutonomy
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.quietly
 import fr.luba.poc.ui.components.*
@@ -353,9 +352,9 @@ private fun PilotSideGroups(linkIdle: Boolean, panel: GatewayPanelState) {
         ToggleRow(tr("Hand routes over to the gateway", "Confier les trajets à la passerelle"), legs, { legs = it; AutonomySettings.set(context, it) },
             subtitle = tr("Autonomous tracking by the phone lying on the robot", "Suivi autonome par le téléphone posé sur le robot"), enabled = linkIdle)
         InfoNote(if (legs) tr("Mowing, signal surveys, transits and returns: the gateway follows the route prepared here; a Wi-Fi outage does not stop the robot " +
-            "(automatic stop after ${GatewayAutonomy.ORPHAN_LIMIT_MS / 60_000} min without a pilot). Bypass and recharge are still driven from here; docking is left to the Mammotion return.",
+            "(the route runs to its end without a pilot, then waits for it). Bypass and recharge are still driven from here; docking is left to the Mammotion return.",
             "Tonte, relevé de signaux, transits et retours : la passerelle suit le trajet préparé ici ; une coupure Wi-Fi n'arrête pas le robot " +
-            "(arrêt automatique après ${GatewayAutonomy.ORPHAN_LIMIT_MS / 60_000} min sans pilote). Contournement et recharge restent pilotés d'ici ; l'accostage est confié au retour Mammotion.")
+            "(le trajet va jusqu'au bout sans pilote, puis l'attend). Contournement et recharge restent pilotés d'ici ; l'accostage est confié au retour Mammotion.")
             else tr("Routes driven frame by frame from here: a Wi-Fi outage of more than ${GatewayProtocol.SILENCE_MS / 1000} s stops the robot.",
                 "Trajets pilotés trame à trame d'ici : une coupure Wi-Fi de plus de ${GatewayProtocol.SILENCE_MS / 1000} s arrête le robot."))
     }

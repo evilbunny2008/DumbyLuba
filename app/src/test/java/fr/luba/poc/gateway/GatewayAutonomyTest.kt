@@ -43,12 +43,12 @@ class GatewayAutonomyTest {
     private var robot: GatewayRobot? = null
     private val pilots = mutableListOf<Pilot>()
 
-    private fun robot(hostCheck: () -> String? = { null }, orphanLimitMs: Long = 20 * 60_000L) = GatewayRobot({ _, listener ->
+    private fun robot(hostCheck: () -> String? = { null }) = GatewayRobot({ _, listener ->
         FakeRobotLink(listener, 0.0, 0.0, 0.0).also { link ->
             links.offer(link); link.start()
             Thread { Thread.sleep(20); listener.onDiscovering(link); listener.onReady(link, 247) }.start()
         }
-    }, { reports += it }, keepaliveMs = 60_000, hostCheck = hostCheck, orphanLimitMs = orphanLimitMs).also { robot = it }
+    }, { reports += it }, keepaliveMs = 60_000, hostCheck = hostCheck).also { robot = it }
 
     private fun serve(shared: GatewayRobot = robot(), silenceMs: Long = 1500) {
         val limiter = AttemptLimiter()

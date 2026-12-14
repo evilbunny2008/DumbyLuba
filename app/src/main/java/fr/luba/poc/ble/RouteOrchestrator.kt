@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION")
 package fr.luba.poc.ble
 
+import fr.luba.poc.autonomy.LegResult
 import fr.luba.poc.vision.CameraCheck
 import fr.luba.poc.autonomy.WheelStall
 import android.annotation.SuppressLint
@@ -247,6 +248,11 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             if (state.value.gatewayDrop != null) update { it.copy(gatewayDrop = null) }
             event("gateway_leg_start", tr("Tracking handed to the gateway", "Suivi confié à la passerelle"), mapOf("leg" to spec.legId, "from" to spec.from, "edges" to path.size, "shown" to shown,
                 "cutting" to spec.cutting, "sampling" to spec.sampling, "obstacles" to spec.obstacles.size))
+            // Mowing leg: its edges' prepared edges saved with the progress, so a pilot restarted while the gateway carries
+            // on alone can credit what it mowed ([creditGatewayLeg]).
+            if (shown) routeCheckpoint?.let { checkpoint -> routePlan?.let { plan ->
+                routeCheckpoint = checkpoint.copy(gatewayLeg = GatewayLegMap.of(spec.legId, path.size) { i -> originOf(i).takeIf { it >= 0 }?.let(plan::engineEdge) })
+                    .also { persistCheckpoint(it, force = true) } } }
             var sentObstacles = spec.obstacles
             wheelStallReason = null
             legWaiting = true
@@ -290,7 +296,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 delay(150.milliseconds)
             }
             legWaiting = false
-            try { started.result.await().also { delivered = true } }
+            try { started.result.await().also { delivered = true
+                routeCheckpoint?.takeIf { it.gatewayLeg?.legId == spec.legId }?.let { routeCheckpoint = it.copy(gatewayLeg = null) } } }
             catch (lost: RemoteLegs.LostLeg) {
                 // Edge reached: last reported progress (current edge, numbered from 1), otherwise the starting one.
                 val reached = started.lastProgress?.index?.minus(1)?.coerceIn(spec.from, path.size - 1) ?: spec.from
@@ -671,6 +678,39 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     }
 
     /** Position measured on edge [routeIndex] of the main route. */
+    /**
+     * Outcome of a gateway leg this pilot no longer followed ([RemoteLegs.orphanResult]): the gateway mowed on alone
+     * (no time limit since 1.48.17). Where it stopped is saved with the interrupted mowing and credited at its resume,
+     * instead of mowing that part again (2026-12-15: about 20 min mowed twice after the pilot restarted).
+     */
+    internal fun creditGatewayLeg(result: LegResult) {
+        val checkpoint = state.value.missionCheckpoint
+        val map = checkpoint?.gatewayLeg?.takeIf { it.legId == result.legId }
+        val t = state.value.telemetry
+        val position = result.trail.lastOrNull() ?: if (t.x != null && t.y != null) DeadReckoning.rotationCenter(Point(t.x, t.y), t.heading) else null
+        val legIndex = if (result.outcome == LegOutcome.DONE) (map?.size ?: 1) - 1 else result.index
+        val edge = map?.reached(legIndex.coerceAtLeast(0))
+        event("gateway_leg_credited", if (checkpoint == null || map == null || edge == null || position == null)
+                tr("Gateway tracking finished without this pilot: nothing to credit", "Suivi de la passerelle fini sans ce pilote : rien à créditer")
+            else tr("Gateway tracking finished without this pilot (${result.outcome}): what it mowed is credited at the resume", "Suivi de la passerelle fini sans ce pilote (${result.outcome}) : ce qu'elle a tondu est crédité à la reprise"),
+            mapOf("leg" to result.legId, "outcome" to result.outcome.name, "index" to result.index, "text" to result.text, "edge" to edge,
+                "checkpointEdge" to checkpoint?.edge, "x" to position?.x, "y" to position?.y, "known" to (map != null)))
+        if (checkpoint == null || map == null || edge == null || position == null || routeCheckpoint != null) return
+        val next = checkpoint.copy(gatewayLeg = null, gatewayReached = PlanPos(edge, position))
+        update { it.copy(missionCheckpoint = next) }
+        checkpointWrites.trySend(next.robotId to next)
+    }
+
+    /** [saved] with the progress of a gateway leg finished without the pilot ([creditGatewayLeg]), on the prepared [edges]. */
+    private fun gatewayCredited(saved: MissionCheckpoint, edges: List<SimEdge>): MissionCheckpoint {
+        val reached = saved.gatewayReached ?: return saved
+        val point = reached.point ?: return saved.copy(gatewayReached = null)
+        val next = runCatching { SmartResume.advance(saved, edges, reached.edge, point, Clock.now()) }.getOrNull()
+        event("gateway_leg_credit_applied", tr("Progress of the gateway's tracking alone applied to the resume", "Avancement du suivi seul de la passerelle appliqué à la reprise"),
+            mapOf("from" to saved.edge, "to" to next?.edge, "doneBefore" to saved.doneMeters, "doneAfter" to next?.doneMeters))
+        return (next ?: saved).copy(gatewayReached = null)
+    }
+
     private fun recordMissionProgress(routeIndex: Int, position: Point) {
         val checkpoint = routeCheckpoint ?: return
         val plan = routePlan ?: return
@@ -721,8 +761,14 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     }.getOrNull()?.takeIf { it.point.distance(engine.base) < 1e-6 &&
         it.entryHeadingDegrees == engine.config.baseEntryHeadingDegrees && it.approachDistanceM == engine.config.baseApproachMeters }
 
-    private fun startRoute(engine: MowingSimulation, cutting: Boolean, startHeightMm: Int, intent: RouteIntent, saved: MissionCheckpoint? = null,
+    private fun startRoute(engine: MowingSimulation, cutting: Boolean, startHeightMm: Int, intent: RouteIntent, savedIn: MissionCheckpoint? = null,
                            skipTo: MissionResume? = null, planningAvoidance: MissionAvoidance? = null): Boolean {
+        // The gateway's outcome of a leg it ran alone is being fetched: resumed once it is known, not from the older progress.
+        if (savedIn != null && legs.reconcilingSince != 0L && System.nanoTime() / 1_000_000 - legs.reconcilingSince < RECONCILE_WAIT_MS) {
+            update { it.copy(robotRoute = it.robotRoute.copy(status = tr("Fetching what the gateway mowed alone: resume again in a few seconds", "Récupération de ce que la passerelle a tondu seule : reprenez dans quelques secondes"))) }
+            return false
+        }
+        val saved = savedIn?.takeIf { intent == RouteIntent.FOLLOW && it.edgeCount == engine.edges.size }?.let { gatewayCredited(it, engine.edges) } ?: savedIn
         // Current height: that of the pass in progress ([SimEdge.heightMm], passes of decreasing height), reused by
         // the runs, the blade keep-alives, the back-offs and the blade stop.
         var heightMm = startHeightMm
@@ -2759,7 +2805,11 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     internal var dockResumeAnyLink = false
     private var dockResumeJob: Job? = null
 
-    private companion object { const val SEEK_START_WINDOW_MS = 60_000L }
+    private companion object {
+        const val SEEK_START_WINDOW_MS = 60_000L
+        /** Longest wait for the gateway's outcome of a leg it ran alone before resuming without it ([RemoteLegs.reconcilingSince]). */
+        const val RECONCILE_WAIT_MS = 15_000L
+    }
     private var fieldResumeJob: Job? = null
     /** Automatic resumes in a row without progress ([TransientResume.streak]) of the mowing [fieldResumeMission]. */
     private var fieldResumeStreak = 0
@@ -2947,6 +2997,9 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 if (!settled) { stillAt = null; lastRefusal = tr("link or robot report not back", "liaison ou rapport du robot non revenus"); continue }
                 if (s.taskStopPending || s.backOffPending || s.unlockPending || bladeOffPending || preparationJob?.isActive == true || queue.size > 4) {
                     lastRefusal = tr("robot stop still in progress", "arrêt du robot encore en cours"); continue
+                }
+                if (legs.reconcilingSince != 0L && System.nanoTime() / 1_000_000 - legs.reconcilingSince < RECONCILE_WAIT_MS) {
+                    lastRefusal = tr("gateway progress still being fetched", "avancement de la passerelle encore en récupération"); continue
                 }
                 if (stillAt == null || stillAt.distance(position) > TransientResume.STILL_M) { stillAt = position; stillSince = now; continue }
                 if (now - stillSince < TransientResume.STILL_MS) continue

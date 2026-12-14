@@ -119,7 +119,6 @@ class GatewayRobot(
     private val cuttingCheck: () -> String? = { null },
     /** Acceleration of the phone mounted on the robot (fresh reading), attached to signal surveys for slope and terrain. */
     private val tilt: () -> PhoneGravity? = { null },
-    private val orphanLimitMs: Long = GatewayAutonomy.ORPHAN_LIMIT_MS,
     /** Gateway log only (not sent to the pilot): event, detail, fields ([StartTrace]). */
     private val trace: (String, String, Map<String, Any?>) -> Unit = { _, _, _ -> },
     /** Automatic retries to the kept robot stop once the gateway has been unused (no pilot, no tracking) this long. */
@@ -175,7 +174,7 @@ class GatewayRobot(
     private var ownRssiAt = 0L
 
     /** Autonomous tracking: route prepared by the pilot, run here, without depending on Wi-Fi during tracking. */
-    val autonomy = GatewayAutonomy(LegHostImpl(), report, orphanLimitMs = orphanLimitMs, wall = clock,
+    val autonomy = GatewayAutonomy(LegHostImpl(), report,
         slopeStore = slopeDir?.let { fr.luba.poc.autonomy.SlopeStateStore(it) })
 
     init {

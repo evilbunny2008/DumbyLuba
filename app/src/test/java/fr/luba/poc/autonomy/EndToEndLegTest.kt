@@ -5,7 +5,9 @@ import fr.luba.poc.map.SignalSample
 import fr.luba.poc.simulation.PathFollower
 import fr.luba.poc.simulation.SimEdge
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -35,8 +37,8 @@ class EndToEndLegTest {
         }
         /** Gateway → pilot: lost if the Wi-Fi is down. */
         val sink = PilotSink { type, payload -> frames += type; if (wifi) client.onFrame(type, payload) }
-        fun open(orphanLimitMs: Long = 20 * 60_000L, wall: () -> Long = System::currentTimeMillis) {
-            gateway = GatewayAutonomy(host, {}, orphanLimitMs, wall)
+        fun open() {
+            gateway = GatewayAutonomy(host, {})
             client = RemoteLegs(LegTransport { type, payload -> if (wifi) { gateway.onFrame(type, payload); true } else false })
             gateway.pilotAttached(sink)
         }
@@ -169,24 +171,22 @@ class EndToEndLegTest {
         }
     }
 
-    @Test(timeout = 120_000) fun pilotAbsentTooLongStopsTheLeg() = runBlocking {
-        var clock = 1_000_000L
+    /** 2026-12-15, user: no time limit without a pilot (20 min until 1.48.17): the leg runs to its end, the outcome waits. */
+    @Test(timeout = 120_000) fun pilotAbsentLegRunsToItsEndAndTheOutcomeWaits() = runBlocking {
         val path = stripes()
-        val pipe = Pipe(SimulatedRobotEnv(path.first().a, PathFollower.headingOf(path.first()))).also { pipes += it; it.open(orphanLimitMs = 60_000, wall = { clock }) }
+        val pipe = Pipe(SimulatedRobotEnv(path.first().a, PathFollower.headingOf(path.first()))).also { pipes += it; it.open() }
         val routeId = pipe.client.ensureRoute(path); val guardId = pipe.client.ensureGuard(wideSurface())
         var cut = false
         pipe.robot.onTick = { robot ->
             if (!cut && robot.elapsedMs > 5_000) { cut = true; pipe.wifi = false; pipe.gateway.pilotDetached(intentional = false) }
-            if (cut) clock += 200   // time passes without a pilot
         }
         val leg = pipe.client.start(spec(pipe, routeId, guardId), Recorder())
-        val deadline = System.currentTimeMillis() + 20_000
-        while (pipe.gateway.running && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        val deadline = System.currentTimeMillis() + 60_000
+        while ((!cut || pipe.gateway.running) && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        assertFalse("leg finished alone", pipe.gateway.running)
         pipe.wifi = true; pipe.gateway.pilotAttached(pipe.sink)
         val result = withTimeout(10_000) { leg.result.await() }
-        assertEquals(result.text, LegOutcome.FAILED, result.outcome)
-        assertTrue(result.text, result.text.contains("Pilote absent"))   // French wire reason
-        assertTrue(pipe.stops.isNotEmpty())
+        assertEquals(result.text, LegOutcome.DONE, result.outcome)
     }
 
     @Test(timeout = 120_000) fun unexpectedRunningLegIsAbortedWhenThePilotComesBackWithoutExpectingOne() = runBlocking {
@@ -202,7 +202,8 @@ class EndToEndLegTest {
         pipe.client.start(spec(pipe, routeId, guardId), Recorder())
         reached.await()
         // App restarted: a new client that expects no route tracking.
-        val fresh = RemoteLegs(LegTransport { type, payload -> pipe.gateway.onFrame(type, payload); true })
+        val credited = AtomicReference<LegResult?>()
+        val fresh = RemoteLegs(LegTransport { type, payload -> pipe.gateway.onFrame(type, payload); true }).also { it.orphanResult = { r -> credited.set(r) } }
         pipe.wifi = true
         val freshSink = PilotSink { type, payload -> fresh.onFrame(type, payload) }
         pipe.gateway.pilotAttached(freshSink)
@@ -210,6 +211,29 @@ class EndToEndLegTest {
         while (pipe.gateway.running && System.currentTimeMillis() < deadline) Thread.sleep(20)
         assertFalse("tracking interrupted by the pilot that does not expect it", pipe.gateway.running)
         assertTrue(pipe.stops.isNotEmpty())
+        // Its outcome comes back to the restarted pilot, to credit what the gateway mowed alone.
+        val orphan = withTimeout(10_000) { while (credited.get() == null) delay(20); requireNotNull(credited.get()) }
+        assertEquals(LegOutcome.ABORTED, orphan.outcome)
+        assertTrue("edge reached ${orphan.index}", orphan.index >= 0)   // still on the first 6 m stripe after 6 s
+        assertEquals(0L, fresh.reconcilingSince)
+    }
+
+    /** A leg finished alone while the pilot restarted: its outcome is fetched, not just acknowledged (2026-12-15). */
+    @Test(timeout = 120_000) fun finishedLegOutcomeIsFetchedByARestartedPilot() = runBlocking {
+        val pipe = pipe()
+        val routeId = pipe.client.ensureRoute(stripes()); val guardId = pipe.client.ensureGuard(wideSurface())
+        var cut = false
+        pipe.robot.onTick = { robot -> if (!cut && robot.elapsedMs > 3_000) { cut = true; pipe.wifi = false; pipe.gateway.pilotDetached(intentional = false) } }
+        pipe.client.start(spec(pipe, routeId, guardId), Recorder())
+        val deadline = System.currentTimeMillis() + 60_000
+        while ((!cut || pipe.gateway.running) && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        assertFalse(pipe.gateway.running)
+        val credited = AtomicReference<LegResult?>()
+        val fresh = RemoteLegs(LegTransport { type, payload -> pipe.gateway.onFrame(type, payload); true }).also { it.orphanResult = { r -> credited.set(r) } }
+        pipe.wifi = true
+        pipe.gateway.pilotAttached(PilotSink { type, payload -> fresh.onFrame(type, payload) })
+        val orphan = withTimeout(10_000) { while (credited.get() == null) delay(20); requireNotNull(credited.get()) }
+        assertEquals(LegOutcome.DONE, orphan.outcome)
     }
 
     @Test(timeout = 120_000) fun refusedLegWhenRouteWasNeverUploaded() = runBlocking {

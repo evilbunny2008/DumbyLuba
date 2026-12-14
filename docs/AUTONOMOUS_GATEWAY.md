@@ -84,7 +84,13 @@ returning the outcome: a robot standing still out of Wi-Fi range never has its b
 - **The pilot takes back control with any write**: a `WRITE` frame from the pilot during tracking interrupts it
   first (the Fold, for its part, announces its stop with `LEG_ABORT` before any stop command).
 - **Deliberate departure** of the pilot (link closed): tracking is interrupted, robot stopped. **Wi-Fi drop**: tracking continues.
-- **No pilot for more than 20 min**: safety stop (`GatewayAutonomy.ORPHAN_LIMIT_MS`).
+- **No pilot, however long** (since 1.48.17; 20 min before): the tracking runs to its end and its outcome waits for
+  the pilot. A pilot that no longer follows that tracking (restarted, or it gave up after 25 min) fetches the outcome
+  when it reconnects (`LEG_SYNC`; a tracking still running is stopped first) and credits what the gateway mowed alone
+  to the interrupted mowing: each mowing leg saves, with the progress, the prepared edge of each of its edges
+  (`GatewayLegMap`), and the edge and point where the gateway stopped are applied at the next resume
+  (`gateway_leg_credited`, `gateway_leg_credit_applied`). The automatic resumes wait up to 15 s for that outcome. The
+  ESP32 gateway still stops after 20 min without a pilot.
 - **Battery of the phone mounted on the robot** below 5 % and not charging (`GatewayHealth.CUTTING_MIN_BATTERY` = 4 %): blades
   forbidden (a cutting range stops or is not started). Moves with blades OFF, including the return to base, remain
   allowed down to 0 %: if the Redmi shuts down, the BLE link drops and the robot stops by itself.
@@ -92,7 +98,7 @@ returning the outcome: a robot standing still out of Wi-Fi range never has its b
 - **Freshness**: tracking only starts if the robot state and position received by the gateway are less than 2 s old; along
   the way, the same guards as on the Fold (`NavSafety`) apply to the telemetry received by the Redmi.
 - A stop requested on the Fold during a Wi-Fi drop is kept and delivered as soon as Wi-Fi returns (link retried
-  for 60 s after the command). The Fold does not keep trying forever: after 25 min of outage (the gateway stopped on its own at 20 min),
+  for 60 s after the command). The Fold does not keep trying forever: after 25 min of outage (the gateway carries on to the end of its route),
   the link is declared lost.
 - The Fold drains its write queue to the robot (up to 4 s) before starting tracking: a write arriving after `LEG_START`
   would interrupt tracking.

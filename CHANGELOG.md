@@ -4157,3 +4157,12 @@ Version 1.44.5: a re-synced area keeps its app name.
     passes each, chosen in the order that mows the most area per metre driven, within what the battery leaves above
     the return and its reserve, and mowed with curved joins only before going home. Cheap on purpose: no coverage
     planning, only the gaps' outlines and the rolling curves' lengths.
+- 1.48.17: The gateway mows on without the pilot for as long as its route lasts. The 20 min limit without a pilot is
+    removed from the phone gateway: a pilot out of Wi-Fi range no longer stops the mowing. When the pilot comes back
+    after giving up or restarting, it no longer throws away what the gateway did alone: it fetches the outcome of that
+    route (stopping it first if it still runs) and credits the progress to the interrupted mowing, so the resume
+    starts where the robot actually stopped instead of mowing that part again. Each mowing route handed to the gateway
+    now saves the map from its edges to the prepared plan with the progress (`GatewayLegMap`).
+- 1.48.18: Planning bench (adb only, `PlanningBenchReceiver`) replays a planning dump from scratch with `--es dump`
+    (and `--es robot` for its envelope), timed per stage: navigation, coverage plan, route preparation. Phase 0 of
+    the mowing run by the gateway: can the gateway phone plan on its own?

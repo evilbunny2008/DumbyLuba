@@ -174,8 +174,8 @@ Fold, and the icon display does not change for the real robot (positions at 1 Hz
 ### Fold unreachable (Wi-Fi down)
 
 - **No contact**: the Redmi carries on with mowing and transits on its own; the Fold shows "Gateway Wi-Fi lost for
-  N s · the robot carries on alone" and, once back, retrieves progress, trace and outcome. Beyond **20 min without
-  a pilot**, the Redmi stops the robot for safety (`GatewayAutonomy.ORPHAN_LIMIT_MS`).
+  N s · the robot carries on alone" and, once back, retrieves progress, trace and outcome. There is no time limit
+  without a pilot (20 min before 1.48.17): the gateway runs the route to its end.
 - **Contact or obstacle added during the outage**: the Redmi stops the robot, blades OFF, and keeps the outcome.
   **No bypass without the Fold**: the robot stays stationary at the contact location (no automatic return to
   base). When Wi-Fi is back, the Fold receives the contact, backs the robot off, computes the bypass and restarts

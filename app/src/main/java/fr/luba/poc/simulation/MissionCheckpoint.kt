@@ -61,6 +61,10 @@ data class MissionCheckpoint(
     val activeEnd: PlanPos? = null,
     val deferred: List<MissionSpan> = emptyList(),
     val activeBlocked: Point? = null,
+    /** Leg handed to the gateway, with the prepared edge of each of its edges ([GatewayLegMap]). */
+    val gatewayLeg: GatewayLegMap? = null,
+    /** Where a gateway leg finished without this pilot ended: credited at the next resume ([SmartResume.advance]). */
+    val gatewayReached: PlanPos? = null,
 ) {
     init {
         require(edge in 0..edgeCount && heightMm in CutHeightRange.ANY && totalMeters >= 0 && doneMeters >= 0 && skippedMeters >= 0)
@@ -424,6 +428,8 @@ class MissionCheckpointStore(private val directory: File) {
             .put("deferred", JSONArray().also { a -> value.deferred.forEach { s -> a.put(JSONObject().put("from", encodePos(s.from))
                 .put("to", encodePos(s.to)).put("blockedAt", s.blockedAt?.let(::encodePoint) ?: JSONObject.NULL)) } })
             .put("activeBlocked", value.activeBlocked?.let(::encodePoint) ?: JSONObject.NULL)
+            .put("gatewayLeg", value.gatewayLeg?.encode() ?: JSONObject.NULL)
+            .put("gatewayReached", value.gatewayReached?.let(::encodePos) ?: JSONObject.NULL)
     }
 
     /** Checkpoint of robot [id] from its saved form; throws when unreadable or of another robot. */
@@ -445,7 +451,9 @@ class MissionCheckpointStore(private val directory: File) {
             j.optJSONObject("activeEnd")?.let(::decodePos),
             j.optJSONArray("deferred")?.let { a -> (0 until a.length()).map { i -> a.getJSONObject(i).let { s ->
                 MissionSpan(decodePos(s.getJSONObject("from")), decodePos(s.getJSONObject("to")), s.optJSONObject("blockedAt")?.let(::decodePoint)) } } }.orEmpty(),
-            j.optJSONObject("activeBlocked")?.let(::decodePoint))
+            j.optJSONObject("activeBlocked")?.let(::decodePoint),
+            j.optJSONObject("gatewayLeg")?.let { runCatching { GatewayLegMap.decode(it) }.getOrNull() },
+            j.optJSONObject("gatewayReached")?.let(::decodePos))
     }
 
     private fun encodePoint(p: Point) = JSONObject().put("x", p.x).put("y", p.y)

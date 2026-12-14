@@ -55,6 +55,14 @@ class RemoteLegs(private val transport: LegTransport, private val uploadTimeoutM
         }
     }
 
+    /**
+     * Outcome of a leg this pilot no longer follows (restarted, or gave up waiting during a long outage): the gateway
+     * carried on alone, the pilot credits what it mowed (2026-12-15).
+     */
+    @Volatile var orphanResult: ((LegResult) -> Unit)? = null
+    /** Since when an outcome of such a leg is being fetched (monotonic ms, [System.nanoTime]; 0: none): the automatic resumes wait for it. */
+    @Volatile var reconcilingSince = 0L; private set
+
     private val ids = AtomicInteger((System.nanoTime() and 0x3FFFFFF).toInt() + 1)
     private val waiters = ConcurrentHashMap<Int, CompletableDeferred<String?>>()
     private val routeCache = ArrayList<Pair<List<SimEdge>, Int>>()
@@ -197,6 +205,7 @@ class RemoteLegs(private val transport: LegTransport, private val uploadTimeoutM
                     val result = LegResult.decode(payload)
                     transport.send(LegFrames.LEG_ACK, LegFrames.legAck(result.legId))
                     if (leg != null && leg.spec.legId == result.legId) leg.result.complete(result)
+                    else { reconcilingSince = 0L; orphanResult?.invoke(result) }
                 }
                 LegFrames.LEG_STATE -> state(LegFrames.parseLegState(payload), leg)
             }
@@ -208,10 +217,11 @@ class RemoteLegs(private val transport: LegTransport, private val uploadTimeoutM
 
     private fun state(state: LegFrames.LegState, leg: Leg?) {
         when {
-            // Nothing expected but the gateway is tracking or holds an outcome: take back control (stop) or acknowledge.
+            // Nothing expected but the gateway is tracking or holds an outcome: take back control (stop, its outcome then
+            // comes back) or fetch the outcome, acknowledged on arrival ([orphanResult]).
             leg == null -> when (state.state) {
-                LegFrames.STATE_RUNNING -> transport.send(LegFrames.LEG_ABORT, LegFrames.legAbort(state.legId))
-                LegFrames.STATE_FINISHED -> transport.send(LegFrames.LEG_ACK, LegFrames.legAck(state.legId))
+                LegFrames.STATE_RUNNING -> { reconcilingSince = System.nanoTime() / 1_000_000; transport.send(LegFrames.LEG_ABORT, LegFrames.legAbort(state.legId)) }
+                LegFrames.STATE_FINISHED -> { reconcilingSince = System.nanoTime() / 1_000_000; transport.send(LegFrames.LEG_SYNC, LegFrames.legSync(state.legId, Int.MAX_VALUE)) }
             }
             state.state == LegFrames.STATE_NONE || state.legId != leg.spec.legId ->
                 leg.result.completeExceptionally(LostLeg(leg.spec.legId))

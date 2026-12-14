@@ -302,7 +302,10 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
      */
     internal var linkFactory: ((SeenRobot, RobotLink.Listener) -> RobotLink?)? = null
     /** Tracking runs handed to the gateway (phone mounted on the robot): see [fr.luba.poc.autonomy.RemoteLegs]. */
-    internal val legs = RemoteLegs(LegTransport { type, payload -> (gatt as? GatewayLink)?.legTransport?.send(type, payload) ?: false })
+    internal val legs = RemoteLegs(LegTransport { type, payload -> (gatt as? GatewayLink)?.legTransport?.send(type, payload) ?: false }).also { l ->
+        // Outcome of a leg the gateway ran without this pilot: what it mowed is credited to the interrupted mowing.
+        l.orphanResult = { result -> handler.post { routes.creditGatewayLeg(result) } }
+    }
     /** A tracking run is handed to the gateway: this phone writes nothing more to the robot (the gateway holds it). */
     @Volatile internal var remoteLegActive = false
     internal var gatewayOutageSince = 0L

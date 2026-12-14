@@ -56,8 +56,9 @@ interface LegHost {
  * reachable pilot (Wi-Fi down), the tracking carries on; the report is kept and replayed when the pilot comes back.
  *
  * Safety: anything other than "continue" stops the robot (blades OFF, zero speed) before handing back the outcome;
- * a pilot write during a route tracking interrupts it; a pilot that left on purpose interrupts it; a pilot absent for
- * more than [orphanLimitMs] interrupts it.
+ * a pilot write during a route tracking interrupts it; a pilot that left on purpose interrupts it. A pilot gone with the
+ * Wi-Fi no longer limits it (20 min until 1.48.17, removed at the user's request on 2026-12-15): the tracking runs to its
+ * end and its outcome waits for the pilot, which credits what was mowed ([RemoteLegs.orphanResult]).
  *
  * Language: texts are written in the gateway phone's language; the pilot matches the few it compares in both languages.
  * "STOP écrit" is the gateway's own French stop report ([fr.luba.poc.gateway.GatewayStopReport.STOP_WRITTEN]).
@@ -65,8 +66,6 @@ interface LegHost {
 class GatewayAutonomy(
     private val host: LegHost,
     private val report: (String) -> Unit = {},
-    private val orphanLimitMs: Long = ORPHAN_LIMIT_MS,
-    private val wall: () -> Long = System::currentTimeMillis,
     /** Maximum wait for an interrupted route tracking to stop. */
     private val stopWaitMs: Long = 6000,
     /** Where the slope knowledge is kept across restarts ([SlopeStateStore]); null: memory only. */
@@ -115,7 +114,6 @@ class GatewayAutonomy(
     private var sink: PilotSink? = null
     private var active: Active? = null
     private var finished: Finished? = null
-    private var orphanSince = 0L
 
     /** A route tracking is in progress: the host lets it run (pilot writes interrupt it). */
     val running: Boolean get() = synchronized(lock) { active != null }
@@ -124,7 +122,7 @@ class GatewayAutonomy(
     fun pilotAttached(pilot: PilotSink) {
         synchronized(lock) {
             uploads.clear()   // upload interrupted by the previous outage: the pilot starts over
-            sink = pilot; orphanSince = 0
+            sink = pilot
             val a = active; val f = finished
             when {
                 a != null -> pilot.frame(LegFrames.LEG_STATE, LegFrames.legState(a.spec.legId, LegFrames.STATE_RUNNING, a.samples.size))
@@ -142,10 +140,9 @@ class GatewayAutonomy(
         val continues = synchronized(lock) {
             sink = null
             val a = active
-            if (a != null && !intentional && !a.aborted) { orphanSince = wall(); true } else false
+            a != null && !intentional && !a.aborted
         }
-        if (continues) report(tr("Pilot absent: autonomous route tracking continues (automatic stop after ${orphanLimitMs / 60_000} min without a pilot)",
-            "Pilote absent : suivi autonome poursuivi (arrêt automatique après ${orphanLimitMs / 60_000} min sans pilote)"))
+        if (continues) report(tr("Pilot absent: autonomous route tracking continues to its end", "Pilote absent : suivi autonome poursuivi jusqu'au bout"))
         else abort(0, tr("Pilot gone", "Pilote parti"))
         return continues
     }
@@ -250,7 +247,7 @@ class GatewayAutonomy(
                 spec.from !in path.indices -> tr("Start edge ${spec.from} outside the route", "Arête de départ ${spec.from} hors du trajet")
                 else -> hostRefusal
             }
-            if (refusal == null) { finished = null; orphanSince = 0; active = leg; plan = Triple(requireNotNull(path), guard, physical) }
+            if (refusal == null) { finished = null; active = leg; plan = Triple(requireNotNull(path), guard, physical) }
         }
         refusal?.let { send(LegFrames.LEG_REFUSED, LegFrames.legRefused(spec.legId, it)); return }
         val (path, guard, physical) = requireNotNull(plan)
@@ -346,9 +343,7 @@ class GatewayAutonomy(
         })
         return object : LegEnv by inner {
             override fun hostFailure(): String? = inner.hostFailure() ?: host.hostFailure() ?: synchronized(lock) {
-                if (leg.aborted) tr("Stop requested", "Arrêt demandé")
-                else if (orphanSince != 0L && wall() - orphanSince > orphanLimitMs) tr("Pilot absent for more than ${orphanLimitMs / 60_000} min: safety stop", "Pilote absent depuis plus de ${orphanLimitMs / 60_000} min : arrêt de sécurité")
-                else null
+                if (leg.aborted) tr("Stop requested", "Arrêt demandé") else null
             }
             override fun cuttingFailure(): String? = inner.cuttingFailure() ?: host.cuttingFailure()
         }
@@ -357,8 +352,6 @@ class GatewayAutonomy(
     companion object {
         /** Longest hold of a leg's start for the host ([LegHost.startDelayMs]). */
         const val START_DELAY_MAX_MS = 10_000L
-        /** Maximum duration of a route tracking with no reachable pilot. */
-        const val ORPHAN_LIMIT_MS = 20 * 60_000L
         private const val MAX_KEPT = 4
         private const val MAX_UPLOADS = 3
         const val MIN_SAMPLE_GAP_MS = 1000L
