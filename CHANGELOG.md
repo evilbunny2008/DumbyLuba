@@ -4116,3 +4116,7 @@ Version 1.44.5: a re-synced area keeps its app name.
     residual area (`PARTIAL_COVERAGE`: published as a simulation-only preview, Start refused). Such a plan has passed the
     envelope and tool checks, which come before coverage, so it now runs; the area it leaves unmowed is still reported,
     and the "not validated at this angle, use Automatic" advice is kept for the other failures only.
+- 1.48.9: Fewer pivots on the spot. Forward-arc turns ([PathFollower.rocking]) were used only on blades-on ranges, so the
+    short blades-off link of a U-turn the planner could not make rolling pivoted at both its corners (two 90° spins on
+    the lawn). Every range now turns its corners while driving forward; a pivot is left for no room ahead (obstacle,
+    zone edge, base safety zone) or a turn that will not come round.
