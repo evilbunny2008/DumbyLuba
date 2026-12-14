@@ -459,7 +459,9 @@ object CoveragePlanner {
                 obliqueUnsweptM = if (if (mode == CoverageMode.ZAMBONI) zamboniOptions.obliqueTurns else turnStyle.rolling) TurnOptimizer.OBLIQUE_UNSWEPT_M else 0.0,
                 alongBorder = if (recordedBoundary) alongBorder(physicalFree, area, holes, outerOffsetM, robot) else null,
                 maxTrimM = if (turnStyle == TurnStyle.SWEEP && mode != CoverageMode.ZAMBONI) TurnOptimizer.SWEEP_MAX_TRIM_M else TurnOptimizer.MAX_TRIM_M,
-                covered = sweepLoopSwath)
+                covered = sweepLoopSwath,
+                // Sweep: never a U-turn that pivots in place; pass ends left unmowed instead (2026-12-14, user).
+                noPivots = turnStyle == TurnStyle.SWEEP && mode != CoverageMode.ZAMBONI)
             // Zamboni: the Lawn friendly objective (duration plus wear) whatever the toggle says, without the one-in-two order.
             val zamboni = mode == CoverageMode.ZAMBONI
             val centreSpiral = mode == CoverageMode.SPIRAL && spiralDirection == SpiralDirection.FROM_CENTRE

@@ -17,6 +17,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -104,7 +105,7 @@ class GatewayAutonomy(
     }
     private class Finished(val result: LegResult, val samples: List<SignalSample>)
 
-    private val lock = Object()
+    private val lock = Any()
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "gateway-follower").apply { isDaemon = true; priority = Thread.NORM_PRIORITY + 2 } }
     private val prepare = Executors.newSingleThreadExecutor { r -> Thread(r, "gateway-prepare").apply { isDaemon = true } }
     private val scope = CoroutineScope(executor.asCoroutineDispatcher())
@@ -227,6 +228,8 @@ class GatewayAutonomy(
 
     // --- Route tracking ---
 
+    // CoroutineStart.ATOMIC (delicate): the body must run even when a stop comes first, as its end frees the slot.
+    @OptIn(DelicateCoroutinesApi::class)
     private fun start(spec: LegSpec) {
         // The host (robot link lock) is queried outside our lock: never nested locks in both directions.
         val hostRefusal = host.refusal()

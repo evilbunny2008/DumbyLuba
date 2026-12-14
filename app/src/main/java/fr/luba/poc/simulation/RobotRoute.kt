@@ -230,7 +230,9 @@ object RobotRoute {
      * The resume truncates the interrupted edge with an overlap ([MissionProgress.OVERLAP_M]).
      */
     fun missionEdges(engine: MowingSimulation, start: Point, heading: Double, physical: TrajectoryPlanner? = null,
-                     resume: MissionResume? = null, lanes: ReturnLaneHistory? = null): MissionEdges {
+                     resume: MissionResume? = null, lanes: ReturnLaneHistory? = null,
+                     /** Ends after the last pass, in the field: the missed spots are picked up from there ([SpotPickup]). */
+                     endInField: Boolean = false): MissionEdges {
         requireExecutable(engine.preview)
         require(start.x.isFinite() && start.y.isFinite() && heading.isFinite())
         fun transit(points: List<Point>) = points.zipWithNext().filter { (a,b) -> a.distance(b)>1e-8 }
@@ -248,8 +250,9 @@ object RobotRoute {
         val rollingStart = if (rolling) rollingEntry(engine.routes,start,heading,planned) else null
         val mowing = rollingStart?.second ?: planned
         val leaving = rollingStart?.first?.let(::transit) ?: departure(engine.routes,physical,start,heading,mowing.first().a,headingOf(mowing.first()),rolling)
-        // Seek weeds ([WeedSeek]): ends in the field, where the next visit round or the way home is decided ([homeEdges]).
-        val seek = WeedSeek.isSeek(engine.preview)
+        // Seek weeds ([WeedSeek]) and a mowing whose missed spots may be picked up ([SpotPickup]): ends in the field, where
+        // the next round or the way home is decided ([homeEdges]).
+        val seek = WeedSeek.isSeek(engine.preview) || endInField
         val back = if (seek) emptyList() else homeEdges(engine,engine.routes,mowing.last().b,headingOf(mowing.last()),lanes)
         val rest = mowing + back
         // Link already validated (optional escape included); the rest with the margins, from the end of the link.

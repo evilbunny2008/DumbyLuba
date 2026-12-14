@@ -137,7 +137,7 @@ class GatewayRobot(
         class Rssi(owner: GatewayPilot?) : Op(owner, null)
     }
 
-    private val lock = Object()
+    private val lock = Any()
     private val timer: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "gateway-robot").apply { isDaemon = true } }
     private var address: String? = null
     private var name: String? = null

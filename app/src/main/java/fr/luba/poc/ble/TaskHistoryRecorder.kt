@@ -387,6 +387,9 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
         RealCoverage.publish(builder.snapshot()?.let { CoverageView(id, it, running) })
     }
 
+    /** Real coverage of the task in progress so far ([SpotPickup]); null outside a mowing. */
+    internal fun liveCoverage(): CoverageMap? = coverageBuilder?.snapshot()
+
     private fun coverageEnd() {
         coveragePublish(force = true, running = false)
         coverageBuilder = null; coverageTask = null

@@ -92,6 +92,10 @@ class WirelessDebugKeeper(private val context: Context, private val report: (Str
             { tr("Wireless debugging: turning back on refused (${it.javaClass.simpleName})", "Débogage sans fil : réactivation refusée (${it.javaClass.simpleName})") }))
     }
 
+    // allNetworks (deprecated in API 31) is kept on purpose: Wi-Fi must count even when it is not the default network
+    // (Wi-Fi without validated internet, mobile data preferred), and the replacement is a network callback for one check
+    // a minute. Wireless debugging is how the gateway is updated: losing it to a false "no Wi-Fi" would cut that off.
+    @Suppress("DEPRECATION")
     private fun wifiConnected(): Boolean = runCatching {
         val caps = connectivity?.allNetworks?.mapNotNull { connectivity.getNetworkCapabilities(it) }.orEmpty()
         caps.any { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) }

@@ -371,6 +371,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             link.visionArmed = driving
         }
         driveLamp.armed(driving)
+        // Mammotion return to dock (the app's or the robot's own, state 14): the firmware's dim lamp raised to full.
+        driveLamp.returning(mutable.value.let { it.nativeReturnActive || it.telemetry.robotState == 14 })
         // A camera question outlives no task: withdrawn once neither a mowing nor a sync runs ([CameraCheck]).
         if (CameraCheck.pending.value != null && !mutable.value.robotRoute.running && !mapSync.state.value.running) {
             CameraCheck.withdraw(); alerts.resolve(AlertKind.CAMERA_CHECK)
@@ -383,11 +385,11 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     /** Outline of the zone being recorded, for the gateway camera ([fr.luba.poc.vision.PathAhead.outline]). */
     internal fun visionOutline(outline: List<Point>) { (gatt as? GatewayLink)?.visionOutline = outline }
     /** Headlamp on for the automatic drives in the dark ([DriveLamp]). */
-    private val driveLamp by lazy { DriveLamp({ cameraObserver.value.headlampOn }, { on -> headlampSwitch(on) }, {
+    private val driveLamp by lazy { DriveLamp({ on -> headlampSwitch(on) }, {
         val t = state.value.telemetry
         val garden = WeatherService.flow.value.location
         DriveLamp.dark(t.geoLat ?: garden?.lat, t.geoLon ?: garden?.lon, Clock.now())
-    }) }
+    }, { ms, action -> viewModelScope.launch { delay(ms); action() } }) }
     internal var connectionId = 0L
     private var operationStarted = 0L
     private var stopRequestedAt = 0L

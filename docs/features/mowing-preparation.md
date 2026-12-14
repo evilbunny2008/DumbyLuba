@@ -358,6 +358,14 @@ A manoeuvre whose chassis comes within 5 cm of the boundary is penalized.
   fewer runs and U-turns (long links refused along curved borders). The wear also weighs on the choice of orientation.
   Where two neighbouring passes must still be joined, the rounded loop now wins over the two pivots when it fits
   (about 6 s longer, 180° less in place), since curves are costed at the speed they are driven.
+- **Sweep** mode (1.48.13): never a pivot in place. A U-turn that would pivot is refused; when no rolling U or loop
+  fits with the shortened pass ends mowed by the turn itself, the passes are shortened further (up to 3 m each) and
+  those ends are left unmowed. Where two runs still cannot be joined by a rolling curve, the route preparation
+  (`simulation/SweepJoins.kt`) enters the next pass up to 1.5 m after its start, leaves the previous one up to 1.5 m
+  before its end, drives it the other way, or leaves it out for one of the next three; only when none of these
+  works does a pivot link remain. Each route logs what was given up (`route_sweep_joins`: metres of pass ends and of
+  passes left unmowed, passes reversed, pivot links left). On the zone where pivots were reported (2026-12-14) this
+  went from 30 pivots to none, for 7.7 m of pass ends out of 740 m.
 - **Zamboni** mode: always the Lawn friendly objective, with a front-advancing order instead of one pass in three
   (below).
 

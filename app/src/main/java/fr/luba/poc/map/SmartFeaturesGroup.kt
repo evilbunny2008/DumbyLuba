@@ -1,6 +1,7 @@
 package fr.luba.poc.map
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Grass
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Speed
@@ -35,6 +36,10 @@ internal fun SmartFeaturesGroup() {
             icon = Icons.Rounded.PlayCircle,
             subtitle = tr("When the lift or tilt sensor stops the mowing: resumed once the robot is level and still for 10 s, the lifted place moved to the end of the mowing (given up if lifted there again), 5 times per mowing at most. Your STOP cancels it.",
                 "Quand le capteur de soulèvement ou d'inclinaison arrête la tonte : reprise une fois le robot à plat et immobile 10 s, l'endroit soulevé reporté en fin de tonte (abandonné s'il y est soulevé de nouveau), 5 fois par tonte au plus. Votre STOP l'annule."))
+        ToggleRow(tr("Pick up missed spots", "Reprendre les oublis"), flags.spotPickup, { SmartFeatures.set(flags.copy(spotPickup = it)) },
+            icon = Icons.Rounded.Grass,
+            subtitle = tr("When the mowing is complete, the robot mows the spots it missed before going home: those that mow the most for the least battery, joined by curves only",
+                "Une fois la tonte terminée, le robot tond les endroits oubliés avant de rentrer : ceux qui tondent le plus pour le moins de batterie, reliés par des courbes uniquement"))
         ToggleRow(tr("Return to base on confirmed rain", "Retour à la base sur pluie confirmée"), weather.rainReturn, WeatherService::setRainReturn,
             icon = Icons.Rounded.Umbrella, enabled = weather.monitoring && weather.location != null,
             subtitle = if (weather.monitoring && weather.location != null) tr("Resumed after 30 min of dry weather, twice per mowing at most",

@@ -39,6 +39,7 @@ import fr.luba.poc.planning.RoutePlanning
 import fr.luba.poc.protocol.*
 import fr.luba.poc.simulation.*
 import java.time.LocalTime
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -810,7 +811,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     "radiusM" to o.radiusM, "marginM" to o.marginM, "savedMarginM" to state.value.obstacles.firstOrNull { it.id == o.id }?.marginM))
             }
             fun planFrom(from: Point) = (if (intent == RouteIntent.FOLLOW) RobotRoute.missionEdges(engine,from,requireNotNull(t.heading),physicalRoutes,
-                resume?.let { MissionResume.of(it,overlap = skipTo == null) } ?: rangeStart,returnLanes) else null).let { plan ->
+                resume?.let { MissionResume.of(it,overlap = skipTo == null) } ?: rangeStart,returnLanes,
+                endInField = cutting && SpotPickup.endsInField(engine.preview)) else null).let { plan ->
                 plan to (plan?.edges ?: RobotRoute.actionEdges(engine,from,requireNotNull(t.heading),intent,physicalRoutes,returnLanes)) }
             var startBackOffPhysical = physicalRoutes
             val (missionPlan, edges) = try { planFrom(routeStart) } catch (failure: IllegalArgumentException) {
@@ -832,6 +834,11 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             } ?: event("robot_route_base_zone", tr("No safety zone: station or docking axis unknown", "Aucune zone de sécurité : station ou axe d'accostage inconnu"))
             // Manoeuvres of the route (rolling U-turns, loops, curves) with their planned duration: the field log compares
             // directly with the execution bench ([RouteManoeuvres], turn tracking plan step C5).
+            // Sweep: what was given up rather than pivoting ([SweepJoins]).
+            engine.sweepJoins?.let { j -> event("route_sweep_joins", tr("Sweep without pivots: %.1f m of pass ends and %.1f m of passes left unmowed, %d reversed, %d pivot links left"
+                .format(Locale.ROOT, j.shortenedM, j.skippedM, j.reversed, j.pivotLinks), "Balayage sans pivot : %.1f m de bouts de passe et %.1f m de passes non tondus, %d inversées, %d liaisons à pivot restantes"
+                .format(Locale.ROOT, j.shortenedM, j.skippedM, j.reversed, j.pivotLinks)),
+                mapOf("shortenedM" to j.shortenedM, "skippedM" to j.skippedM, "reversed" to j.reversed, "pivotLinks" to j.pivotLinks)) }
             RouteManoeuvres.find(edges).takeIf { it.isNotEmpty() }?.let { manoeuvres ->
                 event("route_manoeuvres", tr("Route manoeuvres: ${manoeuvres.count { it.turning }} U-turns or loops, ${manoeuvres.count { !it.turning }} curves",
                     "Manœuvres du trajet : ${manoeuvres.count { it.turning }} demi-tours ou boucles, ${manoeuvres.count { !it.turning }} courbes"),
@@ -926,6 +933,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     RouteMission(engine, cutting, intent, saved, heightMm, recharge, lowWatch, returnReserve, returnDetour, reserveWatch,
                         reserveWatchAt, t, initiallyDocked, physicalRoutes, resume, ::dockFitted, edges, offContactExit).run()
                     seekNext?.let { next -> seekNext = null; startSeekVisits(next, cutting, heightMm) }
+                    pickupNext?.let { next -> pickupNext = null; startPickup(next, cutting, heightMm) }
                 } catch (cancel: CancellationException) { throw cancel }
                 catch (end: WorkWindowEnded) {
                     val reason=alerts.stopReason()
@@ -1765,7 +1773,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val zones=engine.map.shapes.filter { it.kind==ShapeKind.ZONE && it.id in engine.preview.zoneIds }.map { it.points }
             val escape=routePhysicalRoutes ?: physicalRoutes
             val built=withContext(Dispatchers.Default) { runCatching {
-                val mission=RobotRoute.missionEdges(engine,start,heading,escape,MissionResume.of(next),returnLanes)
+                val mission=RobotRoute.missionEdges(engine,start,heading,escape,MissionResume.of(next),returnLanes,
+                    endInField=cutting && SpotPickup.endsInField(engine.preview))
                 mission to if (obstaclesNow.isEmpty()) null else ObstacleBypass.repair(engine.routes,physicalRoutes,mission.edges,null,0,start,heading,obstaclesNow,zones,false,rolling=engine.preview.rollingLinks)
             } }.getOrElse { error ->
                 event("route_replan_failed",tr("Reordered remainder impossible to follow: usual resume kept", "Reste réordonné impossible à suivre : reprise habituelle conservée"),mapOf("reason" to error.message))
@@ -1812,6 +1821,47 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val home=withContext(Dispatchers.Default) { runCatching { RobotRoute.homeEdges(engine,routesNow,here,heading,returnLanes) }.getOrNull() }
             if (!home.isNullOrEmpty()) followStation(home,RoutePhase.RETURNING,status)
             return false
+        }
+        /**
+         * End of a mowing that ended in the field ([SpotPickup.endsInField]): the missed spots worth the battery are
+         * prepared as a pickup route started once this one has ended ([pickupNext]); none, the robot goes home.
+         */
+        suspend fun pickupRoundEnd() {
+            bladesOff()
+            val live=freshState()
+            val here=Point(requireNotNull(live.x),requireNotNull(live.y)); val heading=requireNotNull(live.heading)
+            val routesNow=missionRoutes
+            val coverage=if (cutting && SmartFeatures.spotPickup) host.taskHistory.liveCoverage() else null
+            val record=state.value.mowingRecord
+            val perMeter=record?.let { r -> runCatching { val (autonomy,factor)=MowingCalibration.finishModel(r)
+                (FinishPolicy.neededPercent(FinishPolicy.restSeconds(100.0,r.speedMps,factor),autonomy)-
+                    FinishPolicy.neededPercent(FinishPolicy.restSeconds(0.0,r.speedMps,factor),autonomy))/100.0 }.getOrNull() }
+            val battery=live.battery
+            val budget=SpotPickup.budgetM(battery,returnNeed(),returnReserve,recharge.low,perMeter)
+            val cutWidth=ModelSupport.cutWidthM(state.value.selected?.name)
+            val gaps=coverage?.let { c -> withContext(Dispatchers.Default) { runCatching { c.gaps() }.getOrNull() } }.orEmpty()
+            val plan=if (gaps.isEmpty() || budget<=0.0) null else withContext(Dispatchers.Default) { runCatching {
+                SpotPickup.plan(gaps,here,heading,budget,cutWidth*SpotPickup.SPACING_SHARE,cutWidth) { a,b -> routesNow.safe(a,b) }
+            }.onFailure { error -> event("spot_pickup_failed",tr("Missed spots: pickup impossible to plan", "Oublis : reprise impossible à planifier"),mapOf("reason" to error.message)) }.getOrNull() }
+            val next=plan?.takeIf { it.cuts.isNotEmpty() }?.let { p -> withContext(Dispatchers.Default) { runCatching {
+                MowingSimulation(engine.routes,engine.base,SpotPickup.preview(p.cuts,engine.preview),engine.map,engine.config)
+            }.onFailure { error -> event("spot_pickup_failed",tr("Missed spots: pickup route impossible to prepare", "Oublis : trajet de reprise impossible à préparer"),mapOf("reason" to error.message)) }.getOrNull() } }
+            val chosen=plan?.takeIf { next!=null }
+            event("spot_pickup_plan",if (chosen!=null) tr("Missed spots: %d pass(es) over %d of %d gap(s), %.1f of %.1f m², %.0f m driven".format(Locale.ROOT,chosen.cuts.size,chosen.gaps,chosen.gapsFound,chosen.areaM2,chosen.gapsM2,chosen.driveM),
+                    "Oublis : %d passe(s) sur %d de %d trou(s), %.1f sur %.1f m², %.0f m parcourus".format(Locale.ROOT,chosen.cuts.size,chosen.gaps,chosen.gapsFound,chosen.areaM2,chosen.gapsM2,chosen.driveM))
+                else tr("Missed spots: none worth the battery, going home", "Oublis : aucun ne vaut la batterie, retour à la base"),
+                mapOf("gaps" to gaps.size,"gapsM2" to gaps.sumOf { it.areaM2 },"budgetM" to budget,"battery" to battery,"passes" to plan?.cuts?.size,
+                    "areaM2" to plan?.areaM2,"driveM" to plan?.driveM,"enabled" to SmartFeatures.spotPickup,"cutting" to cutting))
+            if (next!=null) {
+                finishCheckpoint(tr("Mowing finished: all edges covered", "Tonte terminée : toutes les arêtes parcourues"))
+                taskHistory.historyEnd(tr("Mowing finished · ${next.preview.runs.size} missed spot pass(es) to mow", "Tonte terminée · ${next.preview.runs.size} passe(s) d'oublis à tondre"), completed = true)
+                pickupNext=next
+                return
+            }
+            val status=tr("Mowing finished · return to base · blades OFF", "Tonte terminée · retour à la base · lames OFF")
+            routeStatus(RoutePhase.RETURNING,status)
+            val home=withContext(Dispatchers.Default) { runCatching { RobotRoute.homeEdges(engine,routesNow,here,heading,returnLanes) }.getOrNull() }
+            if (!home.isNullOrEmpty()) followStation(home,RoutePhase.RETURNING,status)
         }
         /** Return from [start] to the approach point once nothing is left to mow ([next]): the stripes are finished on the first progress. */
         suspend fun homeRoute(next: MissionCheckpoint, start: Point, heading: Double): Boolean {
@@ -2476,6 +2526,11 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             }
             // Seek weeds: the next visit round from here, or the way home ([WeedSeek]).
             if (intent==RouteIntent.FOLLOW && WeedSeek.isSeek(engine.preview) && seekRoundEnd()) return
+            // Ended in the field ([SpotPickup]): missed spots picked up by a route of their own, or the way home.
+            if (intent==RouteIntent.FOLLOW && !WeedSeek.isSeek(engine.preview) && routeEdges.lastOrNull()?.b?.let { it.distance(engine.baseApproach)>1.0 }==true) {
+                pickupRoundEnd()
+                if (pickupNext!=null) return
+            }
             finishCheckpoint(tr("Mowing finished: all edges covered", "Tonte terminée : toutes les arêtes parcourues"))
             routeStatus(RoutePhase.RETURNING,tr("End of the route · final docking", "Fin du trajet · accostage final"))
             dock()
@@ -2717,6 +2772,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     /** Visit round prepared at the end of a seek round, started once its route has ended ([startSeekVisits]). */
     private var seekNext: MowingSimulation? = null
     private var seekJob: Job? = null
+    /** Missed-spot pickup prepared at the end of a mowing ([SpotPickup]), started once its route has ended ([startPickup]). */
+    private var pickupNext: MowingSimulation? = null
 
     /** Weeds reported by the gateway's camera ([fr.luba.poc.gateway.GatewayProtocol.WEEDS_EVENT]). */
     internal fun weedsSeen(wire: String) {
@@ -2752,9 +2809,36 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         }
     }
 
+    /** Missed-spot pickup from where the robot stands: the finished mowing's route is stopped, then [next] is started. */
+    private fun startPickup(next: MowingSimulation, cutting: Boolean, heightMm: Int) {
+        val count = next.preview.runs.size
+        host.requestStop(false, tr("Missed spots: $count pass(es) to mow", "Oublis : $count passe(s) à tondre"), intentional = true)
+        seekJob?.cancel()
+        seekJob = host.viewModelScope.launch {
+            val since = SystemClock.elapsedRealtime()
+            var attempts = 0
+            while (SystemClock.elapsedRealtime() - since < SEEK_START_WINDOW_MS) {
+                delay(1000.milliseconds)
+                val s = state.value
+                if (userDisconnected || s.manualActive || s.robotRoute.running) return@launch
+                if (!s.ready || s.taskStopPending || s.backOffPending || bladeOffPending || queue.size > 4) continue
+                if (startRoute(next, cutting, heightMm, RouteIntent.FOLLOW)) {
+                    event("spot_pickup_start", tr("Missed spots: mowing $count pass(es)", "Oublis : tonte de $count passe(s)"), mapOf("passes" to count, "attempt" to attempts + 1))
+                    return@launch
+                }
+                if (++attempts >= 3) break
+                delay(3000.milliseconds)
+            }
+            val reason = state.value.robotRoute.status
+            event("spot_pickup_not_started", tr("Missed spots: pickup not started", "Oublis : reprise non lancée"), mapOf("reason" to reason))
+            alerts.alert(AlertKind.RESUME_FAILED, Severity.WARNING, tr("The mowing is finished but the robot is still on the lawn: the missed-spot pickup did not start ($reason). Send it home.",
+                "La tonte est finie mais le robot est encore sur la pelouse : la reprise des oublis n'a pas démarré ($reason). Renvoyez-le à la base."))
+        }
+    }
+
     internal fun cancelFieldResume(reason: String) {
         backInsideJob?.cancel(); backInsideJob = null
-        seekJob?.cancel(); seekJob = null; seekNext = null
+        seekJob?.cancel(); seekJob = null; seekNext = null; pickupNext = null
         if (fieldResumeJob?.isActive != true) return
         fieldResumeJob?.cancel(); fieldResumeJob = null
         host.taskHistory.releaseHeldReport()

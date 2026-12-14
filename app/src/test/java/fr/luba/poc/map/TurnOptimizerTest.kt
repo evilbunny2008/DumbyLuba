@@ -163,4 +163,21 @@ class TurnOptimizerTest {
         // Level ends: no oblique U, the equal trim as before.
         assertEquals(0.0, candidates(lateral, context(TurnOptimizer.OBLIQUE_UNSWEPT_M)).of(TurnKind.U_ARC).unsweptM, 1e-12)
     }
+
+    /**
+     * 2026-12-14, user: missing mowing bits is preferable to pivots in Sweep. Passes 0.4 m apart ending 0.5 m from the
+     * boundary: within the usual trims only the pivots fit; Sweep refuses them and shortens the passes further for a loop.
+     */
+    @Test fun `sweep never offers a pivot and shortens the passes further instead`() {
+        val tight = bounded(0.5)
+        assertEquals("without the Sweep rule the pivots win here", TurnKind.PIVOTS, TurnOptimizer.best(candidates(0.4, tight), TurnStyle.SWEEP)?.kind)
+        val sweep = TurnOptimizer.TurnContext(0.4, 0.3, drivable = tight.drivable, roomy = tight.roomy, noPivots = true)
+        val all = candidates(0.4, sweep)
+        assertFalse(all.of(TurnKind.PIVOTS).possible)
+        val best = TurnOptimizer.best(all, TurnStyle.SWEEP)
+        assertNotNull(all.joinToString { "${it.kind} ${it.refusal}" }, best)
+        assertEquals(TurnKind.LOOP, best!!.kind)
+        assertEquals(0.0, best.pivotDegrees, 1e-9)
+        assertTrue("trim ${best.trimA}", best.trimA > TurnOptimizer.MAX_TRIM_M)
+    }
 }

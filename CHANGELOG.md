@@ -4131,3 +4131,23 @@ Version 1.44.5: a re-synced area keeps its app name.
     `TrajectoryPlanner.transitCost` (length × the clearance weight of `ClearanceRoutes`; plain length for a robot without
     front casters); the log line gains `weightedExtraM`. A replay of the incident's planning dump picks a return 23 cm or
     more from the outline whatever the lane history.
+- 1.48.12: Last Kotlin compiler warnings outside Compose cleared: the gateway's lock objects are `Any()` instead of
+    `java.lang.Object()`; the leg start opts in to `CoroutineStart.ATOMIC` (delicate API, needed: a stop sent before the
+    tracking thread takes over must not cancel the body that frees the slot); the wireless-debugging keeper keeps the
+    deprecated `allNetworks`, suppressed with its reason (Wi-Fi must count even when it is not the default network). No
+    behaviour change.
+- 1.48.13: Sweep without pivots. A Sweep mowing still pivoted at pass ends: the turn search fell back to two-pivot
+    U-turns where no rolling turn fitted, and the links between separate runs met neighbouring passes (12 to 36 cm
+    apart, by a boundary) with two 90° corners. In Sweep the planner now refuses any U-turn that pivots and gives up pass
+    ends instead (shortened up to 3 m each, left unmowed, counted as unswept); the route preparation (`SweepJoins`) joins
+    runs only by rolling curves, entering a pass later, leaving the previous one earlier, reversing it or leaving it out,
+    with a pivot link only when none of these works. Logged per route (`route_sweep_joins`). A replay of the reported
+    zone's plan: 30 pivots before, none after, 7.7 m of pass ends unmowed out of 740 m, coverage still validated.
+- 1.48.14: Headlamp at full brightness for the Mammotion return to dock. The firmware lights the lamp dim when a return
+    starts and the app did not raise it: the return was not one of the drives the lamp watches, and a lamp that already
+    read on was left as it was. A return in the dark (the app's or the robot's own, state 14) now asks for full
+    brightness at once and again 4 s later, and the drives ask for it even when the lamp is already on.
+- 1.48.15: Finishing of the gaps without pivots. The short route over the areas a mowing left unmowed (**Prepare the
+    finishing**) was planned with the fast turns and pivoted at most of its pass ends. It is now planned and joined like
+    a Sweep mowing (1.48.13). Reference map, front-caster robot: 22 pivots to none on a 1 m band, 52 to none on a 3 m
+    band, with slightly more of the gaps closed and a route about 25 % longer.

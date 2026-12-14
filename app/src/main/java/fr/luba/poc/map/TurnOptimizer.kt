@@ -102,6 +102,12 @@ object TurnOptimizer {
      * 2026-12-01), the shortened part still swept by the manoeuvre.
      */
     const val SWEEP_MAX_TRIM_M = 1.5
+    /**
+     * Sweep, no rolling turn found within [SWEEP_MAX_TRIM_M] with every shortened pass part swept: pass ends given up
+     * unmowed, up to this much each, rather than a pivot (2026-12-14, user: missing mowing bits is preferable to pivots,
+     * pivots damage the lawn). Counted in [TurnPlan.unsweptM].
+     */
+    const val SWEEP_UNSWEPT_TRIM_M = 3.0
     /** Zamboni: pass end an oblique U may leave unswept, per pass (about 0.06 m² at 30° from the passes, 0.3 m at 35°). */
     const val OBLIQUE_UNSWEPT_M = 0.3
     /** Oblique U: the longer pass shortened by at most this much. */
@@ -139,7 +145,10 @@ object TurnOptimizer {
                       val maxTrimM: Double = MAX_TRIM_M,
                       /** Ground already mowed by something else (Sweep: the swath of the outer loops): a shortened pass part
                        * there needs no sweeping by the manoeuvre; null: none. */
-                      val covered: ((Point) -> Boolean)? = null)
+                      val covered: ((Point) -> Boolean)? = null,
+                      /** Sweep: no manoeuvre that pivots in place, and pass ends may be left unmowed instead
+                       * ([SWEEP_UNSWEPT_TRIM_M]). */
+                      val noPivots: Boolean = false)
 
     private data class Frame(val end: Point, val dir: Point, val left: Point, val side: Double, val lateral: Double, val along: Double)
 
@@ -167,7 +176,8 @@ object TurnOptimizer {
         val opposite = dot(dirA, dirB) <= -cos(Math.toRadians(OPPOSITE_DEGREES))
         val out = mutableListOf<TurnPlan>()
         val leads = min(LEAD_M, lengthA) to min(LEAD_M, lengthB)
-        out += evaluate(TurnKind.PIVOTS, listOf(aEnd, bStart), 0.0, 0.0, aEnd, dirA, bStart, dirB, leads, context)
+        out += if (context.noPivots) TurnPlan(TurnKind.PIVOTS, emptyList(), refusal = tr("Sweep: no pivot in place", "Balayage : pas de pivot sur place"))
+            else evaluate(TurnKind.PIVOTS, listOf(aEnd, bStart), 0.0, 0.0, aEnd, dirA, bStart, dirB, leads, context)
         out += if (!opposite) TurnPlan(TurnKind.U_ARC, emptyList(), refusal = tr("Passes not opposite", "Passes non opposées"))
             else if (frame.lateral / 2 < FOLLOW_RADIUS_M) TurnPlan(TurnKind.U_ARC, emptyList(), refusal =
                 tr("Passes %.2f m apart: a U needs %.2f m to be driven without stopping", "Passes à %.2f m : un U demande %.2f m pour être suivi sans arrêt")
@@ -261,6 +271,19 @@ object TurnOptimizer {
         }
         if (kind == TurnKind.U_ARC && context.obliqueUnsweptM > 0 && abs(f.along) > 1e-3)
             oblique(f, lengthA, lengthB, bStart, dirB, leads, context, passA, passB, shape)?.let { return it }
+        // Sweep: the pass ends given up unmowed rather than a pivot.
+        if (context.noPivots) {
+            trim = 0.0
+            while (trim <= SWEEP_UNSWEPT_TRIM_M + 1e-9) {
+                if (lengthA - trim < MIN_PASS_M || lengthB - trim < MIN_PASS_M) break
+                val points = shape(Pose(at(f.end, f.dir, -trim), f.dir), Pose(at(bStart, dirB, trim), dirB))
+                    ?.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 1e-6) acc.add(p); acc } ?: break
+                val plan = evaluate(kind, points, trim, trim, f.end, f.dir, bStart, dirB, leads, context)
+                if (plan.possible) return plan.copy(unsweptM = unswept(points, f.end, f.dir, trim, context.cutWidthM, context.covered) +
+                    unswept(points, bStart, Point(-dirB.x, -dirB.y), trim, context.cutWidthM, context.covered))
+                trim += TRIM_STEP_M
+            }
+        }
         return TurnPlan(kind, emptyList(), refusal = reason)
     }
 
@@ -332,6 +355,21 @@ object TurnOptimizer {
             } else reason = tr("Shortened passes not swept by the manoeuvre", "Passes raccourcies non balayées par la manœuvre")
             trim += TRIM_STEP_M
         }
+        // Sweep: the pass ends given up unmowed rather than a pivot.
+        if (context.noPivots) {
+            trim = 0.0
+            while (trim <= SWEEP_UNSWEPT_TRIM_M + 1e-9) {
+                val s0 = min(0.0, f.along) - trim
+                val trimA = -s0; val trimB = f.along - s0
+                if (lengthA - trimA < MIN_PASS_M || lengthB - trimB < MIN_PASS_M) break
+                val points = shape(Pose(at(f.end, f.dir, s0), f.dir))
+                val bStart = at(at(f.end, f.left, f.side * f.lateral), f.dir, f.along)
+                val plan = evaluate(kind, points, trimA, trimB, f.end, f.dir, bStart, dirB, leads, context)
+                if (plan.possible) return plan.copy(unsweptM = unswept(points, f.end, f.dir, trimA, context.cutWidthM, context.covered) +
+                    unswept(points, bStart, Point(-dirB.x, -dirB.y), trimB, context.cutWidthM, context.covered))
+                trim += TRIM_STEP_M
+            }
+        }
         return TurnPlan(kind, emptyList(), refusal = reason)
     }
 
@@ -368,6 +406,8 @@ object TurnOptimizer {
         if (!inside && !alongBorder) return TurnPlan(kind, points, trimA, trimB, refusal = tr("Outside the safe surface or the chassis envelope",
             "Hors de la surface sûre ou de l'enveloppe du châssis"))
         val drive = drive(path, context.speedMps, context.robot)
+        if (context.noPivots && drive.pivotDegrees > 0.0) return TurnPlan(kind, points, trimA, trimB, refusal = tr("Sweep: pivots in place",
+            "Balayage : pivote sur place"))
         return TurnPlan(kind, points, trimA, trimB, drive.durationS, drive.pivotDegrees, drive.wear, tight = !context.roomy(path),
             alongBorder = alongBorder)
     }
