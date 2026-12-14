@@ -4112,3 +4112,7 @@ Version 1.44.5: a re-synced area keeps its app name.
     checked before the sync: under 5 m² the zone is refused with the reason (enlarge it or merge it with a neighbour);
     under 5.5 m² the Start button first shows a warning that the sync may fail, with "Go anyway" or "Cancel". Zones
     only: no-go zones are not checked.
+- 1.48.8: A plan short of the coverage asked is no longer refused. A zone mowed at a chosen angle was refused for its
+    residual area (`PARTIAL_COVERAGE`: published as a simulation-only preview, Start refused). Such a plan has passed the
+    envelope and tool checks, which come before coverage, so it now runs; the area it leaves unmowed is still reported,
+    and the "not validated at this angle, use Automatic" advice is kept for the other failures only.
