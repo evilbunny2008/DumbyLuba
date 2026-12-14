@@ -832,7 +832,7 @@ object CoveragePlanner {
                 val zigzagCovered = zigzag?.let(::covered)
                 val kept = spiralCovered != null && (zigzagCovered == null || spiralCovered >= zigzagCovered - 0.002 * target.area)
                 SpiralSweep.observer?.invoke(SpiralSweep.Decision(spiral?.first, spiralCovered, zigzagCovered, target.area, kept))
-                if (kept) spiral?.let { best = it.second }
+                if (kept) best = spiral.second
                 best?.let { onProgress(nearBase(it)) }
             }
             var plan: Preview = requireNotNull(best) { tr("No route possible", "Aucun trajet possible") } // `best` is captured: not narrowed

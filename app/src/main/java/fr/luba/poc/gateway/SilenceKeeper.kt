@@ -14,6 +14,7 @@ import android.util.Log
 import androidx.core.content.edit
 import fr.luba.poc.i18n.I18n
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.quietly
 import java.text.SimpleDateFormat
 import java.util.Date
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,7 +66,7 @@ class SilenceKeeper(private val context: Context, private val report: (String) -
             addAction(VOLUME_CHANGED); addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
             addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
         }
-        runCatching {
+        quietly {
             if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
             else context.registerReceiver(receiver, filter)
         }
@@ -83,7 +84,7 @@ class SilenceKeeper(private val context: Context, private val report: (String) -
             val streams = SilencePolicy.STREAMS.map { type -> SilencePolicy.Stream(type, audio.getStreamVolume(type), minVolume(audio, type)) }
             for ((type, target) in SilencePolicy.lowered(streams)) {
                 val before = audio.getStreamVolume(type)
-                runCatching { audio.setStreamVolume(type, target, 0) }
+                quietly { audio.setStreamVolume(type, target, 0) }
                 val after = audio.getStreamVolume(type)
                 if (after < before) changes += "${label(type)} $before → $after"
             }

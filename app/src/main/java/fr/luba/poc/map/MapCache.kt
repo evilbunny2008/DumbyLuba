@@ -2,6 +2,7 @@ package fr.luba.poc.map
 import android.content.Context
 import fr.luba.poc.Clock
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.quietly
 import java.io.File
 import java.security.MessageDigest
 import org.json.JSONArray
@@ -16,7 +17,7 @@ class MapCache(private val context:Context) {
      */
     private fun keepCopy(f: File) {
         if (!f.exists()) return
-        runCatching {
+        quietly {
             val dir = File(context.getExternalFilesDir(null) ?: return, "map-cache-history").apply { mkdirs() }
             val savedAt = runCatching { JSONObject(f.readText()).getLong("savedAt") }.getOrDefault(f.lastModified())
             val copy = File(dir, "${f.nameWithoutExtension}-$savedAt.json")

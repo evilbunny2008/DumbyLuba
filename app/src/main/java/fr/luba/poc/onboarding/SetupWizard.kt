@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import fr.luba.poc.gateway.*
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.quietly
 import fr.luba.poc.ui.components.*
 import fr.luba.poc.ui.theme.Dimens
 import fr.luba.poc.ui.theme.MammotionColors
@@ -224,7 +225,7 @@ private fun GatewayPhonePage(onBack: () -> Unit, onDone: () -> Unit) {
         if (!dnd) {
             InfoNote(tr("Keeps the phone on the robot silent (calls, notifications). Optional.", "Garde le téléphone posé sur le robot silencieux (appels, notifications). Facultatif."))
             SecondaryPillButton(tr("Allow \"Do not disturb\"", "Autoriser « Ne pas déranger »"),
-                { runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } }, Modifier.fillMaxWidth())
+                { quietly { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } }, Modifier.fillMaxWidth())
         }
     }
     InfoNote(tr("Next: the home screen shows the QR code to scan from your phone. Then lay this phone flat on top of the robot, screen up, held firmly.",

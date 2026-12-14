@@ -1,5 +1,6 @@
 package fr.luba.poc.gateway
 
+import fr.luba.poc.quietly
 import fr.luba.poc.vision.GatewayVision
 import fr.luba.poc.simulation.TrackingTolerance
 import fr.luba.poc.obstacles.RobotEnvelope
@@ -178,7 +179,7 @@ class GatewayRobot(
         slopeStore = slopeDir?.let { fr.luba.poc.autonomy.SlopeStateStore(it) })
 
     init {
-        timer.scheduleWithFixedDelay({ runCatching { tick() } }, 250, 250, TimeUnit.MILLISECONDS)
+        timer.scheduleWithFixedDelay({ quietly { tick() } }, 250, 250, TimeUnit.MILLISECONDS)
     }
 
     val state: GatewayRobotState get() = synchronized(lock) { snapshot() }
@@ -191,7 +192,7 @@ class GatewayRobot(
             if (this.address != null && this.address != address) { closeLink("autre robot choisi"); this.name = null; detachment.reset() }
             val changed = this.address != address || (name != null && name != this.name)
             this.address = address; if (name != null) this.name = name
-            if (changed) runCatching { onRemember(address, this.name) }
+            if (changed) quietly { onRemember(address, this.name) }
             usedAt = Clock.now(); retryPaused = false
             if (link == null) open()
             publish()
@@ -536,7 +537,7 @@ class GatewayRobot(
             val verdict = synchronized(lock) { detachment.verdict } ?: return null
             if (!announced) {
                 announced = true
-                runCatching { event(GatewayDetachment.EVENT, verdict.text, verdict.fields()) }
+                quietly { event(GatewayDetachment.EVENT, verdict.text, verdict.fields()) }
             }
             return verdict.text
         }
@@ -562,7 +563,7 @@ class GatewayRobot(
         connectingSince = Clock.now()
         report(tr("Bluetooth connection to the robot ${name ?: target}…", "Connexion Bluetooth au robot ${name ?: target}…"))
         val opened = runCatching { links.open(target, Listener(gen)) }.getOrNull()
-        if (gen != generation) { opened?.let { runCatching { it.close() } }; return }
+        if (gen != generation) { opened?.let { quietly { it.close() } }; return }
         if (opened == null) {
             report(tr("Bluetooth unavailable on the gateway", "Bluetooth indisponible sur la passerelle"))
             pilot?.failure("Bluetooth indisponible sur la passerelle"); return
@@ -574,7 +575,7 @@ class GatewayRobot(
         val old = link ?: return
         generation++; link = null; ready = false
         failPending()
-        runCatching { old.close() }
+        quietly { old.close() }
         report(tr("Robot link closed: ${GatewayWireText.display(reason)}", "Liaison robot fermée : $reason"))
         publish()
     }
@@ -627,7 +628,7 @@ class GatewayRobot(
         val t = startTrace ?: return
         startTrace = null
         val (detail, fields) = t.entry(why)
-        timer.execute { runCatching { trace(StartTrace.EVENT, detail, fields) } }
+        timer.execute { quietly { trace(StartTrace.EVENT, detail, fields) } }
     }
 
     /** Robot position less than 2 s old, or null (also the camera watch's motion check, [fr.luba.poc.vision.MotionTrack]). */

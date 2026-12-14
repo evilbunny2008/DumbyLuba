@@ -6,6 +6,7 @@ import fr.luba.poc.Clock
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.Point
 import fr.luba.poc.obstacles.RobotEnvelope
+import fr.luba.poc.quietly
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -146,7 +147,7 @@ object GatewayVision {
         if (weedBatch.isEmpty() || now - weedSentAt < WEED_BATCH_MS) return
         val text = WeedScan.encode(weedBatch.takeLast(WEED_BATCH_MAX))
         weedBatch.clear(); weedSentAt = now
-        weedReporter?.let { report -> worker.execute { runCatching { report(text) } } }
+        weedReporter?.let { report -> worker.execute { quietly { report(text) } } }
     }
 
     /** Asks the pilot for the headlamp (gateway side), once per drive. */
@@ -184,7 +185,7 @@ object GatewayVision {
     private fun skipped() = longArrayOf(plannedSkipped, besideSkipped, outsideSkipped, plantsSkipped)
     private fun trace(event: String, detail: String, fields: Map<String, Any?>) {
         val target = tracer ?: return
-        worker.execute { runCatching { target(event, detail, fields) } }
+        worker.execute { quietly { target(event, detail, fields) } }
     }
 
     /** Stop written by the gateway's robot link (wire text for the pilot). */
@@ -245,7 +246,7 @@ object GatewayVision {
         mutable.value = s.copy(live = true, inferenceMs = inferenceMs)
         if (!s.armed) return
         drive.frame(detections, now)
-        if (luma != null && dark(luma)) darkReporter?.let { report -> worker.execute { runCatching { report() } } }
+        if (luma != null && dark(luma)) darkReporter?.let { report -> worker.execute { quietly { report() } } }
         // An object ahead matters while the robot drives: standing or pivoting in front of a known chair (a map sync
         // planned again round it, 2026-12-03) is not a reason to stop. Unknown position: watched as before.
         val here = position()
@@ -334,7 +335,7 @@ object GatewayVision {
             detection.top, detection.right, detection.bottom, here?.x?.let { "%.2f".format(Locale.ROOT, it) } ?: "",
             here?.y?.let { "%.2f".format(Locale.ROOT, it) } ?: "", h?.let { "%.0f".format(Locale.ROOT, it) } ?: "", inferenceMs)
         worker.execute {
-            runCatching {
+            quietly {
                 val dir = File(context.getExternalFilesDir(null), "vision_cart").apply { mkdirs() }
                 File(dir, "$now-cart-${"%.2f".format(Locale.ROOT, detection.score)}.jpg").writeBytes(jpeg)
                 File(dir, "cart.csv").appendText(line)
@@ -369,7 +370,7 @@ object GatewayVision {
         drive.stopped()
         mutable.value = mutable.value.copy(lastStop = reason, text = reason)
         val target = stopper ?: return
-        worker.execute { runCatching { target(wire, reason) } }
+        worker.execute { quietly { target(wire, reason) } }
     }
 
     /**
@@ -381,12 +382,12 @@ object GatewayVision {
         val here = position()
         worker.execute {
             val marked = VisionPhotoMark.mark(jpeg, detection)
-            runCatching {
+            quietly {
                 val dir = File(context.filesDir, "vision").apply { mkdirs() }
                 File(dir, "$now-${detection.label.replace(' ', '_')}.jpg").writeBytes(marked)
                 dir.listFiles()?.sortedByDescending { it.name }?.drop(KEPT_PHOTOS)?.forEach { it.delete() }
             }
-            runCatching { photoSender?.invoke(now, VisionPhotoWire.stem(detection.label, detection.score, here?.x, here?.y), marked) }
+            quietly { photoSender?.invoke(now, VisionPhotoWire.stem(detection.label, detection.score, here?.x, here?.y), marked) }
         }
     }
 }

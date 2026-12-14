@@ -1,5 +1,6 @@
 package fr.luba.poc.gateway
 
+import fr.luba.poc.quietly
 import fr.luba.poc.vision.CameraGeometry
 import fr.luba.poc.Clock
 import fr.luba.poc.autonomy.LegFrames
@@ -41,7 +42,7 @@ class GatewayChannel private constructor(val socket: Socket, val input: DataInpu
     @Volatile var handshakeMs: Long = 0; private set
     fun send(type: Int, payload: ByteArray = ByteArray(0)) = GatewayProtocol.write(output, type, payload)
     fun read(): Frame = GatewayProtocol.read(input)
-    fun close() { runCatching { socket.close() } }
+    fun close() { quietly { socket.close() } }
 
     companion object {
         /** Shortest gap between two route-ahead updates sent to the gateway camera. */
@@ -77,7 +78,7 @@ class GatewayChannel private constructor(val socket: Socket, val input: DataInpu
                 GatewayHealthStore.version(channel.appVersion)
                 GatewayHealthStore.reached()
                 return channel
-            } catch (error: Exception) { runCatching { socket.close() }; throw error }
+            } catch (error: Exception) { quietly { socket.close() }; throw error }
         }
     }
 }

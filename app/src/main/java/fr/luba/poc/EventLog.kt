@@ -113,7 +113,7 @@ class EventLog(private val context: Context, private val channel: String = "", p
                     val copy = mirrorStream ?: FileOutputStream(File(mirror.apply { mkdirs() }, "%04d.jsonl".format(part)), true).also { mirrorStream = it }
                     copy.write(bytes)
                 }
-            } catch (_: Exception) { mirrorFailed = true; runCatching { mirrorStream?.close() }; mirrorStream = null }
+            } catch (_: Exception) { mirrorFailed = true; quietly { mirrorStream?.close() }; mirrorStream = null }
         }
     }
     /**
@@ -135,8 +135,8 @@ class EventLog(private val context: Context, private val channel: String = "", p
         check(context.filesDir.usableSpace > MIN_FREE_BYTES) { tr("Not enough disk space for the log", "Espace disque insuffisant pour le journal") }
     }
     private fun closeStreams() {
-        runCatching { partStream?.close() }; partStream = null
-        runCatching { mirrorStream?.close() }; mirrorStream = null
+        quietly { partStream?.close() }; partStream = null
+        quietly { mirrorStream?.close() }; mirrorStream = null
     }
     fun report(id: String, fields: Map<String, Any?>) {
         val content = json(fields).put("appRunId", runId).put("processRunId", processRunId).put("updatedAt", Clock.now()).toString(2)
@@ -162,7 +162,7 @@ class EventLog(private val context: Context, private val channel: String = "", p
         var events = 0; var stops = 0; var failures = 0; var linkLosses = 0; var lastLinkLossAt = 0L
         var preparationTotal = 0.0; var preparationCount = 0
         files.forEach { file ->
-            runCatching {
+            quietly {
                 file.bufferedReader(Charsets.UTF_8).useLines { lines -> lines.forEach { line ->
                     val entry = runCatching { JSONObject(line) }.getOrNull() ?: return@forEach
                     events++

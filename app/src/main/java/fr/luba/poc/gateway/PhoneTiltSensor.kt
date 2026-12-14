@@ -7,6 +7,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.SystemClock
 import fr.luba.poc.map.PhoneGravity
+import fr.luba.poc.quietly
 import kotlin.math.exp
 
 /**
@@ -21,7 +22,7 @@ class PhoneTiltSensor(context: Context) : SensorEventListener {
     val available get() = sensor != null
 
     fun start() { sensor?.let { manager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) } }
-    fun stop() { runCatching { manager?.unregisterListener(this) } }
+    fun stop() { quietly { manager?.unregisterListener(this) } }
 
     /** Last smoothed vertical and its age in ms, or null without a recent measurement. */
     fun current(): Pair<PhoneGravity, Int>? = filter.current(SystemClock.elapsedRealtime())

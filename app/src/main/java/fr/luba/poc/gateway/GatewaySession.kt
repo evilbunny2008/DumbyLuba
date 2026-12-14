@@ -1,5 +1,6 @@
 package fr.luba.poc.gateway
 
+import fr.luba.poc.quietly
 import fr.luba.poc.vision.CameraGeometry
 import fr.luba.poc.Clock
 import fr.luba.poc.autonomy.LegFrames
@@ -178,7 +179,7 @@ class GatewaySession(
                 else { emergencyOutcome = outcome; report(tr("Safety stop: ${GatewayWireText.display(outcome)}", "Arrêt de sécurité : $outcome")) }
             }
             outbox.clear(); outbox.offer(Frame(-1))
-            runCatching { socket.close() }
+            quietly { socket.close() }
         }
     }
 
@@ -196,7 +197,7 @@ class GatewaySession(
             while (true) {
                 val frame = outbox.poll(GatewayProtocol.PING_MS, TimeUnit.MILLISECONDS)
                 if (frame?.type == -1) return
-                if (frame?.type == CLOSE_AFTER_FLUSH) { runCatching { socket.close() }; return }
+                if (frame?.type == CLOSE_AFTER_FLUSH) { quietly { socket.close() }; return }
                 val now = Clock.now()
                 if (health != null && now - lastHealth >= healthMs) {
                     val read = health
@@ -207,12 +208,12 @@ class GatewaySession(
                 if (frame != null) { GatewayProtocol.write(out, frame.type, frame.payload); lastSent = now }
                 else if (now - lastSent >= GatewayProtocol.PING_MS) { GatewayProtocol.write(out, GatewayProtocol.PING); lastSent = now }
             }
-        } catch (_: Exception) { runCatching { socket.close() } }
+        } catch (_: Exception) { quietly { socket.close() } }
     }
 
     private fun refuse(output: DataOutputStream, reason: String) {
         report(tr("Connection refused ($peer): ${GatewayWireText.display(reason)}", "Connexion refusée ($peer) : $reason"))
-        runCatching { GatewayProtocol.write(output, GatewayProtocol.DENIED, reason.toByteArray(Charsets.UTF_8)) }
+        quietly { GatewayProtocol.write(output, GatewayProtocol.DENIED, reason.toByteArray(Charsets.UTF_8)) }
     }
 
     private fun scan() {
@@ -264,14 +265,14 @@ class GatewayAdmission(private val report: (String) -> Unit, private val waitMs:
                     Thread.sleep(GatewayProtocol.PING_MS)
                     busy = claim(session) ?: return true
                 }
-            } catch (_: Exception) { runCatching { client.close() }; return false }
+            } catch (_: Exception) { quietly { client.close() }; return false }
         }
         report(tr("Connection of ${session.peer} refused: a pilot is already connected (${busy.peer})",
             "Connexion de ${session.peer} refusée : un pilote est déjà connecté (${busy.peer})"))
-        runCatching {
+        quietly {
             GatewayProtocol.write(DataOutputStream(client.getOutputStream()), GatewayProtocol.DENIED, BUSY.toByteArray(Charsets.UTF_8))
         }
-        runCatching { client.close() }
+        quietly { client.close() }
         return false
     }
 

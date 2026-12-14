@@ -1,5 +1,6 @@
 package fr.luba.poc.auth
 
+import fr.luba.poc.quietly
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
@@ -150,13 +151,13 @@ internal class MqttSubscriber(
     /** Sends DISCONNECT (best effort) and closes the socket; [onLost] is not called. */
     override fun close() {
         if (closed.getAndSet(true)) return
-        runCatching { send(DISCONNECT, ByteArray(0)) }
+        quietly { send(DISCONNECT, ByteArray(0)) }
         shutdown()
     }
 
     private fun shutdown() {
         pinger?.shutdownNow()
-        runCatching { socket?.close() }
+        quietly { socket?.close() }
     }
 
     private fun send(type: Int, body: ByteArray) {
@@ -244,7 +245,7 @@ internal class MqttSubscriber(
                 // Layered over the connected socket with the host name, so the handshake carries SNI.
                 factory.createSocket(plain, host, port, true) as SSLSocket
             } catch (e: Exception) {
-                runCatching { plain.close() }
+                quietly { plain.close() }
                 throw e
             }
             try {
@@ -254,7 +255,7 @@ internal class MqttSubscriber(
                     throw IOException("MQTT: TLS certificate does not match $host")
                 }
             } catch (e: Exception) {
-                runCatching { socket.close() }
+                quietly { socket.close() }
                 throw e
             }
             return socket

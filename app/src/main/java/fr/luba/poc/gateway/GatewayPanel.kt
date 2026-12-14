@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luba.poc.autonomy.AutonomySettings
 import fr.luba.poc.autonomy.GatewayAutonomy
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.quietly
 import fr.luba.poc.ui.components.*
 import fr.luba.poc.ui.theme.Dimens
 import kotlin.time.Duration.Companion.milliseconds
@@ -386,7 +387,7 @@ private fun PilotSideGroups(linkIdle: Boolean, panel: GatewayPanelState) {
 @SuppressLint("BatteryLife")
 fun requestBatteryExemption(context: Context) {
     val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri())
-    runCatching { context.startActivity(direct) }.onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } }
+    runCatching { context.startActivity(direct) }.onFailure { quietly { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } }
 }
 
 /** Gateway phone kept silent: volumes at minimum and "Do not disturb", restored as soon as Android changes them. */

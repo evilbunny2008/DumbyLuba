@@ -17,6 +17,7 @@ import android.util.Log
 import androidx.core.content.edit
 import fr.luba.poc.i18n.I18n
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.quietly
 import java.text.SimpleDateFormat
 import java.util.Date
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,8 +62,8 @@ class WirelessDebugKeeper(private val context: Context, private val report: (Str
     fun start() {
         if (started) return
         started = true
-        runCatching { context.contentResolver.registerContentObserver(Settings.Global.getUriFor(SETTING), false, observer) }
-        runCatching {
+        quietly { context.contentResolver.registerContentObserver(Settings.Global.getUriFor(SETTING), false, observer) }
+        quietly {
             connectivity?.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), network)
         }
         main.postDelayed(periodic, SETTLE_MS)
@@ -72,8 +73,8 @@ class WirelessDebugKeeper(private val context: Context, private val report: (Str
         if (!started) return
         started = false
         main.removeCallbacks(check); main.removeCallbacks(periodic)
-        runCatching { context.contentResolver.unregisterContentObserver(observer) }
-        runCatching { connectivity?.unregisterNetworkCallback(network) }
+        quietly { context.contentResolver.unregisterContentObserver(observer) }
+        quietly { connectivity?.unregisterNetworkCallback(network) }
     }
 
     private fun schedule() {

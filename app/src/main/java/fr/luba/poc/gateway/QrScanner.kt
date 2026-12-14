@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.zxing.PlanarYUVLuminanceSource
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.quietly
 import fr.luba.poc.ui.components.*
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -69,7 +70,7 @@ private fun CameraQrReader(modifier: Modifier, onText: (String) -> Boolean) {
     val main = remember { ContextCompat.getMainExecutor(context) }
     var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     DisposableEffect(Unit) {
-        onDispose { runCatching { provider?.unbindAll() }; executor.shutdown() }
+        onDispose { quietly { provider?.unbindAll() }; executor.shutdown() }
     }
     AndroidView(factory = { viewContext ->
         PreviewView(viewContext).also { view ->
@@ -87,10 +88,10 @@ private fun CameraQrReader(modifier: Modifier, onText: (String) -> Boolean) {
                         val bytes = ByteArray(buffer.remaining()).also { buffer.get(it) }
                         val source = PlanarYUVLuminanceSource(bytes, plane.rowStride, image.height, 0, 0, image.width, image.height, false)
                         val text = QrMatrix.decode(source) ?: return@setAnalyzer
-                        main.execute { if (!done.get() && latest(text)) { done.set(true); runCatching { cameras.unbindAll() } } }
+                        main.execute { if (!done.get() && latest(text)) { done.set(true); quietly { cameras.unbindAll() } } }
                     } finally { image.close() }
                 }
-                runCatching {
+                quietly {
                     cameras.unbindAll()
                     cameras.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
                 }

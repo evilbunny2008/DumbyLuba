@@ -5,6 +5,7 @@ import fr.luba.poc.map.Point
 import fr.luba.poc.map.SignalSample
 import fr.luba.poc.map.TrajectoryEnvelope
 import fr.luba.poc.obstacles.RobotEnvelope
+import fr.luba.poc.quietly
 import fr.luba.poc.simulation.SimEdge
 import fr.luba.poc.simulation.SlopeMemory
 import fr.luba.poc.simulation.TiltSlip
@@ -71,7 +72,7 @@ class GatewayAutonomy(
     private val slopeStore: SlopeStateStore? = null,
 ) {
     /** Slip remembered by place over the legs of this gateway ([PathFollower.slope]), restored from [slopeStore]. */
-    private val slopeMemory = SlopeMemory().also { memory -> slopeStore?.let { runCatching { it.restore(memory) } } }
+    private val slopeMemory = SlopeMemory().also { memory -> slopeStore?.let { quietly { it.restore(memory) } } }
     /** Slip expected from the phone's tilt, for the mount it was built for (a new mount from the pilot starts afresh). */
     private var tiltSlip: Pair<TiltMountSpec?, TiltSlip>? = null
 
@@ -79,13 +80,13 @@ class GatewayAutonomy(
     private fun saveSlopes() {
         val store = slopeStore ?: return
         val tilt = tiltSlip
-        runCatching { prepare.execute { runCatching { store.write(slopeMemory, tilt?.second, tilt?.let { SlopeStateStore.mountKey(it.first) }) } } }
+        quietly { prepare.execute { quietly { store.write(slopeMemory, tilt?.second, tilt?.let { SlopeStateStore.mountKey(it.first) }) } } }
     }
 
     private fun tiltSlipFor(spec: LegSpec, env: LegEnv): TiltSlip {
         val current = tiltSlip?.takeIf { it.first == spec.tiltMount }?.second
             ?: TiltSlip({ null }, spec.tiltMount?.angle, spec.tiltMount?.reference?.let { TiltCalibration(it, spec.tiltMount.angle, 0L) })
-                .also { fresh -> slopeStore?.let { runCatching { it.restore(fresh, SlopeStateStore.mountKey(spec.tiltMount)) } } }
+                .also { fresh -> slopeStore?.let { quietly { it.restore(fresh, SlopeStateStore.mountKey(spec.tiltMount)) } } }
                 .also { tiltSlip = spec.tiltMount to it }
         current.tilt = { env.tilt() }
         return current
@@ -288,7 +289,7 @@ class GatewayAutonomy(
                 // The slot is always freed, even if the report fails: never a ghost tracking that would refuse the next ones.
                 synchronized(lock) {
                     finished = Finished(result, leg.samples.toList()); active = null
-                    runCatching { sink?.frame(LegFrames.LEG_RESULT, result.encode()) }
+                    quietly { sink?.frame(LegFrames.LEG_RESULT, result.encode()) }
                 }
                 leg.done.countDown()
             }

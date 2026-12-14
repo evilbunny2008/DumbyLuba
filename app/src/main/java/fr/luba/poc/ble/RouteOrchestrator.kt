@@ -591,7 +591,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         }
         backInsideJob = host.viewModelScope.launch {
             val failure = driveBackInside(target)
-            if (failure == null) start()
+            // A refused start reports itself (status, event, notification).
+            if (failure == null) { val _ = start() }
             else update { it.copy(robotRoute = it.robotRoute.copy(status = tr("Start refused: $failure", "Départ refusé : $failure"))) }
         }
         return true
@@ -704,7 +705,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             }
             val local = { event("native_return_fallback", tr("Mammotion return not possible: local route to the base", "Retour Mammotion impossible : trajet local vers la base"),
                 mapOf("status" to state.value.nativeReturnStatus)); startRoute(engine,false,state.value.telemetry.bladeHeightMm ?: 60,intent) }
-            if (recovery.nativeReturnToBase { local() }) return true
+            if (recovery.nativeReturnToBase { val _ = local() }) return true
             return local()
         }
         return startRoute(engine,false,state.value.telemetry.bladeHeightMm ?: 60,intent)
@@ -1136,9 +1137,9 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val budgetMs = 120_000L + (meters/0.05*1000).toLong()
             val motionProgress=MotionProgressGuard()
             // Slip map re-read on every range: pivots already measured during the mission are used right away.
-            // Every range turns by forward arcs rather than pivots in place ([PathFollower.rocking]), blades on or off
-            // (2026-12-14: pivot U-turn links are blades-off); near the station the base safety zone check below pivots.
-            val follower=PathFollower(path,from,to,finalArrivalM).also { it.slide = difficulties.slideVelocity(); it.slope = difficulties.slopeMemory; routeReckoning.slide = it.slide; it.rocking = PathFollower.ROCKING_ENABLED }
+            // Mowing ranges turn by strokes rather than pivots in place ([PathFollower.rocking]); the transits to and from the
+            // station keep their pivots (strokes drifted into the base safety zone; 1.48.9, withdrawn: out of the transit corridor).
+            val follower=PathFollower(path,from,to,finalArrivalM).also { it.slide = difficulties.slideVelocity(); it.slope = difficulties.slopeMemory; routeReckoning.slide = it.slide; it.rocking = blades && PathFollower.ROCKING_ENABLED }
             // First motion command of the range: rotation started progressively from standstill ([TurnStart]).
             var motionStart=-1L
             val pivotStall=PivotStall()
@@ -2508,7 +2509,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         val engine = checkpointEngine
         val mowing = s.robotRoute.running && routeCheckpoint != null && engine != null
         event("gateway_update_announced", text, mapOf("mowing" to mowing, "resumeAllowed" to GatewayOta.duringMowing))
-        if (mowing && GatewayOta.duringMowing) engine?.let { planGatewayUpdateResume(it) }
+        if (mowing && GatewayOta.duringMowing) planGatewayUpdateResume(engine)
         else host.status(tr("Gateway update: restarting, automatic reconnection when it is back", "Mise à jour de la passerelle : redémarrage, reconnexion automatique à son retour"))
     }
 

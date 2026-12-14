@@ -1,5 +1,6 @@
 package fr.luba.poc.autonomy
 
+import fr.luba.poc.quietly
 import fr.luba.poc.simulation.SlopeMemory
 import fr.luba.poc.simulation.TiltSlip
 import java.io.File
@@ -19,13 +20,13 @@ class SlopeStateStore(private val dir: File) {
 
     /** Slope memory restored from [read]; unchanged without a saved state. */
     fun restore(memory: SlopeMemory, saved: JSONObject? = read()) {
-        saved?.optJSONObject("slope")?.let { runCatching { memory.restore(it) } }
+        saved?.optJSONObject("slope")?.let { quietly { memory.restore(it) } }
     }
 
     /** Tilt model restored from [saved] when it was fitted for the same [mountKey]. */
     fun restore(tilt: TiltSlip, mountKey: String, saved: JSONObject? = read()) {
         val t = saved?.optJSONObject("tilt")?.takeIf { saved.optString("mount") == mountKey } ?: return
-        runCatching { tilt.restore(t) }
+        quietly { tilt.restore(t) }
     }
 
     /** Both written atomically (temporary file then rename). */

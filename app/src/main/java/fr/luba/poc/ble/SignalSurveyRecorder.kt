@@ -15,6 +15,7 @@ import fr.luba.poc.map.*
 import fr.luba.poc.mowing.*
 import fr.luba.poc.obstacles.*
 import fr.luba.poc.protocol.*
+import fr.luba.poc.quietly
 import fr.luba.poc.simulation.*
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -139,6 +140,6 @@ internal class SignalSurveyRecorder(private val host: RobotBle) {
 
     /** Model cleared: latest continuous-map measurements (under 30 s) written synchronously before the end. */
     fun saveOnClose() {
-        liveMap?.let { live -> runCatching { surveyStore.save(live, true) } }
+        liveMap?.let { live -> quietly { surveyStore.save(live, true) } }
     }
 }

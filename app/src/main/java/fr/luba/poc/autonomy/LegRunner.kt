@@ -1,5 +1,6 @@
 package fr.luba.poc.autonomy
 
+import fr.luba.poc.quietly
 import fr.luba.poc.vision.PathAhead
 import fr.luba.poc.diagnostics.HeightSequence
 import fr.luba.poc.diagnostics.MotionProgressGuard
@@ -304,7 +305,7 @@ class LegRunner(
 
     /** Safety stop: pose, delays and track reported to the pilot (Fold log) for the test analysis. */
     private fun failed(text: String): LegResult {
-        runCatching { env.event("leg_failure", tr("Autonomous route tracking stopped: $text", "Suivi autonome arrêté : $text"), lastDiagnostic + writeSummary() + mapOf("edge" to index + 1, "edges" to path.size)) }
+        quietly { env.event("leg_failure", tr("Autonomous route tracking stopped: $text", "Suivi autonome arrêté : $text"), lastDiagnostic + writeSummary() + mapOf("edge" to index + 1, "edges" to path.size)) }
         return LegResult(spec.legId, LegOutcome.FAILED, index, text, calibration = calibration(), trail = recentTrail())
     }
 
@@ -377,10 +378,10 @@ class LegRunner(
         var motionStart = -1L
         val pivotStall = PivotStall()
         val escapeLatch = FollowObstacleGuard.EscapeLatch()
-        // Forward-arc turns on every range, blades on or off: the short blades-off link of a pivot U-turn pivoted twice
-        // (2026-12-14, user: pivots rip up the lawn and bare patches; turning while moving forward is better, a pivot only
-        // as a last resort). Near the base or without room the turn still pivots ([PathFollower.noRoom] below).
-        val follower = PathFollower(path, from, to, finalArrivalM).also { it.slide = slideVelocity; it.slope = slopeMemory; it.slipSensor = tiltSlip; it.rocking = spec.rocking }
+        // Forward arcs on the blades-on ranges only. 2026-12-14 (1.48.9, withdrawn before install): on blades-off ranges too,
+        // the arc of the dock-exit transit put the chassis out of its safe corridor before the no-room check could pivot,
+        // and a pivot U-turn link exists because a rolling turn does not fit inside the zone there.
+        val follower = PathFollower(path, from, to, finalArrivalM).also { it.slide = slideVelocity; it.slope = slopeMemory; it.slipSensor = tiltSlip; it.rocking = spec.rocking && blades }
         val returnFrom = ReturnDrift.returnFrom(path, spec.baseApproach)
         // End of range confirmed by a position measured after the stop (except the base approach, followed by docking).
         val arrival = if (atBase) null else RangeArrival(DeadReckoning.ROUTE_COMMAND_DELAY_MS)

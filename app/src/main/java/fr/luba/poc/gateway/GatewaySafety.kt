@@ -6,6 +6,7 @@ import fr.luba.poc.protocol.Blufi
 import fr.luba.poc.protocol.Commands
 import fr.luba.poc.protocol.CutHeightRange
 import fr.luba.poc.protocol.TelemetryReducer
+import fr.luba.poc.quietly
 
 /**
  * Safety stop decided by the gateway when the pilot phone goes silent.
@@ -50,8 +51,8 @@ class GatewaySafety(private val luba2: Boolean = true) {
         val payload = runCatching { incoming.receive(frame) }.getOrNull() ?: return
         if (payload.firstOrNull() == '{'.code.toByte()) return
         val message = runCatching { LubaMsg.parseFrom(payload) }.getOrNull() ?: return
-        runCatching { reducer.accept(message, now, now) }
-        onMessage?.let { listener -> runCatching { listener(message) } }
+        quietly { reducer.accept(message, now, now) }
+        onMessage?.let { listener -> quietly { listener(message) } }
     }
 
     /** Blades possibly turning: ON command not followed by OFF, or non-zero robot state. */

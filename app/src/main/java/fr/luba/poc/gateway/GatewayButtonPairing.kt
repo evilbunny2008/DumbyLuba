@@ -2,6 +2,7 @@ package fr.luba.poc.gateway
 
 import android.content.Context
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.quietly
 import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -69,7 +70,7 @@ object GatewayButtonPairing {
                 else tr("no ESP32 open for pairing: briefly press its PWR button, wait for the double flash of the LED (about 20 s), then try again within 3 min",
                     "aucune ESP32 ouverte à l'appairage : appuyez brièvement sur son bouton PWR, attendez le double clignotement de la LED (une vingtaine de secondes), puis réessayez dans les 3 min"))
         val channel = GatewayChannel.open(pairing.host, pairing.port, pairing.code)
-        runCatching { channel.send(GatewayProtocol.CLOSE) }
+        quietly { channel.send(GatewayProtocol.CLOSE) }
         channel.close()
         GatewayPairing.apply(context, pairing)
         return pairing

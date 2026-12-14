@@ -31,8 +31,11 @@ class RobotUiPlacedOutlinesTest {
         PlacedOutlines.keep(101L, placed)
         val ui = RobotUi().withMammotionMap(map, emptyList())
         val planned = ui.robotMap.shapes.single { it.id == 101L }.points
-        assertEquals(PlacedOutlines.widened(placed, fr.luba.poc.obstacles.RobotEnvelope.active.halfWidthM), planned)
+        // Widened, then kept inside the robot's own outline (1.48.6: widening never adds ground the robot does not have).
+        val widened = PlacedOutlines.widened(placed, fr.luba.poc.obstacles.RobotEnvelope.active.halfWidthM)!!
+        assertEquals(PlacedOutlines.clipped(widened, recorded), planned)
         assertTrue(planned.minOf { it.x } < 0.2 && planned.maxOf { it.x } > 10.0)
+        assertTrue(planned.all { it.x >= -1e-9 && it.x <= 10.2 + 1e-9 && it.y >= -1e-9 && it.y <= 6.2 + 1e-9 })
         assertEquals(placed, ui.mammotionMap.shapes.single { it.id == 101L }.points)
         assertEquals(placed, ui.correctedMap.map.shapes.single { it.id == 101L }.points)
         // 2026-12-10: the screens draw the placed points.

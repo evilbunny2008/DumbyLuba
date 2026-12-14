@@ -501,7 +501,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
                         if(startRoutes==null) requested
                         else requireNotNull(RoutePlanning.nearestUsable(startRoutes,requested)) {
                             tr("Start point unreachable: choose a point further inside the zone", "Point de départ inaccessible : choisissez un point plus à l'intérieur de la zone") }
-                    } ?: startRoutes?.let { routes -> planMapBase?.let { b -> RoutePlanning.missionStart(routes,planRobot,planDocked,b.point) } }
+                    } ?: startRoutes?.let { routes -> RoutePlanning.missionStart(routes,planRobot,planDocked,planMapBase.point) }
                         ?: planRobot.takeIf { !planDocked }
                     val start=robotStart ?: planBase ?: org.locationtech.jts.geom.GeometryFactory().createPolygon(
                         (zones.first().points+zones.first().points.first()).map { org.locationtech.jts.geom.Coordinate(it.x,it.y) }.toTypedArray())
@@ -719,7 +719,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
     MapSimulationDialog(sheets, form, sim, simulation, preview.takeIf { preparedSimulation != null }, mapBase, planningMap, frame.selected, { frame.selected = it },
         mapView.demo, zoneSelectionAllowed, prep, state.robotRoute.running, latestAction(::startMowingSimulation),
         sim.engine?.takeIf { state.ready && !mapView.demo && !args.cloud && !state.robotRoute.running && it.preview.localOnly != true && !it.preview.mode.isSurvey }
-            ?.let { engine -> { simulation.pause(); args.onStartRobotRoute(engine, true, engine.preview.cutHeights.firstOrNull() ?: cuttingHeight); Unit } })
+            ?.let { engine -> { simulation.pause(); val _ = args.onStartRobotRoute(engine, true, engine.preview.cutHeights.firstOrNull() ?: cuttingHeight) } })
     // Task pages: named composable reading the state holders (MowingTaskPages.kt). Local functions passed through
     // latestAction: a bare reference ran on the settings of an old composition (LatestAction.kt).
     MowingTaskPages(sheets, form, prep, state, map, planningMap, preview, frame.selected, localObstacles, mapView.demo, args.cloud, passHeights, cuttingHeight,

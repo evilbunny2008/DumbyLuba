@@ -16,6 +16,7 @@ import fr.luba.poc.map.*
 import fr.luba.poc.mowing.*
 import fr.luba.poc.obstacles.*
 import fr.luba.poc.protocol.*
+import fr.luba.poc.quietly
 import fr.luba.poc.simulation.*
 import kotlin.math.cos
 import kotlin.math.sin
@@ -72,7 +73,7 @@ internal class DockExitRunner(private val host: RobotBle) {
 
     /** Direction of the exit just made, from the dock to the robot's current position, kept for the next exits. */
     private fun learn(store: BaseStore, memory: DockExitMemory?, start: Point, published: Double) {
-        runCatching {
+        quietly {
             val now = state.value.telemetry
             val end = Point(now.x ?: return, now.y ?: return)
             val track = DockExitMemory.track(start, published, listOf(end)) ?: return

@@ -1,6 +1,7 @@
 package fr.luba.poc.camera
 
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.quietly
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.hypot
@@ -28,8 +29,8 @@ class ObstaclePhotoStore(filesDir: File, private val mirrorDir: File? = null) {
         val temp = File(directory, "$name.tmp")
         FileOutputStream(temp).use { it.write(jpeg); it.fd.sync() }
         check(temp.renameTo(file)) { tr("Photo not saved", "Photo non enregistrée") }
-        runCatching { mirrorDir?.let { dir -> dir.mkdirs(); file.copyTo(File(dir, name), overwrite = true) } }
-        prune(directory); mirrorDir?.let { runCatching { prune(it) } }
+        quietly { mirrorDir?.let { dir -> dir.mkdirs(); file.copyTo(File(dir, name), overwrite = true) } }
+        prune(directory); mirrorDir?.let { quietly { prune(it) } }
         return checkNotNull(parse(file)) { tr("Photo saved under an unreadable name", "Photo enregistrée sous un nom illisible") }
     }
 

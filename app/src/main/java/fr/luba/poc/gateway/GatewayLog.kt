@@ -1,6 +1,7 @@
 package fr.luba.poc.gateway
 
 import fr.luba.poc.Clock
+import fr.luba.poc.quietly
 import java.io.File
 import org.json.JSONObject
 
@@ -15,7 +16,7 @@ class GatewayLog(private val dir: File, private val maxBytes: Long = MAX_BYTES, 
     val previous: File get() = File(dir, PREVIOUS)
 
     @Synchronized fun write(event: String, detail: String, fields: Map<String, Any?> = emptyMap()) {
-        runCatching {
+        quietly {
             val line = JSONObject().put("timestamp", now()).put("event", event).put("detail", detail)
                 .put("fields", JSONObject().apply { fields.forEach { (key, value) -> put(key, value ?: JSONObject.NULL) } })
                 .toString()

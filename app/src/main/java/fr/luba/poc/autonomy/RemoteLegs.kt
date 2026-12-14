@@ -2,6 +2,7 @@ package fr.luba.poc.autonomy
 
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.SignalSample
+import fr.luba.poc.quietly
 import fr.luba.poc.simulation.SimEdge
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -86,8 +87,8 @@ class RemoteLegs(private val transport: LegTransport, private val uploadTimeoutM
      */
     fun prefetch(scope: CoroutineScope, routes: List<List<SimEdge>>, guards: List<Geometry>) {
         scope.launch {
-            guards.forEach { runCatching { ensureGuard(it) } }
-            routes.forEach { runCatching { ensureRoute(it) } }
+            guards.forEach { quietly { ensureGuard(it) } }
+            routes.forEach { quietly { ensureRoute(it) } }
         }
     }
 

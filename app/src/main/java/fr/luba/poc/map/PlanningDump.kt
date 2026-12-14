@@ -3,6 +3,7 @@ package fr.luba.poc.map
 import android.content.Context
 import fr.luba.poc.Clock
 import fr.luba.poc.obstacles.LocalObstacle
+import fr.luba.poc.quietly
 import fr.luba.poc.simulation.MapBase
 import java.io.File
 import org.json.JSONArray
@@ -38,7 +39,7 @@ object PlanningDump {
 
     /** Saved off the main thread by the caller; never throws (a dump must not hide the error it records). */
     fun save(context: Context, dump: JSONObject) {
-        runCatching {
+        quietly {
             val dir = File(context.getExternalFilesDir(null), "planning-dumps").apply { mkdirs() }
             File(dir, "planning-${dump.optLong("savedAt")}.json").writeText(dump.toString())
             dir.listFiles { f -> f.name.endsWith(".json") }?.sortedByDescending { it.name }?.drop(KEPT)?.forEach { it.delete() }

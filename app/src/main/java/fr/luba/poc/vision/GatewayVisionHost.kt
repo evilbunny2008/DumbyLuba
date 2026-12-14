@@ -21,6 +21,7 @@ import fr.luba.poc.ble.RobotBle
 import fr.luba.poc.camera.CameraController
 import fr.luba.poc.camera.stopCamera
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.quietly
 import fr.luba.poc.ui.components.InfoNote
 import fr.luba.poc.ui.components.KeyValueRow
 import fr.luba.poc.ui.components.LubaCheckRow
@@ -92,7 +93,7 @@ fun GatewayVisionHost(robot: RobotBle, cloud: CloudViewModel, cloudState: CloudU
                     val (found, pixels, cartSeen) = try {
                         val c = if (armed) cart?.let { model ->
                             runCatching { model.detect(bitmap).also { cartMs = model.lastMs } }
-                                .getOrElse { runCatching { model.close() }; cart = null; null }
+                                .getOrElse { quietly { model.close() }; cart = null; null }
                         } else null
                         Triple(detector.detect(bitmap), pixels(bitmap), c)
                     } finally { bitmap.recycle() }
@@ -108,7 +109,7 @@ fun GatewayVisionHost(robot: RobotBle, cloud: CloudViewModel, cloudState: CloudU
             throw cancel
         } catch (error: Throwable) {
             GatewayVision.failed(tr("Analysis stopped: ${error.message ?: error.javaClass.simpleName}", "Analyse arrêtée : ${error.message ?: error.javaClass.simpleName}"))
-        } finally { runCatching { detector.close() }; runCatching { cart?.close() } }
+        } finally { quietly { detector.close() }; quietly { cart?.close() } }
     }
 }
 

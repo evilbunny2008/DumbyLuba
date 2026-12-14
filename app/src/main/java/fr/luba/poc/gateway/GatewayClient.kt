@@ -6,6 +6,7 @@ import android.net.nsd.NsdServiceInfo
 import fr.luba.poc.Clock
 import fr.luba.poc.ble.SeenRobot
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.quietly
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
@@ -122,7 +123,7 @@ object GatewayClient {
                 if (frame.type == GatewayProtocol.FAILURE) throw GatewayScanFailed(frame.text())
                 if (Clock.now() - lastPing >= GatewayProtocol.PING_MS) { channel.send(GatewayProtocol.PING); lastPing = Clock.now() }
             }
-            runCatching { channel.send(GatewayProtocol.CLOSE) }
+            quietly { channel.send(GatewayProtocol.CLOSE) }
             return found.values.toList()
         } finally { channel.close() }
     }
@@ -152,7 +153,7 @@ object GatewayClient {
                 if (frame.type == GatewayProtocol.FAILURE) { failure = GatewayWireText.display(frame.text()); break }
                 if (Clock.now() - lastPing >= GatewayProtocol.PING_MS) { channel.send(GatewayProtocol.PING); lastPing = Clock.now() }
             }
-            runCatching { channel.send(GatewayProtocol.CLOSE) }
+            quietly { channel.send(GatewayProtocol.CLOSE) }
         } finally { channel.close() }
         return GatewayProbe(target.host, channel.handshakeMs, channel.appVersion, channel.capabilities, health, found.values.toList(), failure)
     }
@@ -160,7 +161,7 @@ object GatewayClient {
     /** Finds the gateway that accepts the code (saved address, then Wi-Fi announcements), without touching the robot. */
     fun find(context: Context, config: GatewayConfig): String {
         val (channel, target) = openAny(context, config)
-        runCatching { channel.send(GatewayProtocol.CLOSE) }
+        quietly { channel.send(GatewayProtocol.CLOSE) }
         channel.close()
         return tr("Gateway ${target.host} reached, code accepted", "Passerelle ${target.host} jointe, code accepté")
     }
@@ -213,7 +214,7 @@ object GatewayClient {
             done.await(timeoutMs, TimeUnit.MILLISECONDS)
             found.toList()
         } catch (_: Exception) { found.toList() }
-        finally { runCatching { nsd.stopServiceDiscovery(discovery) } }
+        finally { quietly { nsd.stopServiceDiscovery(discovery) } }
     }
 }
 

@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModelProvider
 import fr.luba.poc.MainActivity
 import fr.luba.poc.ble.RobotBle
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.quietly
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -42,7 +43,7 @@ class RobotLinkService : Service() {
         if (intent?.action == ACTION_STOP) {
             // Emergency stop from the notification: STOP, blades OFF then the link is closed.
             val failure = runCatching { robot().stop() }.exceptionOrNull()
-            if (failure != null) runCatching {
+            if (failure != null) quietly {
                 robot().journal("service_stop_failed", tr("STOP from the link service failed: ${failure.javaClass.simpleName}",
                     "STOP depuis le service de liaison impossible : ${failure.javaClass.simpleName}"), mapOf("error" to failure.message))
             }
@@ -83,7 +84,7 @@ class RobotLinkService : Service() {
     /** App removed from recent tasks: no supervision without a screen, so STOP and close. */
     override fun onTaskRemoved(rootIntent: Intent?) {
         val failure = runCatching { robot().disconnect() }.exceptionOrNull()
-        if (failure != null) runCatching {
+        if (failure != null) quietly {
             robot().journal("service_disconnect_failed", tr("Disconnection by the link service failed: ${failure.javaClass.simpleName}",
                 "Déconnexion depuis le service de liaison impossible : ${failure.javaClass.simpleName}"), mapOf("error" to failure.message))
         }

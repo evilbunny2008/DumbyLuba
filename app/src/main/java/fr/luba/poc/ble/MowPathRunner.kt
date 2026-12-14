@@ -4,6 +4,7 @@ import android.os.SystemClock
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.AddedMowPath
 import fr.luba.poc.map.Point
+import fr.luba.poc.quietly
 import fr.luba.poc.simulation.DeadReckoning
 import fr.luba.poc.simulation.ExactPathFollower
 import kotlinx.coroutines.CancellationException
@@ -78,7 +79,7 @@ internal class MowPathRunner(private val host: RobotBle) {
                 reason = tr("Stopped", "Arrêté"); throw e
             } catch (e: Exception) {
                 reason = e.message ?: e.javaClass.simpleName
-                runCatching { host.purgeQueuedCommands(); host.send(commands.manualBlades(false, height()), "MOW_PATH_BLADES_OFF"); host.send(commands.stop(), "MOW_PATH_FAIL_STOP") }
+                quietly { host.purgeQueuedCommands(); host.send(commands.manualBlades(false, height()), "MOW_PATH_BLADES_OFF"); host.send(commands.stop(), "MOW_PATH_FAIL_STOP") }
             } finally {
                 host.event("mow_path_end", tr("Mowing path ${path.name}: $reason", "Chemin de tonte ${path.name} : $reason"),
                     mapOf("outcome" to outcome, "pathId" to path.id, "resumeSegment" to stopped[path.id]?.first))

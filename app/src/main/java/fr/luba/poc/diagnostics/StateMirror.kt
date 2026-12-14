@@ -1,6 +1,7 @@
 package fr.luba.poc.diagnostics
 
 import android.content.Context
+import fr.luba.poc.quietly
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -25,7 +26,7 @@ object StateMirror {
         val app = context.applicationContext
         val target = runCatching { app.getExternalFilesDir("state") }.getOrNull() ?: return
         Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "state-mirror").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
-            .scheduleWithFixedDelay({ runCatching { mirror(app.filesDir, target) } }, 2, PERIOD_S, TimeUnit.SECONDS)
+            .scheduleWithFixedDelay({ quietly { mirror(app.filesDir, target) } }, 2, PERIOD_S, TimeUnit.SECONDS)
     }
 
     /** Copies each of [FILES] found anywhere under [source] that is newer than its copy in [target]; returns the copied names. */

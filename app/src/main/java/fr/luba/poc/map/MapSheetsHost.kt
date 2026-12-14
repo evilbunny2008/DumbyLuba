@@ -83,11 +83,11 @@ internal fun MapSignalsSheet(
                 if (state.robotRoute.running) DangerPillButton(tr("Stop", "Arrêter"), onStop, Modifier.fillMaxWidth())
             }
             // The simulated route can be handed to the real robot (same route, same checks).
-            if (sim.engine != null && sim.engine?.preview?.localOnly != true && !demo && !cloud && !state.robotRoute.running) SettingsGroup(title = tr("Run this route", "Exécuter ce trajet")) {
+            if (sim.engine != null && !sim.engine.preview.localOnly && !demo && !cloud && !state.robotRoute.running) SettingsGroup(title = tr("Run this route", "Exécuter ce trajet")) {
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
-                    SecondaryPillButton(tr("Follow, blades stopped", "Suivre, lames arrêtées"), { sim.engine?.let { engine -> simulation.pause(); onStartRobotRoute(engine, false, engine.preview.cutHeights.firstOrNull() ?: cuttingHeight) } }, Modifier.weight(1f), enabled = state.ready)
-                    if (sim.engine?.preview?.mode?.isSurvey != true)
-                        PrimaryPillButton(tr("Mow", "Tondre"), { sim.engine?.let { engine -> simulation.pause(); onStartRobotRoute(engine, true, engine.preview.cutHeights.firstOrNull() ?: cuttingHeight) } }, Modifier.weight(1f), enabled = state.ready, icon = Icons.Rounded.PlayArrow)
+                    SecondaryPillButton(tr("Follow, blades stopped", "Suivre, lames arrêtées"), { val engine = sim.engine; simulation.pause(); val _ = onStartRobotRoute(engine, false, engine.preview.cutHeights.firstOrNull() ?: cuttingHeight) }, Modifier.weight(1f), enabled = state.ready)
+                    if (!sim.engine.preview.mode.isSurvey)
+                        PrimaryPillButton(tr("Mow", "Tondre"), { val engine = sim.engine; simulation.pause(); val _ = onStartRobotRoute(engine, true, engine.preview.cutHeights.firstOrNull() ?: cuttingHeight) }, Modifier.weight(1f), enabled = state.ready, icon = Icons.Rounded.PlayArrow)
                 }
                 if (!state.ready) InfoNote(tr("Connect the robot to run this route.", "Connectez le robot pour exécuter ce trajet."))
             }

@@ -51,8 +51,8 @@ data class RouteDeviation(
             if (distances.isEmpty()) return null
             var gaps = 0
             var longest = 0L
-            track.samples.zipWithNext { a, b ->
-                if (a.phase == TrackPhase.CHARGING || b.phase == TrackPhase.CHARGING) return@zipWithNext
+            for ((a, b) in track.samples.zipWithNext()) {
+                if (a.phase == TrackPhase.CHARGING || b.phase == TrackPhase.CHARGING) continue
                 val gap = b.atMs - a.atMs
                 if (gap > GAP_MS) { gaps++; longest = max(longest, gap) }
             }
@@ -71,7 +71,7 @@ internal class SegmentGrid(polylines: List<List<Point>>, private val cell: Doubl
 
     init {
         polylines.forEach { line ->
-            line.zipWithNext { a, b ->
+            for ((a, b) in line.zipWithNext()) {
                 // Pieces no longer than a cell: a long diagonal stripe only fills the cells it crosses.
                 val pieces = max(1, ceil(a.distance(b) / cell).toInt())
                 for (k in 0 until pieces) {

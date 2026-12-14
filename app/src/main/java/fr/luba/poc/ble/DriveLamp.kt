@@ -40,12 +40,12 @@ class DriveLamp(
     @Synchronized fun armed(running: Boolean) {
         if (running == armed) return
         armed = running
-        if (running && lampOn() != true && dark()) switch(true)
+        if (running && lampOn() != true && dark()) { val _ = switch(true) }
     }
 
     /** The gateway's camera finds the image too dark during a drive (cloudy dusk, shade): lamp on, as at night. */
     @Synchronized fun darkSeen() {
-        if (armed && lampOn() != true) switch(true)
+        if (armed && lampOn() != true) { val _ = switch(true) }
     }
 
     companion object {

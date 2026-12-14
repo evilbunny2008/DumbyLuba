@@ -29,6 +29,7 @@ import fr.luba.poc.MainActivity
 import fr.luba.poc.ble.GattLink
 import fr.luba.poc.i18n.I18n
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.quietly
 import fr.luba.poc.vision.GatewayVision
 import fr.luba.poc.protocol.ModelSupport
 import java.net.Inet4Address
@@ -144,7 +145,7 @@ class GatewayService : Service() {
                 val handler = Handler(thread.looper)
                 handler.post(object : Runnable {
                     override fun run() {
-                        runCatching { sampleWifi() }
+                        quietly { sampleWifi() }
                         handler.postDelayed(this, GatewayWifiWatch.SAMPLE_MS)
                     }
                 })
@@ -154,7 +155,7 @@ class GatewayService : Service() {
             }, ::report, onState = { robotState ->
                 update { it.copy(robot = robotState) }
                 // Notification: robot state (connected over Bluetooth, controlled or not) visible without opening the app.
-                runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(robotState.label)) }
+                quietly { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(robotState.label)) }
             }, onRemember = { address, name -> GatewayConfig.saveRobot(this, address, name) }, hostCheck = { health()?.autonomyFailure() }, cuttingCheck = { health()?.cuttingFailure() }, tilt = { tilt?.current()?.first },
                 trace = { event, detail, fields -> log.write(event, detail, fields) }, slopeDir = filesDir)
             robot = shared
@@ -171,8 +172,8 @@ class GatewayService : Service() {
             GatewayConfig.robot(this)?.let { (address, name) -> shared.connect(address, name) }
             listen()
             register()
-            runCatching { ContextCompat.registerReceiver(this, shutdownWatch, IntentFilter(Intent.ACTION_SHUTDOWN), ContextCompat.RECEIVER_NOT_EXPORTED) }
-            runCatching {
+            quietly { ContextCompat.registerReceiver(this, shutdownWatch, IntentFilter(Intent.ACTION_SHUTDOWN), ContextCompat.RECEIVER_NOT_EXPORTED) }
+            quietly {
                 getSystemService(ConnectivityManager::class.java)?.registerNetworkCallback(
                     NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), networkWatch)
             }
@@ -222,7 +223,7 @@ class GatewayService : Service() {
         if (instance !== this || robot == null) return
         main.removeCallbacks(relistenRetry)
         report(reason)
-        runCatching { server?.close() }
+        quietly { server?.close() }
         try { listen() } catch (error: Exception) {
             report(tr("Listening again refused: ${error.javaClass.simpleName}, new try in 5 s", "Nouvelle écoute refusée : ${error.javaClass.simpleName}, nouvel essai dans 5 s"))
             main.postDelayed(relistenRetry, 5_000)
@@ -256,7 +257,7 @@ class GatewayService : Service() {
 
     private fun serve(client: Socket) {
         val code = GatewayConfig.read(this).code
-        val shared = robot ?: run { runCatching { client.close() }; return }
+        val shared = robot ?: run { quietly { client.close() }; return }
         val current = GatewaySession(client, code, limiter, shared, ::scan, ::report, health = { GatewayHealthReader.read(this) },
             tilt = tilt?.let { sensor -> { sensor.current() } })
         if (!admission.admit(current, client)) return
@@ -304,7 +305,7 @@ class GatewayService : Service() {
             }
         }
         scanner.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), callback)
-        try { Thread.sleep(durationMs) } finally { runCatching { scanner.stopScan(callback) } }
+        try { Thread.sleep(durationMs) } finally { quietly { scanner.stopScan(callback) } }
         report(if (seen.isEmpty()) tr("No LUBA visible: robot off, out of range, or already connected to another phone (Mammotion or DumbyLuba direct)",
             "Aucun LUBA visible : robot éteint, hors de portée, ou déjà connecté à un autre téléphone (Mammotion ou DumbyLuba direct)")
             else tr("Bluetooth search finished: ${seen.size} LUBA", "Recherche Bluetooth terminée : ${seen.size} LUBA"))
@@ -321,11 +322,11 @@ class GatewayService : Service() {
             override fun onServiceRegistered(serviceInfo: NsdServiceInfo?) = Unit
             override fun onServiceUnregistered(serviceInfo: NsdServiceInfo?) = Unit
         }
-        runCatching { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener); nsdListener = listener }
+        quietly { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener); nsdListener = listener }
     }
 
     private fun unregister() {
-        nsdListener?.let { listener -> runCatching { getSystemService(NsdManager::class.java)?.unregisterService(listener) } }; nsdListener = null
+        nsdListener?.let { listener -> quietly { getSystemService(NsdManager::class.java)?.unregisterService(listener) } }; nsdListener = null
     }
 
     /**
@@ -369,9 +370,9 @@ class GatewayService : Service() {
         tilt?.stop(); tilt = null
         if (instance === this) instance = null
         main.removeCallbacks(wifiCheck); main.removeCallbacks(relistenRetry)
-        runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkWatch) }
-        runCatching { unregisterReceiver(shutdownWatch) }
-        runCatching { server?.close() }; server = null
+        quietly { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkWatch) }
+        quietly { unregisterReceiver(shutdownWatch) }
+        quietly { server?.close() }; server = null
         unregister()
         screen?.let { if (it.isHeld) it.release() }; screen = null
         // Pilot plugged in: safety stop written by the gateway, pilot told, then Bluetooth closed. Off the main thread
@@ -412,7 +413,7 @@ class GatewayService : Service() {
             try { context.startForegroundService(Intent(context, GatewayService::class.java)) }
             catch (error: Exception) { update { it.copy(message = tr("Start refused: ${error.javaClass.simpleName}", "Démarrage refusé : ${error.javaClass.simpleName}")) } }
         }
-        fun stop(context: Context) { runCatching { context.stopService(Intent(context, GatewayService::class.java)) } }
+        fun stop(context: Context) { quietly { context.stopService(Intent(context, GatewayService::class.java)) } }
 
         @Volatile private var instance: GatewayService? = null
 

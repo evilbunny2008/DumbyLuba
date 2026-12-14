@@ -14,6 +14,7 @@ import fr.luba.poc.map.*
 import fr.luba.poc.mowing.*
 import fr.luba.poc.obstacles.*
 import fr.luba.poc.protocol.*
+import fr.luba.poc.quietly
 import fr.luba.poc.simulation.*
 import java.io.BufferedInputStream
 import java.io.DataInputStream
@@ -91,7 +92,7 @@ internal class SensorProbeSession(private val host: RobotBle) {
         val z = sensorProbe.zmq
         if (!z.enabled) return
         zmqJob?.cancel(); zmqJob = null
-        runCatching { zmqSocket?.close() }; zmqSocket = null
+        quietly { zmqSocket?.close() }; zmqSocket = null
         if (gatt != null) host.send(commands.perceptionZmq(false), "PROBE_ZMQ_OFF")
         zmqUpdate { it.copy(enabled = false, status = tr("Bridge disabled · ${it.messages} message(s) received", "Pont désactivé · ${it.messages} message(s) reçus")) }
         event("sensor_probe_zmq", tr("ZMQ perception bridge disabled: ${z.messages} message(s), ${z.bytes} bytes", "Pont perception ZMQ désactivé : ${z.messages} message(s), ${z.bytes} octets"),
@@ -141,7 +142,7 @@ internal class SensorProbeSession(private val host: RobotBle) {
                 if (wanted != socketType && attempt < 4) {
                     event("sensor_probe_zmq", tr("ZMQ bridge: the robot is ${handshake.peerSocketType}, reconnecting as $wanted", "Pont ZMQ : le robot est ${handshake.peerSocketType}, reconnexion en $wanted"))
                     socketType = wanted
-                    runCatching { socket.close() }
+                    quietly { socket.close() }
                     continue
                 }
                 zmqUpdate { it.copy(peer = peer, status = tr("Connected to $ip:$PERCEPTION_ZMQ_PORT as $socketType: listening", "Connecté à $ip:$PERCEPTION_ZMQ_PORT en $socketType : en écoute")) }
@@ -151,9 +152,9 @@ internal class SensorProbeSession(private val host: RobotBle) {
                     recordZmqMessage(parts)
                 }
             } catch (e: CancellationException) {
-                runCatching { socket.close() }; throw e
+                quietly { socket.close() }; throw e
             } catch (e: Exception) {
-                runCatching { socket.close() }
+                quietly { socket.close() }
                 if (!sensorProbe.zmq.enabled) return
                 val reason = if (Zmtp.isEnd(e)) tr("connection closed by the robot", "connexion fermée par le robot") else (e.message ?: e.javaClass.simpleName)
                 zmqUpdate { it.copy(status = tr("Port $PERCEPTION_ZMQ_PORT of $ip: $reason (attempt $attempt, retrying in 3 s)", "Port $PERCEPTION_ZMQ_PORT de $ip : $reason (essai $attempt, nouvel essai dans 3 s)")) }

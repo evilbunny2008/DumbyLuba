@@ -19,6 +19,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.quietly
 import fr.luba.poc.ui.components.*
 import fr.luba.poc.ui.theme.Dimens
 import java.text.DateFormat
@@ -38,7 +39,7 @@ fun RelayPanel() {
     LaunchedEffect(url, code, status.running) {
         if (!status.running) {
             delay(400.milliseconds)
-            runCatching { RelayConfig.save(context, RelayConfig(url.trim(), code, initial.id)) }
+            quietly { RelayConfig.save(context, RelayConfig(url.trim(), code, initial.id)) }
         }
     }
     val power = context.getSystemService(PowerManager::class.java)

@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION")
 package fr.luba.poc.ble
 
+import fr.luba.poc.quietly
 import fr.luba.poc.vision.CameraCheck
 import fr.luba.poc.map.PlacedOutlines
 import fr.luba.poc.weather.WeatherService
@@ -127,7 +128,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         val map = state.value.robotMap
         if (charging) chargingBase = runCatching { BaseStore(getApplication(), map).resolve(map)?.point }.getOrNull()
         val exit = manualDockExit.observe(Point(x, y), t.heading, charging, state.value.manualActive, chargingBase) ?: return
-        runCatching {
+        quietly {
             val learned = DockExitMemory(exit.start, exit.published, listOf(DockExitMemory.norm(exit.track)))
             BaseStore(getApplication(), map).saveExit(learned)
             event("route_dock_exit_learned", tr("Dock exit line from the joystick: %.0f° travelled, %.0f° on the dock, axis now %.0f° (earlier exits dropped)",
@@ -166,7 +167,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     fun discardMissionCheckpoint() = routes.discardMissionCheckpoint()
     fun baseAction(engine: MowingSimulation, leave: Boolean): Boolean = routes.baseAction(engine, leave)
 
-    private val mapCache = MapCache(app).also { cache -> runCatching { cache.keepCopies() } }
+    private val mapCache = MapCache(app).also { cache -> quietly { cache.keepCopies() } }
     private val obstacleStore = ObstacleStore(app)
     /** Signal surveys: samples of a dedicated survey route and of the continuous signal map, published and saved at intervals. */
     internal val signalSurveys = SignalSurveyRecorder(this)
@@ -2611,7 +2612,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 
         override fun cancelRecording() {
             if (!state.value.ready || closing) return
-            runCatching { send(commands.cancelMapRecording(), "MAP_SYNC_RECORD_CANCEL") }
+            quietly { send(commands.cancelMapRecording(), "MAP_SYNC_RECORD_CANCEL") }
             event("map_sync_record_cancel", tr("Recording abandoned in the robot", "Enregistrement abandonné dans le robot"))
         }
 

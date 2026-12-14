@@ -9,6 +9,7 @@ import android.net.wifi.WifiManager
 import fr.luba.poc.Clock
 import fr.luba.poc.i18n.I18n
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.quietly
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.concurrent.CopyOnWriteArrayList
@@ -31,7 +32,7 @@ object PhoneWifi {
         wifi = context.applicationContext.getSystemService(WifiManager::class.java)
         val connectivity = context.applicationContext.getSystemService(ConnectivityManager::class.java) ?: return
         val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build()
-        runCatching {
+        quietly {
             connectivity.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) = changed(true)
                 override fun onLost(network: Network) = changed(false)
@@ -47,7 +48,7 @@ object PhoneWifi {
         if (connected == now) return
         connected = now; changedAt = Clock.now()
         val text = describe()
-        listeners.forEach { runCatching { it(text) } }
+        listeners.forEach { quietly { it(text) } }
     }
 
     /** Wi-Fi enabled in the settings (null: unknown). */

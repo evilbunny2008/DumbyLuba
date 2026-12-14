@@ -22,6 +22,7 @@ import fr.luba.poc.protocol.RobotErrorMonitor
 import fr.luba.poc.protocol.RobotErrorResponse
 import fr.luba.poc.protocol.Telemetry
 import fr.luba.poc.protocol.TelemetryReducer
+import fr.luba.poc.quietly
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
@@ -591,7 +592,7 @@ class CloudViewModel internal constructor(app:Application,private val api:Mammot
             try {
                 connectMqtt(robot,properties=true).use { link ->
                     // A single report subscription: robot state (16/22/23) and versions, without periodic keep-alive.
-                    runCatching { invoke(robot,commands.sync(syncType=3)); invoke(robot,commands.reports(false,account=true)) }
+                    quietly { invoke(robot,commands.sync(syncType=3)); invoke(robot,commands.reports(false,account=true)) }
                     while(!tracker.done) {
                         val e=withTimeoutOrNull(5000.milliseconds){link.events.receive()}
                         val t=now()

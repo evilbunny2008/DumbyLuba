@@ -14,6 +14,7 @@ import fr.luba.poc.R
 import fr.luba.poc.commitNow
 import fr.luba.poc.i18n.I18n
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.quietly
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -94,12 +95,12 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
     fun resolve(robotId: String, kinds: Set<AlertKind>) { work.trySend {
         kinds.forEach { kind ->
             pending.remove("$robotId|${kind.name}")
-            runCatching { manager.cancel(tag(robotId, kind), 1) }
+            quietly { manager.cancel(tag(robotId, kind), 1) }
         }
         persist()
         val group = group(robotId)
         // Summary left alone would stay in the shade with no alert under it.
-        runCatching {
+        quietly {
             if (manager.activeNotifications.none { it.notification.group == group && it.id == 1 }) manager.cancel(group, 0)
         }
     } }

@@ -98,7 +98,7 @@ internal class ClearanceRoutes private constructor(
         g[s] = 0.0
         open.add(doubleArrayOf(centre(s).distance(goal), s.toDouble()))
         while (open.isNotEmpty()) {
-            val k = open.poll()[1].toInt()
+            val k = open.remove()[1].toInt()
             if (closed[k]) continue
             if (k == t) break
             closed[k] = true

@@ -67,7 +67,7 @@ object ObstacleBend {
         val exclusion = exclusionM(disc, robot)
         val e = abs(lateral)
         val key = Triple(robot, Math.round(exclusion * 1000), Math.round(e * 1000))
-        return radii.get().getOrPut(key) {
+        return radii.get()!!.getOrPut(key) {
             val envelope = localEnvelope(exclusion, robot)
             val most = exclusion + robot.turnClearanceM + SIDE_GAP_M
             var radius = max(sideRadiusM(disc, robot), e + RADIUS_STEP_M)
@@ -97,7 +97,7 @@ object ObstacleBend {
 
     /** Free ground round one obstacle centred at the origin: outside its margin plus [SIDE_GAP_M]. */
     private fun localEnvelope(exclusion: Double, robot: RobotEnvelope): TrajectoryEnvelope =
-        locals.get().getOrPut(robot to Math.round(exclusion * 1000)) { TrajectoryEnvelope(area(listOf(Point(0.0, 0.0) to exclusion + SIDE_GAP_M), 20.0), robot) }
+        locals.get()!!.getOrPut(robot to Math.round(exclusion * 1000)) { TrajectoryEnvelope(area(listOf(Point(0.0, 0.0) to exclusion + SIDE_GAP_M), 20.0), robot) }
 
     /** Free ground round all of [discs], for the final check of a bent pass. */
     private fun worldEnvelope(discs: List<ObstacleDisc>, robot: RobotEnvelope): TrajectoryEnvelope {

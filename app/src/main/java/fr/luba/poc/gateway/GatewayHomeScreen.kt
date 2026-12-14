@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.quietly
 import fr.luba.poc.ui.components.*
 import fr.luba.poc.ui.theme.Dimens
 import fr.luba.poc.ui.theme.MammotionColors
@@ -54,9 +55,9 @@ object GatewayPhoneChecks {
     fun open(context: Context, fix: PhoneFix) {
         when (fix) {
             PhoneFix.BATTERY -> requestBatteryExemption(context)
-            PhoneFix.BLUETOOTH -> runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
-            PhoneFix.WIFI -> runCatching { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
-            PhoneFix.DO_NOT_DISTURB -> runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
+            PhoneFix.BLUETOOTH -> quietly { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+            PhoneFix.WIFI -> quietly { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
+            PhoneFix.DO_NOT_DISTURB -> quietly { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
         }
     }
 }

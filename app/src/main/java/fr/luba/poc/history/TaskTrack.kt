@@ -5,6 +5,7 @@ import fr.luba.poc.map.MapShape
 import fr.luba.poc.map.MapStation
 import fr.luba.poc.map.Point
 import fr.luba.poc.map.RobotMap
+import fr.luba.poc.quietly
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
@@ -290,7 +291,7 @@ class TaskTrackStore(directory: File) {
 
     private fun readSamples(stream: InputStream): List<TrackSample> {
         val out = ArrayList<TrackSample>()
-        runCatching {
+        quietly {
             val input = DataInputStream(stream)
             if (input.readInt() != MAGIC) return emptyList()
             val version = input.readInt()
