@@ -38,16 +38,16 @@ class ManualOrientationTest {
     }
 
     @Test fun anAngleThatMissesTheTargetIsFlaggedNeverReplaced() {
-        // Unreachable coverage target: the automatic search would not help either; the manual angle is kept and the
-        // plan is refused with the advice to use Automatic.
+        // Unreachable coverage target: the automatic search would not help either; the manual angle is kept, the
+        // residual area reported (2026-12-14, user: never refused for its residual area).
         val result = RoutePlanning.calculate(request(lShape, config=manual(37, minimumCoverage=0.999)), CoverageMode.LINES)
         assertFalse(result.selected.valid)
         assertEquals(PlanStatus.PARTIAL_COVERAGE, result.selected.status)
         assertEquals(listOf(37), result.selected.preview!!.zoneAngles)
-        assertTrue(result.selected.diagnostics.toString(), result.selected.diagnostics.any { "37°" in it && "Automatique" in it })
+        assertTrue(result.selected.diagnostics.toString(), result.selected.diagnostics.any { "m²" in it })
         assertTrue(result.candidates.map { it.name }.toString(), result.candidates.none { it.name == "continuous-reference" })
-        // The production facade publishes it as a local-only preview: Start stays disabled.
-        assertTrue(RoutePlanning.coverage(request(lShape, config=manual(37, minimumCoverage=0.999)), CoverageMode.LINES).preview.localOnly)
+        // The production facade publishes it for the robot: Start stays enabled.
+        assertFalse(RoutePlanning.coverage(request(lShape, config=manual(37, minimumCoverage=0.999)), CoverageMode.LINES).preview.localOnly)
     }
 
     @Test fun optimizedIgnoresTheManualAngle() {

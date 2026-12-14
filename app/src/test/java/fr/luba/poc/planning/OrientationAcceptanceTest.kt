@@ -152,7 +152,9 @@ class ManualOrientationThinStripTest {
         println("ORIENTATION thin strip: along ${along.status} ${along.preview?.zoneAngles}, across ${across.status} " +
             "${across.preview?.zoneAngles} ${across.diagnostics}")
         across.preview?.let { assertEquals("angle replaced", listOf(90), it.zoneAngles) }
-        if (!across.valid) assertTrue(across.diagnostics.toString(), across.diagnostics.any { "90°" in it && "Automatique" in it })
+        // Short of the coverage only: kept with its residual area; any other failure carries the angle and the advice.
+        if (!across.valid && across.status != PlanStatus.PARTIAL_COVERAGE)
+            assertTrue(across.diagnostics.toString(), across.diagnostics.any { "90°" in it && "Automatique" in it })
         // Production facade: a plan at 90°, or no usable plan (local-only preview, or a refusal carrying the message).
         runCatching { RoutePlanning.coverage(request(strip, config = config), CoverageMode.LINES) }
             .onSuccess { assertTrue(it.preview.localOnly || it.preview.zoneAngles == listOf(90)) }

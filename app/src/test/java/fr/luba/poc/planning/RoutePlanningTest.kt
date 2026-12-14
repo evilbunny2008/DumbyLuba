@@ -150,11 +150,13 @@ class RoutePlanningTest {
         assertEquals(listOf(false,true,false,true,false),result.map { it.cutting })
     }
 
-    @Test fun partialCoverageIsNeverPromotedToRobotExecution() {
+    /** 2026-12-14, user: a plan short of the coverage asked must not be refused for its residual area. */
+    @Test fun partialCoverageRunsWithItsResidualAreaReported() {
         val plan=RoutePlanning.coverage(request(config=PlanningConfig(minimumCoverage=1.0)))
-        assertFalse(plan.report!!.selected.valid)
-        assertTrue(plan.preview.localOnly)
-        assertThrows(IllegalArgumentException::class.java) { RobotRoute.requireExecutable(plan.preview) }
+        assertEquals(PlanStatus.PARTIAL_COVERAGE, plan.report!!.selected.status)
+        assertFalse(plan.preview.localOnly)
+        RobotRoute.requireExecutable(plan.preview)
+        assertTrue(plan.report!!.selected.diagnostics.toString(), plan.report!!.selected.diagnostics.any { "m²" in it })
     }
 
     @Test fun absentConnectionAndDegeneratePassNeverBecomeAValidMission() {
