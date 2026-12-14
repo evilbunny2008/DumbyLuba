@@ -107,7 +107,12 @@ object TurnOptimizer {
      * unmowed, up to this much each, rather than a pivot (2026-12-14, user: missing mowing bits is preferable to pivots,
      * pivots damage the lawn). Counted in [TurnPlan.unsweptM].
      */
-    const val SWEEP_UNSWEPT_TRIM_M = 3.0
+    const val SWEEP_UNSWEPT_TRIM_M = 1.5
+    /**
+     * Step of that further search: coarser than [TRIM_STEP_M], it runs at every U-turn that cannot roll and made the
+     * Sweep planning 4 to 5 times slower and too big for the pilot's memory at 5 cm (1.48.13, user 2026-12-15).
+     */
+    const val SWEEP_UNSWEPT_STEP_M = 0.1
     /** Zamboni: pass end an oblique U may leave unswept, per pass (about 0.06 m² at 30° from the passes, 0.3 m at 35°). */
     const val OBLIQUE_UNSWEPT_M = 0.3
     /** Oblique U: the longer pass shortened by at most this much. */
@@ -256,6 +261,7 @@ object TurnOptimizer {
                            context: TurnContext, passA: Double, passB: Double, shape: (Pose, Pose) -> List<Point>?): TurnPlan {
         val kind = TurnKind.U_ARC
         var reason = tr("No room for it at the pass ends", "Pas la place en bout de passe")
+        val evaluated = ArrayList<Double>()
         var trim = 0.0
         while (trim <= context.maxTrimM + 1e-9) {
             if (lengthA - trim < MIN_PASS_M || lengthB - trim < MIN_PASS_M) { reason = tr("Passes too short", "Passes trop courtes"); break }
@@ -265,6 +271,7 @@ object TurnOptimizer {
             if (swept(points, f.end, f.dir, trim, context.cutWidthM, context.covered) && swept(points, bStart, Point(-dirB.x, -dirB.y), trim, context.cutWidthM, context.covered)) {
                 val plan = evaluate(kind, points, trim, trim, f.end, f.dir, bStart, dirB, leads, context)
                 if (plan.possible) return plan
+                evaluated += trim
                 reason = plan.refusal ?: reason
             } else reason = tr("Shortened passes not swept by the manoeuvre", "Passes raccourcies non balayées par la manœuvre")
             trim += TRIM_STEP_M
@@ -276,12 +283,14 @@ object TurnOptimizer {
             trim = 0.0
             while (trim <= SWEEP_UNSWEPT_TRIM_M + 1e-9) {
                 if (lengthA - trim < MIN_PASS_M || lengthB - trim < MIN_PASS_M) break
+                // Already refused above: not evaluated twice.
+                if (evaluated.any { abs(it - trim) < 1e-6 }) { trim += SWEEP_UNSWEPT_STEP_M; continue }
                 val points = shape(Pose(at(f.end, f.dir, -trim), f.dir), Pose(at(bStart, dirB, trim), dirB))
                     ?.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 1e-6) acc.add(p); acc } ?: break
                 val plan = evaluate(kind, points, trim, trim, f.end, f.dir, bStart, dirB, leads, context)
                 if (plan.possible) return plan.copy(unsweptM = unswept(points, f.end, f.dir, trim, context.cutWidthM, context.covered) +
                     unswept(points, bStart, Point(-dirB.x, -dirB.y), trim, context.cutWidthM, context.covered))
-                trim += TRIM_STEP_M
+                trim += SWEEP_UNSWEPT_STEP_M
             }
         }
         return TurnPlan(kind, emptyList(), refusal = reason)
@@ -337,6 +346,7 @@ object TurnOptimizer {
                        context: TurnContext, shape: (Pose) -> List<Point>): TurnPlan {
         val kind = TurnKind.LOOP
         var reason = tr("No room for it at the pass ends", "Pas la place en bout de passe")
+        val evaluated = ArrayList<Double>()
         var trim = 0.0
         while (trim <= context.maxTrimM + 1e-9) {
             val s0 = min(0.0, f.along) - trim
@@ -351,6 +361,7 @@ object TurnOptimizer {
             if (swept(points, f.end, f.dir, trimA, context.cutWidthM, context.covered) && swept(points, bStart, Point(-dirB.x, -dirB.y), trimB, context.cutWidthM, context.covered)) {
                 val plan = evaluate(kind, points, trimA, trimB, f.end, f.dir, bStart, dirB, leads, context)
                 if (plan.possible) return plan
+                evaluated += trim
                 reason = plan.refusal ?: reason
             } else reason = tr("Shortened passes not swept by the manoeuvre", "Passes raccourcies non balayées par la manœuvre")
             trim += TRIM_STEP_M
@@ -362,12 +373,14 @@ object TurnOptimizer {
                 val s0 = min(0.0, f.along) - trim
                 val trimA = -s0; val trimB = f.along - s0
                 if (lengthA - trimA < MIN_PASS_M || lengthB - trimB < MIN_PASS_M) break
+                // Already refused above: not evaluated twice.
+                if (evaluated.any { abs(it - trim) < 1e-6 }) { trim += SWEEP_UNSWEPT_STEP_M; continue }
                 val points = shape(Pose(at(f.end, f.dir, s0), f.dir))
                 val bStart = at(at(f.end, f.left, f.side * f.lateral), f.dir, f.along)
                 val plan = evaluate(kind, points, trimA, trimB, f.end, f.dir, bStart, dirB, leads, context)
                 if (plan.possible) return plan.copy(unsweptM = unswept(points, f.end, f.dir, trimA, context.cutWidthM, context.covered) +
                     unswept(points, bStart, Point(-dirB.x, -dirB.y), trimB, context.cutWidthM, context.covered))
-                trim += TRIM_STEP_M
+                trim += SWEEP_UNSWEPT_STEP_M
             }
         }
         return TurnPlan(kind, emptyList(), refusal = reason)

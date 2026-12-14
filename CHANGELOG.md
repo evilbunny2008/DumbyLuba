@@ -4166,3 +4166,13 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.48.18: Planning bench (adb only, `PlanningBenchReceiver`) replays a planning dump from scratch with `--es dump`
     (and `--es robot` for its envelope), timed per stage: navigation, coverage plan, route preparation. Phase 0 of
     the mowing run by the gateway: can the gateway phone plan on its own?
+- 1.48.19: The planning bench's dump replay answers at once and logs its result (logcat `PlanningBench`): held for
+    over a minute, the broadcast made the system close the pilot app as not responding.
+- 1.48.20: Sweep planning fast again. The no-pivot search of 1.48.13 (pass ends given up rather than a pivot) tried every
+    5 cm up to 3 m at each U-turn that could not roll, and evaluated again the lengths already refused: Sweep planning
+    took 4 to 5 times longer, up to 72 s on the gateway phone for a small zone, and ran out of memory on the pilot when
+    replayed. It now tries every 10 cm up to 1.5 m and skips the lengths already refused: about 3 times faster on the
+    computer, still no pivot in place on the reference zones.
+- 1.48.21: The app asks Android for the large heap (512 MB instead of 256 MB on both phones). Planning the large lawn
+    again while the app held its map and route ran the pilot out of memory (the app closed). The gateway will need
+    that room too once it runs the mowing itself.

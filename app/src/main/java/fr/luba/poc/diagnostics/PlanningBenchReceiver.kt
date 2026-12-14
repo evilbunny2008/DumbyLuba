@@ -3,6 +3,7 @@ package fr.luba.poc.diagnostics
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.lifecycle.ViewModelProvider
 import fr.luba.poc.ble.RobotBle
 import fr.luba.poc.map.CoverageMode
@@ -53,12 +54,13 @@ import org.json.JSONObject
  *   timed per stage: navigation, coverage plan, route preparation. The pilot's dumps can be copied to the gateway.
  *
  * `adb shell am broadcast -n fr.luba.poc/.diagnostics.PlanningBenchReceiver -a fr.luba.poc.PLAN_BENCH`
- * (the result line comes back as `data="…"`).
+ * (the result line comes back as `data="…"`; a dump replay answers at once and logs its result under [TAG]).
  */
 class PlanningBenchReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION = "fr.luba.poc.PLAN_BENCH"
         const val ROUNDS = 5
+        const val TAG = "PlanningBench"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     }
 
@@ -66,13 +68,23 @@ class PlanningBenchReceiver : BroadcastReceiver() {
         if (intent.action != ACTION) return
         val app = context.applicationContext as? RelayApplication ?: return
         val robot = ViewModelProvider(app, ViewModelProvider.AndroidViewModelFactory.getInstance(app))[RobotBle::class.java]
+        val dump = intent.getStringExtra("dump")
+        val envelope = intent.getStringExtra("robot")
+        // A real replay can take over a minute: answered at once, its result goes to logcat (tag [TAG]), never holding
+        // the broadcast (2026-12-15: held 70 s on the pilot, the system declared the app not responding and closed it).
+        if (dump != null) {
+            setResultData("started: adb logcat -s $TAG")
+            scope.launch {
+                val result = runCatching { withContext(Dispatchers.Default) {
+                    replay(File(File(context.getExternalFilesDir(null), "planning-dumps"), File(dump).name), envelope) } }
+                    .getOrElse { "failed: ${it.message ?: it.javaClass.simpleName}" }
+                Log.i(TAG, result)
+            }
+            return
+        }
         val pending = goAsync()
         scope.launch {
-            val dump = intent.getStringExtra("dump")
-            val envelope = intent.getStringExtra("robot")
-            val result = runCatching { withContext(Dispatchers.Default) {
-                if (dump != null) replay(File(File(context.getExternalFilesDir(null), "planning-dumps"), File(dump).name), envelope)
-                else "demo ${demo()} · real ${real(context, robot)}" } }
+            val result = runCatching { withContext(Dispatchers.Default) { "demo ${demo()} · real ${real(context, robot)}" } }
                 .getOrElse { "failed: ${it.message ?: it.javaClass.simpleName}" }
             pending.resultData = result
             pending.finish()
