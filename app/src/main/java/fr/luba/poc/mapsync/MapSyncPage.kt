@@ -276,6 +276,8 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
                    onDiscard: (SyncItem) -> Boolean = { false }) {
     val colors = MammotionColors
     var confirm by remember { mutableStateOf(false) }
+    // Zones close to the smallest area the Mammotion map accepts: asked before the usual confirmation.
+    var smallWarning by remember { mutableStateOf(false) }
     var discarding by remember { mutableStateOf<SyncItem?>(null) }
     var discardFailed by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<MapShape?>(null) }
@@ -333,7 +335,7 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
                 PrimaryPillButton(if (chosen.isEmpty()) tr("Nothing selected", "Rien de sélectionné")
                     else tr("Start the sync · ${chosen.size} element(s) · ${MapCorrections.meters(meters)} m · ≈ $minutes min",
                         "Lancer la synchronisation · ${chosen.size} élément(s) · ${MapCorrections.meters(meters)} m · ≈ $minutes min"),
-                    { confirm = true }, Modifier.fillMaxWidth().testTag("sync-start"), enabled = chosen.isNotEmpty() && refusal == null, icon = Icons.Rounded.Sync)
+                    { if (chosen.any { it.nearMinimumArea }) smallWarning = true else confirm = true }, Modifier.fillMaxWidth().testTag("sync-start"), enabled = chosen.isNotEmpty() && refusal == null, icon = Icons.Rounded.Sync)
             }
             if (run.phase == SyncPhase.IDLE) restore?.invoke()
             if (run.phase == SyncPhase.IDLE && map.complete) RobotElementList(map, refusal) { deleting = it }
@@ -375,6 +377,20 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
             TextAction(tr("Cancel", "Annuler"), { deleting = null }, Modifier.fillMaxWidth())
         })
     }
+
+    if (smallWarning) LubaDialog(onDismissRequest = { smallWarning = false }, title = tr("Small zone: the sync may fail", "Petite zone : la synchronisation peut échouer"), content = {
+        Text(tr("The Mammotion map refuses zones under ${MapCorrections.squareMeters(MapSyncPlanner.MIN_ZONE_M2)}; these are close to it once recorded, and the robot may refuse to save them after driving them:",
+            "La carte Mammotion refuse les zones de moins de ${MapCorrections.squareMeters(MapSyncPlanner.MIN_ZONE_M2)} ; celles-ci en sont proches une fois enregistrées, et le robot peut refuser de les enregistrer après les avoir parcourues :"),
+            style = MaterialTheme.typography.bodyMedium)
+        chosen.filter { it.nearMinimumArea }.forEach { item ->
+            Text("${item.title} · ≈ ${MapSyncPlanner.areaText(item.recordedM2 ?: 0.0)}", style = MaterialTheme.typography.bodyMedium, color = colors.Warning)
+        }
+        Text(tr("Enlarging them a little or merging them with a neighbouring zone avoids it.", "Les agrandir un peu ou les fusionner avec une zone voisine l'évite."),
+            style = MaterialTheme.typography.bodySmall, color = colors.TextSecondary)
+    }, footer = {
+        PrimaryPillButton(tr("Go anyway", "Continuer quand même"), { smallWarning = false; confirm = true }, Modifier.fillMaxWidth().testTag("small-zone-go"))
+        TextAction(tr("Cancel", "Annuler"), { smallWarning = false }, Modifier.fillMaxWidth())
+    })
 
     if (confirm) LubaDialog(onDismissRequest = { confirm = false }, title = tr("The robot will move on its own", "Le robot va se déplacer seul"), content = {
         Text(tr("${chosen.size} outline(s), ${MapCorrections.meters(chosen.sumOf { it.traceM })} m driven blades stopped, plus the moves between them. Stay next to the robot with STOP within reach, nobody in the area.",

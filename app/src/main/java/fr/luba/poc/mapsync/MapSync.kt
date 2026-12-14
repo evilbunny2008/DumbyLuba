@@ -104,12 +104,35 @@ data class SyncItem(
     val drivenEdge: Boolean = false,
     /** Robot zones merged into this one ([fr.luba.poc.map.MergedZones]): deleted from the robot before it is recorded. */
     val absorbed: List<Long> = emptyList(),
+    /** Zone: area the robot should save (m², [MapSyncPlanner.recordedArea]), or null when not estimated. */
+    val recordedM2: Double? = null,
 ) {
     val possible: Boolean get() = refusal == null && trace.size >= 2
+    /** Zone close to the smallest area the Mammotion map accepts ([MapSyncPlanner.WARN_ZONE_M2]): asked before starting. */
+    val nearMinimumArea: Boolean get() = kind == SyncKind.ZONE && recordedM2 != null && recordedM2 < MapSyncPlanner.WARN_ZONE_M2
     val traceM: Double get() = trace.zipWithNext().sumOf { (a, b) -> a.distance(b) }
 }
 
 object MapSyncPlanner {
+    /**
+     * Smallest zone the Mammotion map accepts (m²), and the area under which a sync is only started after a warning.
+     * 2026-12-14, user: the Mammotion API won't accept areas of about 5 m²; fail before trying under 5 m², warn under
+     * 5.5 m² with "Go anyway" or "Cancel".
+     */
+    const val MIN_ZONE_M2 = 5.0
+    const val WARN_ZONE_M2 = 5.5
+    /** Area near those limits, to the hundredth (5.48 m² must not read 5.5 m²). */
+    fun areaText(m2: Double): String = String.format(fr.luba.poc.i18n.I18n.locale, "%.2f m²", m2)
+
+    /**
+     * Area the robot should save for a zone (m²): its outline, or the outline it will drive ([trace], the mower's centre)
+     * widened by half the chassis when that is smaller (the trace ends inside the outline by the safety margin).
+     */
+    fun recordedArea(outline: List<Point>, trace: List<Point>, halfWidthM: Double = fr.luba.poc.obstacles.RobotEnvelope.active.halfWidthM): Double {
+        val drawn = MapCorrections.polygonArea(outline)
+        val driven = trace.takeIf { it.size >= 3 }?.let { fr.luba.poc.map.PlacedOutlines.widened(it, halfWidthM) }?.let(MapCorrections::polygonArea)
+        return if (driven != null && driven > 0) minOf(drawn, driven) else drawn
+    }
     /** Extra gap between the chassis and the wanted outline: the robot centre keeps the safe surface of the moves. The
      * Mammotion zone ends up this much smaller (no-go zone: larger) than the corrected outline, never the other way. */
     const val TRACE_MARGIN_M = 0.15
@@ -365,8 +388,14 @@ object MapSyncPlanner {
             tr("The outline passes less than ${MapCorrections.meters(clearanceM)} m from the charging station: record it with the Mammotion app",
                 "Le contour passe à moins de ${MapCorrections.meters(clearanceM)} m de la station de charge : enregistrez-le avec l'app Mammotion")
         } ?: problem?.let { tr("The robot cannot drive this outline: $it", "Le robot ne peut pas parcourir ce contour : $it") }
-        return SyncItem(key, action, kind, title, detail, shape.points, previous, ids, if (refusal == null) trace else emptyList(), refusal, shown,
-            shapeId = shape.id, exact = exactZone)
+        val recorded = if (kind == SyncKind.ZONE) recordedArea(shape.points, trace) else null
+        val tooSmall = recorded?.takeIf { it < MIN_ZONE_M2 }?.let {
+            tr("About ${areaText(it)} once recorded: the Mammotion map refuses zones under ${MapCorrections.squareMeters(MIN_ZONE_M2)}. Enlarge it or merge it with a neighbouring zone.",
+                "Environ ${areaText(it)} une fois enregistrée : la carte Mammotion refuse les zones de moins de ${MapCorrections.squareMeters(MIN_ZONE_M2)}. Agrandissez-la ou fusionnez-la avec une zone voisine.")
+        }
+        val refused = refusal ?: tooSmall
+        return SyncItem(key, action, kind, title, detail, shape.points, previous, ids, if (refused == null) trace else emptyList(), refused, shown,
+            shapeId = shape.id, exact = exactZone, recordedM2 = recorded)
     }
 
     /**

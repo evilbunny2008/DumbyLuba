@@ -4107,3 +4107,8 @@ Version 1.44.5: a re-synced area keeps its app name.
     carport; its points placed in the app doubled back on themselves and widening them filled the U. Routes still plan
     on the placed outlines widened to the chassis side, now cut to the robot's own outline: never on ground the robot
     will not drive on (the robot's outline as it is when the cut keeps under 80 % of it or leaves holes).
+- 1.48.7: Map sync and small zones: the Mammotion map does not accept zones of about 5 m². The area a zone should
+    have once recorded (its outline, or the outline the robot drives widened to the chassis side when smaller) is now
+    checked before the sync: under 5 m² the zone is refused with the reason (enlarge it or merge it with a neighbour);
+    under 5.5 m² the Start button first shows a warning that the sync may fail, with "Go anyway" or "Cancel". Zones
+    only: no-go zones are not checked.

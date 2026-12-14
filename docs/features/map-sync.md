@@ -139,6 +139,11 @@ app); the corrections are then kept.
 **Before starting**, the robot must be a LUBA 2 connected over Bluetooth or through the gateway, its map read, no other
 activity running, battery above 40 %. Writing to the map only goes through the robot link, never through the cloud.
 
+**Small zones**: the Mammotion map does not accept zones of about 5 m². Each zone's area once recorded (its outline,
+or the outline the robot drives widened to the chassis side when that is smaller) is checked first: under 5 m² the zone
+is refused with the reason (enlarge it or merge it with a neighbour); under 5.5 m² **Start** first warns that the sync
+may fail, with **Go anyway** or **Cancel** (`MapSyncPlanner.MIN_ZONE_M2`, `WARN_ZONE_M2`). No-go zones are not checked.
+
 ## Consequences in the Mammotion app
 
 - A replaced zone gets a **new identifier**: the Mammotion schedules of this zone must be set again. The phone data

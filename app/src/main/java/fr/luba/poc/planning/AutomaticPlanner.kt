@@ -291,7 +291,7 @@ internal object AutomaticPlanner {
                 candidates.add(CandidateResult("continuous-orientation-shift",PlanStatus.NO_SOLUTION_FOUND,null,null,null,listOf(e.message ?: tr("Order refused", "Ordre refusé"))))
             }
             if(!selected.valid && !sameFootprint) fallback("continuous-reference",referenceParts)
-            if(manual && !selected.valid) selected=selected.copy(diagnostics=selected.diagnostics+
+            if(manual && !selected.valid && selected.status!=PlanStatus.PARTIAL_COVERAGE) selected=selected.copy(diagnostics=selected.diagnostics+
                 tr("Manual angle ${c.manualAngleDeg}°: route not validated at this angle. Use Automatic.",
                     "Angle manuel ${c.manualAngleDeg}° : trajet non validé à cet angle. Utilisez Automatique."))
             return report(selected)

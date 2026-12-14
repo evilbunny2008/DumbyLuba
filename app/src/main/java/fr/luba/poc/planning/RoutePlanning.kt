@@ -61,7 +61,11 @@ object RoutePlanning {
         // have validated the whole mission. Research variants stay local.
         // The simulation preparation and the BLE controller still check the
         // segments, actual headings, fresh map, blades and battery reserve.
-        val ready=result.selected.valid && result.selected.metrics?.geometricViolations==0
+        // A plan short of the coverage asked is still published: what it leaves unmowed is reported, never a refusal.
+        // 2026-12-14, user: a zone at a chosen angle was refused for its residual area; it should not refuse for that.
+        // (Envelope and tool violations rank before coverage in [MissionEvaluator]: a partial plan has none.)
+        val ready=(result.selected.valid || result.selected.status==PlanStatus.PARTIAL_COVERAGE) &&
+            result.selected.metrics?.geometricViolations==0
         // Internal links already computed: the preparation revalidates them instead of searching again.
         // plannerLabel is persisted (MissionCheckpoint) and compared: kept untranslated.
         val mission=result.selected.mission
