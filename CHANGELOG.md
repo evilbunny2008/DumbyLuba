@@ -4151,3 +4151,9 @@ Version 1.44.5: a re-synced area keeps its app name.
     finishing**) was planned with the fast turns and pivoted at most of its pass ends. It is now planned and joined like
     a Sweep mowing (1.48.13). Reference map, front-caster robot: 22 pivots to none on a 1 m band, 52 to none on a 3 m
     band, with slightly more of the gaps closed and a route about 25 % longer.
+- 1.48.15 withdrawn in 1.48.16: the Sweep-style finishing made its preparation far too slow.
+- 1.48.16: Missed spots picked up at the end of a mowing (Smart features → **Pick up missed spots**, on by default).
+    The mowing ends after its last pass instead of driving home; the gaps of its real coverage get a few straight
+    passes each, chosen in the order that mows the most area per metre driven, within what the battery leaves above
+    the return and its reserve, and mowed with curved joins only before going home. Cheap on purpose: no coverage
+    planning, only the gaps' outlines and the rolling curves' lengths.

@@ -441,6 +441,25 @@ contact or a trajectory exit never follow that jump.
 Progress is saved throughout any real mowing: after a STOP, a lost link or the app being closed, mowing can resume
 where it stopped ([resume](mowing-resume.md)).
 
+## Picking up missed spots (1.48.16)
+
+Switch: Map → Mow → Task settings → Smart features → **Pick up missed spots** (on by default). A mowing then ends
+after its last pass, out on the lawn, instead of driving straight home (`SpotPickup`):
+
+1. the real coverage of the mowing so far gives its gaps (as in the [end-of-mowing report](mowing-history.md));
+2. each gap gets up to 4 straight passes along its long side, 15 cm into the mowed grass at both ends, shortened
+   until they stay on the safe surface (a gap wider than that is left to a new mowing);
+3. from where the robot stands, the pass that mows the most area per metre driven (curve to reach it plus the pass)
+   is taken next, while it is worth at least 0.02 m² per metre and the driving stays within the battery budget:
+   what is left above the return from there plus the return reserve (and never below the low threshold), at the
+   mowing's own consumption per metre, 200 m at most (60 m without a battery measure);
+4. those passes are mowed as their own short task, joined by curves only (Sweep joins, no pivot in place), then the
+   robot goes home.
+
+No new coverage planning runs: choosing the passes takes well under a second. The log shows `spot_pickup_plan` (gaps
+found, passes chosen, area, metres driven, budget) and `spot_pickup_start`. With nothing worth the battery, the robot
+goes straight home. Seek weeds, signal surveys and the pickup itself never pick up.
+
 ## End-of-mowing report
 
 Every real mowing is measured (duration off and on charge, battery, recharges) and compared with the estimate frozen
