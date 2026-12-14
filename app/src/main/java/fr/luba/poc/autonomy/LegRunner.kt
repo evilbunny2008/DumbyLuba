@@ -377,7 +377,10 @@ class LegRunner(
         var motionStart = -1L
         val pivotStall = PivotStall()
         val escapeLatch = FollowObstacleGuard.EscapeLatch()
-        val follower = PathFollower(path, from, to, finalArrivalM).also { it.slide = slideVelocity; it.slope = slopeMemory; it.slipSensor = tiltSlip; it.rocking = spec.rocking && blades }
+        // Forward-arc turns on every range, blades on or off: the short blades-off link of a pivot U-turn pivoted twice
+        // (2026-12-14, user: pivots rip up the lawn and bare patches; turning while moving forward is better, a pivot only
+        // as a last resort). Near the base or without room the turn still pivots ([PathFollower.noRoom] below).
+        val follower = PathFollower(path, from, to, finalArrivalM).also { it.slide = slideVelocity; it.slope = slopeMemory; it.slipSensor = tiltSlip; it.rocking = spec.rocking }
         val returnFrom = ReturnDrift.returnFrom(path, spec.baseApproach)
         // End of range confirmed by a position measured after the stop (except the base approach, followed by docking).
         val arrival = if (atBase) null else RangeArrival(DeadReckoning.ROUTE_COMMAND_DELAY_MS)

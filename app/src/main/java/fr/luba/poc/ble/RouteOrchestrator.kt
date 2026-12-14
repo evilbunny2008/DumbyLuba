@@ -1136,9 +1136,9 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val budgetMs = 120_000L + (meters/0.05*1000).toLong()
             val motionProgress=MotionProgressGuard()
             // Slip map re-read on every range: pivots already measured during the mission are used right away.
-            // Mowing ranges turn by strokes rather than pivots in place ([PathFollower.rocking]); the transits to and from the
-            // station keep their pivots (strokes drifted into the base safety zone).
-            val follower=PathFollower(path,from,to,finalArrivalM).also { it.slide = difficulties.slideVelocity(); it.slope = difficulties.slopeMemory; routeReckoning.slide = it.slide; it.rocking = blades && PathFollower.ROCKING_ENABLED }
+            // Every range turns by forward arcs rather than pivots in place ([PathFollower.rocking]), blades on or off
+            // (2026-12-14: pivot U-turn links are blades-off); near the station the base safety zone check below pivots.
+            val follower=PathFollower(path,from,to,finalArrivalM).also { it.slide = difficulties.slideVelocity(); it.slope = difficulties.slopeMemory; routeReckoning.slide = it.slide; it.rocking = PathFollower.ROCKING_ENABLED }
             // First motion command of the range: rotation started progressively from standstill ([TurnStart]).
             var motionStart=-1L
             val pivotStall=PivotStall()

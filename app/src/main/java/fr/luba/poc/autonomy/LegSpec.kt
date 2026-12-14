@@ -121,7 +121,7 @@ data class LegSpec(
      */
     val latchFree: Boolean = false,
     /**
-     * Turns by strokes instead of pivots in place ([fr.luba.poc.simulation.PathFollower.rocking]) on the blades-on ranges.
+     * Turns by forward arcs instead of pivots in place ([fr.luba.poc.simulation.PathFollower.rocking]) on every range.
      * Optional trailing field, after [latchFree]: an older gateway ignores it (pivots, as before).
      */
     val rocking: Boolean = false,

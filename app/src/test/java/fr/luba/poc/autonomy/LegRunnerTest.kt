@@ -39,6 +39,27 @@ class LegRunnerTest {
     private fun robotAtStart(path: List<SimEdge> = stripes(), battery: Int = 100) =
         SimulatedRobotEnv(path.first().a, PathFollower.headingOf(path.first()), battery = battery)
 
+    /**
+     * 2026-12-14, user: pivots rip up the lawn and bare patches; turning while moving forward is better, a pivot only as a
+     * last resort. The blades-off link of a pivot U-turn pivoted at both its corners: it now turns by forward arcs too.
+     */
+    @Test fun aBladesOffLinkTurnsItsCornersWithoutPivoting() {
+        val p = ::Point
+        val path = listOf(
+            SimEdge(p(0.0, 0.0), p(6.0, 0.0), cutting = true),
+            SimEdge(p(6.0, 0.0), p(6.0, 1.2), cutting = false, bladesOn = false),
+            SimEdge(p(6.0, 1.2), p(3.0, 1.2), cutting = false, bladesOn = false),
+            SimEdge(p(3.0, 1.2), p(0.0, 1.2), cutting = true),
+        )
+        val env = robotAtStart(path)
+        val result = run(env, spec().copy(rocking = true), path)
+        assertEquals(result.text, LegOutcome.DONE, result.outcome)
+        val link = env.setpoints.filter { it.third.startsWith("ROUTE_BLADES_1_OFF") }
+        assertTrue("link driven", link.any { it.first > 0 })
+        assertEquals("pivots on the blades-off link: ${link.filter { it.first == 0 && it.second != 0 }}", 0,
+            link.count { it.first == 0 && it.second != 0 })
+    }
+
     @Test fun followsTheWholeRouteAndStops() {
         val env = robotAtStart()
         val result = run(env, spec())

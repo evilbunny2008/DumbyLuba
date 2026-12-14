@@ -81,6 +81,9 @@ class SimulatedRobotEnv(
     val samples = mutableListOf<SignalSample>()
     val events = mutableListOf<String>()
     var maxLinearSeen = 0
+    /** Every motion setpoint written (linear, angular as sent), with the label of the last range-blade command before it. */
+    val setpoints = mutableListOf<Triple<Int, Int, String>>()
+    private var lastBlades = ""
     val position get() = Point(x, y)
     /** Slip (slope, wet grass): the robot is moved by ([dx], [dy]) without a command. */
     fun shove(dx: Double, dy: Double) { x += dx; y += dy }
@@ -127,7 +130,9 @@ class SimulatedRobotEnv(
         sent += label
         sentAt += clock to label
         val setpoint = MotionSetpoints.of(payload)
+        if (label.startsWith("ROUTE_BLADES_")) lastBlades = label
         if (setpoint != null) {
+            setpoints += Triple(setpoint.linear, setpoint.angular, lastBlades)
             maxLinearSeen = max(maxLinearSeen, abs(setpoint.linear))
             pending.addLast(setpoint.linear to -setpoint.angular)   // Commands.movement inverts the angular value for the firmware
         } else {
