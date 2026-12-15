@@ -251,6 +251,20 @@ object BorderTypes {
     fun dangerLines(map: RobotMap, annotations: List<BorderAnnotation>): List<List<Point>> =
         portions(map, annotations).filter { it.type == BorderType.DANGER && it.points.size >= 2 }.map { it.points }
 
+    /**
+     * Polylines of the [type] portions of [map], plus those of the annotations [map] cannot place but [shown] can. The
+     * Border types screen draws the outlines shown on the map (1.49.1); the planning outlines are half a chassis wider and,
+     * in a notch round a parked car, more than [TOLERANCE_M] away: 2026-12-15, the car marked Danger on the shown outline
+     * was left out of the planning. A band round a line needs no exact place on the ring, so the shown portion is used.
+     */
+    fun typedLines(map: RobotMap, annotations: List<BorderAnnotation>, type: BorderType, shown: RobotMap?): List<List<Point>> {
+        val own = portions(map, annotations).filter { it.type == type && it.points.size >= 2 }.map { it.points }
+        if (shown == null || shown == map) return own
+        val stale = annotations.filter { it.type == type && !resolve(it, map).status.applied }
+        if (stale.isEmpty()) return own
+        return own + stale.mapNotNull { a -> resolve(a, shown).takeIf { it.status.applied && it.points.size >= 2 }?.points }
+    }
+
     /** Type of the boundary [shapeId] at the point [p] (projected onto it), or null if this part is not typed. */
     fun typeAt(map: RobotMap, annotations: List<BorderAnnotation>, shapeId: Long, p: Point): BorderType? {
         val shape = contours(map).firstOrNull { it.id == shapeId } ?: return null
@@ -380,13 +394,21 @@ object BorderTypeRepository {
         return p
     }
 
-    /** DANGER portions of [map] ([BorderTypes.dangerLines]), empty without annotation. */
-    fun dangerLines(map: RobotMap): List<List<Point>> =
-        portions(map).filter { it.type == BorderType.DANGER && it.points.size >= 2 }.map { it.points }
+    /** DANGER portions of [map] ([BorderTypes.typedLines], marks on the shown outlines included), empty without annotation. */
+    fun dangerLines(map: RobotMap): List<List<Point>> = lines(map, BorderType.DANGER)
 
     /** WALL portions of [map], kept further from the transits by a caster robot; empty without annotation. */
-    fun wallLines(map: RobotMap): List<List<Point>> =
-        portions(map).filter { it.type == BorderType.WALL && it.points.size >= 2 }.map { it.points }
+    fun wallLines(map: RobotMap): List<List<Point>> = lines(map, BorderType.WALL)
+
+    private fun lines(map: RobotMap, type: BorderType): List<List<Point>> {
+        val list = annotations
+        if (list.isEmpty()) return emptyList()
+        val kept = PlacedOutlines.current
+        val shown = if (kept.isEmpty()) null else map.copy(shapes = map.shapes.map { s ->
+            kept[s.id]?.takeIf { s.kind == ShapeKind.ZONE && it.size >= 3 }?.let { s.copy(points = it) } ?: s })
+        return runCatching { BorderTypes.typedLines(map, list, type, shown) }
+            .getOrElse { portions(map).filter { it.type == type && it.points.size >= 2 }.map { it.points } }
+    }
 
     /** Reset for tests: memory only ([d] null) or a temporary directory. */
     internal fun resetForTest(list: List<BorderAnnotation> = emptyList(), d: File? = null) {

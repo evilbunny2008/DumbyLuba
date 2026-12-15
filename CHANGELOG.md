@@ -4223,3 +4223,6 @@ Version 1.44.5: a re-synced area keeps its app name.
     instead of 7 cm in the middle. Without a Danger portion the strip is still crossed along its middle.
     The Border types screen now draws the outlines shown on the map (the placed waypoints) instead of the robot's
     own, wider outlines; portions marked there still apply to the planning outlines (within 30 cm).
+- 1.49.2: Border marks made on the outlines shown on the map also reach the transits where the planning outline is
+    too far from them to match (more than 30 cm, as in a notch round a parked car): their Danger and Wall lines are
+    taken from the shown outline. A car side marked Danger on the shown outline was otherwise left out.
