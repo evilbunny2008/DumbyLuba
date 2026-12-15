@@ -4209,3 +4209,10 @@ Version 1.44.5: a re-synced area keeps its app name.
     came out of the area next to the car. Where the ground left for the robot's centre is less than 60 cm across,
     the transit is now moved to its middle wherever the moved segments stay safe (on that return: from on the outline
     to 8 cm inside it, the strip's half-width; about 3 % more planning time).
+- 1.48.28: The mowing passes keep the whole chassis inside the outlines shown on the map. They were planned on the
+    placed outlines widened by half a chassis, so the outer lap's centre ran 5 cm inside the line shown and the chassis
+    about 15 cm over it; with normal tracking error the centre itself crossed (at a front fence, 8–23 cm outside, into
+    a gate). The passes now plan on the shown outlines moved in so the chassis side stays 10 cm inside; only the outer
+    edges move (shared edges between zones stay), and the transits keep the whole surface. On a replayed mowing: no
+    pass with the chassis over a line (was 29 m), closest centre 33 cm inside (was 16 cm), 10 % less pass length. The
+    chassis ground of the plan checks is the transits' map, so a start by the base stays reachable.

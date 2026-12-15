@@ -533,6 +533,13 @@ Priority order for a preview's start point:
 ## Robot footprint
 
 - LUBA 2 AWD: **690 × 513 × 273 mm**, position reference at the center (345 mm to the front and to the rear).
+- **Whole chassis inside the outlines shown on the map** (1.48.28). The outlines shown are the placed points, where
+  the mower's centre stood; the passes used to be planned on them widened by half a chassis, the outer lap's centre
+  5 cm inside them and the chassis about 15 cm over them. The passes (not the transits) now plan on the shown outlines
+  moved in so the chassis side stays 10 cm inside them (`planning/ShownInside.kt`): only the outer edges move, the
+  edges two zones share stay where they are, and the transits keep the whole surface so narrow strips and the joins
+  between zones stay drivable. The price is a wider uncut strip along every outer edge (on one replayed mowing, 10 %
+  less pass length), for the trimmer. Tests: `ShownInsideTest`.
 - **Recorded outlines (zones, no-go zones) are the robot's outer side**, not its center. All center routes (outer
   lap, no-go laps, passes, links) therefore stay **at least half a width (25.7 cm)** from the outline: outer lap at
   25.7 cm + the set margin, no-go laps at 25.7 cm + the same margin (5 cm by default, see below). As the blades (40 cm) are narrower than the robot, a 5.6 cm

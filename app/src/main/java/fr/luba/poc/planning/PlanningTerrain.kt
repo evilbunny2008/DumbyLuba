@@ -68,7 +68,9 @@ internal class PlanningTerrain(val request: PlanningRequest) {
         require(request.slopes.isEmpty() || config.verifiedMaxSlopeDegrees != null) { tr("Slopes available but robot limit not verified", "Pentes disponibles mais limite robot non vérifiée") }
         // Regions beyond the limit are closed to travel; the target does not shrink.
         val steep = request.slopes.filter { it.degrees > requireNotNull(config.verifiedMaxSlopeDegrees) }.map { polygon(it.polygon) }
-        var free = union(request.map.shapes.filter { it.kind == ShapeKind.ZONE }.map {
+        // The ground the chassis may stand on: the transits' map when the passes use outlines moved in ([ShownInside],
+        // [BorderStrategy]); built from the moved outlines, a start by the base was off that ground ("No reachable safe entry").
+        var free = union((request.navigationMap ?: request.map).shapes.filter { it.kind == ShapeKind.ZONE }.map {
             if (recorded) RecordedBoundary.physicalArea(it.points,request.robot) else polygon(it.points)
         })
         request.map.shapes.filter { it.kind == ShapeKind.PASSAGE }.forEach { passage ->
