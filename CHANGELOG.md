@@ -4204,3 +4204,8 @@ Version 1.44.5: a re-synced area keeps its app name.
     of the leg, and the passes along the fence ran with little uphill trim until the mower left the area, ran into a
     gate and lifted its front wheels. It is now dropped only when the robot keeps moving further off on that side
     (5 cm of driving), so a wrong expectation is still dropped as fast as before (bench: 0.20 m either way).
+- 1.48.27: Transits keep to the middle of strips barely wider than the mower. On a return to the base, a 53 cm strip
+    beside a parked car was driven along its car side (9 cm off its middle, the chassis over the outline) and the mower
+    came out of the area next to the car. Where the ground left for the robot's centre is less than 60 cm across,
+    the transit is now moved to its middle wherever the moved segments stay safe (on that return: from on the outline
+    to 8 cm inside it, the strip's half-width; about 3 % more planning time).

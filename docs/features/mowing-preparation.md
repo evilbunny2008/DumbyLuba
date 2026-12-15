@@ -267,7 +267,10 @@ Jardin d'Eden, Aire de jeux and Piscine; test `ZigzagBehindLoopTest`).
    the link tries 45 cm then 42 cm before falling back to the shortest path along the borders: from 42 cm of a
    recorded outline the chassis side stays inside the mower's track (1.48.25; before, such a transit ran along the
    outlines, the chassis over them on half its length). On a robot with front casters the wider transit kept 75 cm
-   from the borders is used only when it keeps no closer to them than this one. Areas flagged as difficult (Difficulties
+   from the borders is used only when it keeps no closer to them than this one. Last, where the ground left for the
+   robot's centre is less than 60 cm across (a strip barely wider than the chassis), the link is moved to its middle
+   wherever the moved segments stay safe (1.48.27: in a 53 cm strip the shortest path ran along one side, the
+   chassis over the outline). Areas flagged as difficult (Difficulties
    heatmap) are avoided by these blades-stopped moves, and a learned obstacle near the docking corridor gets a
    reduced margin ([obstacles near the base](obstacles.md#obstacles-near-the-base)).
 7. **Validation**: whole mission evaluated (coverage on a 2 cm grid), chassis checked on every translation and every

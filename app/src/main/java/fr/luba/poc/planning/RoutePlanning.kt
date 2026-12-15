@@ -86,8 +86,9 @@ object RoutePlanning {
         val danger=request.dangerLines ?: portions.filter { it.type==BorderType.DANGER && it.points.size>=2 }.map { it.points }
         val walls=request.wallLines ?: portions.filter { it.type==BorderType.WALL && it.points.size>=2 }.map { it.points }
         val moved=if(request.config.boundary==BoundaryMeaning.RECORDED_TRACE)
-            BorderStrategy.effectiveMap(request.map,portions,request.config.outerOffsetM) else request.map
-        return request.copy(dangerLines=danger,wallLines=walls,borders=emptyList(),map=moved,
+            ShownInside.map(BorderStrategy.effectiveMap(request.map,portions,request.config.outerOffsetM),
+                request.shownOutlines ?: PlacedOutlines.current,request.config.outerOffsetM) else request.map
+        return request.copy(dangerLines=danger,wallLines=walls,borders=emptyList(),shownOutlines=emptyMap(),map=moved,
             navigationMap=if(moved===request.map) request.navigationMap else request.navigationMap ?: request.map)
     }
 

@@ -88,6 +88,9 @@ data class PlanningRequest(val map: RobotMap, val zoneIds: List<Long>, val start
     val borders: List<BorderPortion>? = null,
     /** Recorded map for the transits when [map] carries the outlines moved by the border strategy. */
     val navigationMap: RobotMap? = null,
+    /** Outlines shown on the map by zone id (placed points, [ShownInside]); null: those kept on the phone
+     * ([PlacedOutlines.current]), applied by [RoutePlanning.coverage] (empty once applied). */
+    val shownOutlines: Map<Long, List<Point>>? = null,
     /** Directions last mowed per zone id, for [OrientationMode.EACH_SESSION] ([ZoneOrientationStore]). */
     val orientationMemory: Map<Long, ZoneOrientation> = emptyMap()) {
     /** Evaluated mission end point: the base, or the start if there is no distinct arrival. */
