@@ -244,8 +244,11 @@ private fun DevicePages(
         )
             // Headlamp state read when the map opens or the link comes up, for the side bar button.
             LaunchedEffect(state.ready) { if (state.ready) robot.headlampRead() }
-            // Border types editor, opened from the Map sheet (kept outside MapScreen, at its register limit).
-            BorderTypeEditorHost(panels.robotMap)
+            // Border types editor, opened from the Map sheet (kept outside MapScreen, at its register limit). On the outlines
+            // shown on the map (placed points), like the area names: 2026-12-15, user: the map on the border screen seemed
+            // to be the mower's, not the waypoint map. The planning outlines (half a chassis wider) take the portions up
+            // within [BorderTypes.TOLERANCE_M].
+            BorderTypeEditorHost(state.shownMap)
             // Area names, opened from the Map sheet (same reason).
             AreaNamesHost(state.shownMap, robot::renameArea)
             // Sync with the Mammotion app, opened from the Map sheet (same reason).

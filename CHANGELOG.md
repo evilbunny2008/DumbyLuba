@@ -4221,3 +4221,5 @@ Version 1.44.5: a re-synced area keeps its app name.
     the robot's fix is also degraded there. With the car side marked Danger (Map → Border types), the transit keeps to
     the wall side as far as the safe ground goes: 12 cm between the chassis and the Danger side in a 55 cm strip,
     instead of 7 cm in the middle. Without a Danger portion the strip is still crossed along its middle.
+    The Border types screen now draws the outlines shown on the map (the placed waypoints) instead of the robot's
+    own, wider outlines; portions marked there still apply to the planning outlines (within 30 cm).
