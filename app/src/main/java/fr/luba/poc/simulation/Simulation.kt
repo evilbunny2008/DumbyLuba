@@ -70,6 +70,12 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
         /** Clearance-weighted transit of a caster robot kept if its length ≤ factor × the other one + [CLEARANCE_DETOUR_M]. */
         const val CLEARANCE_DETOUR_FACTOR = 1.5
         const val CLEARANCE_DETOUR_M = 6.0
+        /** Ground narrower than this for the centre: a transit keeps to its middle ([centredInNarrow]). */
+        const val NARROW_CENTRE_M = 0.6
+        const val NARROW_STEP_M = 0.25
+        const val NARROW_PROBE_M = 0.01
+        const val NARROW_SHIFT_M = 0.02
+        const val NARROW_SIMPLIFY_M = 0.015
         /**
          * Distances from the outline tried after [BORDER_CLEARANCE_M] when it does not connect a transit. From 0.42 m
          * of a recorded outline (half a chassis outside the mower's track), the chassis side stays inside the track.
@@ -826,7 +832,96 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
     private fun unconstrainedBetween(start: Point, end: Point): List<Point> {
         require(safe(start,start) && safe(end,end)) { tr("Base or route outside the reachable surface: place the base inside a zone or draw its access.",
             "Base ou trajet hors de la surface accessible : placez la base dans une zone ou tracez son accès.") }
-        return preferredBetween(start,end) ?: shortest.between(start,end)
+        val path = preferredBetween(start,end) ?: shortest.between(start,end)
+        return centredInNarrow(path)
+    }
+    /**
+     * [path] moved to the middle of the ground where the centre has less than [NARROW_CENTRE_M] across it, each point
+     * kept only when the segments to it stay safe. 2026-12-15, user: on a return to the base the mower cut the corner and
+     * went out of bounds near the car (near miss or hit). The strip by the carport is 53 cm wide for a 41 cm chassis;
+     * the shortest path ran along its car side, 9 cm off its middle, with the chassis over the outline. Cheap: two
+     * point checks per [NARROW_STEP_M] where there is room, a short walk across where there is not.
+     */
+    private fun centredInNarrow(path: List<Point>): List<Point> {
+        if (path.size < 2) return path
+        val samples = ArrayList<Pair<Point, Boolean>>()
+        samples += path.first() to false
+        var moved = false
+        for ((a, b) in path.zipWithNext()) {
+            val length = a.distance(b)
+            if (length < 1e-9) continue
+            val nx = -(b.y - a.y) / length; val ny = (b.x - a.x) / length
+            val n = ceil(length / NARROW_STEP_M).toInt()
+            for (k in 1..n) {
+                val t = k.toDouble() / n
+                val p = Point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
+                if (k == n) { samples += p to false; continue }
+                val centred = narrowMiddle(p, nx, ny)
+                if (centred != null) moved = true
+                samples += (centred ?: p) to (centred != null)
+            }
+        }
+        if (!moved) return path
+        // Each moved point only if the segment from the last one kept and to the next original one are safe.
+        val kept = ArrayList<Point>(samples.size)
+        kept += samples.first().first
+        for (i in 1 until samples.size) {
+            val (p, isMoved) = samples[i]
+            if (!isMoved) { kept += p; continue }
+            val next = samples.getOrNull(i + 1)?.first
+            val ok = safe(kept.last(), p) && (next == null || safe(p, next))
+            kept += if (ok) p else {
+                // Back on the original line: the point of the original path at the same place.
+                val original = originalAt(path, i, samples.size)
+                original
+            }
+        }
+        if (!kept.zipWithNext().all { (p, q) -> safe(p, q) }) return path
+        return simplified(kept)
+    }
+    /** Original point matching sample [i] of [count] (the path sampled again the same way). */
+    private fun originalAt(path: List<Point>, i: Int, count: Int): Point {
+        var index = 0
+        for ((a, b) in path.zipWithNext()) {
+            val length = a.distance(b)
+            if (length < 1e-9) continue
+            val n = ceil(length / NARROW_STEP_M).toInt()
+            if (i <= index + n) { val t = (i - index).toDouble() / n; return Point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) }
+            index += n
+        }
+        return path.last()
+    }
+    /**
+     * Middle of the safe ground across [p] (normal [nx], [ny]) when it is narrower than [NARROW_CENTRE_M] there and
+     * [p] is more than [NARROW_SHIFT_M] off it; null otherwise.
+     */
+    private fun narrowMiddle(p: Point, nx: Double, ny: Double): Point? {
+        val half = NARROW_CENTRE_M / 2
+        fun covered(d: Double) = navigable.covers(Point(p.x + nx * d, p.y + ny * d))
+        if (covered(half) && covered(-half)) return null
+        if (!covered(0.0)) return null
+        fun reach(sign: Double): Double {
+            var d = 0.0
+            while (d < NARROW_CENTRE_M && covered(sign * (d + NARROW_PROBE_M))) d += NARROW_PROBE_M
+            return d
+        }
+        val left = reach(1.0); val right = reach(-1.0)
+        if (left + right >= NARROW_CENTRE_M) return null
+        val shift = (left - right) / 2
+        if (abs(shift) <= NARROW_SHIFT_M) return null
+        return Point(p.x + nx * shift, p.y + ny * shift)
+    }
+    /** Vertices dropped while the line skipping them stays within [NARROW_SIMPLIFY_M] of them and safe. */
+    private fun simplified(points: List<Point>): List<Point> {
+        val out = arrayListOf(points.first())
+        var i = 0
+        while (i < points.size - 1) {
+            var j = i + 1
+            while (j + 1 < points.size && (i + 1..j).all { Geometry.distance(points[it], points[i], points[j + 1]) <= NARROW_SIMPLIFY_M } &&
+                safe(points[i], points[j + 1])) j++
+            out += points[j]; i = j
+        }
+        return out.withoutAlignedVertices()
     }
     /**
      * Transit away from the borders: perpendicular exit towards the comfort surface, shortest path at

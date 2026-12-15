@@ -164,6 +164,14 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         const val SLOPE_CONTRADICT_M = 0.08
         const val SLOPE_CONTRADICT_LINES = 2
         /**
+         * …and only after the robot has driven this far while moving further off on that side. 2026-12-15, user: the
+         * mower kept misjudging the slope near the fence out front, ran into the small gate and lifted its front wheels.
+         * Sitting 8 cm uphill of the line was enough: after each U-turn onto a fence pass the robot arrives uphill of its
+         * line and converges to it, so the expectation was dropped on 21 lines of one leg and for the rest of the leg,
+         * the trim seed with it, and the passes along the fence ran with almost no uphill trim.
+         */
+        const val SLOPE_CONTRADICT_AWAY_M = 0.05
+        /**
          * Lines of at least this length (settled part) leave the trim they ended with in [slope] ([SlopeMemory.trim]),
          * and the next line there starts from it.
          */
@@ -421,6 +429,9 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
 
     /** The expected slip was contradicted on the current line ([SLOPE_CONTRADICT_M]). */
     private var expectationDropped = false
+    /** Metres driven on the current line moving further off on the side the expectation (the seed) steers towards. */
+    private var contraryM = 0.0
+    private var seedContraryM = 0.0
     /** Lines whose expected slip was contradicted, for the diagnostics. */
     var droppedExpectations = 0
         private set
@@ -682,8 +693,10 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         // against a slip towards the left (downhill on the left).
         val r = Math.toRadians(reference); val nx = -sin(r); val ny = cos(r)
         val line = trimHeading
+        val previousLateral = lastLateral
+        var step = 0.0
         if (line == null || abs(wrap(reference - line)) > 30.0) {
-            endLine(); trimHeading = reference; trimFrom = position; slopeTrim = 0.0
+            endLine(); trimHeading = reference; trimFrom = position; slopeTrim = 0.0; contraryM = 0.0; seedContraryM = 0.0
             lineSlip = 0.0; lineMetres = 0.0; lastLateral = lateralM; lineDriven = 0.0; expectationDropped = false
             // The trim lines needed here before, beyond the slip they measured: the integrator starts from it.
             trimSeed = slope?.trim(position)?.let { t -> Math.toDegrees(asin((t.x * nx + t.y * ny).coerceIn(-1.0, 1.0))) }
@@ -694,6 +707,7 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
             trimFrom = position
             // A jump (resumed leg, relocated position) is not driving.
             if (driven in 1e-4..0.5) {
+                step = driven
                 slopeTrim = (slopeTrim + Math.toDegrees(atan(lateralM / max(STRAIGHT_CONVERGE_M, speed * STRAIGHT_CONVERGE_S))) * driven / SLOPE_TRIM_M)
                     .coerceIn(-SLOPE_TRIM_MAX_DEGREES, SLOPE_TRIM_MAX_DEGREES)
                 lineDriven += driven
@@ -711,7 +725,15 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         }
         lastHeading = heading
         // The seed pushes the robot off on the side it steers towards: wrong here (wet grass, another slope), taken back.
-        if (trimSeed != 0.0 && abs(lateralM) > SLOPE_CONTRADICT_M && lateralM * trimSeed < 0) {
+        // Off the line on the side [sign] steers towards: metres driven moving further off ([SLOPE_CONTRADICT_AWAY_M]);
+        // converging back (the way out of a U-turn) adds nothing, back within [SLOPE_CONTRADICT_M] starts again.
+        fun contrary(metres: Double, sign: Double): Double = when {
+            abs(lateralM) <= SLOPE_CONTRADICT_M || lateralM * sign >= 0 -> 0.0
+            abs(lateralM) > abs(previousLateral) -> metres + step
+            else -> metres
+        }
+        seedContraryM = if (trimSeed != 0.0) contrary(seedContraryM, trimSeed) else 0.0
+        if (trimSeed != 0.0 && seedContraryM >= SLOPE_CONTRADICT_AWAY_M) {
             slopeTrim = (slopeTrim - trimSeed).coerceIn(-SLOPE_TRIM_MAX_DEGREES, SLOPE_TRIM_MAX_DEGREES); trimSeed = 0.0
         }
         val sensed = slipSensor?.expected()
@@ -719,7 +741,8 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         lastExpected = expected; lastSource = if (sensed != null) "tilt" else if (expected != null) "memory" else "none"
         // Positive slip (towards the left) is met by turning right: the robot then right of the line (negative offset)
         // means the expectation pushes it off, wrong sign or too large (tilted holder, wet grass changed).
-        if (expected != null && !expectationDropped && abs(lateralM) > SLOPE_CONTRADICT_M && lateralM * expected < 0) {
+        contraryM = if (expected != null && !expectationDropped) contrary(contraryM, expected) else 0.0
+        if (expected != null && !expectationDropped && contraryM >= SLOPE_CONTRADICT_AWAY_M) {
             expectationDropped = true; droppedExpectations++
         }
         val remembered = expected.takeUnless { expectationDropped || droppedExpectations >= SLOPE_CONTRADICT_LINES }

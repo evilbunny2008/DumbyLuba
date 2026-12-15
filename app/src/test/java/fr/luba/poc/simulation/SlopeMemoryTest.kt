@@ -140,6 +140,40 @@ class SlopeMemoryTest {
         assertEquals(1, follower.droppedExpectations)
     }
 
+    /**
+     * 2026-12-15, fence out front: after each U-turn the robot arrives uphill of its pass and converges to it; that alone
+     * dropped the right expectation (21 lines of one leg), and the passes ran towards the fence with little trim.
+     * Ground pushing it right by [slip], expectation right: kept while it converges, so it stays off the fence side.
+     */
+    @Test fun `arriving uphill of the line after a turn keeps the expected slip`() {
+        val slip = 0.15
+        val right = object : PathFollower.SlipSensor {
+            override fun expected() = -slip
+            override fun observe(measured: Double, metres: Double) {}
+            override fun commit() {}
+        }
+        fun drive(sensor: PathFollower.SlipSensor?): Pair<Double, PathFollower> {
+            val east = PathFollower(listOf(SimEdge(Point(0.0, 0.0), Point(5.0, 0.0), true)), 0, 1, 0.12).also { it.slipSensor = sensor }
+            // 15 cm uphill (left) of the line, heading along it: the way out of a U-turn.
+            var x = 0.0; var y = 0.15; var heading = 0.0; var worst = 0.0
+            val lag = ArrayDeque(List(2) { 0.0 })
+            for (step in 0 until 400) {
+                val c = east.command(Point(x, y), heading, 300, 351, dpu, mpu, 80)
+                if (c.done) break
+                lag.addLast(c.angular * dpu); heading += lag.removeFirst() * 0.2
+                val v = c.linear * mpu * 0.2
+                x += v * cos(Math.toRadians(heading)); y += v * sin(Math.toRadians(heading)) - slip * v
+                if (x > 1.0) worst = maxOf(worst, -y)
+            }
+            return worst to east
+        }
+        val (plain, _) = drive(null)
+        val (worst, follower) = drive(right)
+        println("UPHILL ARRIVAL: worst %.2f m downhill of the line (no expectation %.2f), dropped %d".format(worst, plain, follower.droppedExpectations))
+        assertEquals(0, follower.droppedExpectations)
+        assertTrue("$worst vs $plain", worst < plain - 0.015)
+    }
+
     private companion object { const val MOUNT = 90.0 }
 
     @Test fun `a line learns only across its own direction and both ways agree`() {

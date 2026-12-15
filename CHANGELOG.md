@@ -4198,3 +4198,9 @@ Version 1.44.5: a re-synced area keeps its app name.
     outline on half of its 47 m. It now tries 45 cm then 42 cm first (half the overhang, slightly shorter), and the
     front-caster transit is used only when it keeps no closer to the borders. Where two zones' outlines do not quite
     meet, the centre still crosses up to 10 cm outside them.
+- 1.48.26: The slope compensation no longer switches itself off along a sloping fence. The remembered slope (and the
+    uphill trim carried over from earlier passes) was dropped whenever the robot sat 8 cm uphill of its line, which is
+    where it arrives after every U-turn onto a fence pass: on one leg it was dropped on 21 lines and then for the rest
+    of the leg, and the passes along the fence ran with little uphill trim until the mower left the area, ran into a
+    gate and lifted its front wheels. It is now dropped only when the robot keeps moving further off on that side
+    (5 cm of driving), so a wrong expectation is still dropped as fast as before (bench: 0.20 m either way).
