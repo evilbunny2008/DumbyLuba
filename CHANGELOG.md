@@ -4216,3 +4216,8 @@ Version 1.44.5: a re-synced area keeps its app name.
     edges move (shared edges between zones stay), and the transits keep the whole surface. On a replayed mowing: no
     pass with the chassis over a line (was 29 m), closest centre 33 cm inside (was 16 cm), 10 % less pass length. The
     chassis ground of the plan checks is the transits' map, so a start by the base stays reachable.
+- 1.49.1: In a strip barely wider than the mower, a transit keeps away from a Danger border instead of centring.
+    By a parked car with a wall on the other side, bumping the wall does not matter but the car should not be touched;
+    the robot's fix is also degraded there. With the car side marked Danger (Map → Border types), the transit keeps to
+    the wall side as far as the safe ground goes: 12 cm between the chassis and the Danger side in a 55 cm strip,
+    instead of 7 cm in the middle. Without a Danger portion the strip is still crossed along its middle.

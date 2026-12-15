@@ -270,7 +270,9 @@ Jardin d'Eden, Aire de jeux and Piscine; test `ZigzagBehindLoopTest`).
    from the borders is used only when it keeps no closer to them than this one. Last, where the ground left for the
    robot's centre is less than 60 cm across (a strip barely wider than the chassis), the link is moved to its middle
    wherever the moved segments stay safe (1.48.27: in a 53 cm strip the shortest path ran along one side, the
-   chassis over the outline). Areas flagged as difficult (Difficulties
+   chassis over the outline). When one side of such a strip is a Danger border portion, the link keeps to the other
+   side instead, as far as the safe ground goes (1.49.1: a wall may be bumped, a parked car should not; in a 55 cm
+   strip, 12 cm left between the chassis and the Danger side instead of 7). Areas flagged as difficult (Difficulties
    heatmap) are avoided by these blades-stopped moves, and a learned obstacle near the docking corridor gets a
    reduced margin ([obstacles near the base](obstacles.md#obstacles-near-the-base)).
 7. **Validation**: whole mission evaluated (coverage on a 2 cm grid), chassis checked on every translation and every

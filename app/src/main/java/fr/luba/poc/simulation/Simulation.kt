@@ -76,6 +76,10 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
         const val NARROW_PROBE_M = 0.01
         const val NARROW_SHIFT_M = 0.02
         const val NARROW_SIMPLIFY_M = 0.015
+        /** One side of a narrow strip this much nearer a DANGER portion than the other: kept to the other side. */
+        const val NARROW_DANGER_SIDE_M = 0.05
+        /** Kept this far from the edge of the safe ground on the side away from a DANGER portion. */
+        const val NARROW_EDGE_INSET_M = 0.02
         /**
          * Distances from the outline tried after [BORDER_CLEARANCE_M] when it does not connect a transit. From 0.42 m
          * of a recorded outline (half a chassis outside the mower's track), the chassis side stays inside the track.
@@ -893,7 +897,10 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
     }
     /**
      * Middle of the safe ground across [p] (normal [nx], [ny]) when it is narrower than [NARROW_CENTRE_M] there and
-     * [p] is more than [NARROW_SHIFT_M] off it; null otherwise.
+     * [p] is more than [NARROW_SHIFT_M] off it; null otherwise. With a DANGER portion clearly nearer one side
+     * ([NARROW_DANGER_SIDE_M]), the far side of that ground instead ([NARROW_EDGE_INSET_M] from its edge). 2026-12-15,
+     * user, of the strip by the carport: bumping the carport or house wall does not matter, bumping the car is the
+     * least desirable; with the robot's fix degraded under the roof, the middle left 6 cm on the car side.
      */
     private fun narrowMiddle(p: Point, nx: Double, ny: Double): Point? {
         val half = NARROW_CENTRE_M / 2
@@ -907,7 +914,16 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
         }
         val left = reach(1.0); val right = reach(-1.0)
         if (left + right >= NARROW_CENTRE_M) return null
-        val shift = (left - right) / 2
+        val leftDanger = dangerClearance(Point(p.x + nx * left, p.y + ny * left))
+        val rightDanger = dangerClearance(Point(p.x - nx * right, p.y - ny * right))
+        val shift = when {
+            // Away from the DANGER side, as far as the safe ground goes.
+            leftDanger.isFinite() || rightDanger.isFinite() ->
+                if (rightDanger < leftDanger - NARROW_DANGER_SIDE_M) (left - NARROW_EDGE_INSET_M).coerceAtLeast(0.0)
+                else if (leftDanger < rightDanger - NARROW_DANGER_SIDE_M) -(right - NARROW_EDGE_INSET_M).coerceAtLeast(0.0)
+                else (left - right) / 2
+            else -> (left - right) / 2
+        }
         if (abs(shift) <= NARROW_SHIFT_M) return null
         return Point(p.x + nx * shift, p.y + ny * shift)
     }
