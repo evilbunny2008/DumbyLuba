@@ -173,7 +173,6 @@ data class RobotEnvelope(val lengthM: Double, val widthM: Double, val frontM: Do
         fun of(name: String?): RobotEnvelope = if (ModelSupport.casterFront(name)) YUKA_MINI else LUBA2
         fun use(name: String?) { active = of(name) }
         /** Back to [envelope] (a bench that borrowed another one: [fr.luba.poc.diagnostics.PlanningBenchReceiver]). */
-        fun use(envelope: RobotEnvelope) { active = envelope }
     }
 }
 

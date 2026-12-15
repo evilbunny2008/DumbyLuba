@@ -4176,3 +4176,12 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.48.21: The app asks Android for the large heap (512 MB instead of 256 MB on both phones). Planning the large lawn
     again while the app held its map and route ran the pilot out of memory (the app closed). The gateway will need
     that room too once it runs the mowing itself.
+- 1.48.22: The planning bench no longer switches the robot outline the app plans with (the robot link set it back
+    during a replay, and a running mowing reads it): it plans with the phone's own outline and names it in its result.
+- 1.48.23: Sweep planning about twice as fast again, and the gateway plans with the robot's real cut width.
+    - The bench showed the pilot needing over a minute for the large lawn in Sweep. The no-pivot search now tries a
+      few pass shortenings only (0, 0.3, 0.6 m, then just past the first search's limit and every 0.3 m up to 1.5 m)
+      instead of every 10 cm: same number of passes, still no pivot in place, half the planning time.
+    - The gateway set only the robot's outline, not its cut width, which the planner uses for some insets: it planned
+      a Yuka mini's mowing with a LUBA 2's width. Needed before the gateway plans a mowing itself.
+    - The bench names the outline and cut width it planned with.

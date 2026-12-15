@@ -109,10 +109,12 @@ object TurnOptimizer {
      */
     const val SWEEP_UNSWEPT_TRIM_M = 1.5
     /**
-     * Step of that further search: coarser than [TRIM_STEP_M], it runs at every U-turn that cannot roll and made the
-     * Sweep planning 4 to 5 times slower and too big for the pilot's memory at 5 cm (1.48.13, user 2026-12-15).
+     * Step of that further search, coarse because it runs at every U-turn that cannot roll: every 5 cm up to 3 m made
+     * the Sweep planning several times slower (over a minute on the phones for the large lawn, user 2026-12-15:
+     * planning must stay cheap). Tried: 0, this step up to the first search's limit, then the length just past that
+     * limit (the most likely fit, the least left unmowed) and this step beyond ([sweepTrims]).
      */
-    const val SWEEP_UNSWEPT_STEP_M = 0.1
+    const val SWEEP_UNSWEPT_STEP_M = 0.3
     /** Zamboni: pass end an oblique U may leave unswept, per pass (about 0.06 m² at 30° from the passes, 0.3 m at 35°). */
     const val OBLIQUE_UNSWEPT_M = 0.3
     /** Oblique U: the longer pass shortened by at most this much. */
@@ -280,17 +282,15 @@ object TurnOptimizer {
             oblique(f, lengthA, lengthB, bStart, dirB, leads, context, passA, passB, shape)?.let { return it }
         // Sweep: the pass ends given up unmowed rather than a pivot.
         if (context.noPivots) {
-            trim = 0.0
-            while (trim <= SWEEP_UNSWEPT_TRIM_M + 1e-9) {
+            for (trim in sweepTrims(context.maxTrimM)) {
                 if (lengthA - trim < MIN_PASS_M || lengthB - trim < MIN_PASS_M) break
                 // Already refused above: not evaluated twice.
-                if (evaluated.any { abs(it - trim) < 1e-6 }) { trim += SWEEP_UNSWEPT_STEP_M; continue }
+                if (evaluated.any { abs(it - trim) < 1e-6 }) continue
                 val points = shape(Pose(at(f.end, f.dir, -trim), f.dir), Pose(at(bStart, dirB, trim), dirB))
                     ?.fold(mutableListOf<Point>()) { acc, p -> if (acc.isEmpty() || acc.last().distance(p) > 1e-6) acc.add(p); acc } ?: break
                 val plan = evaluate(kind, points, trim, trim, f.end, f.dir, bStart, dirB, leads, context)
                 if (plan.possible) return plan.copy(unsweptM = unswept(points, f.end, f.dir, trim, context.cutWidthM, context.covered) +
                     unswept(points, bStart, Point(-dirB.x, -dirB.y), trim, context.cutWidthM, context.covered))
-                trim += SWEEP_UNSWEPT_STEP_M
             }
         }
         return TurnPlan(kind, emptyList(), refusal = reason)
@@ -368,22 +368,30 @@ object TurnOptimizer {
         }
         // Sweep: the pass ends given up unmowed rather than a pivot.
         if (context.noPivots) {
-            trim = 0.0
-            while (trim <= SWEEP_UNSWEPT_TRIM_M + 1e-9) {
+            for (trim in sweepTrims(context.maxTrimM)) {
                 val s0 = min(0.0, f.along) - trim
                 val trimA = -s0; val trimB = f.along - s0
                 if (lengthA - trimA < MIN_PASS_M || lengthB - trimB < MIN_PASS_M) break
                 // Already refused above: not evaluated twice.
-                if (evaluated.any { abs(it - trim) < 1e-6 }) { trim += SWEEP_UNSWEPT_STEP_M; continue }
+                if (evaluated.any { abs(it - trim) < 1e-6 }) continue
                 val points = shape(Pose(at(f.end, f.dir, s0), f.dir))
                 val bStart = at(at(f.end, f.left, f.side * f.lateral), f.dir, f.along)
                 val plan = evaluate(kind, points, trimA, trimB, f.end, f.dir, bStart, dirB, leads, context)
                 if (plan.possible) return plan.copy(unsweptM = unswept(points, f.end, f.dir, trimA, context.cutWidthM, context.covered) +
                     unswept(points, bStart, Point(-dirB.x, -dirB.y), trimB, context.cutWidthM, context.covered))
-                trim += SWEEP_UNSWEPT_STEP_M
             }
         }
         return TurnPlan(kind, emptyList(), refusal = reason)
+    }
+
+    /** Pass shortenings tried by Sweep's further search ([SWEEP_UNSWEPT_STEP_M]) after a first search up to [maxTrimM]. */
+    internal fun sweepTrims(maxTrimM: Double): List<Double> {
+        val out = ArrayList<Double>()
+        var t = 0.0
+        while (t <= maxTrimM + 1e-9) { out += t; t += SWEEP_UNSWEPT_STEP_M }
+        t = maxTrimM + TRIM_STEP_M
+        while (t <= SWEEP_UNSWEPT_TRIM_M + 1e-9) { out += t; t += SWEEP_UNSWEPT_STEP_M }
+        return out
     }
 
     /** Length of the [trim] metres of pass before [end] (direction [dir] towards [end]) farther than half a [cut] from [path]. */

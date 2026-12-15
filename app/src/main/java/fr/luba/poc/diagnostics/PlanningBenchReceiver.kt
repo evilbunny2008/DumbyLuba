@@ -50,7 +50,8 @@ import org.json.JSONObject
  *   current map, base and obstacles, and whether the plan's fingerprint matches the checkpoint's.
  *
  * - With `--es dump <file>` (a planning dump, [fr.luba.poc.map.PlanningDump], in this phone's `files/planning-dumps`)
- *   and optionally `--es robot <name>` (its envelope, e.g. a Yuka mini): the real mowing planned again from scratch,
+ *   and optionally `--es robot <name>` (checked against the outline this phone plans with, never switched): the real
+ *   mowing planned again from scratch,
  *   timed per stage: navigation, coverage plan, route preparation. The pilot's dumps can be copied to the gateway.
  *
  * `adb shell am broadcast -n fr.luba.poc/.diagnostics.PlanningBenchReceiver -a fr.luba.poc.PLAN_BENCH`
@@ -93,9 +94,12 @@ class PlanningBenchReceiver : BroadcastReceiver() {
 
     /** Times (ms) of planning the dumped mowing again on this phone, with [envelope]'s robot if given. */
     private fun replay(file: File, envelope: String?): String {
-        val previous = RobotEnvelope.active
-        if (envelope != null) RobotEnvelope.use(envelope)
-        try {
+        // The live outline is never switched here: the robot link sets it back meanwhile (2026-12-15, the pilot planned
+        // part of a replay with another chassis), and a running mowing reads it.
+        val active = RobotEnvelope.active
+        val outline = String.format(Locale.ROOT, "%s, cut %.2f m", if (active == RobotEnvelope.YUKA_MINI) "Yuka mini" else "LUBA 2", Geometry.CUT_WIDTH_M)
+        if (envelope != null && RobotEnvelope.of(envelope) != active) return "refused: this phone plans with the outline $outline, not $envelope's"
+        run {
             val d = JSONObject(file.readText())
             fun pts(a: JSONArray) = (0 until a.length()).map { Point(a.getJSONArray(it).getDouble(0), a.getJSONArray(it).getDouble(1)) }
             val sh = d.getJSONArray("shapes")
@@ -131,9 +135,9 @@ class PlanningBenchReceiver : BroadcastReceiver() {
             val preview = if (sweep) planned.preview.copy(rollingLinks = true) else planned.preview
             val engine = MowingSimulation(routes, base.point, preview, map, SimConfig(baseEntryHeadingDegrees = base.entryHeadingDegrees, baseApproachMeters = base.approachDistanceM))
             val preparationMs = lap()
-            return String.format(Locale.ROOT, "replay %s · navigation %d ms · coverage %d ms · preparation %d ms · %d edges, %.0f m",
-                file.name, navigationMs, coverageMs, preparationMs, engine.edges.size, preview.meters)
-        } finally { RobotEnvelope.use(previous) }
+            return String.format(Locale.ROOT, "replay %s (%s) · navigation %d ms · coverage %d ms · preparation %d ms · %d edges, %.0f m",
+                file.name, outline, navigationMs, coverageMs, preparationMs, engine.edges.size, preview.meters)
+        }
     }
 
     /** Median time (ms) of the demonstration map's mission navigation. */

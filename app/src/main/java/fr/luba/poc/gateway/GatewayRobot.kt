@@ -1,9 +1,9 @@
 package fr.luba.poc.gateway
 
+import fr.luba.poc.map.Geometry
 import fr.luba.poc.quietly
 import fr.luba.poc.vision.GatewayVision
 import fr.luba.poc.simulation.TrackingTolerance
-import fr.luba.poc.obstacles.RobotEnvelope
 import fr.luba.poc.Clock
 import fr.luba.poc.autonomy.GatewayAutonomy
 import fr.luba.poc.autonomy.GatewayDetachment
@@ -704,7 +704,9 @@ class GatewayRobot(
         override fun onDiscovering(link: RobotLink) = live { pilot?.discovering() }
         override fun onReady(link: RobotLink, mtu: Int) = live {
             ready = true; this@GatewayRobot.mtu = mtu; lastKeepalive = Clock.now()
-            TrackingTolerance.use(name); RobotEnvelope.use(name)
+            // Cut width too, not only the outline: the planner insets loops and no-go overlaps by it, and the gateway
+            // must plan a mowing again exactly as the pilot did (2026-12-15: a LUBA 2 width with a Yuka mini outline).
+            TrackingTolerance.use(name); Geometry.useRobot(name)
             report(tr("Robot ${name ?: address} connected over Bluetooth (MTU $mtu)", "Robot ${name ?: address} connecté en Bluetooth (MTU $mtu)"))
             pilot?.ready(mtu)
             publish(); pump()

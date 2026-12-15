@@ -359,7 +359,7 @@ A manoeuvre whose chassis comes within 5 cm of the boundary is penalized.
   Where two neighbouring passes must still be joined, the rounded loop now wins over the two pivots when it fits
   (about 6 s longer, 180° less in place), since curves are costed at the speed they are driven.
 - **Sweep** mode (1.48.13): never a pivot in place. A U-turn that would pivot is refused; when no rolling U or loop
-  fits with the shortened pass ends mowed by the turn itself, the passes are shortened further (up to 1.5 m each, in 10 cm steps) and
+  fits with the shortened pass ends mowed by the turn itself, the passes are shortened further (a few lengths up to 1.5 m each) and
   those ends are left unmowed. Where two runs still cannot be joined by a rolling curve, the route preparation
   (`simulation/SweepJoins.kt`) enters the next pass up to 1.5 m after its start, leaves the previous one up to 1.5 m
   before its end, drives it the other way, or leaves it out for one of the next three; only when none of these
