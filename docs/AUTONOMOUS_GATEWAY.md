@@ -236,6 +236,38 @@ outage in **Position holes over 15 s**. Reference in simulation (`RobotBleTonteT
 4. Redmi: phone battery life during tracking (screen off by default since 0.27.9), heating.
 
 
+## Mowing run by the gateway (from 1.48.18, in progress)
+
+Decision of 2026-12-13: once the pilot has planned a mowing, the gateway phone makes every decision until it ends,
+so the mowing survives the pilot leaving (Wi-Fi drop, app install, crash). The gateway runs the pilot's own mowing
+controller, headless, connected to its own gateway service over loopback; pilot phones watch and send mowing commands.
+Built in phases, each one installable:
+
+- **Phase 0 (1.48.18–1.48.23): can the gateway plan?** The planning bench (`PlanningBenchReceiver`, adb only) replays a
+  planning dump from scratch. Sweep on the largest lawn: about 50 s on the gateway phone, 40 s on the pilot, under the
+  60 s target, so the gateway can prepare the mowing again itself instead of receiving the prepared route. The bench
+  also showed the gateway planning with the wrong cut width (fixed) and the Sweep no-pivot search being too slow
+  (halved).
+- **Phase 1 (1.48.24): one controller, several watchers.** Capability `mission` in WELCOME.
+  - The gateway is told to expect its own pilot (`GatewayAdmission.expectHost`). Its loopback connection is admitted
+    as a watcher, then takes the place with `MISSION_HOST` (0x65). The pilot holding the place hands the robot link
+    over **without a safety stop** and watches from then on (`role` event `watcher`).
+  - While the controller holds the place, other phones are admitted as watchers (at most 3; WELCOME line
+    `role=watcher`) instead of being refused as busy. Without an expected host, nothing changes: a second phone is
+    still refused.
+  - Watchers receive the robot's notifications (from a message boundary) and every gateway event (camera stops and
+    photos, weeds, restart, robot link lost as `robot_link`). Their writes are answered `WRITTEN -1`, their other
+    robot commands with a `refused` event; nothing they send ends their session or stops the robot, and leaving
+    writes no safety stop.
+  - `MISSION_CONTROL` (0x64, action byte then a text argument): STOP, PAUSE, RESUME, RETURN, camera answer. **STOP is
+    carried out by the gateway first** (its own tracking aborted, or the safety stop written ahead of the controller's
+    writes, again 0.4 s and 1 s later, as a camera stop), then passed to the controller as a `mission_control` event
+    with the other actions. A STOP never depends on the controller being alive.
+  - When the controller leaves, its watchers are closed and reconnect as ordinary pilots.
+- **Next:** the mowing bundle handed over (Phase 2), the controller running headless on the gateway (Phase 3), the
+  pilot as the mowing's screen with locked commands (Phase 4), hardening (Phase 5). Until Phase 3 no host is ever
+  expected, so pilots see no change.
+
 ## ESP32 gateway (2026-10-23)
 
 The ESP32 gateway (firmware 0.3.0, `firmware/esp32-gateway`) runs the same autonomous tracking as the Redmi. The

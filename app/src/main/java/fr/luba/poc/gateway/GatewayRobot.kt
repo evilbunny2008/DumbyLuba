@@ -157,6 +157,11 @@ class GatewayRobot(
     private var sent: ByteArray? = null
     private var pilot: GatewayPilot? = null
     private var pilotSynced = false
+    /**
+     * Pilot phones watching a mowing run by the gateway ([GatewayProtocol.CAP_MISSION]): they receive the robot's
+     * notifications and events, never write. Under [lock]; the value: synced on a notification boundary yet.
+     */
+    private val watchers = LinkedHashMap<GatewayPilot, Boolean>()
     private var lastStop: StopRecord? = null
     @Volatile private var closed = false
     private var batchCounter = 0
@@ -373,7 +378,7 @@ class GatewayRobot(
      * off the main thread.
      */
     fun visionStop(wire: String, reason: String) {
-        synchronized(lock) { pilot }?.event(GatewayProtocol.VISION_STOP_EVENT, wire)
+        audience().forEach { it.event(GatewayProtocol.VISION_STOP_EVENT, wire) }
         if (autonomy.running) { autonomy.abort(0, reason); report(reason); return }
         val gen = synchronized(lock) { if (!ready) return; generation }
         val outcome = emergencyWrite(gen)
@@ -387,27 +392,73 @@ class GatewayRobot(
     /** Marked camera stop frame: sent to the pilot, which keeps it ([fr.luba.poc.vision.VisionPhotoStore]). */
     fun visionPhoto(at: Long, stem: String, jpeg: ByteArray) {
         val chunks = fr.luba.poc.vision.VisionPhotoWire.chunks(at, stem, jpeg)
-        synchronized(lock) { pilot }?.photo(chunks)
+        audience().forEach { it.photo(chunks) }
         trace("vision_photo", "camera stop photo sent to the pilot", mapOf("bytes" to jpeg.size, "chunks" to chunks.size, "stem" to stem))
     }
 
     /** The camera watch finds the image too dark during a drive: the pilot switches the headlamp on ([fr.luba.poc.ble.DriveLamp]). */
     fun visionDark() {
-        synchronized(lock) { pilot }?.event(GatewayProtocol.VISION_DARK_EVENT, "")
+        audience().forEach { it.event(GatewayProtocol.VISION_DARK_EVENT, "") }
         trace("vision_dark", "camera image too dark: headlamp asked of the pilot", emptyMap())
     }
 
     /** The gateway app is about to restart ([GatewayProtocol.RESTARTING_EVENT]); false without a pilot plugged in. */
     fun announceRestart(reason: String): Boolean {
-        val current = synchronized(lock) { pilot } ?: return false
-        current.event(GatewayProtocol.RESTARTING_EVENT, reason)
+        val everyone = audience().takeIf { it.isNotEmpty() } ?: return false
+        everyone.forEach { it.event(GatewayProtocol.RESTARTING_EVENT, reason) }
         trace("gateway_restarting", "restart announced to the pilot", mapOf("reason" to reason))
         return true
     }
 
     /** Weeds seen by the camera ([fr.luba.poc.vision.GatewayVision.weeds]), for the pilot. */
     fun weedsSeen(wire: String) {
-        synchronized(lock) { pilot }?.event(GatewayProtocol.WEEDS_EVENT, wire)
+        audience().forEach { it.event(GatewayProtocol.WEEDS_EVENT, wire) }
+    }
+
+    /** Plugged-in pilot and watchers, for events (under [lock] or not). */
+    private fun audience(): List<GatewayPilot> = synchronized(lock) { listOfNotNull(pilot) + watchers.keys }
+
+    /** [watcher] receives the robot's notifications (from the next message boundary) and events, until [unwatch]. */
+    fun watch(watcher: GatewayPilot) = synchronized(lock) {
+        if (watcher !== pilot) watchers[watcher] = false
+        publish()
+    }
+
+    fun unwatch(watcher: GatewayPilot) = synchronized(lock) { if (watchers.remove(watcher) != null) publish() }
+
+    fun watcherCount(): Int = synchronized(lock) { watchers.size }
+
+    /**
+     * A watcher's mowing command ([GatewayProtocol.MISSION_CONTROL]), passed to the mowing controller (the plugged-in
+     * pilot) as [GatewayProtocol.MISSION_CONTROL_EVENT]. STOP is carried out here first ([missionStop]): it never
+     * depends on the controller being alive. False when refused (not a watcher, unknown action).
+     */
+    fun missionControl(from: GatewayPilot, payload: ByteArray): Boolean {
+        val action = payload.firstOrNull()?.toInt() ?: return false
+        if (!MissionControl.known(action) || synchronized(lock) { from !in watchers }) return false
+        val argument = payload.copyOfRange(1, payload.size).toString(Charsets.UTF_8)
+        trace("mission_control", "watcher command", mapOf("action" to action))
+        if (action == MissionControl.STOP) missionStop(tr("Stop requested from a pilot phone watching the mowing",
+            "Arrêt demandé par un téléphone qui suit la tonte"))
+        synchronized(lock) { pilot }?.event(GatewayProtocol.MISSION_CONTROL_EVENT, "$action\n$argument")
+        return true
+    }
+
+    /**
+     * Stop asked by a watcher: the gateway's own tracking interrupted, or the safety stop written ahead of the
+     * controller's pending writes, then again 0.4 s and 1 s later (a setpoint of the controller may get through before
+     * it hears of the stop), as [visionStop]. Blocking until the first stop is confirmed.
+     */
+    fun missionStop(reason: String): String {
+        if (autonomy.running) { autonomy.abort(0, reason); report(reason); trace("mission_stop", reason, mapOf("outcome" to "tracking aborted")); return reason }
+        val gen = synchronized(lock) { if (!ready) return "robot non connecté : aucun arrêt à écrire"; generation }
+        val outcome = emergencyWrite(gen)
+        for (after in longArrayOf(400, 1000)) timer.schedule({
+            if (synchronized(lock) { generation == gen && ready }) urgentStop(reason, null)
+        }, after, TimeUnit.MILLISECONDS)
+        report("$reason — ${GatewayWireText.display(outcome)}")
+        trace("mission_stop", reason, mapOf("outcome" to outcome))
+        return outcome
     }
 
     fun write(from: GatewayPilot, frame: ByteArray) {
@@ -719,6 +770,7 @@ class GatewayRobot(
             closeLink(reason)
             connectingSince = Clock.now()
             p?.lost(code, reason)
+            watchers.keys.forEach { it.event(GatewayProtocol.ROBOT_LINK_EVENT, reason) }
         }
         override fun onFailure(link: RobotLink, reason: String) = live {
             report(tr("Bluetooth failure: $reason", "Échec Bluetooth : $reason"))
@@ -726,6 +778,7 @@ class GatewayRobot(
             closeLink(reason)
             connectingSince = Clock.now()
             p?.failure(reason)
+            watchers.keys.forEach { it.event(GatewayProtocol.ROBOT_LINK_EVENT, reason) }
         }
         override fun onWritten(link: RobotLink, code: Int) = live {
             val op = inFlight as? Op.Write ?: return@live
@@ -741,11 +794,18 @@ class GatewayRobot(
             val boundary = !safety.incomingAssembling
             safety.notified(bytes)
             startTrace?.state(monotonicMs(), observer.view.telemetry.robotState)
+            // Watchers join on a message boundary, like the pilot.
+            for (w in watchers.keys.toList()) {
+                if (watchers[w] == false && boundary) watchers[w] = true
+                if (watchers[w] == true) w.notification(bytes)
+            }
             val p = pilot ?: return@live
             if (!pilotSynced && boundary) pilotSynced = true
             if (pilotSynced) p.notification(bytes)
         }
-        override fun onEvent(link: RobotLink, kind: String, text: String, fields: Map<String, Any?>) = live { pilot?.event(kind, text) }
+        override fun onEvent(link: RobotLink, kind: String, text: String, fields: Map<String, Any?>) = live {
+            pilot?.event(kind, text); watchers.keys.forEach { it.event(kind, text) }
+        }
     }
 
     companion object {

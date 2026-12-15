@@ -52,6 +52,8 @@ class GatewaySession(
     /** Tilt of the gateway phone and its age in ms (null: no sensor); sent with the health every [tiltMs]. */
     private val tilt: (() -> Pair<PhoneGravity, Int>?)? = null,
     private val tiltMs: Long = GatewayProtocol.TILT_MS,
+    /** Takes the mowing controller's place ([GatewayAdmission.promote]) on a [GatewayProtocol.MISSION_HOST] frame. */
+    private val promote: (GatewaySession) -> Boolean = { false },
 ) {
     private val outbox = LinkedBlockingQueue<Frame>()
     @Volatile private var finished = false
@@ -62,6 +64,19 @@ class GatewaySession(
     @Volatile var authenticated = false
         private set
     val peer: String = socket.inetAddress?.hostAddress ?: "?"
+    /** Same phone (the gateway's own headless pilot, which runs a mowing: [GatewayProtocol.MISSION_HOST]). */
+    val loopback: Boolean = socket.inetAddress?.isLoopbackAddress == true
+
+    /**
+     * Watching a mowing run by the gateway ([GatewayProtocol.CAP_MISSION]): robot notifications and events only, every
+     * robot command refused, never a safety stop when it leaves. Set by [GatewayAdmission] before [run], or later by
+     * [demote].
+     */
+    @Volatile var watcher = false
+        internal set
+    /** This session runs the mowing ([GatewayProtocol.MISSION_HOST] accepted). */
+    @Volatile var controller = false
+        private set
 
     /** Safety stop outcome, for the gateway screen and tests. */
     @Volatile var emergencyOutcome: String? = null
@@ -72,6 +87,42 @@ class GatewaySession(
 
     /** Closes the session after sending the pending frames (gateway stopped: the pilot was already told). */
     fun close() { outbox.offer(Frame(CLOSE_AFTER_FLUSH)) }
+
+    /**
+     * The mowing controller took the place ([GatewayAdmission.promote]): this pilot hands the robot over without a
+     * safety stop (the mowing goes on) and watches from now on; told by a [GatewayProtocol.ROLE_EVENT].
+     */
+    fun demote() {
+        if (watcher) return
+        watcher = true
+        if (attached) { attached = false; robot.detachWithResult(pilot, emergency = false) }
+        if (authenticated) robot.watch(pilot)
+        pilot.event(GatewayProtocol.ROLE_EVENT, GatewayProtocol.ROLE_WATCHER)
+        report(tr("Pilot $peer now watches the mowing run by the gateway", "Le pilote $peer suit maintenant la tonte menée par la passerelle"))
+    }
+
+    /** A watcher's frame: mowing commands only, every robot command refused (wire text). False ends the session. */
+    private fun watching(frame: Frame): Boolean {
+        when (frame.type) {
+            GatewayProtocol.PING -> GatewayProtocol.pingTime(frame)?.let { PilotClock.sample(it) }
+            GatewayProtocol.CLOSE -> return false
+            GatewayProtocol.MISSION_CONTROL -> if (!robot.missionControl(pilot, frame.payload)) refuseCommand()
+            GatewayProtocol.MISSION_HOST -> if (loopback && promote(this)) {
+                watcher = false; controller = true; robot.unwatch(pilot)
+                pilot.event(GatewayProtocol.ROLE_EVENT, GatewayProtocol.ROLE_CONTROLLER)
+                report(tr("The gateway's own pilot runs the mowing", "Le pilote propre de la passerelle mène la tonte"))
+            } else refuseCommand()
+            // A write gets its answer (the pilot waits for it), refused.
+            GatewayProtocol.WRITE -> pilot.written(-1)
+            // Watching changes nothing on this phone's camera watch, which follows the controller.
+            GatewayProtocol.VISION, LegFrames.LEG_HELLO -> Unit
+            else -> refuseCommand()
+        }
+        return true
+    }
+
+    // An event, not FAILURE: a FAILURE ends the pilot's link.
+    private fun refuseCommand() = pilot.event(GatewayProtocol.REFUSED_EVENT, MissionControl.WATCH_ONLY)
 
     private val pilot = object : GatewayPilot {
         // A pilot that did not announce autonomous tracking (older version) receives none of its frames: it would take them for a fault.
@@ -109,13 +160,15 @@ class GatewaySession(
             }
             if (!GatewayProtocol.verify(code, nonce, proof)) { limiter.failed(now); refuse(output, "Code de passerelle incorrect"); return }
             authenticated = true
-            GatewayProtocol.write(output, GatewayProtocol.WELCOME, GatewayProtocol.welcome())
-            report(tr("Pilot connected: $peer", "Pilote connecté : $peer"))
+            GatewayProtocol.write(output, GatewayProtocol.WELCOME, GatewayProtocol.welcome(role = GatewayProtocol.ROLE_WATCHER.takeIf { watcher }))
+            report(if (watcher) tr("Pilot watching the mowing: $peer", "Pilote qui suit la tonte : $peer") else tr("Pilot connected: $peer", "Pilote connecté : $peer"))
+            if (watcher) robot.watch(pilot)
             Thread({ writeLoop(output) }, "gateway-writer").apply { isDaemon = true }.start()
             while (true) {
                 val frame = try { GatewayProtocol.read(input) } catch (_: SocketTimeoutException) {
                     report(tr("Pilot silent for ${silenceMs / 1000.0} s", "Pilote muet depuis ${silenceMs / 1000.0} s")); break
                 }
+                if (watcher) { if (watching(frame)) continue; intentional = true; break }
                 when (frame.type) {
                     GatewayProtocol.PING -> GatewayProtocol.pingTime(frame)?.let { PilotClock.sample(it) }
                     GatewayProtocol.SCAN -> scan()
@@ -129,6 +182,8 @@ class GatewaySession(
                     GatewayProtocol.RELINK -> if (attached) robot.relink(pilot)
                     GatewayProtocol.CLOSE -> { intentional = true; break }
                     LegFrames.LEG_HELLO -> legPilot = true
+                    // Mowing frames from the usual pilot: refused, never a reason to end the session (safety stop).
+                    GatewayProtocol.MISSION_HOST, GatewayProtocol.MISSION_CONTROL -> refuseCommand()
                     LegFrames.LEG_ACCESSORY -> if (attached) robot.accessory(pilot, frame.payload)
                     GatewayProtocol.VISION -> {
                         visionArmed = frame.payload.firstOrNull() == 1.toByte()
@@ -163,6 +218,7 @@ class GatewaySession(
                 "Pilote déconnecté : ${error.message ?: error.javaClass.simpleName}"))
         } finally {
             finished = true
+            robot.unwatch(pilot)
             if (visionArmed) { visionArmed = false; GatewayVision.knownDiscs = emptyList(); PathAhead.pilotRoute = emptyList(); PathAhead.outline = emptyList(); PathAhead.areas = emptyList(); PathAhead.ignored = emptyList(); PathAhead.throughPlants = false; PathAhead.seekWeeds = false; GatewayVision.pilotArmed(false) }
             if (attached) {
                 val detached = robot.detachWithResult(pilot, emergency = !intentional)
@@ -245,12 +301,35 @@ class GatewaySession(
  * A single control session at a time. The same phone coming back (Wi-Fi down for a moment, automatic reconnection)
  * while its previous session ends — silence of [GatewayProtocol.SILENCE_MS] then safety stop — waits for it to free the
  * place, at most [waitMs], receiving PINGs; another phone is refused.
+ *
+ * Mowing run by the gateway ([GatewayProtocol.CAP_MISSION]): while the mowing controller (the gateway's own headless
+ * pilot) holds the place, other phones are admitted as watchers ([GatewaySession.watcher], at most [MAX_WATCHERS]).
+ * Once [expectHost] is called, a loopback connection is admitted as a watcher too, then takes the place with
+ * [GatewayProtocol.MISSION_HOST] ([promote]); the pilot that held it watches from then on.
  */
 class GatewayAdmission(private val report: (String) -> Unit, private val waitMs: Long = WAIT_MS) {
     @Volatile var current: GatewaySession? = null
         private set
+    private val watchers = LinkedHashSet<GatewaySession>()
+    /** The gateway's own pilot is about to connect to run a mowing: its loopback connection gets in. */
+    @Volatile private var hostExpected = false
 
-    private fun claim(session: GatewaySession) = synchronized(this) { current.also { if (it == null) current = session } }
+    fun expectHost(expected: Boolean = true) { hostExpected = expected }
+
+    /** Sessions watching the mowing. */
+    fun watching(): List<GatewaySession> = synchronized(this) { watchers.toList() }
+
+    /** The place, or a watcher's seat while the controller runs the mowing (or for the expected host); else who holds it. */
+    private fun claim(session: GatewaySession): GatewaySession? = synchronized(this) {
+        val holder = current
+        when {
+            holder == null -> { current = session; null }
+            (holder.controller || (hostExpected && session.loopback)) && watchers.size < MAX_WATCHERS -> {
+                session.watcher = true; watchers += session; null
+            }
+            else -> holder
+        }
+    }
 
     /** True if [session] gets the place (to give back with [release]); otherwise the refusal was sent and the socket closed. */
     fun admit(session: GatewaySession, client: Socket): Boolean {
@@ -276,12 +355,40 @@ class GatewayAdmission(private val report: (String) -> Unit, private val waitMs:
         return false
     }
 
-    fun release(session: GatewaySession) { synchronized(this) { if (current === session) current = null } }
+    /**
+     * [session], a loopback watcher admitted for the expected host, takes the place: the pilot holding it hands the
+     * robot over without a safety stop and watches ([GatewaySession.demote]). False otherwise.
+     */
+    fun promote(session: GatewaySession): Boolean {
+        val previous = synchronized(this) {
+            if (!session.loopback || !hostExpected || session !in watchers) return false
+            hostExpected = false
+            watchers -= session
+            val held = current
+            current = session
+            held?.also { watchers += it }
+        }
+        previous?.demote()
+        return true
+    }
+
+    fun release(session: GatewaySession) {
+        val left = synchronized(this) {
+            watchers -= session
+            if (current !== session) return
+            current = null
+            // The mowing controller left: its watchers reconnect as ordinary pilots (one of them gets the place).
+            if (session.controller) watchers.toList().also { watchers.clear() } else emptyList()
+        }
+        left.forEach { it.close() }
+    }
 
     companion object {
         /** Wire text, unchanged: the pilot retries when a refusal contains "occupée" ([GatewayLink]). */
         const val BUSY = "Passerelle occupée par un autre pilote"
         /** Silence of the previous session, then its safety stop (two confirmed frames at most). */
         const val WAIT_MS = GatewayProtocol.SILENCE_MS + 6000
+        /** Pilot phones watching a mowing at once. */
+        const val MAX_WATCHERS = 3
     }
 }

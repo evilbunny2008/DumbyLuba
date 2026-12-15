@@ -263,7 +263,11 @@ Jardin d'Eden, Aire de jeux and Piscine; test `ZigzagBehindLoopTest`).
 6. **Links**: A* search in the free area (zones, robot passages, manual access), with at least 50 cm from the
    borders during moves with blades stopped, except in a narrow passage, which is crossed along its middle rather
    than at the margin from one side (the shortest path through the passage shrunk by 30, 20, 12 or 6 cm, the widest
-   that still connects within 50 cm or 5 % of extra length). Areas flagged as difficult (Difficulties
+   that still connects within 50 cm or 5 % of extra length). When nothing connects at 50 cm (a chain of narrow strips),
+   the link tries 45 cm then 42 cm before falling back to the shortest path along the borders: from 42 cm of a
+   recorded outline the chassis side stays inside the mower's track (1.48.25; before, such a transit ran along the
+   outlines, the chassis over them on half its length). On a robot with front casters the wider transit kept 75 cm
+   from the borders is used only when it keeps no closer to them than this one. Areas flagged as difficult (Difficulties
    heatmap) are avoided by these blades-stopped moves, and a learned obstacle near the docking corridor gets a
    reduced margin ([obstacles near the base](obstacles.md#obstacles-near-the-base)).
 7. **Validation**: whole mission evaluated (coverage on a 2 cm grid), chassis checked on every translation and every

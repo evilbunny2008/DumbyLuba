@@ -70,6 +70,11 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
         /** Clearance-weighted transit of a caster robot kept if its length ≤ factor × the other one + [CLEARANCE_DETOUR_M]. */
         const val CLEARANCE_DETOUR_FACTOR = 1.5
         const val CLEARANCE_DETOUR_M = 6.0
+        /**
+         * Distances from the outline tried after [BORDER_CLEARANCE_M] when it does not connect a transit. From 0.42 m
+         * of a recorded outline (half a chassis outside the mower's track), the chassis side stays inside the track.
+         */
+        val CLOSER_CLEARANCES_M = listOf(0.45, 0.42)
         /** Weighted cost a clearance-weighted transit must save to be kept ([ClearanceRoutes.cost]). */
         const val CLEARANCE_GAIN_M = 0.5
         /** Robot taking wider transits ([CASTER_BORDER_CLEARANCE_M], walls kept away): front casters. */
@@ -128,6 +133,12 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
         val drawnDistance by lazy { drawn?.let { org.locationtech.jts.operation.distance.IndexedFacetDistance(it.boundary) } }
         val comfort: PreferredArea? get() = preferred?.first
         val crossing: PreferredArea? get() = preferred?.second
+        /**
+         * Comfort and crossing at the smaller distances of [CLOSER_CLEARANCES_M], tried in order when those at
+         * [BORDER_CLEARANCE_M] do not connect the ends. Lazy, one distance at a time.
+         */
+        private val closer = CLOSER_CLEARANCES_M.map { c -> lazy { drawn?.let { PreferredArea.build(it, free, c) } } }
+        fun closer(level: Int): Pair<PreferredArea?, PreferredArea?>? = closer.getOrNull(level)?.value
         private fun guard(area: PreferredArea?): PreferredArea? {
             val band = danger ?: return null
             val surface = area?.area ?: return null
@@ -827,7 +838,9 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
     private fun preferredBetween(start: Point, end: Point): List<Point>? {
         if (start.distance(end) <= SHORT_HOP_M && safe(start,end)) return null
         val usual = usualBetween(start,end)
-        val chosen = casterBetween(start,end,usual) ?: usual
+        // The caster transit only when it keeps no closer to the outlines than the usual one ([transitCost]): through
+        // the narrow strips its bottleneck surface let it run along the outlines.
+        val chosen = casterBetween(start,end,usual)?.takeIf { caster -> usual == null || transitCost(caster) <= transitCost(usual) } ?: usual
         return clearerBetween(start,end,chosen) ?: chosen
     }
     /**
@@ -883,6 +896,13 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
                 if (calm.length() <= AVOID_DETOUR_FACTOR * path.length() + AVOID_DETOUR_M) return calm
             }
             return path
+        }
+        // Not connected at the comfort distance: a little closer to the outlines rather than straight to the shortest
+        // path along them (2026-12-15, user: the transit to the front went outside the area; at 0.5 m nothing joined the
+        // narrow strips, the transit ran along the outlines, the chassis over them on half its length).
+        for (level in CLOSER_CLEARANCES_M.indices) {
+            val (comfortCloser, crossingCloser) = surfaces.closer(level) ?: continue
+            for (area in listOfNotNull(comfortCloser, crossingCloser)) through(area)?.let { return it }
         }
         return null
     }

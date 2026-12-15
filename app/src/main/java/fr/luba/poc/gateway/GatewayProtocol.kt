@@ -56,6 +56,22 @@ object GatewayProtocol {
     /** Gateway that closes and reopens its Bluetooth link to the robot when the pilot asks ([RELINK], 1.34.24 on). */
     const val CAP_RELINK = "relink"
     /** Event (EVENT frame): the gateway stopped the robot on what its camera saw ([fr.luba.poc.vision.VisionStopWire]). */
+    /**
+     * Mowing run by the gateway (2026-12-13 decision): one mowing controller (the gateway's own headless pilot, over
+     * loopback) and pilot phones admitted as watchers, which receive the robot's notifications and events and send
+     * [MISSION_CONTROL] only.
+     */
+    const val CAP_MISSION = "mission"
+    /** EVENT giving a session its role ([ROLE_WATCHER], [ROLE_CONTROLLER]) when it changes after WELCOME. */
+    const val ROLE_EVENT = "role"
+    const val ROLE_WATCHER = "watcher"
+    const val ROLE_CONTROLLER = "controller"
+    /** EVENT to the mowing controller: a watcher's [MISSION_CONTROL] (`action` code, then `\n` and its argument). */
+    const val MISSION_CONTROL_EVENT = "mission_control"
+    /** EVENT to the watchers: the robot link to the robot was lost or failed (a watcher's link stays open). */
+    const val ROBOT_LINK_EVENT = "robot_link"
+    /** EVENT to a watcher: its robot command was refused ([MissionControl.WATCH_ONLY]). */
+    const val REFUSED_EVENT = "refused"
     const val VISION_STOP_EVENT = "vision_stop"
     /** Event (EVENT frame): weeds seen during a "Seek weeds" mowing ([fr.luba.poc.vision.WeedScan.encode]). */
     const val WEEDS_EVENT = "weeds_seen"
@@ -82,9 +98,14 @@ object GatewayProtocol {
      * line, so it changes nothing for them; the ESP32 does not send it.
      */
     private const val APP_LINE = "app="
-    fun welcome(capabilities: List<String> = listOf(CAP_AUTONOMY, CAP_DOCK_EXIT, CAP_ACCESSORY, CAP_VISION, CAP_RELINK), appVersion: String? = BuildConfig.VERSION_NAME): ByteArray =
+    fun welcome(capabilities: List<String> = listOf(CAP_AUTONOMY, CAP_DOCK_EXIT, CAP_ACCESSORY, CAP_VISION, CAP_RELINK, CAP_MISSION),
+                appVersion: String? = BuildConfig.VERSION_NAME, role: String? = null): ByteArray =
         (GATEWAY_NAME + (if (capabilities.isEmpty()) "" else "\ncaps=" + capabilities.joinToString(",")) +
-            (appVersion?.let { "\n$APP_LINE$it" } ?: "")).toByteArray(Charsets.UTF_8)
+            (appVersion?.let { "\n$APP_LINE$it" } ?: "") + (role?.let { "\n$ROLE_LINE$it" } ?: "")).toByteArray(Charsets.UTF_8)
+    /** Role given in WELCOME ([ROLE_WATCHER]); null: the usual single pilot. */
+    fun role(welcome: Frame): String? = welcome.text().lineSequence().drop(1).firstOrNull { it.startsWith(ROLE_LINE) }
+        ?.removePrefix(ROLE_LINE)?.trim()?.takeIf { it.isNotEmpty() }
+    private const val ROLE_LINE = "role="
     fun capabilities(welcome: Frame): Set<String> = welcome.text().lineSequence().drop(1).firstOrNull { it.startsWith("caps=") }
         ?.removePrefix("caps=")?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty()
     /** App version announced by an Android gateway (1.6.0 onwards); null for an older gateway or the ESP32. */
@@ -162,6 +183,10 @@ object GatewayProtocol {
      * joystick still worked, five times; restarting the gateway app (which drops that link) cured it each time.
      */
     const val RELINK = 0x63
+    /** Watcher's mowing command ([MissionControl] action byte, then a UTF-8 argument); only with [CAP_MISSION]. */
+    const val MISSION_CONTROL = 0x64
+    /** The gateway's own headless pilot (loopback, expected: [GatewayAdmission.expectHost]) takes control of the mowing. */
+    const val MISSION_HOST = 0x65
     /** Gateway → pilot: one chunk of a camera stop photo ([fr.luba.poc.vision.VisionPhotoWire], 1.45.8 on). */
     const val VISION_PHOTO = 0x72
 
@@ -360,6 +385,7 @@ object GatewayWireText {
         "Version de passerelle différente : mettre à jour les deux téléphones" to "Different gateway version: update both phones",
         "Code de passerelle incorrect" to "Wrong gateway code",
         "Passerelle occupée par un autre pilote" to "Gateway busy with another pilot",
+        "Tonte menée par la passerelle : commande refusée" to "Mowing run by the gateway: command refused",
         "Liaison robot déjà ouverte" to "Robot link already open",
         "Un téléphone de pilotage est branché : l'arrêter d'abord" to "A pilot phone is connected: stop it first",
         "Bluetooth indisponible sur la passerelle" to "Bluetooth unavailable on the gateway",
@@ -438,4 +464,18 @@ object GatewayWireText {
         for ((regex, english) in patterns) regex.matchEntire(wire)?.let { return english(it) }
         return wire
     }
+}
+
+/** Actions of [GatewayProtocol.MISSION_CONTROL] (first byte). */
+object MissionControl {
+    const val STOP = 1
+    const val PAUSE = 2
+    const val RESUME = 3
+    const val RETURN = 4
+    /** Answer to a camera question: argument = the answer as [fr.luba.poc.vision.CameraCheck] encodes it. */
+    const val CAMERA_ANSWER = 5
+    fun known(action: Int) = action in STOP..CAMERA_ANSWER
+    fun frame(action: Int, argument: String = ""): ByteArray = byteArrayOf(action.toByte()) + argument.toByteArray(Charsets.UTF_8)
+    /** Wire refusal sent to a watcher for any robot command ([GatewayWireText]). */
+    const val WATCH_ONLY = "Tonte menée par la passerelle : commande refusée"
 }

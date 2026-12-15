@@ -259,18 +259,22 @@ class GatewayService : Service() {
         val code = GatewayConfig.read(this).code
         val shared = robot ?: run { quietly { client.close() }; return }
         val current = GatewaySession(client, code, limiter, shared, ::scan, ::report, health = { GatewayHealthReader.read(this) },
-            tilt = tilt?.let { sensor -> { sensor.current() } })
+            tilt = tilt?.let { sensor -> { sensor.current() } }, promote = admission::promote)
         if (!admission.admit(current, client)) return
         wifi?.acquire()
         holdScreen(true)
-        update { it.copy(pilot = current.peer, message = tr("Pilot connected: ${current.peer}", "Pilote connecté : ${current.peer}")) }
+        // A watcher of the mowing run by the gateway is not the pilot shown on this screen.
+        if (!current.watcher) update { it.copy(pilot = current.peer, message = tr("Pilot connected: ${current.peer}", "Pilote connecté : ${current.peer}")) }
         try { current.run() } finally {
             admission.release(current)
-            // Autonomous tracking still running without pilot (Wi-Fi down): the screen stays on until it ends, as while controlling.
-            if (shared.autonomy.running) main.post(screenWatch) else holdScreen(false)
-            // Connection refused (code, version, attempts) or dropped before authentication: the gateway keeps waiting
-            // (the "Pilot connected" message used to stay without a pilot); the refusal reason is in the latest events.
-            update { it.copy(pilot = null, message = tr("Waiting for the pilot phone", "En attente du téléphone de pilotage")) }
+            // A watcher leaving while the place is held changes nothing here.
+            if (admission.current == null) {
+                // Autonomous tracking still running without pilot (Wi-Fi down): the screen stays on until it ends, as while controlling.
+                if (shared.autonomy.running) main.post(screenWatch) else holdScreen(false)
+                // Connection refused (code, version, attempts) or dropped before authentication: the gateway keeps waiting
+                // (the "Pilot connected" message used to stay without a pilot); the refusal reason is in the latest events.
+                update { it.copy(pilot = null, message = tr("Waiting for the pilot phone", "En attente du téléphone de pilotage")) }
+            }
         }
     }
 

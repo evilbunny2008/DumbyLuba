@@ -4185,3 +4185,16 @@ Version 1.44.5: a re-synced area keeps its app name.
     - The gateway set only the robot's outline, not its cut width, which the planner uses for some insets: it planned
       a Yuka mini's mowing with a LUBA 2's width. Needed before the gateway plans a mowing itself.
     - The bench names the outline and cut width it planned with.
+- 1.48.24: Mowing run by the gateway, phase 1: the gateway accepts one mowing controller and pilot phones watching.
+    - Capability `mission`. When told to expect its own headless pilot, the gateway lets it take control over loopback;
+      the pilot that held control hands the robot over without a safety stop and watches.
+    - While the controller holds control, other phones watch instead of being refused: robot messages and gateway
+      events reach them; their robot commands are refused without ending their session or stopping the robot.
+    - Watchers' mowing commands (stop, pause, resume, return, camera answer) go to the controller; stop is written by
+      the gateway itself first, so it never depends on the controller.
+    - Nothing expects the host yet (phase 3), so pilots see no change. Tests: `GatewayMissionTest`.
+- 1.48.25: Transits through narrow strips keep the mower inside the outlines. When no link connected 50 cm from the
+    borders, the transit fell back to the shortest path along them: on a transit to the front, the chassis was over the
+    outline on half of its 47 m. It now tries 45 cm then 42 cm first (half the overhang, slightly shorter), and the
+    front-caster transit is used only when it keeps no closer to the borders. Where two zones' outlines do not quite
+    meet, the centre still crosses up to 10 cm outside them.

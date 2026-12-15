@@ -38,6 +38,8 @@ class GatewayChannel private constructor(val socket: Socket, val input: DataInpu
     @Volatile var capabilities: Set<String> = emptySet(); private set
     /** App version of an Android gateway (1.6.0 onwards), null otherwise (older gateway, ESP32). */
     @Volatile var appVersion: String? = null; private set
+    /** Role given by the gateway in WELCOME ([GatewayProtocol.ROLE_WATCHER]); null: the usual single pilot. */
+    @Volatile var role: String? = null; private set
     /** Time from the TCP connection to WELCOME (connection + two round trips): Wi-Fi latency seen by the pilot. */
     @Volatile var handshakeMs: Long = 0; private set
     fun send(type: Int, payload: ByteArray = ByteArray(0)) = GatewayProtocol.write(output, type, payload)
@@ -73,6 +75,7 @@ class GatewayChannel private constructor(val socket: Socket, val input: DataInpu
                 if (answer.type == GatewayProtocol.DENIED) throw GatewayDenied(answer.text())
                 check(answer.type == GatewayProtocol.WELCOME) { tr("unexpected answer", "réponse inattendue") }
                 channel.capabilities = GatewayProtocol.capabilities(answer)
+                channel.role = GatewayProtocol.role(answer)
                 channel.appVersion = GatewayProtocol.appVersion(answer)
                 channel.handshakeMs = (System.nanoTime() - began) / 1_000_000
                 GatewayHealthStore.version(channel.appVersion)
