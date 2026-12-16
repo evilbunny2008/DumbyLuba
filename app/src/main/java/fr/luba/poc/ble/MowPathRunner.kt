@@ -48,6 +48,8 @@ internal class MowPathRunner(private val host: RobotBle) {
     private var job: Job? = null
     /** Interrupted run: path id → (segment, point where it stopped on the path). */
     private val stopped = mutableMapOf<Long, Pair<Int, Point>>()
+    /** Points of the path when it was interrupted: a path edited since then starts again from its beginning. */
+    private val stoppedPoints = mutableMapOf<Long, List<Point>>()
 
     private fun ui(block: (MowPathRunUi) -> MowPathRunUi) = host.update { it.copy(mowPathRun = block(it.mowPathRun)) }
     private fun here(): Point? = state.value.telemetry.let { t -> t.x?.let { x -> t.y?.let { y -> Point(x, y) } } }
@@ -96,13 +98,13 @@ internal class MowPathRunner(private val host: RobotBle) {
     }
 
     /** Forget where an interrupted run of [pathId] stopped: the next run starts from the beginning. */
-    fun forget(pathId: Long) { stopped.remove(pathId) }
+    fun forget(pathId: Long) { stopped.remove(pathId); stoppedPoints.remove(pathId) }
     fun resumable(pathId: Long): Boolean = pathId in stopped
 
     private fun height(): Int = state.value.cutHeights.clamp(state.value.telemetry.bladeHeightMm ?: state.value.cutHeights.defaultMm)
 
     private suspend fun run(path: AddedMowPath) {
-        val resume = stopped[path.id]
+        val resume = stopped[path.id]?.takeIf { stoppedPoints[path.id] == path.points }
         val (startSegment, entry) = resume ?: (0 to path.points.first())
         host.event("mow_path_start", tr("Mowing path ${path.name}: ${if (resume != null) "resuming on the path" else "from its start"}",
             "Chemin de tonte ${path.name} : ${if (resume != null) "reprise sur le chemin" else "depuis son début"}"),
@@ -128,7 +130,7 @@ internal class MowPathRunner(private val host: RobotBle) {
         val heightMm = height()
         val follower = ExactPathFollower(path.points, startSegment)
         val reckoning = DeadReckoning(commandDelayMs = DeadReckoning.ROUTE_COMMAND_DELAY_MS, calibration = host.calibration.saved())
-        fun keep() { stopped[path.id] = follower.segment to follower.reached }
+        fun keep() { stopped[path.id] = follower.segment to follower.reached; stoppedPoints[path.id] = path.points }
         try {
             // Manual mowing mode (bumper contact published only that way), then the blades, confirmed spinning.
             host.send(commands.manualMow(1, 0, heightMm), "MOW_PATH_MANUAL_MODE")

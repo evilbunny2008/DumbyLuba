@@ -4232,3 +4232,6 @@ Version 1.44.5: a re-synced area keeps its app name.
     Paint a zone: pick a recorded path, then Mow this path. The Run button is gone from the Correct the map list.
 - 1.49.5: No banner at the top of the screen while an exact mowing path runs: the STOP bar above the tabs shows the
     path's name and progress and keeps the only STOP. The banner only comes back with the outcome once the run ends.
+- 1.49.6: Exact mowing paths can be edited as waypoints: Correct the map → list → Edit on the path. Drag a point to move
+    it, "+" adds one between two, tap a point then Delete this point; Undo, Discard and Validate as for the other edits.
+    The robot drives straight between waypoints. A run interrupted before the edit starts again from the path's start.

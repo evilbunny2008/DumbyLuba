@@ -184,10 +184,19 @@ private fun ZoneChips(ids: List<Long>, selected: Long?, onZone: (Long) -> Unit, 
 @Composable
 internal fun CreatePanel(
     creating: Creating, reopened: Boolean, draft: List<Point>?, primitive: PrimitiveShape?, obstacleKind: ObstacleKind, preview: EditorPreview?,
-    onKind: (PrimitiveKind) -> Unit, onObstacle: (ObstacleKind) -> Unit, onRadius: (Double) -> Unit,
-    onUndo: () -> Unit, onCancel: () -> Unit, onValidate: (MapCorrection) -> Unit,
+    selectedVertex: Int?, onKind: (PrimitiveKind) -> Unit, onObstacle: (ObstacleKind) -> Unit, onRadius: (Double) -> Unit,
+    onUndo: () -> Unit, onDeleteVertex: (Int) -> Unit, canUndo: Boolean, onCancel: () -> Unit, onValidate: (MapCorrection) -> Unit,
 ) {
     when (creating) {
+        Creating.PATH -> {
+            Text(tr("Edit the mowing path", "Modifier le chemin de tonte"), style = MaterialTheme.typography.titleSmall)
+            Hint(tr("Drag a waypoint to move it; \"+\" adds one between two; tap a waypoint, then Delete. The robot drives straight from one waypoint to the next. Zoom in to see every point.",
+                "Glissez un point pour le déplacer ; « + » en ajoute un entre deux ; touchez un point, puis Supprimer. Le robot va tout droit d'un point au suivant. Zoomez pour voir tous les points."))
+            if (selectedVertex != null) SecondaryPillButton(tr("Delete this point", "Supprimer ce point"), { onDeleteVertex(selectedVertex) }, Modifier.fillMaxWidth(),
+                enabled = (draft?.size ?: 0) > 2, icon = Icons.Rounded.Delete)
+            PreviewLine(preview, tr("${draft?.size ?: 0} points · no change", "${draft?.size ?: 0} points · aucun changement"))
+            ValidateRow(preview, onCancel, onValidate, onUndo, canUndo)
+        }
         Creating.TRACE -> {
             Text(if (reopened) tr("Edit the no-go zone", "Modifier la no-go") else tr("New drawn no-go zone", "Nouvelle no-go tracée"), style = MaterialTheme.typography.titleSmall)
             Hint(tr("Tap the map to place each point; drag a point to move it, \"+\" adds one between two.", "Touchez la carte pour poser chaque point ; glissez un point pour le déplacer, « + » en ajoute un entre deux."))
@@ -304,7 +313,7 @@ internal fun CorrectionList(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = { onShow(c) }, enabled = status?.applied == true) { Text(tr("Show", "Voir")) }
-                val editable = c is ShapeOffset || c is AddedNoGo || (c is ShapePatch && c.primitive != null)
+                val editable = c is ShapeOffset || c is AddedNoGo || c is AddedMowPath || (c is ShapePatch && c.primitive != null)
                 if (editable) TextButton(onClick = { onEdit(c) }) { Text(tr("Edit", "Modifier")) }
                 if (c is AddedZone) TextButton(onClick = { onRename(c) }) { Text(tr("Rename", "Renommer")) }
                 TextButton(onClick = { onDelete(c) }) { Text(tr("Delete", "Supprimer"), color = colors.Danger) }
