@@ -28,12 +28,13 @@ object MowPathActions {
 }
 
 /**
- * Exact mowing path being driven, over any screen: name, status, Stop. After the run, the outcome stays until dismissed.
+ * Outcome of an exact mowing path, over any screen, until dismissed. Nothing while it runs (user 2026-12-16): the STOP
+ * bar above the tabs shows its name and progress and holds the only STOP.
  */
 @Composable
-fun MowPathRunCard(run: MowPathRunUi, onStop: () -> Unit, modifier: Modifier = Modifier) {
+fun MowPathRunCard(run: MowPathRunUi, modifier: Modifier = Modifier) {
     var dismissed by remember(run.pathId, run.running) { mutableStateOf(false) }
-    if (run.pathId == null || run.status.isBlank() || dismissed) return
+    if (run.pathId == null || run.running || run.status.isBlank() || dismissed) return
     val colors = MammotionColors
     Surface(shape = MaterialTheme.shapes.large, color = colors.Surface, shadowElevation = 6.dp, modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically,
@@ -42,8 +43,7 @@ fun MowPathRunCard(run: MowPathRunUi, onStop: () -> Unit, modifier: Modifier = M
                 Text(tr("Mowing path ${run.name}", "Chemin de tonte ${run.name}"), style = MaterialTheme.typography.titleSmall)
                 Text(run.status, style = MaterialTheme.typography.bodySmall, color = colors.TextSecondary, maxLines = 2)
             }
-            if (run.running) TextButton(onClick = onStop) { Text(tr("Stop", "Arrêter"), color = colors.Danger) }
-            else TextButton(onClick = { dismissed = true }) { Text(tr("OK", "OK")) }
+            TextButton(onClick = { dismissed = true }) { Text(tr("OK", "OK")) }
         }
     }
 }

@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -187,7 +188,7 @@ internal fun RobotScreen(
                 alerts = alerts, onShowAlerts = { showAlerts = true }, me = MeTabSettings(themeMode, onThemeModeChange, onLanguageChange, update))
         }
     }
-    MowPathRunCard(shell.mowPathRun, robot::halt,
+    MowPathRunCard(shell.mowPathRun,
         Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.systemBars).padding(top = 56.dp))
     if (role == GatewayRole.GATEWAY) GatewayNightScreen()
     }
@@ -299,7 +300,7 @@ private fun RobotBottomBar(shell: RobotShellUi, nav: AppNavigation, stopAvailabl
                 .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(activityLabel(shell), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                    color = MammotionColors.TextSecondary)
+                    color = MammotionColors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 StopAction(onStop)
             }
         }
@@ -335,6 +336,8 @@ private fun RobotBottomBar(shell: RobotShellUi, nav: AppNavigation, stopAvailabl
 
 /** Activity shown beside the global STOP, or the link when nothing runs. */
 private fun activityLabel(shell: RobotShellUi): String = when {
+    shell.mowPathRun.running -> tr("Mowing path ${shell.mowPathRun.name}", "Chemin de tonte ${shell.mowPathRun.name}") +
+        shell.mowPathRun.status.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
     shell.routeRunning -> tr("Local mowing in progress", "Tonte locale en cours")
     shell.manualActive -> tr("Manual control", "Pilotage manuel")
     shell.mowingActive -> shell.mowingPhase.label

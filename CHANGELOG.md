@@ -4230,3 +4230,5 @@ Version 1.44.5: a re-synced area keeps its app name.
     washing spot, any other run), like the STOP above the tabs. It only stopped joystick driving and did nothing otherwise.
 - 1.49.4: Exact mowing paths are started from the map's Mowing zones panel, as a third choice beside Whole zones and
     Paint a zone: pick a recorded path, then Mow this path. The Run button is gone from the Correct the map list.
+- 1.49.5: No banner at the top of the screen while an exact mowing path runs: the STOP bar above the tabs shows the
+    path's name and progress and keeps the only STOP. The banner only comes back with the outcome once the run ends.
