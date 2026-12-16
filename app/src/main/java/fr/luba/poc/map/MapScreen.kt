@@ -575,7 +575,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
                             if (pointIdle && !state.navTest.running) { pointTarget.destination = p; pointMove.pointConfirmed = false; pointMove.pointAttempted = false }
                         } else if (actions.placingAccess) {
                             actions.draftAccess = actions.draftAccess + p
-                        } else if (zoneSelectionAllowed && sheets.selectingZones && !paint.active) shownMap.shapes.firstOrNull { it.kind == ShapeKind.ZONE && Geometry.inside(p, it.points) }?.id?.let { id ->
+                        } else if (zoneSelectionAllowed && sheets.selectingZones && !paint.active && !paint.exactPath) shownMap.shapes.firstOrNull { it.kind == ShapeKind.ZONE && Geometry.inside(p, it.points) }?.id?.let { id ->
                             frame.selected = if (id in frame.selected) frame.selected - id else frame.selected + id
                         } else if (!sheets.selectingZones) MapExtraLayers.tap(p, scale * frame.camera.zoom)
                     }

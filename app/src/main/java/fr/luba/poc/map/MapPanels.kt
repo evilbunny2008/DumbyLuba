@@ -324,16 +324,23 @@ internal fun RouteComputationPanels(prep: RoutePreparationState, sheets: MapShee
 internal fun ZoneChoicePanel(sheets: MapSheets, form: MowingTaskForm, prep: RoutePreparationState, map: RobotMap,
                              selected: Set<Long>, paint: ZonePaintState, onSelected: (Set<Long>) -> Unit) {
     // Survey routes follow whole zones: a painting chosen for a mowing is left.
-    LaunchedEffect(sheets.surveyTask) { if (sheets.surveyTask && paint.active) { paint.active = false; onSelected(emptySet()) } }
+    LaunchedEffect(sheets.surveyTask) {
+        if (sheets.surveyTask && (paint.active || paint.exactPath)) { paint.active = false; paint.exactPath = false; onSelected(emptySet()) }
+    }
     val painting = paint.active && !sheets.surveyTask
+    val exact = paint.exactPath && !sheets.surveyTask
     MapPanel(if (sheets.surveyTask) tr("Survey zones", "Zones du relevé") else tr("Mowing zones", "Zones de tonte"),
         subtitle = if (!map.complete) tr("Load a complete map first (Map button).", "Chargez d'abord une carte complète (bouton Carte).")
             else if (sheets.surveyTask) tr("Tap the zones to drive through, blades stopped: they will be surveyed in this order.", "Touchez les zones à parcourir, lames arrêtées : elles seront relevées dans cet ordre.")
+            else if (exact) tr("Choose a recorded exact path: the robot drives to its start, then along it, blades on.", "Choisissez un trajet exact enregistré : le robot va à son départ, puis le suit, lames en marche.")
             else if (painting) tr("Paint the part to mow with one finger; two fingers move the view.", "Peignez au doigt la partie à tondre ; deux doigts déplacent la vue.")
             else tr("Tap the zones in mowing order: they will be mowed in this order.", "Touchez les zones dans l'ordre de tonte : elles seront tondues dans cet ordre."),
         onClose = { sheets.selectingZones = false }, closeDescription = tr("Close the zone choice", "Fermer le choix des zones")) {
-        if (!sheets.surveyTask) Segmented(listOf(false to tr("Whole zones", "Zones entières"), true to tr("Paint a zone", "Peindre une zone")), painting,
-            { chosen -> paint.active = chosen; onSelected(if (chosen) paint.zoneIds else emptySet()) }, enabled = map.complete && !prep.computing)
+        if (!sheets.surveyTask) Segmented(listOf(ZoneMode.WHOLE to tr("Whole zones", "Zones entières"), ZoneMode.PAINT to tr("Paint a zone", "Peindre une zone"),
+            ZoneMode.EXACT to tr("Exact path", "Trajet exact")), if (exact) ZoneMode.EXACT else if (painting) ZoneMode.PAINT else ZoneMode.WHOLE,
+            { chosen -> paint.active = chosen == ZoneMode.PAINT; paint.exactPath = chosen == ZoneMode.EXACT
+                onSelected(if (chosen == ZoneMode.PAINT) paint.zoneIds else emptySet()) }, enabled = map.complete && !prep.computing)
+        if (exact) { ExactPathChoice(map, enabled = map.complete && !prep.computing) { sheets.selectingZones = false }; return@MapPanel }
         if (painting) ZonePaintTools(paint, map, enabled = map.complete && !prep.computing)
         else ZoneOrderChips(map, selected.toList(), onRemove = { id -> onSelected(selected - id) })
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.Xs)) {
@@ -351,6 +358,9 @@ internal fun ZoneChoicePanel(sheets: MapSheets, form: MowingTaskForm, prep: Rout
         }
     }
 }
+
+/** Choices of the zone panel: tapped zones, a painted part, or an exact mowing path. */
+private enum class ZoneMode { WHOLE, PAINT, EXACT }
 
 /** Bottom action bar (Mow, Manual, History, Map), with the demo or Mammotion task note and the empty map panel. */
 @Composable

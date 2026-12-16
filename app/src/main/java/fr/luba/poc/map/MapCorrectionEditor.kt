@@ -66,7 +66,6 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import fr.luba.poc.ui.MowPathActions
 
 /** Edit tool of the selected shape. */
 internal enum class EditTool(private val en: String, private val fr: String) {
@@ -556,9 +555,7 @@ fun MapCorrectionEditor(
                         val n = MapCorrections.dependents(corrections, c.id)
                         commit(MapCorrections.remove(corrections, c.id), if (n > 1) tr("Correction and ${n - 1} linked edit(s) deleted", "Correction et ${n - 1} retouche(s) liée(s) supprimées") else tr("Correction deleted", "Correction supprimée"), undoable = true)
                         listOpen = true
-                    }, onResetAll = { confirmReset = true }, onRename = { z -> renaming = z; newName = z.name },
-                        // Run an exact mowing path: the editor closes so the map shows the robot driving it.
-                        onRunPath = MowPathActions.run?.let { run -> { p: AddedMowPath -> onClose(); run(p) } })
+                    }, onResetAll = { confirmReset = true }, onRename = { z -> renaming = z; newName = z.name })
                     pendingCreation != null -> CreatePanel(pendingCreation, editing != null, draft, primitive, obstacleKind, freshPreview,
                         onKind = { k -> primitive = primitive?.let { PrimitiveShape(k, it.center, it.widthM, it.heightM, it.rotationDeg) } },
                         onObstacle = { k -> obstacleKind = k; primitive = primitive?.let { it.copy(widthM = k.defaultRadiusM * 2 + 0.2, heightM = k.defaultRadiusM * 2 + 0.2) } },

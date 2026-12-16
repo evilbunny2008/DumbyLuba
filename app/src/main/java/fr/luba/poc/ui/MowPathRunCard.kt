@@ -22,7 +22,7 @@ import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.AddedMowPath
 import fr.luba.poc.ui.theme.MammotionColors
 
-/** Run button of the corrections list, set by the robot screen ([fr.luba.poc.RobotScreen]). */
+/** Start of an exact mowing path (Mowing zones panel, [fr.luba.poc.map.ExactPathChoice]), set by the robot screen ([fr.luba.poc.RobotScreen]). */
 object MowPathActions {
     var run: ((AddedMowPath) -> Unit)? = null
 }

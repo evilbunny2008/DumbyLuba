@@ -4226,3 +4226,7 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.49.2: Border marks made on the outlines shown on the map also reach the transits where the planning outline is
     too far from them to match (more than 30 cm, as in a notch round a parked car): their Danger and Wall lines are
     taken from the shown outline. A car side marked Danger on the shown outline was otherwise left out.
+- 1.49.3: The red STOP between the joysticks now stops the robot whatever is moving it (a move to the gate or the
+    washing spot, any other run), like the STOP above the tabs. It only stopped joystick driving and did nothing otherwise.
+- 1.49.4: Exact mowing paths are started from the map's Mowing zones panel, as a third choice beside Whole zones and
+    Paint a zone: pick a recorded path, then Mow this path. The Run button is gone from the Correct the map list.

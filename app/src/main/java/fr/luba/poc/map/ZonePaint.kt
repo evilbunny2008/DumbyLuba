@@ -59,6 +59,8 @@ internal object PaintDraft {
 internal class ZonePaintState {
     /** Painting chosen instead of tapping zones (mowing only, not the survey routes). */
     var active by mutableStateOf(false)
+    /** Exact mowing path chosen instead of zones ([ExactPathChoice]): map taps select nothing. */
+    var exactPath by mutableStateOf(false)
     var tool by mutableStateOf(PaintTool.PAINT)
     var brushM by mutableFloatStateOf(DEFAULT_BRUSH_M)
     /** Stroke being drawn, added to [PaintDraft] when the finger lifts. */

@@ -131,7 +131,7 @@ internal fun RobotScreen(
     }
     // Mission waiting at the front gate: the prompt opens over any screen.
     GateWaitDialog(shell.gateWaiting, robot::gateOpened)
-    // Run button of the exact mowing paths (corrections list).
+    // Start of the exact mowing paths (Mowing zones panel).
     DisposableEffect(robot) {
         MowPathActions.run = { path -> robot.runMowPath(path.id) }
         onDispose { MowPathActions.run = null }

@@ -68,10 +68,13 @@ class ManualDrive internal constructor(private val robot: RobotBle, initialSpeed
         }
     }
 
-    /** Stop button: the robot stops and only restarts with a new press. */
+    /**
+     * Stop button: the robot stops and only restarts with a new press. Joysticks not driving (a move to the gate or the
+     * washing spot, any other run): the global STOP, as the bar above the tabs. stopManual alone sent nothing then.
+     */
     fun stop() {
         rejected = true
-        robot.stopManual(tr("Manual stop", "Arrêt manuel"))
+        if (robot.state.value.manualActive) robot.stopManual(tr("Manual stop", "Arrêt manuel")) else robot.halt()
     }
 
     /** Speed step of the compact control (± 10 %), only while no joystick is held. */
