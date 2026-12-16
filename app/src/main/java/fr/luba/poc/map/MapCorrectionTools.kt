@@ -115,3 +115,43 @@ object PointEditing {
     fun nearest(points: List<Point>, candidates: List<Int>, p: Point, reach: Double): Int? =
         candidates.filter { points[it].distance(p) <= reach }.minByOrNull { points[it].distance(p) }
 }
+
+/**
+ * Where a dragged point lands: on a point of the map within [pointM], else on a line of the map within [lineM], else
+ * where the finger is. A fingertip cannot line two outlines up to the centimetre; a shared corner or edge must be exact.
+ */
+object DragSnap {
+    fun snap(m: Point, points: List<Point>, lines: List<List<Point>>, pointM: Double, lineM: Double): Point {
+        points.minByOrNull { it.distance(m) }?.takeIf { it.distance(m) <= pointM }?.let { return it }
+        var best: Point? = null
+        var bestD = lineM
+        for (line in lines) for (i in 0 until line.size - 1) {
+            val q = closest(m, line[i], line[i + 1])
+            val d = q.distance(m)
+            if (d <= bestD) { bestD = d; best = q }
+        }
+        return best ?: m
+    }
+
+    /**
+     * [snap] of point [index] of [draft] moved to [m], onto the other outlines and mowing paths of [map] and the points of
+     * [draft] that are not its neighbours ([closed]: the first and last points are neighbours).
+     */
+    fun onMap(map: RobotMap, draft: List<Point>, index: Int, closed: Boolean, m: Point, pointM: Double, lineM: Double): Point {
+        val n = draft.size
+        val neighbours = setOf(index, index - 1, index + 1).map { if (closed) (it + n) % n else it }.toSet()
+        val own = draft.filterIndexed { i, _ -> i !in neighbours }
+        val shapeLines = map.shapes.filter { it.points.size >= 2 }.map { s ->
+            if (s.points.size >= 3 && s.kind != ShapeKind.PASSAGE) s.points + s.points.first() else s.points }
+        val paths = map.mowPaths.map { it.points }.filter { it.size >= 2 }
+        return snap(m, own + shapeLines.flatten() + paths.flatten(), shapeLines + paths, pointM, lineM)
+    }
+
+    private fun closest(p: Point, a: Point, b: Point): Point {
+        val dx = b.x - a.x
+        val dy = b.y - a.y
+        val l = dx * dx + dy * dy
+        val t = if (l == 0.0) 0.0 else (((p.x - a.x) * dx + (p.y - a.y) * dy) / l).coerceIn(0.0, 1.0)
+        return Point(a.x + t * dx, a.y + t * dy)
+    }
+}

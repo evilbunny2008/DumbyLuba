@@ -4249,3 +4249,6 @@ Version 1.44.5: a re-synced area keeps its app name.
     border, such a move is refused: drive the robot clear by hand.
 - 1.49.10: When a Danger border is what closes the way, the refusal says so alone ("A Danger border closes the way…")
     instead of adding the usual passage and map hints; when it is not, the Danger text is left out.
+- 1.49.11: Correct the map: a point being dragged jumps onto a nearby point of another outline, a mowing path or its
+    own outline (not its two neighbours), else onto a nearby line, so shared corners and edges line up exactly. The
+    jump onto the mower still comes first.

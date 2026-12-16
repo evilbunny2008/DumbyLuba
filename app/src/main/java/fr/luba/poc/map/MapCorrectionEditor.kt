@@ -104,6 +104,9 @@ internal class EditorPreview(
 
 /** Screen distance under which a dragged boundary point snaps onto the mower. */
 private val SNAP_TO_ROBOT = 28.dp
+/** Screen distances under which a dragged point snaps onto a point, else a line, of the map. */
+private val SNAP_TO_POINT = 20.dp
+private val SNAP_TO_LINE = 14.dp
 
 /** Gesture functions of the last composition (the gesture block, started once, reads them again on each event). */
 private class GestureHandlers(
@@ -181,6 +184,8 @@ fun MapCorrectionEditor(
     var dragging by remember { mutableStateOf(false) }
     var driveOpen by remember { mutableStateOf(false) }
     val snapPx = with(density) { SNAP_TO_ROBOT.toPx() }
+    val snapPointPx = with(density) { SNAP_TO_POINT.toPx() }
+    val snapLinePx = with(density) { SNAP_TO_LINE.toPx() }
 
     val target: MapShape? = selectedId?.let { id -> corrected.map.shapes.firstOrNull { it.id == id } }
     val editing: MapCorrection? = editingId?.let { id -> corrections.firstOrNull { it.id == id } }
@@ -366,10 +371,13 @@ fun MapCorrectionEditor(
     fun drag(g: Grab, m: Point) {
         val p = primitive
         when (g) {
-            // A point dragged near the mower lands exactly on it: a fingertip can't place it that precisely (2026-12-05).
-            is Grab.Vertex -> {
-                val snapped = robot?.position?.takeIf { (view.screen(it) - view.screen(m)).getDistance() <= snapPx } ?: m
-                draft = draft?.let { PointEditing.move(it, g.index, snapped) }
+            // A point dragged near the mower lands exactly on it: a fingertip can't place it that precisely (2026-12-05);
+            // else on a nearby point, else on a nearby line of the map ([DragSnap]).
+            is Grab.Vertex -> draft = draft?.let { d ->
+                val snapped = robot?.position?.takeIf { (view.screen(it) - view.screen(m)).getDistance() <= snapPx }
+                    ?: DragSnap.onMap(shownMap, d, g.index, creating != Creating.PATH && creating != Creating.TRACE, m,
+                        snapPointPx / view.pxPerMeter, snapLinePx / view.pxPerMeter)
+                PointEditing.move(d, g.index, snapped)
             }
             is Grab.Center -> if (p != null) primitive = p.copy(center = Point(m.x - g.dx, m.y - g.dy))
             Grab.Resize -> if (p != null) {
