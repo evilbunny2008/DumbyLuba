@@ -155,3 +155,39 @@ object DragSnap {
         return Point(a.x + t * dx, a.y + t * dy)
     }
 }
+
+/** What the arrow buttons of the point editor move: the chosen point, or the side before or after it. */
+enum class NudgeTarget { POINT, SIDE_BEFORE, SIDE_AFTER }
+
+/**
+ * Arrow-button moves of the point editor, [STEP_M] at a time: easier than dragging to shift a wall or a side by a few
+ * centimetres. A side runs from the chosen point to the next (or previous) point that has a handle, so on a dense
+ * outline the points between the two handles move with it.
+ */
+object Nudge {
+    const val STEP_M = 0.05
+
+    /**
+     * Indices moved for [target] around the chosen point [index] of [points], given the indices with a handle; [closed]
+     * outlines wrap round. Null when there is no such side (end of an open path).
+     */
+    fun indices(points: List<Point>, index: Int, handles: List<Int>, target: NudgeTarget, closed: Boolean): List<Int>? {
+        val n = points.size
+        if (index !in points.indices) return null
+        if (target == NudgeTarget.POINT) return listOf(index)
+        val hs = (handles.filter { it in points.indices } + index).distinct().sorted()
+        val at = hs.indexOf(index)
+        val other = when (target) {
+            NudgeTarget.SIDE_AFTER -> hs.getOrNull(at + 1) ?: if (closed && hs.size > 1) hs.first() else return null
+            else -> hs.getOrNull(at - 1) ?: if (closed && hs.size > 1) hs.last() else return null
+        }
+        val (from, to) = if (target == NudgeTarget.SIDE_AFTER) index to other else other to index
+        return generateSequence(from) { i -> if (i == to) null else (i + 1) % n }.take(n).toList()
+    }
+
+    /** [points] with those at [indices] moved by ([dx], [dy]) m. */
+    fun shift(points: List<Point>, indices: List<Int>, dx: Double, dy: Double): List<Point> {
+        val moved = indices.toSet()
+        return points.mapIndexed { i, p -> if (i in moved) Point(p.x + dx, p.y + dy) else p }
+    }
+}

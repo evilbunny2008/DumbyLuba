@@ -167,6 +167,7 @@ fun MapCorrectionEditor(
     var edgeLine by remember { mutableStateOf(listOf<Point>()) }
     var otherSide by remember { mutableStateOf(false) }
     var selectedVertex by remember { mutableStateOf<Int?>(null) }
+    var nudgeTarget by remember { mutableStateOf(NudgeTarget.POINT) }
     var primitive by remember { mutableStateOf<PrimitiveShape?>(null) }
     var removing by remember { mutableStateOf(false) }
     var offset by remember { mutableFloatStateOf(0f) }
@@ -323,6 +324,20 @@ fun MapCorrectionEditor(
         Creating.TRACE -> points.indices.toList()
         Creating.PATH -> (vertexHandles(points) + points.lastIndex).distinct()
         else -> vertexHandles(points)
+    }
+
+    // Points the arrow buttons move ([NudgePad]): the chosen point or the side before / after it, while points are edited.
+    val nudging = selectedVertex != null && (creating == Creating.PATH || (creating == null && target != null && tool == EditTool.POINTS))
+    fun nudged(points: List<Point>): List<Int>? = selectedVertex?.takeIf { nudging }
+        ?.let { Nudge.indices(points, it, editHandles(points), nudgeTarget, creating != Creating.PATH) }
+    fun nudge(sx: Int, sy: Int) {
+        val d = draft ?: return
+        val moved = nudged(d) ?: return
+        val c = Offset(size.width / 2f, size.height / 2f)
+        val a = view.map(c); val b = view.map(c + Offset(sx * 100f, sy * 100f))
+        val len = a.distance(b).takeIf { it > 0 } ?: return
+        pushHistory(); usedPoints = true
+        draft = Nudge.shift(d, moved, (b.x - a.x) / len * Nudge.STEP_M, (b.y - a.y) / len * Nudge.STEP_M)
     }
 
     fun insertMarks(points: List<Point>, handles: List<Int>): List<Pair<Int, Point>> {
@@ -525,6 +540,7 @@ fun MapCorrectionEditor(
                         drawLine(colors.Green, s - Offset(4 * unit, 0f), s + Offset(4 * unit, 0f), 1.5f * unit)
                         drawLine(colors.Green, s - Offset(0f, 4 * unit), s + Offset(0f, 4 * unit), 1.5f * unit)
                     }
+                    nudged(points)?.takeIf { it.size >= 2 }?.let { side -> drawPath(path(side.map { points[it] }, false), colors.Warning, style = Stroke(5f * unit)) }
                     handles.forEach { i ->
                         val s = view.screen(points[i])
                         val chosen = i == selectedVertex
@@ -569,6 +585,7 @@ fun MapCorrectionEditor(
                     Column(Modifier.padding(horizontal = Dimens.Lg, vertical = Dimens.Md)) { driveControls() }
                 }
             }
+            if (nudging && draft != null) NudgePad(nudgeTarget, sides = true, onTarget = { nudgeTarget = it }, onStep = ::nudge)
             EditorPanel {
                 val pendingCreation = creating
                 when {
