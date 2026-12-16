@@ -32,10 +32,14 @@ data class MowPathRunUi(val pathId: Long? = null, val name: String = "", val run
  */
 internal class MowPathRunner(private val host: RobotBle) {
     companion object {
-        /** Forward speed along the path (joystick units): the speed paths are recorded at. */
-        const val LINEAR = 180
-        /** Pivot speed in place (joystick units, about 14°/s). */
-        const val PIVOT = 120
+        /**
+         * Forward speed along the path (joystick units, about 7.6 cm/s): as slow as the robot reliably drives (below about
+         * 60 it hardly moves, [fr.luba.poc.simulation.RangeArrival.APPROACH_MIN_LINEAR]), to follow the line as exactly as it
+         * can (user 2026-12-16). Blades on: the slow pass also cuts cleaner.
+         */
+        const val LINEAR = 80
+        /** Pivot speed in place (joystick units, about 6.6°/s): slow for less overshoot with a heading once a second, above the ≈ 25-unit stall. */
+        const val PIVOT = 60
         /** Start reached by the move to a point. */
         const val START_M = 0.30
         const val FIX_WAIT_MS = 20_000L

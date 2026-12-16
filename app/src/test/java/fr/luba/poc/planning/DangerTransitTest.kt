@@ -49,14 +49,32 @@ class DangerTransitTest {
             inside.all { minOf(it.distance(start), it.distance(end)) <= kept + 0.05 })
     }
 
-    @Test fun withoutAnyAlternativeTheUsualTransitIsKept() {
-        // DANGER on every side: no surface stays out of the band, the usual safe transit is unchanged.
+    @Test fun withoutAnyAlternativeTheTransitStillKeepsTheChassisOffTheDangerPortion() {
+        // DANGER on every side: no surface stays out of the 0.8 m band, the transit still goes but with the whole chassis
+        // at least the hard margin from the outline (2026-12-16: the fallback drove half the chassis over a car's outline).
         val zone = rectangle(w = 16.0, h = 2.0)
         val map = RobotMap(listOf(MapShape(1, 0, zone, "Couloir")), true, "couloir")
         val start = Point(1.0, 1.0); val end = Point(15.0, 1.0)
-        val plain = RoutePlanning.navigation(map, margin, emptyList()).between(start, end)
         val guarded = RoutePlanning.navigation(map, margin, emptyList(), dangerLines = listOf(zone + zone.first()))
-        assertEquals(plain, guarded.between(start, end))
+        val path = guarded.between(start, end)
+        assertEquals(start, path.first()); assertEquals(end, path.last())
+        val hard = RobotEnvelope.active.halfWidthM + TrajectoryPlanner.DANGER_HARD_MARGIN_M
+        val nearest = samples(path).minOf { p -> minOf(p.x, 16.0 - p.x, p.y, 2.0 - p.y) }
+        assertTrue("centre $nearest m from the DANGER outline, at least $hard: $path", nearest >= hard - 1e-3)
+    }
+
+    @Test fun aDangerOutlineAcrossTheWayIsNeverDrivenAlong() {
+        // A parked car (DANGER ring) leaves 0.3 m to each side of a 3 m wide strip: narrower than the chassis, no transit.
+        val zone = rectangle(w = 16.0, h = 3.0)
+        val car = rectangle(6.0, 0.3, 4.0, 2.4)
+        val map = RobotMap(listOf(MapShape(1, 0, zone, "Allee")), true, "voiture")
+        val guarded = RoutePlanning.navigation(map, margin, emptyList(), dangerLines = listOf(car + car.first()))
+        val refused = runCatching { guarded.between(Point(2.0, 1.5), Point(14.0, 1.5)) }
+        assertTrue("no way past the car: ${refused.getOrNull()}", refused.isFailure)
+        val message = refused.exceptionOrNull()?.message.orEmpty()
+        assertTrue("names the Danger border as the cause: $message", "Danger" in message && "passage" !in message)
+        // Inside the car's outline is not ground: nothing may start, end or escape there.
+        assertFalse(guarded.safe(Point(8.0, 1.5), Point(8.0, 1.5)))
     }
 
     @Test fun mowingLinksStayAwayFromTheDangerPortion() {

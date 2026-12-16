@@ -407,6 +407,11 @@ fun MapCorrectionEditor(
             }
             target != null -> Unit
             else -> {
+                // An exact mowing path under the finger opens for waypoint editing, before the zones it runs through.
+                val reachM = handlePx * 1.2 / view.pxPerMeter
+                corrected.map.mowPaths.map { mp -> mp to mp.points.zipWithNext().minOfOrNull { (a, b) -> Geometry.distance(m, a, b) } }
+                    .filter { (_, d) -> d != null && d <= reachM }.minByOrNull { it.second ?: Double.MAX_VALUE }?.first
+                    ?.let { mp -> reopen(mp); return }
                 // Selection: a (smaller) no-go zone before the zone containing it.
                 val shapes = corrected.map.shapes
                 val pick = shapes.filter { it.kind == ShapeKind.NO_GO && it.points.size >= 3 && Geometry.inside(m, it.points) }

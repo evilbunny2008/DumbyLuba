@@ -62,6 +62,12 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
         const val AVOID_MARGIN_M = 0.25
         /** Minimum distance between the chassis side and a DANGER boundary portion in transit (m). */
         const val DANGER_TRANSIT_MARGIN_M = 0.8
+        /**
+         * Hard limit: the chassis side never comes nearer a DANGER portion than this, whatever the route (2026-12-16: with
+         * a car filling the carport no transit kept [DANGER_TRANSIT_MARGIN_M], the fallback drove along the car's outline,
+         * half the chassis over it). Below the 10 cm the passes keep inside the shown outlines, so passes are unchanged.
+         */
+        const val DANGER_HARD_MARGIN_M = 0.09
         /** Extra distance between the chassis side and a WALL portion in transit, front casters only (m). */
         const val WALL_TRANSIT_MARGIN_M = 0.35
         /** Wider transit of a caster robot kept if its length ≤ factor × the usual transit + [CASTER_DETOUR_M]. */
@@ -257,7 +263,8 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
             strict.buffer(-RecordedBoundary.centerInsetM(robot)).intersection(physicalFree.buffer(-robot.halfWidthM)).intersection(centerArea)
         } else physicalFree.buffer(-margin,curveSegments)).let { free ->
             if(limitCenter!=null && limitRadius!=null) free.intersection(factory.createPoint(Coordinate(limitCenter.x,limitCenter.y)).buffer(limitRadius,32)) else free
-        }.also { require(!it.isEmpty) { tr("Margin too large to travel", "Marge trop grande pour circuler") } }
+        }.also { require(!it.isEmpty) { tr("Margin too large to travel", "Marge trop grande pour circuler") } }.let { free -> withoutDangerBand(free, robot) }
+            .also { require(!it.isEmpty) { tr("No ground left clear of the Danger borders", "Plus aucun terrain à l'écart des bordures Danger") } }
         val routed = routingExclusions.filter { it.size >= 3 }.fold(free) { area, zone -> area.difference(polygon(zone)) }
         require(!routed.isEmpty) { tr("Base safety zone too large to travel", "Zone de sécurité de la base trop grande pour circuler") }
         val avoid = avoidAreas.filter { it.size >= 3 }.takeIf { it.isNotEmpty() }?.let { areas ->
@@ -275,6 +282,26 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
             }) }.getOrNull()?.takeIf { !it.isEmpty }
         }
         return Surfaces(physicalFree,routed,robot,margin,curveSegments,free,drawn,avoid,danger,walls)
+    }
+    /**
+     * [free] without the ground where the chassis would come within [DANGER_HARD_MARGIN_M] of a DANGER portion, and
+     * without the pieces that band encloses on its own (inside a car's outline): reachable only across the hazard.
+     */
+    private fun withoutDangerBand(free: org.locationtech.jts.geom.Geometry, robot: RobotEnvelope): org.locationtech.jts.geom.Geometry {
+        val lines = dangerLines.filter { it.size >= 2 }.takeIf { it.isNotEmpty() } ?: return free
+        val band = runCatching { UnaryUnionOp.union(lines.map { line ->
+            factory.createLineString(line.map { Coordinate(it.x, it.y) }.toTypedArray()).buffer(robot.halfWidthM + DANGER_HARD_MARGIN_M, 8)
+        }) }.getOrNull()?.takeIf { !it.isEmpty } ?: return free
+        val cut = free.difference(band)
+        // A loop of the band with usable ground outside it (a car on a driveway) closes what it encloses; a loop with
+        // nothing outside (a whole zone outlined as DANGER) is the zone's own edge and keeps its inside.
+        val closed = (0 until band.numGeometries).map { band.getGeometryN(it) }.filterIsInstance<org.locationtech.jts.geom.Polygon>()
+            .filter { loop -> loop.numInteriorRing > 0 && cut.difference(factory.createPolygon(loop.exteriorRing.coordinates)).area > 0.01 }
+            .flatMap { loop -> (0 until loop.numInteriorRing).map { factory.createPolygon(loop.getInteriorRingN(it).coordinates) } }
+        if (closed.isEmpty()) return cut
+        val kept = (0 until cut.numGeometries).map { cut.getGeometryN(it) }
+            .filter { part -> closed.none { inside -> inside.buffer(1e-6).covers(part) } }
+        return if (kept.isEmpty()) cut.factory.createPolygon() else UnaryUnionOp.union(kept)
     }
     /**
      * Same terrain, same settings (margin, accesses, base, safety zone), with extra exclusions: obstacles discovered
@@ -632,12 +659,22 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
             ?.let { it.name.ifBlank { "Zone ${it.id}" } } ?: tr("base / access", "base / accès")
         val incomplete=map.shapes.count { it.kind==ShapeKind.PASSAGE && it.points.distinct().size<2 }
         val sameZone=map.shapes.any { it.kind==ShapeKind.ZONE && Geometry.inside(start,it.points) && Geometry.inside(end,it.points) }
-        return tr("Link unreachable: ${location(start)} → ${location(end)}.", "Liaison inaccessible : ${location(start)} → ${location(end)}.") +
+        val head = tr("Link unreachable: ${location(start)} → ${location(end)}.", "Liaison inaccessible : ${location(start)} → ${location(end)}.")
+        // Connected once the DANGER band is lifted: the band is the only cause, say so alone (2026-12-16: a parked car
+        // closed the carport and the message pointed at single-point passages that are always there).
+        if (dangerBlocks(start, end)) return head + tr(" A Danger border closes the way: the whole chassis must stay clear of it. Move what it marks (a parked car?) or drive the robot past by hand.",
+            " Une bordure Danger ferme le chemin : tout le châssis doit rester à l'écart. Déplacez ce qu'elle marque (voiture garée ?) ou faites passer le robot à la main.")
+        return head +
             if(sameZone) tr(" No safe local link: check the exclusions and the manoeuvring space.", " Aucun raccord local sûr : vérifier les exclusions et l’espace de manœuvre.")
             else if(incomplete>0) tr(" $incomplete passage(s) without a usable axis (single point). Reload the map or fill in the missing accesses in Options → Base / access.",
                 " $incomplete passage(s) sans axe exploitable (un seul point). Rechargez la carte ou renseignez les accès manquants dans Options → Base / accès.")
             else tr(" Check the continuity of the passages, the exclusions and the manoeuvring space.", " Vérifiez la continuité des passages, les exclusions et l’espace de manœuvre.")
     }
+    /** True when [start] and [end] connect on the same terrain without the DANGER portions. Only on a refusal: one more planner. */
+    private fun dangerBlocks(start: Point, end: Point): Boolean = dangerLines.any { it.size >= 2 } && runCatching {
+        TrajectoryPlanner(map, margin, holes, accesses, robot, recordedBoundary, limitCenter, limitRadius, curveSegments,
+            routingExclusions, dockLine, avoidAreas, emptyList(), wallLines).between(start, end).isNotEmpty()
+    }.getOrDefault(false)
     private fun candidateBetween(start: Point, end: Point, initialHeading:Double? = null, finalHeading:Double? = null): List<Point> {
         if (initialHeading==null && finalHeading==null) {
             return plainCandidates.memo(start to end) { searchBetween(start,end,null,null) }

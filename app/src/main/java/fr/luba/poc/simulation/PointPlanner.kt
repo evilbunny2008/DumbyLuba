@@ -88,16 +88,16 @@ object PointPlanner {
         val margin = RobotEnvelope.active.halfWidthM + 0.05
         val holes = holes(map, obstacles)
         val surface: Area = if (zones.isEmpty()) factory.createPolygon() else try {
-            RoutePlanning.navigation(map.copy(shapes = zones + passages), margin, holes, accesses, base = dock, recordedBoundary = true).navigableSurface
+            RoutePlanning.navigation(map.copy(shapes = zones + passages), margin, holes, accesses, base = dock, recordedBoundary = true, dangerLines = danger(map)).navigableSurface
         } catch (e: IllegalArgumentException) { factory.createPolygon() }
-        val blocked: Area = UnaryUnionOp.union(holes.map { polygon(it).let { a -> if (a.isValid) a else a.buffer(0.0) }.buffer(margin) })
-            ?: factory.createPolygon()
+        val blocked: Area = (UnaryUnionOp.union(holes.map { polygon(it).let { a -> if (a.isValid) a else a.buffer(0.0) }.buffer(margin) })
+            ?: factory.createPolygon()).let { b -> dangerBand(map)?.let { b.union(it) } ?: b }
         val path = gridPath(start, target, surface, blocked) ?: throw cause
         val offM = offMapSections(surface, path).sumOf { length(it) }
         if (offM > MAX_OFF_MAP_M) throw cause
         val corridor = MapShape(-2000L, 0, corridor(path), tr("Beyond the map", "Hors carte"))
         return try {
-            val routes = RoutePlanning.navigation(map.copy(shapes = zones + corridor + passages), margin, holes, accesses, base = dock, recordedBoundary = true)
+            val routes = RoutePlanning.navigation(map.copy(shapes = zones + corridor + passages), margin, holes, accesses, base = dock, recordedBoundary = true, dangerLines = danger(map))
             if (!routes.safe(start, start) || !routes.safe(target, target)) throw cause
             build(zones + corridor, passages, holes, margin, routes, start, target, surface).copy(departure = departure)
         } catch (e: IllegalArgumentException) { throw cause } catch (e: IllegalStateException) { throw cause }
@@ -166,7 +166,7 @@ object PointPlanner {
         val passages = map.shapes.filter { it.kind == ShapeKind.PASSAGE && it.points.size >= 2 }
         val margin = RobotEnvelope.active.halfWidthM + 0.05
         val holes = holes(map, obstacles)
-        val planner = RoutePlanning.navigation(map.copy(shapes = zones + passages), margin, holes, accesses, base = dock, recordedBoundary = true)
+        val planner = RoutePlanning.navigation(map.copy(shapes = zones + passages), margin, holes, accesses, base = dock, recordedBoundary = true, dangerLines = danger(map))
         val surface = planner.navigableSurface
         val startSafe = planner.safe(start, start)
         val targetSafe = planner.safe(target, target)
@@ -202,7 +202,7 @@ object PointPlanner {
             }
             val corridors = legs.mapIndexed { i, leg -> MapShape(-1000L - i, 0, corridor(leg), tr("Beyond the map", "Hors carte")) }
             try {
-                val routes = RoutePlanning.navigation(map.copy(shapes = zones + corridors + passages), margin, holes, accesses, base = dock, recordedBoundary = true)
+                val routes = RoutePlanning.navigation(map.copy(shapes = zones + corridors + passages), margin, holes, accesses, base = dock, recordedBoundary = true, dangerLines = danger(map))
                 require(routes.safe(start, start)) { robotOutside() }
                 require(routes.safe(target, target)) { tr("Destination too close to a no-go zone or an obstacle", "Destination trop proche d’une zone interdite ou d’un obstacle") }
                 return build(zones + corridors, passages, holes, margin, routes, start, target, surface).copy(departure = departure)
@@ -218,7 +218,7 @@ object PointPlanner {
     fun stationRoutes(map: RobotMap, obstacles: List<LocalObstacle>, base: MapBase, accesses: List<List<Point>> = emptyList()): TrajectoryPlanner =
         RoutePlanning.navigation(map.copy(shapes = map.shapes.filter {
             (it.kind == ShapeKind.ZONE && it.points.size >= 3) || (it.kind == ShapeKind.PASSAGE && it.points.size >= 2) }),
-            RobotEnvelope.active.halfWidthM + 0.05, holes(map, obstacles), accesses, base = base, recordedBoundary = true)
+            RobotEnvelope.active.halfWidthM + 0.05, holes(map, obstacles), accesses, base = base, recordedBoundary = true, dangerLines = danger(map))
 
     /** An element the moves cannot avoid as a hole (virtual wall, outline of fewer than 3 points) refuses them. */
     private fun requireInterpretedLines(map: RobotMap) { map.movesRefusal()?.let { throw IllegalArgumentException(it) } }
@@ -349,8 +349,20 @@ object PointPlanner {
             val inside = OffMapLatch.INSIDE_TOLERANCE_M + BACK_INSIDE_M
             var area = UnaryUnionOp.union(zones.map { valid(polygon(it.points)) }).buffer(-inside)
             if (noGos.isNotEmpty()) area = area.difference(UnaryUnionOp.union(noGos.map { valid(polygon(it.points)) }).buffer(inside))
+            dangerBand(map)?.let { area = area.difference(it) }
             if (area.isEmpty) null else DistanceOp.nearestPoints(area, point(p))[0].let { Point(it.x, it.y) }
         }.getOrNull()
+    }
+
+    /**
+     * DANGER portions of [map] ([BorderTypeRepository.dangerLines]): moves to a point keep the whole chassis off them like
+     * the mowing routes ([TrajectoryPlanner.DANGER_HARD_MARGIN_M]). 2026-12-16: the drive back inside after a refused
+     * resume went along a parked car's outline; it planned without them.
+     */
+    private fun danger(map: RobotMap): List<List<Point>> = runCatching { BorderTypeRepository.dangerLines(map) }.getOrDefault(emptyList())
+    /** Ground the robot centre may not enter near the DANGER portions, or null without any. */
+    private fun dangerBand(map: RobotMap): Area? = danger(map).filter { it.size >= 2 }.takeIf { it.isNotEmpty() }?.let { lines ->
+        UnaryUnionOp.union(lines.map { line(it).buffer(RobotEnvelope.active.halfWidthM + TrajectoryPlanner.DANGER_HARD_MARGIN_M, 8) })
     }
 
     /** True if [p] lies beyond [surface] by more than [toleranceM]. */

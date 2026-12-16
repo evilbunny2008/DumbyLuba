@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -22,12 +23,13 @@ class ExactPathFollowerTest {
     }
 
     /** Runs the follower; [push] may move the robot sideways at a given step. Returns the commands and max offset. */
-    private fun run(follower: ExactPathFollower, robot: Robot, push: (Int, Robot) -> Unit = { _, _ -> }): Pair<List<ExactPathFollower.Command>, Double> {
+    private fun run(follower: ExactPathFollower, robot: Robot, linear: Int = 180, pivot: Int = 120,
+                    push: (Int, Robot) -> Unit = { _, _ -> }): Pair<List<ExactPathFollower.Command>, Double> {
         val commands = mutableListOf<ExactPathFollower.Command>()
         var worst = 0.0
         for (i in 0 until 3000) {
             push(i, robot)
-            val c = follower.command(robot.p, robot.heading, 180, 120)
+            val c = follower.command(robot.p, robot.heading, linear, pivot)
             commands += c
             if (c.done) break
             if (c.mode == ExactPathFollower.Mode.FOLLOW) worst = maxOf(worst, c.offM)
@@ -44,6 +46,16 @@ class ExactPathFollowerTest {
         assertTrue("stays on the line while following: $worst", worst <= ExactPathFollower.DRIFT_M)
         assertTrue("pivots in place at the corners", commands.any { it.linear == 0 && it.angular != 0 })
         assertTrue("never drives backwards", commands.all { it.linear >= 0 })
+    }
+
+    @Test fun `at crawling speed it still drives the path exactly`() {
+        // The runner's speeds (MowPathRunner.LINEAR / PIVOT): steering scaled down with the speed, no weave.
+        val robot = Robot(Point(0.0, 0.0), 0.0)
+        val (commands, worst) = run(ExactPathFollower(path), robot, linear = 80, pivot = 60)
+        assertTrue("reaches the end", commands.last().done)
+        assertTrue("ends on the end point: ${robot.p}", robot.p.distance(path.last()) <= ExactPathFollower.ARRIVE_M + 0.02)
+        assertTrue("stays on the line while following: $worst", worst <= ExactPathFollower.DRIFT_M)
+        assertTrue("never faster than asked", commands.all { it.linear <= 80 && abs(it.angular) <= 60 })
     }
 
     @Test fun `a sideways slide sends it back to the veer-off point, then it carries on`() {

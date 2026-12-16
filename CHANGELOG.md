@@ -4235,3 +4235,17 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.49.6: Exact mowing paths can be edited as waypoints: Correct the map → list → Edit on the path. Drag a point to move
     it, "+" adds one between two, tap a point then Delete this point; Undo, Discard and Validate as for the other edits.
     The robot drives straight between waypoints. A run interrupted before the edit starts again from the path's start.
+- 1.49.7: In Correct the map, tapping an exact mowing path on the map opens it for waypoint editing (it only opened from
+    the list before; a tap on it did nothing).
+- 1.49.8: Danger borders are a hard limit for the whole chassis: no route, pass or start escape brings the chassis
+    nearer than 9 cm to one. Transits still try to stay 0.8 m away first, but when nothing connects at that distance
+    they no longer fall back to driving along the Danger line (a transit had run half the chassis over a parked car's
+    outline). Ground enclosed by a Danger outline with lawn around it (the car itself) is never driven on. When a
+    Danger border closes the only way (a car across a driveway), planning refuses and says so.
+- 1.49.9: Exact mowing paths drive as slowly as the robot reliably moves (about 7.6 cm/s, pivots about 6.6°/s) to follow
+    the line as closely as it can; steering is scaled down with the speed so it does not weave. Moves to a point (the
+    drive back inside before a start, the base, the gate, the washing spot) keep the whole chassis off the Danger borders
+    too: after a refused resume, the drive back inside had gone along a parked car's outline. Started next to a Danger
+    border, such a move is refused: drive the robot clear by hand.
+- 1.49.10: When a Danger border is what closes the way, the refusal says so alone ("A Danger border closes the way…")
+    instead of adding the usual passage and map hints; when it is not, the Danger text is left out.

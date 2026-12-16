@@ -39,8 +39,13 @@ class ExactPathFollower(points: List<Point>, start: Int = 0) {
         const val PIVOT_REVERSALS = 3
         /** Point aimed at, ahead along the current segment (never beyond its end: corners are not cut). */
         const val LOOKAHEAD_M = 0.25
-        /** Steering while driving: joystick units per degree of heading error. */
+        /** Steering while driving: joystick units per degree of heading error at [STEER_REFERENCE_LINEAR]. */
         const val STEER_PER_DEG = 4.0
+        /**
+         * Forward speed [STEER_PER_DEG] was set for: slower, the steering shrinks in proportion so a heading error bends
+         * the path the same amount (the heading arrives about a second late; a sharper bend at crawling speed would weave).
+         */
+        const val STEER_REFERENCE_LINEAR = 180
         /** Search window for the robot's progress along the path. */
         private const val WINDOW_SEGMENTS = 3
 
@@ -122,7 +127,7 @@ class ExactPathFollower(points: List<Point>, start: Int = 0) {
     private fun endPivot() { pivoting = false; pivotSign = 0; pivotReversals = 0 }
 
     private fun steer(error: Double, linear: Int, maxAngular: Int): Command {
-        val angular = (error * STEER_PER_DEG).toInt().coerceIn(-maxAngular, maxAngular)
+        val angular = (error * STEER_PER_DEG * linear / STEER_REFERENCE_LINEAR).toInt().coerceIn(-maxAngular, maxAngular)
         return Command(linear, angular, mode, segment, 0.0, rejoin)
     }
 
