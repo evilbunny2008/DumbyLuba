@@ -4252,3 +4252,6 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.49.11: Correct the map: a point being dragged jumps onto a nearby point of another outline, a mowing path or its
     own outline (not its two neighbours), else onto a nearby line, so shared corners and edges line up exactly. The
     jump onto the mower still comes first.
+- 1.49.12: Correct the map: with a point chosen, arrow buttons move it 5 cm per tap in the direction shown on screen,
+    or move a whole side (Side 1 / Side 2: either side of the point, up to the next handle) drawn thick on the map.
+    Each tap can be undone.
