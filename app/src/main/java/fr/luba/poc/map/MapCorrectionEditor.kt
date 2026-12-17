@@ -75,8 +75,17 @@ internal enum class EditTool(private val en: String, private val fr: String) {
     val label: String get() = tr(en, fr)
 }
 
-/** Addition in progress: drawn no-go zone, simple-shape no-go zone, round obstacle. */
-internal enum class Creating { TRACE, SHAPE, OBSTACLE, PATH }
+/**
+ * Addition in progress: drawn no-go zone, simple-shape no-go zone, round obstacle, mowing path, drawn zone, drawn passage.
+ * [ZONE] and [PASSAGE]: placed point by point on the map like a drawn no-go (2026-12-17, user: add an area or a no-go by
+ * touching the correction map, not only by driving).
+ */
+internal enum class Creating { TRACE, SHAPE, OBSTACLE, PATH, ZONE, PASSAGE;
+    /** Placed point by point by tapping the map. */
+    val drawn: Boolean get() = this == TRACE || this == ZONE || this == PASSAGE
+    /** An open line (no side from the last point back to the first). */
+    val open: Boolean get() = this == PATH || this == PASSAGE
+}
 
 /** Handle grabbed at the start of a drag. */
 private sealed interface Grab {
@@ -271,9 +280,9 @@ fun MapCorrectionEditor(
         delay(40.milliseconds)
         value = withContext(Dispatchers.Default) {
             runCatching {
-                val draftKind = if (creating == Creating.TRACE) ShapeKind.NO_GO else target?.kind ?: ShapeKind.ZONE
-                val drafted = creating == Creating.TRACE || (creating == null && target != null && (tool == EditTool.POINTS || tool == EditTool.EDGE))
-                val refusal = if (creating == Creating.PATH) draft?.let { (MapCorrections.checkPath(it) as? ShapeResult.Refused)?.reason }
+                val draftKind = when (creating) { Creating.TRACE -> ShapeKind.NO_GO; Creating.ZONE -> ShapeKind.ZONE; else -> target?.kind ?: ShapeKind.ZONE }
+                val drafted = creating == Creating.TRACE || creating == Creating.ZONE || (creating == null && target != null && (tool == EditTool.POINTS || tool == EditTool.EDGE))
+                val refusal = if (creating?.open == true) draft?.takeIf { creating == Creating.PATH || it.size >= 2 }?.let { (MapCorrections.checkPath(it) as? ShapeResult.Refused)?.reason }
                     else draft?.takeIf { drafted && it.size >= 3 }?.let { (MapCorrections.check(it, draftKind) as? ShapeResult.Refused)?.reason }
                 val candidate = if (refusal != null) null else candidate(corrections, raw, target, editing, editingId, tool, creating, draft, draftBase,
                     usedPoints, usedEdge, primitive, removing, offset.toDouble(), obstacleKind, mergePartner,
@@ -298,7 +307,7 @@ fun MapCorrectionEditor(
     }
 
     val freshPreview = preview?.takeIf { it.key == previewKey }
-    val drafting = creating == Creating.TRACE || creating == Creating.PATH || (target != null && (tool == EditTool.POINTS || tool == EditTool.EDGE))
+    val drafting = creating?.drawn == true || creating == Creating.PATH || (target != null && (tool == EditTool.POINTS || tool == EditTool.EDGE))
     val draftedId = when {
         creating == Creating.TRACE -> editingId?.let(MapCorrections::shapeId)
         drafting -> selectedId
@@ -321,7 +330,7 @@ fun MapCorrectionEditor(
     // Handles of the line being edited: every point of a no-go drawing; on a dense line those far enough apart on screen,
     // and both ends of a mowing path.
     fun editHandles(points: List<Point>): List<Int> = when (creating) {
-        Creating.TRACE -> points.indices.toList()
+        Creating.TRACE, Creating.ZONE, Creating.PASSAGE -> points.indices.toList()
         Creating.PATH -> (vertexHandles(points) + points.lastIndex).distinct()
         else -> vertexHandles(points)
     }
@@ -342,9 +351,9 @@ fun MapCorrectionEditor(
 
     fun insertMarks(points: List<Point>, handles: List<Int>): List<Pair<Int, Point>> {
         val n = points.size
-        if (n < (if (creating == Creating.PATH) 2 else 3)) return emptyList()
-        // A mowing path is open: no "+" between its last point and its first.
-        return handles.filter { creating != Creating.PATH || it < n - 1 }.mapNotNull { i ->
+        if (n < (if (creating?.open == true) 2 else 3)) return emptyList()
+        // A mowing path or a passage is open: no "+" between its last point and its first.
+        return handles.filter { creating?.open != true || it < n - 1 }.mapNotNull { i ->
             val j = (i + 1) % n
             if (j !in handles) return@mapNotNull null
             val a = view.screen(points[i]); val b = view.screen(points[j])
@@ -364,7 +373,7 @@ fun MapCorrectionEditor(
             if (Geometry.inside(m, p.polygon()) || (view.screen(p.center) - o).getDistance() <= reach) return Grab.Center(m.x - p.center.x, m.y - p.center.y)
         }
         val points = draft
-        if (points != null && (creating == Creating.TRACE || creating == Creating.PATH || (target != null && tool == EditTool.POINTS))) {
+        if (points != null && (creating?.drawn == true || creating == Creating.PATH || (target != null && tool == EditTool.POINTS))) {
             val handles = editHandles(points)
             handles.filter { (view.screen(points[it]) - o).getDistance() <= reach }
                 .minByOrNull { (view.screen(points[it]) - o).getDistance() }?.let { return Grab.Vertex(it) }
@@ -390,7 +399,7 @@ fun MapCorrectionEditor(
             // else on a nearby point, else on a nearby line of the map ([DragSnap]).
             is Grab.Vertex -> draft = draft?.let { d ->
                 val snapped = robot?.position?.takeIf { (view.screen(it) - view.screen(m)).getDistance() <= snapPx }
-                    ?: DragSnap.onMap(shownMap, d, g.index, creating != Creating.PATH && creating != Creating.TRACE, m,
+                    ?: DragSnap.onMap(shownMap, d, g.index, creating?.open != true && creating != Creating.TRACE, m,
                         snapPointPx / view.pxPerMeter, snapLinePx / view.pxPerMeter)
                 PointEditing.move(d, g.index, snapped)
             }
@@ -416,7 +425,7 @@ fun MapCorrectionEditor(
         val m = view.map(o)
         notice = null
         when {
-            creating == Creating.TRACE -> { pushHistory(); draft = (draft ?: emptyList()) + m }
+            creating?.drawn == true -> { pushHistory(); draft = (draft ?: emptyList()) + m }
             creating == Creating.SHAPE || creating == Creating.OBSTACLE -> primitive = primitive?.copy(center = m)
             target != null && tool == EditTool.EDGE -> edgeLine = edgeLine + m
             target != null && tool == EditTool.SHAPE -> primitive = primitive?.copy(center = m)
@@ -527,7 +536,7 @@ fun MapCorrectionEditor(
             val points = draft
             if (drafting && points != null) {
                 val noGo = creating == Creating.TRACE || target?.kind == ShapeKind.NO_GO
-                val open = creating == Creating.PATH
+                val open = creating?.open == true
                 if (points.size >= 3 && !open) drawPath(path(points, true), (if (noGo) colors.NoGoFill else colors.ZoneFillSelected).copy(alpha = 0.85f))
                 if (points.size >= 2) drawPath(path(points, points.size >= 3 && !open), colors.Green, style = Stroke(2.5f * unit))
                 if (tool == EditTool.EDGE && creating == null) drawEdgeLine(points, edgeLine, otherSide, ::path, view::screen, unit, colors)
@@ -634,6 +643,8 @@ fun MapCorrectionEditor(
                             tr("Correction saved: ${c.label}", "Correction enregistrée : ${c.label}") + stationWarning(raw, c)) })
                     else -> BrowsePanel(corrections.size,
                         onNoGo = { creating = Creating.TRACE; draft = emptyList(); history = emptyList() },
+                        onZone = { creating = Creating.ZONE; draft = emptyList(); history = emptyList() },
+                        onPassage = { creating = Creating.PASSAGE; draft = emptyList(); history = emptyList() },
                         onShape = { creating = Creating.SHAPE; primitive = newPrimitive(PrimitiveKind.SQUARE, 1.0) },
                         onObstacle = { creating = Creating.OBSTACLE; obstacleKind = ObstacleKind.TREE
                             primitive = newPrimitive(PrimitiveKind.CIRCLE, ObstacleKind.TREE.defaultRadiusM * 2 + 0.2) },
@@ -687,6 +698,13 @@ private fun stationWarning(raw: RobotMap, c: MapCorrection): String {
     return if (near) tr(" · warning: no-go zone less than 1 m from the station", " · attention : no-go à moins de 1 m de la station") else ""
 }
 
+/** Name of a new drawn zone: "Drawn area N", the first number not used by another zone added on this phone. */
+private fun drawnName(corrections: List<MapCorrection>): String {
+    val used = corrections.filterIsInstance<AddedZone>().map { it.name }.toSet()
+    val base = tr("Drawn area", "Zone tracée")
+    return generateSequence(1) { it + 1 }.map { "$base $it" }.first { it !in used }
+}
+
 /** Builds the correction described by the editor state; null as long as nothing has changed. */
 private fun candidate(
     corrections: List<MapCorrection>, raw: RobotMap, target: MapShape?, editing: MapCorrection?, editingId: Long?,
@@ -700,6 +718,15 @@ private fun candidate(
     if (creating != null) return when (creating) {
         Creating.TRACE -> draft?.takeIf { it.size >= 3 }?.let {
             AddedNoGo(id, created, tr("Drawn no-go · ${MapCorrections.squareMeters(MapCorrections.polygonArea(it))}", "No-go tracée · ${MapCorrections.squareMeters(MapCorrections.polygonArea(it))}"), it, NoGoOrigin.TRACE, enabled = enabled)
+        }
+        Creating.ZONE -> draft?.takeIf { it.size >= 3 && MapCorrections.check(it, ShapeKind.ZONE) is ShapeResult.Ok }?.let {
+            val name = (editing as? AddedZone)?.name ?: drawnName(corrections)
+            AddedZone(id, created, tr("DumbyLuba zone $name · ${MapCorrections.squareMeters(MapCorrections.polygonArea(it))}",
+                "Zone DumbyLuba $name · ${MapCorrections.squareMeters(MapCorrections.polygonArea(it))}"), name, it, enabled, driven = false)
+        }
+        Creating.PASSAGE -> draft?.takeIf { it.size >= 2 && MapCorrections.checkPath(it) is ShapeResult.Ok }?.let {
+            val length = MapCorrections.meters(it.zipWithNext().sumOf { (a, b) -> a.distance(b) })
+            AddedPassage(id, created, tr("Drawn passage · $length m", "Passage tracé · $length m"), it, enabled)
         }
         Creating.SHAPE -> primitive?.let { AddedNoGo(id, created, tr("${it.kind.label} no-go · ${it.sizeText()}", "No-go ${it.kind.label.lowercase()} · ${it.sizeText()}"), it.polygon(), NoGoOrigin.SHAPE, it, enabled) }
         Creating.OBSTACLE -> primitive?.let { AddedNoGo(id, created, "${obstacleKind.label} · ${it.sizeText()}", it.polygon(), NoGoOrigin.OBSTACLE, it, enabled) }

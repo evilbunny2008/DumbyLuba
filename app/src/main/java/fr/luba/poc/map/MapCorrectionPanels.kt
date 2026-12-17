@@ -111,9 +111,14 @@ internal fun NoticeBar(text: String, onUndo: (() -> Unit)?, onDismiss: () -> Uni
 private fun Hint(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
 
 @Composable
-internal fun BrowsePanel(count: Int, onNoGo: () -> Unit, onShape: () -> Unit, onObstacle: () -> Unit, onList: () -> Unit) {
+internal fun BrowsePanel(count: Int, onNoGo: () -> Unit, onShape: () -> Unit, onObstacle: () -> Unit, onList: () -> Unit,
+                         onZone: () -> Unit = {}, onPassage: () -> Unit = {}) {
     Text(tr("Tap a zone or a no-go zone to correct", "Touchez une zone ou une no-go à corriger"), style = MaterialTheme.typography.titleSmall)
     Hint(tr("One finger moves the map, two fingers zoom and rotate. Or add:", "Un doigt déplace la carte, deux doigts zooment et tournent. Ou ajoutez :"))
+    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
+        SecondaryPillButton(tr("Drawn area", "Zone tracée"), onZone, Modifier.weight(1f))
+        SecondaryPillButton(tr("Drawn passage", "Passage tracé"), onPassage, Modifier.weight(1f))
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
         SecondaryPillButton(tr("Drawn no-go", "No-go tracée"), onNoGo, Modifier.weight(1f))
         SecondaryPillButton(tr("Shape no-go", "No-go forme"), onShape, Modifier.weight(1f))
@@ -201,6 +206,20 @@ internal fun CreatePanel(
             Text(if (reopened) tr("Edit the no-go zone", "Modifier la no-go") else tr("New drawn no-go zone", "Nouvelle no-go tracée"), style = MaterialTheme.typography.titleSmall)
             Hint(tr("Tap the map to place each point; drag a point to move it, \"+\" adds one between two.", "Touchez la carte pour poser chaque point ; glissez un point pour le déplacer, « + » en ajoute un entre deux."))
             PreviewLine(preview, tr("${draft?.size ?: 0} point(s): at least 3", "${draft?.size ?: 0} point(s) : 3 au moins"))
+            ValidateRow(preview, onCancel, onValidate, onUndo, (draft?.size ?: 0) > 0)
+        }
+        Creating.ZONE -> {
+            Text(if (reopened) tr("Edit the drawn area", "Modifier la zone tracée") else tr("New drawn area", "Nouvelle zone tracée"), style = MaterialTheme.typography.titleSmall)
+            Hint(tr("Tap the map to place each corner of the area, round its edge; drag a point to move it, \"+\" adds one between two. Rename it from the corrections list; Sync then records it in the robot.",
+                "Touchez la carte pour poser chaque coin de la zone, le long de son bord ; glissez un point pour le déplacer, « + » en ajoute un entre deux. Renommez-la depuis la liste des corrections ; la synchronisation l'enregistre ensuite dans le robot."))
+            PreviewLine(preview, tr("${draft?.size ?: 0} point(s): at least 3", "${draft?.size ?: 0} point(s) : 3 au moins"))
+            ValidateRow(preview, onCancel, onValidate, onUndo, (draft?.size ?: 0) > 0)
+        }
+        Creating.PASSAGE -> {
+            Text(tr("New drawn passage", "Nouveau passage tracé"), style = MaterialTheme.typography.titleSmall)
+            Hint(tr("Tap the map from one area to the other along the middle of the way; drag a point to move it. The robot drives it blades off between the two areas.",
+                "Touchez la carte d'une zone à l'autre, au milieu du chemin ; glissez un point pour le déplacer. Le robot le parcourt lames arrêtées entre les deux zones."))
+            PreviewLine(preview, tr("${draft?.size ?: 0} point(s): at least 2", "${draft?.size ?: 0} point(s) : 2 au moins"))
             ValidateRow(preview, onCancel, onValidate, onUndo, (draft?.size ?: 0) > 0)
         }
         Creating.SHAPE -> {

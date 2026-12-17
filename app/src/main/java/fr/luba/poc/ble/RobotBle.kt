@@ -2647,16 +2647,22 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         override suspend fun awaitLevel(timeoutMs: Long, recording: Boolean): Boolean {
             val deadline = SystemClock.elapsedRealtime() + timeoutMs
             var last: Point? = null
+            // Level and still for [LiftResume.SYNC_SETTLE_MS] in a row: the robot publishes its lift protection (self-check 14)
+            // up to a second after the -2801 error. 2026-12-17 17:45: judged level in the same second, the outline
+            // resumed and was abandoned at once on the protection arriving.
+            var levelSince = 0L
             while (SystemClock.elapsedRealtime() < deadline) {
                 val ui = state.value
                 val here = robotPosition()
-                val level = ui.ready && !closing && navJob == null && here != null && ui.telemetry.selfCheck != LiftResume.LIFTED_SELF_CHECK &&
-                    (!recording || ui.telemetry.robotState in NavConfig.DRAW_STATES)
-                if (level && last != null && here.distance(last) <= LiftResume.STILL_M) {
+                val level = ui.ready && !closing && navJob == null && here != null && SelfCheck.nominal(ui.telemetry.selfCheck) &&
+                    (!recording || ui.telemetry.robotState in NavConfig.DRAW_STATES) && (last == null || here.distance(last) <= LiftResume.STILL_M)
+                val now = SystemClock.elapsedRealtime()
+                if (!level) levelSince = 0L else if (levelSince == 0L) levelSince = now
+                if (level && now - levelSince >= LiftResume.SYNC_SETTLE_MS) {
                     event("map_sync_level", tr("Robot back on its wheels", "Robot de nouveau sur ses roues"), mapOf("x" to here.x, "y" to here.y))
                     return true
                 }
-                last = if (level) here else null
+                last = here
                 delay(LiftResume.POLL_MS.milliseconds)
             }
             return false

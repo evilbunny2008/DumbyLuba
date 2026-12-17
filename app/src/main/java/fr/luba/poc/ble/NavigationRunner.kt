@@ -969,6 +969,22 @@ internal class NavigationRunner(private val host: RobotBle) {
             mapOf("testId" to navTestId, "robotState" to config.drawState))
     }
 
+    /**
+     * What changed, in words: the protection the robot raised (self-check, as named by the Mammotion app) or the state it
+     * left. 2026-12-17, user: "Robot state / protection changed" said nothing of the lift the robot reported.
+     */
+    private fun stateChanged(config: NavConfig, robotState: Int?, selfCheck: Long?): String {
+        val expected = config.drawState?.let { listOf(it) } ?: listOf(11, 20)
+        val protection = selfCheck?.takeIf { !SelfCheck.nominal(it) }?.let { code ->
+            SelfCheck.name(code)?.let { tr("robot protection: $it (self-check $code)", "protection du robot : $it (auto-contrôle $code)") }
+                ?: tr("robot protection: self-check $code", "protection du robot : auto-contrôle $code") }
+        val state = robotState?.takeIf { it !in expected }?.let {
+            tr("robot now ${fr.luba.poc.auth.RobotStates.label(it)} ($it), ${expected.joinToString(" or ") { e -> "${fr.luba.poc.auth.RobotStates.label(e)} ($e)" }} expected",
+                "robot maintenant ${fr.luba.poc.auth.RobotStates.label(it)} ($it), ${expected.joinToString(" ou ") { e -> "${fr.luba.poc.auth.RobotStates.label(e)} ($e)" }} attendu") }
+        return listOfNotNull(protection, state).joinToString(" · ").ifEmpty { tr("Robot state / protection changed", "État / protection robot changé") }
+            .replaceFirstChar { it.uppercase() }
+    }
+
     /** Continuous check of the drive; any anomaly throws NavAbort and stops all movement. */
     /** [reportsHeld]: robot stopped while its reports are waited for ([ReportStall]): their age is not checked. */
     private fun navTick(config: NavConfig, zone: List<Point>?, reportsHeld: Boolean = false) {
@@ -978,7 +994,7 @@ internal class NavigationRunner(private val host: RobotBle) {
         if (t.x != null && t.y != null && state.value.robotMap.shapes.any { it.excludes && Geometry.inside(Point(t.x, t.y), it.points) }) throw RobotBle.NavAbort(tr("Entered a no-go zone", "Entrée dans une zone interdite"))
         // Move to a point beyond the mapped zones: 25 published there is not a contact ([offMapLatchIgnored]).
         if (t.robotState !in (config.drawState?.let { listOf(it) } ?: listOf(11, 20)) || !(SelfCheck.nominal(t.selfCheck) ||
-                (config.pointDestination && !config.tonte && host.manualDrive.offMapLatchIgnored(t)))) throw RobotBle.NavAbort(tr("Robot state / protection changed", "État / protection robot changé"))
+                (config.pointDestination && !config.tonte && host.manualDrive.offMapLatchIgnored(t)))) throw RobotBle.NavAbort(stateChanged(config, t.robotState, t.selfCheck))
         val failure = NavSafety.tickFailure(
             if (reportsHeld) 0L else if (devicePrevious == 0L) null else SystemClock.elapsedRealtime() - devicePrevious,
             t.battery, host.guardSensors(t.sensorStatus), config.tonte, config.batteryFloor,

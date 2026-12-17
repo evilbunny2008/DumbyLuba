@@ -32,6 +32,11 @@ object LiftResume {
     const val SETTLE_MS = 0L
     /** Robot state checked this often while waiting to resume. */
     const val POLL_MS = 250L
+    /**
+     * Level, unprotected and still this long before a map sync resumes after a lift: the robot publishes its lift
+     * protection up to a second after the lift error (2026-12-17 17:45).
+     */
+    const val SYNC_SETTLE_MS = 3_000L
     /** Movement still allowed while settled (RTK noise of a robot at rest). */
     const val STILL_M = 0.05
     /**

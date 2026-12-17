@@ -119,6 +119,11 @@ class MapSyncRunnerTest {
         private var lastTrace: List<Point> = emptyList()
         override suspend fun driveTrace(trace: List<Point>, kind: SyncKind, progress: (Double) -> Unit): String? {
             calls += "trace"
+            if (fullTrace.isEmpty()) fullTrace = trace
+            if (instantStrays > 0) {
+                // Refused as it starts again: the robot is still beside the outline, nothing driven.
+                instantStrays--; return "Robot outside the navigable area (map limit or no-go zone)"
+            }
             progress(0.5)
             failTrace?.let { return it }
             pauseOnTrace?.let { pause ->
@@ -156,7 +161,27 @@ class MapSyncRunnerTest {
         /** Trace drives stopped half-way beside the outline (safe area left); [backRefusal]: why backing along it fails. */
         var strays = 0
         var backRefusal: String? = null
-        override suspend fun backTo(target: Point): String? { calls += "back"; backRefusal?.let { return it }; position = target; return null }
+        /** [instantStrays]: drives refused at once, robot still off; [backOvershootM]: later back-offs end that far behind their target. */
+        var instantStrays = 0
+        var backOvershootM = 0.0
+        private var fullTrace: List<Point> = emptyList()
+        private var backs = 0
+        override suspend fun backTo(target: Point): String? {
+            calls += "back"; backRefusal?.let { return it }
+            position = if (backs++ > 0 && backOvershootM > 0) MapSyncPlanner.behind(fullTrace, along(fullTrace, target), backOvershootM)!!
+                else Point(target.x, target.y + if (instantStrays > 0) 0.2 else 0.0)
+            return null
+        }
+        private fun along(trace: List<Point>, p: Point): Double {
+            var start = 0.0; var best = Double.MAX_VALUE; var at = 0.0
+            for ((a, b) in trace.zipWithNext()) {
+                val len = a.distance(b); val t = if (len < 1e-9) 0.0 else (((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (len * len)).coerceIn(0.0, 1.0)
+                val d = Point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t).distance(p)
+                if (d < best) { best = d; at = start + t * len }
+                start += len
+            }
+            return at
+        }
         /** Trace drives stopped half-way by a brief lift; [level]: the robot is back on its wheels afterwards. */
         var lifts = 0
         var liftText = "Lift reported by the robot: lift sensor triggered (-2801)"
@@ -320,9 +345,27 @@ class MapSyncRunnerTest {
         val failed = runToEnd(refused)
         assertEquals(SyncPhase.FAILED, failed.phase)
         assertTrue(failed.message, failed.message.contains("Back-off blocked"))
+        // Strays metres apart: each one recovered gets every try again (2026-12-17).
         val again = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { strays = 4 }
-        assertEquals(SyncPhase.FAILED, runToEnd(again).phase)
-        assertEquals(3, again.calls.count { it == "back" })
+        assertEquals(SyncPhase.DONE, runToEnd(again).phase)
+        assertEquals(4, again.calls.count { it == "back" })
+        // Off again at the same spot each time: 3 back-offs at most.
+        val stuck = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { strays = 1; instantStrays = 5 }
+        assertEquals(SyncPhase.FAILED, runToEnd(stuck).phase)
+        assertEquals(3, stuck.calls.count { it == "back" })
+    }
+
+    /**
+     * 2026-12-17: off the safe area at a corner, backed off but still 20 cm off, so the resumed drive was refused at once;
+     * the second back-off ended 0.6 m behind the first one's resume point. Found on the whole outline, it carries on.
+     */
+    @Test fun aSecondBackOffEndingBehindTheFirstResumePointCarriesOn() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { strays = 1; instantStrays = 1; backOvershootM = 0.6 }
+        val run = runToEnd(robot)
+        assertEquals(run.message, SyncPhase.DONE, run.phase)
+        assertEquals(listOf("trace", "back", "trace", "back", "trace"), robot.calls.filter { it == "trace" || it == "back" })
+        assertFalse(robot.calls.contains("cancel"))
     }
 
     /** 2026-12-08: a brief lift (-2801) mid-outline is waited out and the rest driven, recorded once; still lifted: failed. */

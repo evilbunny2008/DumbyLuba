@@ -4287,3 +4287,16 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.49.21: Map sync waits up to 45 s for the robot to show a recorded element, reading its list every 3 s, before the
     explicit save, then up to 45 s again. Since 1.49.17 the list came back within a second of the end of the recording,
     before the robot had added the element (10-20 s), and the sync failed a complete outline.
+- 1.49.22: Clearer stops: "Robot state / protection changed" now names the protection the robot raised (lifted,
+    tilted, outside the task area…, with its self-check code) or the state it went to and the one expected, and a map
+    sync that gives up on an outline says how far round it got and where the robot stands. After a lift, a map sync
+    resumes only once the robot has been level, unprotected and still for 3 s: the lift protection arrives up to a
+    second after the lift error, and the outline was resumed then abandoned on it.
+- 1.49.23: Map corrections: "Drawn area" and "Drawn passage" place a new zone or passage point by point by tapping the
+    map, like the drawn no-go (points dragged, "+" between two, undo); a drawn area is named "Drawn area N", renamed
+    from the corrections list, and recorded in the robot by the sync like a driven one.
+- 1.49.24: Map sync: a second back-off along an outline is measured along the whole outline, so it goes further back
+    than the first one's resume point and the robot is found on the outline wherever it ends; when it is not, the
+    message gives how far off the outline it stood and where.
+    The 3 back-offs allowed count for one spot: once the outline is driven 2 m past the last stray, a new one gets 3
+    again.

@@ -808,7 +808,12 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         phase(SyncPhase.RECORDING, item.key)
         mutable.update { it.copy(progress = 0.0) }
         traceRecorded(item, trace)?.let { reason ->
-            interrupted(item, learnt, tr("Outline interrupted, recording abandoned: $reason", "Contour interrompu, enregistrement abandonné : $reason")); return null
+            // Where it gave up: how far round, and where the robot stands (2026-12-17, user: more actual details).
+            val totalM = MapSyncPlanner.length(trace)
+            val doneM = (state.value.progress ?: 0.0) * totalM
+            val at = port.robotPosition()?.let { tr(", robot at (%.1f, %.1f)", ", robot en (%.1f ; %.1f)").format(fr.luba.poc.i18n.I18n.locale, it.x, it.y) }.orEmpty()
+            val where = tr("after %.0f of %.0f m", "après %.0f m sur %.0f").format(fr.luba.poc.i18n.I18n.locale, doneM, totalM) + at
+            interrupted(item, learnt, tr("Outline interrupted $where, recording abandoned: $reason", "Contour interrompu $where, enregistrement abandonné : $reason")); return null
         }
         phase(SyncPhase.SAVING, item.key)
         val ended = port.endRecording(item.kind)
@@ -900,7 +905,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
 
     private suspend fun traceRecordedOnce(item: SyncItem, trace: List<Point>): String? {
         val total = MapSyncPlanner.length(trace)
-        var rest = trace; var doneM = 0.0; var resumes = 0; var backs = 0
+        var rest = trace; var doneM = 0.0; var resumes = 0; var backs = 0; var strayM = 0.0
         while (true) {
             val restM = MapSyncPlanner.length(rest)
             var reached = 0.0
@@ -929,9 +934,16 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             // Left the safe area beside the outline: backed straight along the outline already driven, still recording,
             // then driven on from there. 2026-12-08, user: the robot strayed 17 cm off a mower-placed edge and the whole
             // outline was abandoned; it should retrace back to where it should be and carry on.
+            // Driven well past the last stray since: that one was recovered, a new stray gets every try again
+            // (user, 2026-12-17: the counter is for one spot, not the whole outline).
+            if (backs > 0 && doneM + reached * restM > strayM + BACK_RECOVERED_M) backs = 0
             if (OUTSIDE.any { it in reason } && backs < MAX_BACKS) {
-                val drivenM = reached * restM
-                val target = MapSyncPlanner.behind(rest, drivenM, BACK_ALONG_M) ?: return reason
+                // Measured along the whole outline: a second back-off goes further back than the first one's resume
+                // point. 2026-12-17: the second one, measured on the rest only, aimed at that point again, the robot
+                // ended 0.6 m behind it, was not found on the rest and the outline was abandoned with a try left.
+                val drivenM = doneM + reached * restM
+                if (backs == 0) strayM = drivenM
+                val target = MapSyncPlanner.behind(trace, drivenM, BACK_ALONG_M) ?: return reason
                 backs++
                 port.log("map_sync_back_along", tr("Outline left the safe area: backing along it ($backs/$MAX_BACKS)", "Contour sorti de la surface sûre : recul le long du contour ($backs/$MAX_BACKS)"),
                     mapOf("reason" to reason, "attempt" to backs, "x" to target.x, "y" to target.y))
@@ -939,7 +951,9 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 port.backTo(target)?.let { return "$reason; ${tr("back-off", "recul")}: $it" }
                 mutable.update { it.copy(message = it.phase.label) }
                 val here = port.robotPosition() ?: return reason
-                val left = MapSyncPlanner.remaining(rest, here, (drivenM - BACK_ALONG_M).coerceAtLeast(0.0)) ?: return reason
+                val left = MapSyncPlanner.remaining(trace, here, (drivenM - BACK_ALONG_M).coerceAtLeast(0.0))
+                    ?: return tr("$reason; robot ${"%.2f".format(MapSyncPlanner.offLine(trace, here))} m off the outline after backing along it, at (${"%.1f".format(here.x)}, ${"%.1f".format(here.y)})",
+                        "$reason ; robot à ${"%.2f".format(MapSyncPlanner.offLine(trace, here))} m du contour après le recul, en (${"%.1f".format(here.x)}, ${"%.1f".format(here.y)})")
                 doneM = total - MapSyncPlanner.length(left)
                 rest = left
                 port.log("map_sync_resume", tr("Outline resumed after backing along it", "Contour repris après le recul"),
@@ -1068,6 +1082,8 @@ private val OUTSIDE = listOf("Robot footprint outside the safe area", "Emprise d
 /** Back-offs along the outline per outline, and how far back along the outline each one goes. */
 private const val MAX_BACKS = 3
 private const val BACK_ALONG_M = 0.5
+/** Driven this far past the point of the last stray: the back-off counter starts again. */
+private const val BACK_RECOVERED_M = 2.0
 /** Link failures resumed in one outline before it is abandoned. */
 private const val MAX_RESUMES = 10
 /** Wait for the link (automatic reconnection about 8 s in the field) with the robot still recording. */
