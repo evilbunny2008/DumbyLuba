@@ -215,7 +215,15 @@ internal fun CreatePanel(
             PreviewLine(preview, tr("${draft?.size ?: 0} point(s): at least 3", "${draft?.size ?: 0} point(s) : 3 au moins"))
             ValidateRow(preview, onCancel, onValidate, onUndo, (draft?.size ?: 0) > 0)
         }
-        Creating.PASSAGE -> {
+        Creating.PASSAGE -> if (reopened) {
+            Text(tr("Edit the drawn passage", "Modifier le passage tracé"), style = MaterialTheme.typography.titleSmall)
+            Hint(tr("Drag a point to move it; \"+\" adds one between two; tap a point, then Delete. Keep it clear of saved obstacles: the robot drives it blades off between the two areas.",
+                "Glissez un point pour le déplacer ; « + » en ajoute un entre deux ; touchez un point, puis Supprimer. Gardez-le à l'écart des obstacles enregistrés : le robot le parcourt lames arrêtées entre les deux zones."))
+            if (selectedVertex != null) SecondaryPillButton(tr("Delete this point", "Supprimer ce point"), { onDeleteVertex(selectedVertex) }, Modifier.fillMaxWidth(),
+                enabled = (draft?.size ?: 0) > 2, icon = Icons.Rounded.Delete)
+            PreviewLine(preview, tr("${draft?.size ?: 0} points · no change", "${draft?.size ?: 0} points · aucun changement"))
+            ValidateRow(preview, onCancel, onValidate, onUndo, canUndo)
+        } else {
             Text(tr("New drawn passage", "Nouveau passage tracé"), style = MaterialTheme.typography.titleSmall)
             Hint(tr("Tap the map from one area to the other along the middle of the way; drag a point to move it. The robot drives it blades off between the two areas.",
                 "Touchez la carte d'une zone à l'autre, au milieu du chemin ; glissez un point pour le déplacer. Le robot le parcourt lames arrêtées entre les deux zones."))

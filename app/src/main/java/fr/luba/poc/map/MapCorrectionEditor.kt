@@ -266,7 +266,10 @@ fun MapCorrectionEditor(
             // DumbyLuba zone or passage: not reopened (its outline is edited by tapping it on the map, as a new correction).
             // Exact mowing path: an open line of waypoints, dragged, added ("+") or deleted one by one.
             is AddedMowPath -> { creating = Creating.PATH; draft = c.points; draftBase = c.points }
-            is AddedZone, is AddedPassage -> Unit
+            // Drawn passage not yet in the robot: its points dragged, added ("+") or removed like when it was drawn
+            // (2026-12-17, user: a passage drawn on the correction screen could not be changed by touching it).
+            is AddedPassage -> { creating = Creating.PASSAGE; draft = c.points; draftBase = c.points }
+            is AddedZone -> Unit
         }
     }
 
@@ -429,11 +432,11 @@ fun MapCorrectionEditor(
         val m = view.map(o)
         notice = null
         when {
-            creating?.drawn == true -> { pushHistory(); draft = (draft ?: emptyList()) + m }
+            creating?.drawn == true && !(creating == Creating.PASSAGE && editingId != null) -> { pushHistory(); draft = (draft ?: emptyList()) + m }
             creating == Creating.SHAPE || creating == Creating.OBSTACLE -> primitive = primitive?.copy(center = m)
             target != null && (tool == EditTool.EDGE || tool == EditTool.SPLIT) -> edgeLine = edgeLine + m
             target != null && tool == EditTool.SHAPE -> primitive = primitive?.copy(center = m)
-            creating == Creating.PATH || target != null && tool == EditTool.POINTS -> {
+            creating == Creating.PATH || (creating == Creating.PASSAGE && editingId != null) || target != null && tool == EditTool.POINTS -> {
                 val g = hit(o)
                 selectedVertex = when (g) {
                     is Grab.Vertex -> g.index
@@ -448,6 +451,11 @@ fun MapCorrectionEditor(
                 corrected.map.mowPaths.map { mp -> mp to mp.points.zipWithNext().minOfOrNull { (a, b) -> Geometry.distance(m, a, b) } }
                     .filter { (_, d) -> d != null && d <= reachM }.minByOrNull { it.second ?: Double.MAX_VALUE }?.first
                     ?.let { mp -> reopen(mp); return }
+                // A passage drawn on this phone (not yet in the robot) under the finger opens for editing the same way.
+                corrections.filterIsInstance<AddedPassage>().filter { it.enabled && it.points.size >= 2 }
+                    .map { p -> p to p.points.zipWithNext().minOf { (a, b) -> Geometry.distance(m, a, b) } }
+                    .filter { (_, d) -> d <= reachM }.minByOrNull { it.second }?.first
+                    ?.let { p -> reopen(p); return }
                 // Selection: a (smaller) no-go zone before the zone containing it.
                 val shapes = corrected.map.shapes
                 val pick = shapes.filter { it.kind == ShapeKind.NO_GO && it.points.size >= 3 && Geometry.inside(m, it.points) }
@@ -620,7 +628,7 @@ fun MapCorrectionEditor(
                         onObstacle = { k -> obstacleKind = k; primitive = primitive?.let { it.copy(widthM = k.defaultRadiusM * 2 + 0.2, heightM = k.defaultRadiusM * 2 + 0.2) } },
                         onRadius = { r -> primitive = primitive?.copy(widthM = r * 2, heightM = r * 2) },
                         onUndo = { selectedVertex = null; history.lastOrNull()?.let { draft = it; history = history.dropLast(1) }
-                            ?: run { if (pendingCreation != Creating.PATH) draft = draft?.dropLast(1) } },
+                            ?: run { if (pendingCreation != Creating.PATH && editingId == null) draft = draft?.dropLast(1) } },
                         onDeleteVertex = { i -> draft?.takeIf { it.size > 2 }?.let { pushHistory(); draft = it.filterIndexed { j, _ -> j != i }; selectedVertex = null } },
                         canUndo = history.isNotEmpty(),
                         onCancel = { resetEdit() },
@@ -749,7 +757,7 @@ private fun candidate(
             AddedZone(id, created, tr("DumbyLuba zone $name · ${MapCorrections.squareMeters(MapCorrections.polygonArea(it))}",
                 "Zone DumbyLuba $name · ${MapCorrections.squareMeters(MapCorrections.polygonArea(it))}"), name, it, enabled, driven = false)
         }
-        Creating.PASSAGE -> draft?.takeIf { it.size >= 2 && MapCorrections.checkPath(it) is ShapeResult.Ok }?.let {
+        Creating.PASSAGE -> draft?.takeIf { it.size >= 2 && it != draftBase && MapCorrections.checkPath(it) is ShapeResult.Ok }?.let {
             val length = MapCorrections.meters(it.zipWithNext().sumOf { (a, b) -> a.distance(b) })
             AddedPassage(id, created, tr("Drawn passage · $length m", "Passage tracé · $length m"), it, enabled)
         }

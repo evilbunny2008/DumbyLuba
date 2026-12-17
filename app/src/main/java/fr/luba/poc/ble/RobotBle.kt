@@ -2356,10 +2356,36 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 
         private fun accesses(map: RobotMap): List<List<Point>> = runCatching { BaseStore(getApplication(), map).accesses() }.getOrDefault(emptyList())
 
+        /**
+         * [map] with the passage being recorded along [axis] as a passage of its own: its corridor is ground while it is
+         * checked and driven, as a zone being created is ([unrecorded]). An outline (closed) is returned unchanged.
+         * 2026-12-17: a passage between two synced zones was refused, "Route outside the safe surface", the stretch
+         * between them, which the passage is for, not being ground yet.
+         */
+        private fun withPassage(map: RobotMap, axis: List<Point>): RobotMap =
+            if (axis.size < 2 || axis.first().distance(axis.last()) < 0.05) map
+            else map.copy(shapes = map.shapes + MapShape(PASSAGE_GROUND_ID, 2, axis, "passage being recorded"))
+
         private fun check(map: RobotMap, obstacles: List<LocalObstacle>, accesses: List<List<Point>>): (List<Point>) -> String? = { trace ->
-            try { PointPlanner.tracePlan(syncPlanningMap(map), trace, obstacles, accesses, edgeM = MapSyncPlanner.NARROW_CLEARANCE_M); null }
-            catch (e: IllegalArgumentException) { e.message ?: e.javaClass.simpleName }
-            catch (e: IllegalStateException) { e.message ?: e.javaClass.simpleName }
+            try { PointPlanner.tracePlan(withPassage(syncPlanningMap(map), trace), trace, obstacles, accesses, edgeM = MapSyncPlanner.NARROW_CLEARANCE_M); null }
+            catch (e: IllegalArgumentException) { (e.message ?: e.javaClass.simpleName) + blockingObstacles(trace, obstacles) }
+            catch (e: IllegalStateException) { (e.message ?: e.javaClass.simpleName) + blockingObstacles(trace, obstacles) }
+        }
+
+        /**
+         * Saved obstacles the chassis would touch along [trace] (their radius and margin), named for the refusal.
+         * 2026-12-17: a passage refused as "Route outside the safe surface" ran 10 cm from a pot the camera had saved.
+         */
+        private fun blockingObstacles(trace: List<Point>, obstacles: List<LocalObstacle>): String {
+            val half = RobotEnvelope.active.halfWidthM
+            val near = obstacles.map { o -> o to MapSyncPlanner.offLine(trace, Point(o.x, o.y)) }
+                .filter { (o, d) -> d < half + o.radiusM + o.marginM }.sortedBy { it.second }
+            if (near.isEmpty()) return ""
+            return near.take(2).joinToString("; ", prefix = tr(" — passes ", " — passe à ")) { (o, d) ->
+                val label = o.label.ifBlank { o.kind.label }
+                tr("${"%.2f".format(java.util.Locale.ROOT, d)} m from the saved obstacle \"$label\" at (${"%.1f".format(java.util.Locale.ROOT, o.x)}, ${"%.1f".format(java.util.Locale.ROOT, o.y)}): move the line or delete the obstacle if it is gone",
+                    "${"%.2f".format(java.util.Locale.ROOT, d)} m de l'obstacle enregistré « $label » en (${"%.1f".format(java.util.Locale.ROOT, o.x)}, ${"%.1f".format(java.util.Locale.ROOT, o.y)}) : déplacez la ligne ou supprimez l'obstacle s'il n'y est plus")
+            }
         }
 
         override suspend fun differences(): List<SyncItem> {
@@ -2546,7 +2572,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             val ui = state.value
             // Joined beforehand: the robot stands on the start (arrival tolerance); a short link is only added beyond it.
             val path = if (here.distance(trace.first()) > 0.3) listOf(here) + trace else trace
-            val plan = try { PointPlanner.tracePlan(syncPlanningMap(ui.robotMap), path, traceObstacles(), accesses(ui.robotMap), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M) }
+            val ground = if (kind == SyncKind.PASSAGE) withPassage(syncPlanningMap(ui.robotMap), trace) else syncPlanningMap(ui.robotMap)
+            val plan = try { PointPlanner.tracePlan(ground, path, traceObstacles(), accesses(ui.robotMap), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M) }
                 catch (e: IllegalArgumentException) { return (e.message ?: e.javaClass.simpleName).also { dumpSyncStop("trace_plan", it, path) } }
                 catch (e: IllegalStateException) { return (e.message ?: e.javaClass.simpleName).also { dumpSyncStop("trace_plan", it, path) } }
             // Faced along the first edge in place first: the join leaves the robot at up to 25° from the outline, and the
@@ -2987,6 +3014,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 private const val RELINK_TIMEOUT_MS = 45_000L
 /** Map sync back-off along the outline: the point behind the robot within this many degrees of straight back. */
 private const val BACK_ALONG_MAX_DEGREES = 60.0
+/** Identifier of the passage being recorded, counted as ground while it is checked and driven ([withPassage]). */
+private const val PASSAGE_GROUND_ID = -997_000L
 /** RTK float (PyMammotion RTKStatus 5): good enough to start a sync, as at the dock by the house. */
 private const val SYNC_RTK_FLOAT = 5
 /** Camera stops older than this are not checked against the outlines. */

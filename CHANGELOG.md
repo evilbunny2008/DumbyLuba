@@ -4317,3 +4317,7 @@ Version 1.44.5: a re-synced area keeps its app name.
     bends) cuts it in two; the zone keeps the larger part (a correction like an edge redrawn) and the other part becomes
     a new zone "<name> part 2", renamed from the corrections list; the sync records both. Refused when the line leaves
     the zone or a part would be under 0.5 m².
+- 1.49.30: Map sync: a passage being checked and recorded counts as ground along its own corridor (the stretch between
+    the two zones it joins is not ground yet); a refused outline or passage names the saved obstacles the chassis would
+    touch, how close and where. Map corrections: a passage drawn on the phone (not yet in the robot) opens by tapping it,
+    its points dragged, added ("+") or deleted.
