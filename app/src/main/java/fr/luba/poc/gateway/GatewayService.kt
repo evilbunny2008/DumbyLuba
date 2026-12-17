@@ -139,6 +139,8 @@ class GatewayService : Service() {
             // of the Wi-Fi watch keeps the Wi-Fi active with the screen off.
             multicast = (applicationContext.getSystemService(WIFI_SERVICE) as WifiManager)
                 .createMulticastLock("DumbyLuba:gateway-mdns").apply { setReferenceCounted(false); acquire() }
+            // Awake from the start, with or without a pilot ([GatewayConfig.keepScreen]).
+            holdScreen(true)
             log.write("gateway_start", tr("Gateway started", "Passerelle démarrée"), mapOf("appVersion" to BuildConfig.VERSION_NAME,
                 "appVersionCode" to BuildConfig.VERSION_CODE, "androidApi" to Build.VERSION.SDK_INT, "model" to Build.MODEL))
             watchThread = HandlerThread("gateway-wifi-watch").apply { start() }.also { thread ->
@@ -290,7 +292,7 @@ class GatewayService : Service() {
                     .newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "DumbyLuba:gateway-screen")
                     .apply { setReferenceCounted(false) }.also { screen = it }
                 lock.acquire(WAKE_MS)
-            } else screen?.let { if (it.isHeld) it.release() }
+            } else if (!GatewayConfig.keepScreen(this)) screen?.let { if (it.isHeld) it.release() }
         } catch (error: Exception) { report(tr("Gateway screen: ${error.javaClass.simpleName}", "Écran de la passerelle : ${error.javaClass.simpleName}")) }
     }
 

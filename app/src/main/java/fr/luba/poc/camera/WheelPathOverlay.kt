@@ -81,8 +81,9 @@ object WheelPath {
 @Composable
 fun BoxScope.WheelPathOverlay(shown: Boolean) {
     val curvature = JoystickPath.curvature
-    if (!shown || curvature == null) return
-    val sides = WheelPath.sides(curvature, CameraGeometry.current)
+    if (!shown) return
+    // Straight ahead while the joystick is idle (2026-12-18, user: always shown, not only while driving).
+    val sides = WheelPath.sides(curvature ?: 0.0, CameraGeometry.current)
     Canvas(Modifier.matchParentSize()) {
         val picture = minOf(size.width, size.height * 4f / 3f); val left = (size.width - picture) / 2f
         fun at(m: WheelPath.Mark) = Offset(left + m.x.toFloat() * picture, m.y.toFloat() * size.height)

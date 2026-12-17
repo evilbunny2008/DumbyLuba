@@ -4321,3 +4321,7 @@ Version 1.44.5: a re-synced area keeps its app name.
     the two zones it joins is not ground yet); a refused outline or passage names the saved obstacles the chassis would
     touch, how close and where. Map corrections: a passage drawn on the phone (not yet in the robot) opens by tapping it,
     its points dragged, added ("+") or deleted.
+- 1.49.31: Gateway: "Keep the gateway awake" (was "Keep the screen on while piloting") is on by default and holds the
+    screen on (dimmed) as long as the gateway runs, with or without a pilot: with the screen off, Android 14+ puts the
+    Wi-Fi to sleep despite the Wi-Fi lock, and the pilot struggled to reconnect once it had let go. "Black screen when
+    idle" keeps it dark.

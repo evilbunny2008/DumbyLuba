@@ -184,9 +184,9 @@ private fun GatewaySideGroups(config: GatewayConfig, status: GatewayStatus, beco
     GatewayHealthDetails(rememberLocalGatewayHealth(), tr("Health of this phone (reported to the pilot)", "Santé de ce téléphone (remontée au pilote)"))
     SettingsGroup(title = tr("Gateway settings", "Réglages de la passerelle")) {
         var keepScreen by remember { mutableStateOf(GatewayConfig.keepScreen(context)) }
-        ToggleRow(tr("Keep the screen on while piloting", "Garder l'écran allumé pendant le pilotage"), keepScreen, { keepScreen = it; GatewayConfig.setKeepScreen(context, it) },
-            subtitle = tr("Off: saves the battery (~8 %/h with the screen on). Screen off, the Wi-Fi may lag by a few hundred ms; no effect on autonomous tracking, only noticeable for the sequences still driven from the pilot phone (bypass, docking).",
-                "Désactivé : économise la batterie (~8 %/h écran allumé). Écran éteint, le Wi-Fi peut prendre quelques centaines de ms de retard ; sans effet sur le suivi autonome, sensible seulement pour les séquences encore pilotées depuis le téléphone de pilotage (contournement, accostage)."))
+        ToggleRow(tr("Keep the gateway awake", "Garder la passerelle éveillée"), keepScreen, { keepScreen = it; GatewayConfig.setKeepScreen(context, it) },
+            subtitle = tr("On: the screen stays on (dimmed) as long as the gateway runs, with or without a pilot, so its Wi-Fi stays reachable; \"Black screen when idle\" keeps it dark. Off: saves the battery, but with the screen off Android puts the Wi-Fi to sleep and the pilot may struggle to connect.",
+                "Activé : l'écran reste allumé (atténué) tant que la passerelle tourne, avec ou sans pilote, pour que son Wi-Fi reste joignable ; « Écran noir au repos » le garde sombre. Désactivé : économise la batterie, mais écran éteint, Android met le Wi-Fi en veille et le pilote peut avoir du mal à se connecter."))
         ToggleRow(tr("Black screen when idle", "Écran noir au repos"), NightScreen.enabled, { NightScreen.setEnabled(context, it) },
             subtitle = tr("After a minute without a touch the screen turns black at minimum brightness, so it does not light up the garden at night; a touch brings it back. The camera watch keeps working.",
                 "Après une minute sans toucher, l'écran passe au noir à luminosité minimale pour ne pas éclairer le jardin la nuit ; un toucher le rallume. La surveillance caméra continue."))

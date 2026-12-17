@@ -69,9 +69,15 @@ data class GatewayConfig(val role: GatewayRole = GatewayRole.OFF, val host: Stri
          * Wi-Fi out of the control loop, whereas the screen kept on, at full brightness in practice, drained the battery at
          * ~8 %/h (versus ~1.5-2 %/h screen off). New key: the old implicit value (on) is not carried over.
          */
-        fun keepScreen(context: Context) = context.getSharedPreferences(PREFS, 0).getBoolean(KEEP_SCREEN, false)
+        fun keepScreen(context: Context) = context.getSharedPreferences(PREFS, 0).getBoolean(KEEP_SCREEN, true)
         fun setKeepScreen(context: Context, value: Boolean) { context.getSharedPreferences(PREFS, 0).edit { putBoolean(KEEP_SCREEN, value) } }
-        private const val KEEP_SCREEN = "keepScreenOn"
+        /**
+         * 2026-12-18, user: the gateway phone is not used as a phone, it is to stay awake at all times; once the pilot had
+         * let go, the pilot struggled to reconnect until the gateway was opened by hand (Android 14+ honours the Wi-Fi lock
+         * only with the screen on). Now on by default and held as long as the gateway runs, not only while piloting; new
+         * key, so the old "off" is not carried over.
+         */
+        private const val KEEP_SCREEN = "keepAwakeAlways"
         private const val PILOT_CODE = "pilotCode"
 
         fun saveRobot(context: Context, address: String?, name: String?) {
