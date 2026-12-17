@@ -4341,5 +4341,6 @@ Version 1.44.5: a re-synced area keeps its app name.
     saves nothing. Syncing the area first, in the same run, works.
 - 1.49.37: Map sync: each passage end must lie at least 40 cm inside an area the robot holds. A passage drawn 10 cm
     inside an area ended, as driven, just outside it, and the robot saved nothing without an error.
-- 1.49.38: Correction screen: every point shown while editing (areas, no-go zones, passages, mowing paths, edge and
-    split lines) carries an arrow pointing along the line to the next point.
+- 1.49.38: Correction screen: the arrow buttons move any chosen point, or the side before or after it, while a new
+    area, no-go zone or passage is drawn or a drawn passage is edited, as they already did for zone points and
+    mowing paths. A tap on a point already placed chooses it instead of adding a point, and a dragged point stays chosen.
