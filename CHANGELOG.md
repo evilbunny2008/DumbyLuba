@@ -4255,3 +4255,20 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.49.12: Correct the map: with a point chosen, arrow buttons move it 5 cm per tap in the direction shown on screen,
     or move a whole side (Side 1 / Side 2: either side of the point, up to the next handle) drawn thick on the map.
     Each tap can be undone.
+- 1.49.13: Wall and Danger marks move with their outline: when a map correction moves points (dragged, nudged,
+    added), the marked portion follows to the new side; marks made before earlier corrections catch up at the next save.
+    The planning now places marks on the corrected map, and a mark it can place nowhere is still kept from the routes
+    by its own points instead of being dropped.
+- 1.49.14: Map sync no longer abandons an outline because its start turn swung the robot's reported point past the
+    outline: while the robot turns on the spot at the start (heading not yet confirmed), the reported point may move up to
+    35 cm from where it was safe. A back-off after a stop now reads the heading once the robot has stopped turning, so it
+    no longer reverses beside its target.
+- 1.49.15: Border marks carried with a changed outline no longer go the long way round it (a car's Danger mark had
+    grown to the whole edge of its area, and every move from inside the area was refused); a carry that would make a mark
+    much longer leaves it as it was. Map sync waits for a fresh robot state before each start it tries, instead of
+    refusing all the others as "older than 2 s". The joystick keeps driving when the robot reports "out of a task area"
+    beyond the mapped zones. The map always shows a red STOP in its side bar (route, move, sync, return to base); the
+    charging station dialog closes once Recharge is pressed and no longer carries its own stop.
+- 1.49.16: The Border types screen draws marks that fit no current outline (their area deleted from the robot or
+    recorded again) dashed at their own points; they still count for the routes, and can be tapped to retype or delete.
+    Its note no longer says the marks have no effect on the routes.

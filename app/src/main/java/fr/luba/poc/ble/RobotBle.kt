@@ -2108,9 +2108,11 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     fun saveMapCorrections(corrections: List<MapCorrection>): Boolean {
         if (state.value.robotRoute.running) { status(tr("Corrections: stop the current route first", "Corrections : arrêter d'abord le trajet en cours")); return false }
         val before = state.value.mapCorrections
+        val shownBefore = state.value.correctedMap.map
         return try {
             correctionStore.save(corrections)
             update { it.withMammotionMap(it.mammotionMap, corrections) }
+            followBorders(shownBefore, state.value.correctedMap.map)
             event("map_corrections_saved", tr("Local map corrections saved", "Corrections locales de la carte enregistrées"), mapOf("count" to corrections.size,
                 "active" to corrections.count { it.enabled }, "previous" to before.size))
             true
@@ -2119,6 +2121,21 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             event("map_corrections_error", e.message ?: e.javaClass.simpleName)
             false
         }
+    }
+
+    /** Wall / Danger marks moved with the outlines a correction changed ([BorderTypes.follow]). */
+    private fun followBorders(before: RobotMap, after: RobotMap) {
+        val list = BorderTypeRepository.annotations
+        // Marks made before the corrections (on the uncorrected outlines) follow them too, the first time they are saved.
+        val base = state.value.mammotionMap
+        val moved = runCatching { BorderTypes.follow(list, before, after).map { a ->
+            if (BorderTypes.resolve(a, after).status.applied || !BorderTypes.resolve(a, base).status.applied) a
+            else BorderTypes.follow(listOf(a), base, after).single()
+        } }.getOrDefault(list)
+        val n = moved.indices.count { moved[it] != list[it] }
+        if (n == 0) return
+        if (BorderTypeRepository.save(moved)) event("border_types_followed", tr("$n border mark(s) moved with the outline", "$n repère(s) de bordure déplacé(s) avec le contour"), mapOf("count" to n))
+        else status(tr("Border marks could not follow the outline", "Les repères de bordure n'ont pas pu suivre le contour"))
     }
 
     /** The next recorded point follows a pause: straight join. */
@@ -2402,6 +2419,13 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             return if (nav.outcome == "PASS") null else nav.status
         }
 
+        /** Waits, at most [FRESH_STATE_WAIT_MS], for a robot state report younger than [FRESH_STATE_MS]. */
+        private suspend fun awaitFreshState() {
+            val deadline = SystemClock.elapsedRealtime() + FRESH_STATE_WAIT_MS
+            while (state.value.ready && !closing && SystemClock.elapsedRealtime() < deadline &&
+                (devicePrevious == 0L || SystemClock.elapsedRealtime() - devicePrevious > FRESH_STATE_MS)) delay(100.milliseconds)
+        }
+
         /** Waits until [ok] accepts the robot state; false after [timeoutMs] or if the link drops. */
         private suspend fun waitState(timeoutMs: Long, ok: (Int?) -> Boolean): Boolean {
             val deadline = SystemClock.elapsedRealtime() + timeoutMs
@@ -2418,6 +2442,9 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             // counted as ground. 2026-12-08: a zone deleted first then recorded again, kept on the phone, lay 6 m
             // from the robot; without it every approach crossed unmapped ground past a no-go zone, refused.
             for (left in listOf(unrecorded, null).distinct()) for (target in targets) {
+                // Planning the previous attempts can hold the reports back a moment: a fresh robot state first, or every
+                // other start is refused as "older than 2 s" within the same second (2026-12-17, three syncs in a row).
+                awaitFreshState()
                 // Zone counted as ground: through the zones where possible, otherwise straight across unmapped ground.
                 val reason = drive(null) { navigation.startMapNavigation(config(null), target, unrecorded = left, within = within, direct = left == null) } ?: return null
                 // Interrupted after it started: no other attempt. Refused before moving: next point.
@@ -2561,8 +2588,11 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         }
 
         override suspend fun backTo(target: Point): String? {
+            // The robot was stopped mid-turn: its heading is read once it has stopped turning, or the point "behind"
+            // is picked off a heading still changing. 2026-12-17: read 90 ms after the stop at 122°, the turn went on to
+            // 99°, and the straight back-off went 45 cm beside its target (deviation > 40 cm, recording abandoned).
+            val heading = settledHeading() ?: return tr("robot heading unknown", "cap du robot inconnu")
             val here = robotPosition() ?: return tr("robot position unknown", "position du robot inconnue")
-            val heading = robotHeading() ?: return tr("robot heading unknown", "cap du robot inconnu")
             // Straight back only: the outline behind must lie behind the robot (no turn while recording).
             fun offBehind(p: Point): Double {
                 val bearing = Math.toDegrees(atan2(p.y - here.y, p.x - here.x))
@@ -2595,6 +2625,21 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                     mapOf("erasing" to erasing, "x" to robotPosition()?.x, "y" to robotPosition()?.y))
                 null
             } catch (e: CancellationException) { throw e } catch (e: Exception) { e.message ?: e.javaClass.simpleName }
+        }
+
+        /** Reported heading once it holds within [BACK_SETTLE_DEGREES] for [BACK_SETTLE_HOLD_MS] (at most [BACK_SETTLE_MAX_MS]). */
+        private suspend fun settledHeading(): Double? {
+            var ref = robotHeading() ?: return null
+            var refAt = SystemClock.elapsedRealtime()
+            val deadline = refAt + BACK_SETTLE_MAX_MS
+            while (SystemClock.elapsedRealtime() < deadline) {
+                delay(200.milliseconds)
+                val now = SystemClock.elapsedRealtime()
+                val h = robotHeading() ?: return null
+                if (abs(((h - ref) % 360.0 + 540.0) % 360.0 - 180.0) > BACK_SETTLE_DEGREES) { ref = h; refAt = now }
+                else if (now - refAt >= BACK_SETTLE_HOLD_MS) return h
+            }
+            return robotHeading()
         }
 
         override suspend fun awaitLevel(timeoutMs: Long, recording: Boolean): Boolean {
@@ -2874,6 +2919,13 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 private const val RELINK_TIMEOUT_MS = 45_000L
 /** Map sync back-off along the outline: the point behind the robot within this many degrees of straight back. */
 private const val BACK_ALONG_MAX_DEGREES = 60.0
+/** Map sync approach: robot state at most this old before each attempt (the drive refuses past 2 s). */
+private const val FRESH_STATE_MS = 1_200L
+private const val FRESH_STATE_WAIT_MS = 4_000L
+/** Heading settled before a back-off: unchanged within this many degrees for [BACK_SETTLE_HOLD_MS] (reports at about 1 Hz). */
+private const val BACK_SETTLE_DEGREES = 2.0
+private const val BACK_SETTLE_HOLD_MS = 1_500L
+private const val BACK_SETTLE_MAX_MS = 4_000L
 /** Shortest back-off along the robot's own track: the outline point can be only a few centimetres away, beside it. */
 private const val BACK_TRACK_MIN_M = 0.4
 /** After that back-off, wait for the robot to leave "auto erase" and record again. */

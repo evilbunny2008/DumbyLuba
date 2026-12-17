@@ -166,6 +166,7 @@ fun BorderTypeEditor(
     val contours = remember(map) { BorderTypes.contours(map) }
     val resolved = remember(map, annotations) { BorderTypes.resolveAll(map, annotations) }
     val portions = remember(map, annotations) { BorderTypes.portions(map, annotations) }
+    val unplaced = remember(map, annotations) { BorderTypes.unplaced(map, annotations) }
     val shape = contours.firstOrNull { it.id == startShape }
     val start = startPoint
     val end = endPoint
@@ -288,6 +289,15 @@ fun BorderTypeEditor(
             }
             drawLawnLayers(map, { it.id == startShape }, ::path, unit, colors, borders = false)
             drawBorderPortions(portions, ::path, unit, editingId)
+            // Marks on no current outline (area deleted from the robot, recorded again): dashed at their own points, still
+            // used by the planning. 2026-12-17, user: the borders were not showing after the carport sync deleted its area.
+            for (a in unplaced) {
+                val line = path(a.points, false)
+                val wide = a.id == editingId
+                drawPath(line, Color.White.copy(alpha = 0.75f), style = Stroke((if (wide) 9f else 6f) * unit, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(line, a.type.color, style = Stroke((if (wide) 6.5f else 3.5f) * unit, cap = StrokeCap.Round, join = StrokeJoin.Round,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8 * unit, 6 * unit))))
+            }
             map.station?.let { s -> drawCircle(colors.Ink, 6 * unit, view.screen(s.point)); drawCircle(Color.White, 3 * unit, view.screen(s.point)) }
             selection?.let { sel ->
                 val line = path(sel.points, false)
@@ -366,7 +376,8 @@ fun BorderTypeEditor(
                         Hint(tr("A coloured portion tapped can be retyped or deleted. One finger moves the map, two fingers zoom and rotate.",
                             "Une portion colorée touchée peut être retypée ou supprimée. Un doigt déplace la carte, deux doigts zooment et tournent."))
                         Legend()
-                        Hint(tr("Kept on this phone; no effect on the route computation yet.", "Gardé sur ce téléphone ; sans effet sur le calcul du trajet pour l'instant."))
+                        Hint(tr("Kept on this phone and used by the routes. Dashed: on no current outline, still used; tap it to retype or delete it.",
+                            "Gardé sur ce téléphone et utilisé par les trajets. En pointillés : sur aucun contour actuel, toujours utilisé ; le toucher pour le retyper ou le supprimer."))
                     }
                 }
             }

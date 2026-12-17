@@ -36,6 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.luba.poc.auth.AccountMode
@@ -101,11 +103,15 @@ internal fun MapSideBar(
     sheets: MapSheets, layers: MapLayersState, actions: MapActionState, pointMove: PointMoveState, pointTarget: PointTarget,
     stationEnabled: Boolean, followEnabled: Boolean, moveEnabled: Boolean, layersEnabled: Boolean, layersShown: Boolean,
     headlampOn: Boolean? = null, headlampEnabled: Boolean = false, onHeadlamp: (Boolean) -> Unit = {},
+    stopEnabled: Boolean = false, onStop: () -> Unit = {},
 ) {
     val colors = MammotionColors
     Column(Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(Dimens.Sm),
         horizontalAlignment = Alignment.CenterHorizontally) {
+        // STOP always on the map, first in the bar: whatever the robot is doing (route, move, return to base, sync).
+        // 2026-12-17, user: the map did not always show a stop, and Recharge opened a pop-up only to carry one.
+        MapStopButton(onStop, stopEnabled)
         // Compass: follows the map rotation, a tap brings north back to the top.
         MapCompass(camera().rotation, { degrees -> onCamera(camera().rotatedBy(degrees)) })
         MapSideButton(Icons.Rounded.EvStation, tr("Charging station", "Station de charge"), { sheets.baseDialog = true },
@@ -130,6 +136,19 @@ internal fun MapSideBar(
         MapSideButton(if (headlampOn == true) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
             if (headlampOn == true) tr("Turn the headlamp off", "Éteindre le phare") else tr("Turn the headlamp on", "Allumer le phare"),
             { onHeadlamp(headlampOn != true) }, enabled = headlampEnabled, tint = if (headlampOn == true) colors.Green else colors.TextPrimary)
+    }
+}
+
+/** Red STOP of the map side bar. */
+@Composable
+private fun MapStopButton(onClick: () -> Unit, enabled: Boolean) {
+    val colors = MammotionColors
+    Surface(onClick = onClick, enabled = enabled, modifier = Modifier.size(44.dp).testTag("map-stop"), shape = CircleShape,
+        color = if (enabled) colors.Danger else colors.Overlay, contentColor = Color.White, shadowElevation = 3.dp) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Stop, contentDescription = tr("Stop the robot", "Arrêter le robot"),
+                tint = if (enabled) Color.White else colors.TextTertiary, modifier = Modifier.size(26.dp))
+        }
     }
 }
 

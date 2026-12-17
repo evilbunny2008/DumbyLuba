@@ -225,6 +225,8 @@ internal class RobotAlertCenter(private val host: RobotBle) {
      * Start (Unix ms) of the route or map navigation in progress when it is the only movement; 0 otherwise (manual
      * control, mowing or a test: every error stops them).
      */
+    /** Robot error "out of a task area or inside a no-go zone". */
+    private val OUT_OF_TASK_AREA_CODE = -1100
     /** Age past which a robot-history error no longer stops joystick driving. */
     private val MANUAL_STALE_MS = 60_000L
 
@@ -299,6 +301,17 @@ internal class RobotAlertCenter(private val host: RobotBle) {
                     event("robot_error_manual_kept", tr("Robot error ${info.summary} during joystick driving: not stopped", "Erreur robot ${info.summary} pendant la conduite au joystick : pas d'arrêt"),
                         mapOf("code" to error.code))
                     host.status(tr("Robot: ${info.summary} (joystick still active)", "Robot : ${info.summary} (joystick toujours actif)"))
+                    return false
+                }
+                // Joystick beyond the mapped zones: "out of a task area" is what the robot says about the self-check 25 the
+                // joystick already ignores there ([OffMapLatch.joystickIgnored]), not a contact. 2026-12-17: driving back
+                // to an area whose outline the sync had just deleted, the joystick stopped at once on -1100.
+                if (state.value.manualActive && !state.value.robotRoute.running && !state.value.navTest.running &&
+                    error.code == OUT_OF_TASK_AREA_CODE &&
+                    fr.luba.poc.protocol.OffMapLatch.joystickIgnored(state.value.telemetry.selfCheck, state.value.telemetry.sensorStatus)) {
+                    event("robot_error_manual_kept", tr("Robot error ${info.summary} during joystick driving off the map: not stopped",
+                        "Erreur robot ${info.summary} pendant la conduite au joystick hors carte : pas d'arrêt"), mapOf("code" to error.code))
+                    host.status(tr("Robot outside its task area (joystick still active)", "Robot hors de sa zone de travail (joystick toujours actif)"))
                     return false
                 }
                 val active = motionActive()

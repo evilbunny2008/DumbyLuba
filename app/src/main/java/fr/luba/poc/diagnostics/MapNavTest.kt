@@ -199,6 +199,17 @@ object MapNavGuard {
     const val LOOKAHEAD_M = 0.3
     /** Rolling turn projected along its steering only within this heading error (the follower's curve pivot threshold). */
     const val ROLLING_STEER_MAX_DEGREES = 45.0
+    /**
+     * Outline recording, first turn on the spot at its start (heading not yet confirmed by motion): how far the published
+     * point may wander from where it was safe. It sits 8 cm behind the rotation centre and swings round it, and a slow
+     * pivot on gravel slides; the centre has not left the start. 2026-12-17: a 70° turn at the start of a corrected area
+     * moved the published point 15 cm past the outline being recorded ("Robot outside the navigable area", abandoned).
+     */
+    const val START_TURN_DRIFT_M = 0.35
+
+    /** [positionFailure] waived during that start turn: heading still unconfirmed, published point near the safe start. */
+    fun startTurnTolerated(origin: Point?, published: Point, headingTrusted: Boolean): Boolean =
+        !headingTrusted && origin != null && origin.distance(published) <= START_TURN_DRIFT_M
 
     fun positionFailure(plan: MapNavPlan, position: Point, heading: Double? = null, headingTrusted: Boolean = true): String? {
         val routes = plan.routes

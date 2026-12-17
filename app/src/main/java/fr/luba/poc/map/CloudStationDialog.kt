@@ -20,7 +20,7 @@ import fr.luba.poc.ui.theme.MammotionColors
  * followed until charging contact and the return can be cancelled.
  */
 @Composable
-fun CloudStationDialog(ret: CloudReturnUi, robotName: String?, onReturn: () -> Unit, onCancel: () -> Unit, onDismiss: () -> Unit) {
+fun CloudStationDialog(ret: CloudReturnUi, robotName: String?, onReturn: () -> Unit, onDismiss: () -> Unit) {
     val colors = MammotionColors
     // Robot already on its base (fresh account report): the native return has nothing to do.
     val onBase = ret.presence == StationPresence.ON_BASE && !ret.active
@@ -28,7 +28,7 @@ fun CloudStationDialog(ret: CloudReturnUi, robotName: String?, onReturn: () -> U
         Text(tr("Native Mammotion return through the account", "Retour natif Mammotion par le compte"), style = MaterialTheme.typography.labelLarge)
         Text(tr("Bluetooth not connected: the return request is sent through the Mammotion account${robotName?.let { " to $it" } ?: ""}. " +
             "The Mammotion firmware computes the route and handles docking, as in the Mammotion app. " +
-            "Stay nearby: stopping goes through the cloud (a few seconds of latency) or the robot's STOP button.",
+            "Stay nearby: the map's STOP goes through the cloud (a few seconds of latency), or press the robot's STOP button.",
             "Bluetooth non connecté : la demande de retour est envoyée par le compte Mammotion${robotName?.let { " à $it" } ?: ""}. " +
             "Le firmware Mammotion calcule le trajet et assure l’accostage, comme dans l’app Mammotion. " +
             "Restez à proximité : l’arrêt passe par le cloud (quelques secondes de latence) ou par le bouton STOP du robot."),
@@ -42,7 +42,6 @@ fun CloudStationDialog(ret: CloudReturnUi, robotName: String?, onReturn: () -> U
                 else -> colors.TextSecondary
             })
     }, footer = {
-        if (ret.cancellable) DangerPillButton(tr("Stop the Mammotion return", "Arrêter le retour Mammotion"), onCancel, Modifier.fillMaxWidth())
         if (ret.presence.canRecharge || ret.active) PrimaryPillButton(tr("Recharge (native Mammotion)", "Recharger (Mammotion natif)"),
             onReturn, Modifier.fillMaxWidth(), enabled = !onBase && !ret.active, icon = Icons.Rounded.EvStation)
         TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text(tr("Close", "Fermer")) }

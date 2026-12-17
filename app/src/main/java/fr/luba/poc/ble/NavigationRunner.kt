@@ -637,6 +637,11 @@ internal class NavigationRunner(private val host: RobotBle) {
                     status = "${plan.labels[index]} · point $index/${plan.points.size-1}")) }
                 showPoint()
                 var finished = false
+                // Outline recording starting with its heading unconfirmed: the first turn on the spot is not held to the
+                // published point ([MapNavGuard.startTurnTolerated]); over once the heading is confirmed or the point wanders.
+                var startTurn = config.tracing && !reckoning.headingConfirmed
+                var startOrigin: Point? = null
+                var startDriftLogged = false
                 while (true) {
                     if (localIncidentPending) break
                     val stallNow = SystemClock.elapsedRealtime()
@@ -701,7 +706,17 @@ internal class NavigationRunner(private val host: RobotBle) {
                     // published position is what was measured. 2026-12-02 19:45:25, outline resumed after a link loss: the
                     // published point on the outline, the centre 8 cm off it along an unconfirmed 303° ("outside the
                     // navigable area", recording abandoned).
-                    MapNavGuard.positionFailure(plan,if (headingTrusted) position else published,heading,headingTrusted)?.let { reason ->
+                    val positionFailure = MapNavGuard.positionFailure(plan,if (headingTrusted) position else published,heading,headingTrusted)
+                    if (startTurn) {
+                        if (headingTrusted || (startOrigin != null && !MapNavGuard.startTurnTolerated(startOrigin, published, false))) startTurn = false
+                        else if (startOrigin == null && positionFailure == null) startOrigin = published
+                    }
+                    val waived = positionFailure != null && startTurn && MapNavGuard.startTurnTolerated(startOrigin, published, headingTrusted)
+                    if (waived && !startDriftLogged) { startDriftLogged = true
+                        event("nav_start_turn_drift", tr("Start turn: published point past the safe area, centre still at the start", "Virage de départ : point publié hors de la surface sûre, centre toujours au départ"),
+                            mapOf("segment" to index, "x" to published.x, "y" to published.y, "fromX" to startOrigin?.x, "fromY" to startOrigin?.y,
+                                "driftM" to startOrigin?.distance(published), "heading" to heading)) }
+                    positionFailure?.takeUnless { waived }?.let { reason ->
                         event("nav_margin", reason, mapOf("segment" to index, "x" to position.x, "y" to position.y, "heading" to heading,
                             "reportedHeading" to reportedHeading, "headingConfirmed" to headingTrusted))
                         throw RobotBle.NavAbort(reason)

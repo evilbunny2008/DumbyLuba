@@ -237,7 +237,8 @@ private fun DevicePages(
                 if ((context as? Activity)?.isChangingConfigurations != true)
                     robot.stopNavTest(tr("Move to a point stopped / left the map", "Arrêt du déplacement au point / sortie carte"), userInitiated = true)
             },
-            onStop = robot::halt,
+            // Map STOP (always shown) and the mowing bar: everything the robot may be doing, a return to base included.
+            onStop = { mapStop(robot, cloud, cloudState.nativeReturn.cancellable) },
             startDemo = nav.demoMap,
             onHeadlamp = { robot.headlampSwitch(it) },
             onPause = robot::pause,
@@ -335,3 +336,20 @@ private fun BoxScope.RobotOverlays(
             onFinishing = finishingFor(report.robotId) { robot.showMowingReport(null) })
     }
 }
+
+/**
+ * STOP of the map: the local route, move or sync, then a Mammotion return to base still running; without the robot
+ * link, the return sent through the account. 2026-12-17, user: Recharge opened a pop-up only to carry its stop.
+ */
+private fun mapStop(robot: RobotBle, cloud: CloudViewModel, cloudReturning: Boolean) {
+    val state = robot.state.value
+    if (!state.ready) { if (cloudReturning) cloud.cancelNativeReturn(); return }
+    val nativeReturn = state.nativeReturnActive || state.telemetry.robotState == NATIVE_RETURN_STATE
+    val local = state.robotRoute.running || state.navTest.running || state.manualActive
+    if (robot.mapSync.state.value.running) robot.mapSync.stop()
+    robot.halt()
+    if (nativeReturn && !local) robot.stopMammotionTask()
+}
+
+/** Robot state of a Mammotion return to base. */
+private const val NATIVE_RETURN_STATE = 14

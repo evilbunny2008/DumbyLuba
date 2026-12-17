@@ -211,8 +211,8 @@ internal fun MapSimulationDialog(
 @Composable
 internal fun MapStationDialogs(
     sheets: MapSheets, actions: MapActionState, prep: RoutePreparationState, state: RobotUi, cloudStation: Boolean,
-    cloudReturn: CloudReturnUi?, cloudRobotName: String?, onCloudReturn: () -> Unit, onCancelCloudReturn: () -> Unit,
-    stationEnabled: Boolean, onBaseAction: (Boolean) -> Unit, onStopMammotionTask: () -> Unit, onDiscardMissionCheckpoint: () -> Unit,
+    cloudReturn: CloudReturnUi?, cloudRobotName: String?, onCloudReturn: () -> Unit,
+    stationEnabled: Boolean, onBaseAction: (Boolean) -> Unit, onDiscardMissionCheckpoint: () -> Unit,
     onSetStation: () -> Unit = {},
 ) {
     if (sheets.discardConfirm) LubaDialog(onDismissRequest = { sheets.discardConfirm = false }, title = tr("Discard the interrupted task?", "Abandonner la tâche interrompue ?"), content = {
@@ -221,13 +221,14 @@ internal fun MapStationDialogs(
         DangerPillButton(tr("Discard", "Abandonner"), { sheets.discardConfirm = false; actions.resumeError = ""; onDiscardMissionCheckpoint() }, Modifier.fillMaxWidth())
     })
 
-    if (sheets.baseDialog && cloudStation) cloudReturn?.let { cloudReturnState -> CloudStationDialog(cloudReturnState, cloudRobotName, onCloudReturn, onCancelCloudReturn) { sheets.baseDialog = false } }
+    if (sheets.baseDialog && cloudStation) cloudReturn?.let { cloudReturnState -> CloudStationDialog(cloudReturnState, cloudRobotName, { onCloudReturn(); sheets.baseDialog = false }) { sheets.baseDialog = false } }
     if (sheets.baseDialog && !cloudStation) StationDialog(state, actions.baseBusy, actions.baseSupervised, { actions.baseSupervised = it },
         error = prep.error.takeIf { it.startsWith("Base") },
         leaveEnabled = actions.baseSupervised && stationEnabled && !actions.baseBusy,
         rechargeEnabled = stationEnabled && !actions.baseBusy,
-        onLeave = { onBaseAction(true) }, onRecharge = { onBaseAction(false) },
-        onStopMammotionTask = onStopMammotionTask, onSetStation = onSetStation, onDismiss = { sheets.baseDialog = false })
+        // Recharge closes the dialog: the map's STOP stops the return (2026-12-17, user: no pop-up just to carry a stop).
+        onLeave = { onBaseAction(true) }, onRecharge = { onBaseAction(false); sheets.baseDialog = false },
+        onSetStation = onSetStation, onDismiss = { sheets.baseDialog = false })
 }
 
 /** "Device status" page opened from the status pill at the top of the map. */
@@ -289,7 +290,7 @@ private fun StationDialog(
     state: RobotUi, busy: Boolean,
     supervised: Boolean, onSupervised: (Boolean) -> Unit, error: String?,
     leaveEnabled: Boolean, rechargeEnabled: Boolean, onLeave: () -> Unit, onRecharge: () -> Unit,
-    onStopMammotionTask: () -> Unit, onSetStation: () -> Unit = {}, onDismiss: () -> Unit,
+    onSetStation: () -> Unit = {}, onDismiss: () -> Unit,
 ) {
     val colors = MammotionColors
     val nativeReturning = state.nativeReturnActive || state.telemetry.robotState == 14
@@ -321,8 +322,6 @@ private fun StationDialog(
         if (presence == StationPresence.ON_BASE) TextAction(if (state.stationResetPending) tr("Setting the station…", "Redéfinition de la base…")
             else tr("Set the station here", "Définir la base ici"), onSetStation, enabled = state.ready && !state.stationResetPending && !busy)
     }, footer = {
-        if (nativeReturning) DangerPillButton(tr("Stop the Mammotion return", "Arrêter le retour Mammotion"), onStopMammotionTask, Modifier.fillMaxWidth(),
-            enabled = state.ready && !state.taskStopPending)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
             if (presence.canLeave) SecondaryPillButton(tr("Leave the station", "Quitter la station"), onLeave, Modifier.weight(1f),
                 enabled = leaveEnabled && !nativeReturning)

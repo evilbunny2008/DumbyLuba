@@ -2,6 +2,7 @@ package fr.luba.poc.ble
 
 import fr.luba.poc.map.PlacedOutlines
 import fr.luba.poc.map.AreaNames
+import fr.luba.poc.map.BorderTypeRepository
 import fr.luba.poc.camera.CameraRobotState
 import fr.luba.poc.camera.ObstaclePhotoUi
 import fr.luba.poc.diagnostics.CampaignUi
@@ -106,6 +107,8 @@ fun RobotUi.withMammotionMap(raw: RobotMap, corrections: List<MapCorrection> = m
     // Routes plan on the waypoints widened to the chassis side ([PlacedOutlines.planning]), the robot's outline elsewhere.
     val own = AreaNames.over(PlacedOutlines.planning(raw))
     val corrected = AreaNames.over(MapCorrections.apply(shown, corrections))
+    // Border marks are made on this map (Border types screen): the planning places on it what its outlines cannot.
+    BorderTypeRepository.shownMap = corrected.map.takeIf { it.shapes.isNotEmpty() }
     return withCorrectedMap(shown, corrected, corrections,
         travel = if (shown.mammotionShapes == null) corrected.map else AreaNames.over(MapCorrections.apply(own, corrections).map))
 }

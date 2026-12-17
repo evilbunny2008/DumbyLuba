@@ -96,6 +96,9 @@ object BorderTypes {
     /** Shortest portion that can be annotated (m). */
     const val MIN_LENGTH_M = 0.20
     private const val SAMPLE_M = 0.25
+    /** A mark carried with its outline keeps about its length: at most this factor plus [FOLLOW_MAX_EXTRA_M], else left as it was. */
+    private const val FOLLOW_MAX_GROWTH = 1.5
+    private const val FOLLOW_MAX_EXTRA_M = 2.0
 
     fun contours(map: RobotMap): List<MapShape> = map.shapes.filter { it.kind.isContour && it.points.size >= 3 }
 
@@ -259,11 +262,50 @@ object BorderTypes {
      */
     fun typedLines(map: RobotMap, annotations: List<BorderAnnotation>, type: BorderType, shown: RobotMap?): List<List<Point>> {
         val own = portions(map, annotations).filter { it.type == type && it.points.size >= 2 }.map { it.points }
-        if (shown == null || shown == map) return own
-        val stale = annotations.filter { it.type == type && !resolve(it, map).status.applied }
+        val stale = annotations.filter { it.type == type && it.points.size >= 2 && !resolve(it, map).status.applied }
         if (stale.isEmpty()) return own
-        return own + stale.mapNotNull { a -> resolve(a, shown).takeIf { it.status.applied && it.points.size >= 2 }?.points }
+        // Placed on neither map: its own points still mark the hazard (a band round a line needs no ring), never dropped.
+        return own + stale.map { a -> shown?.takeIf { it != map }?.let { resolve(a, it) }?.takeIf { it.status.applied && it.points.size >= 2 }?.points ?: a.points }
     }
+
+    /**
+     * [annotations] carried along with the boundaries that changed from [before] to [after]: a side moved by a map
+     * correction takes its Wall or Danger portion with it. 2026-12-16, user: when points move the wall or other borders
+     * should too (the car marked Danger on an earlier outline stayed where it was and closed the carport).
+     *
+     * The ends keep their place on the same segment when the boundary kept its number of points (points moved, nudged);
+     * otherwise they are projected onto the new boundary. Annotations on unchanged boundaries are returned as they are.
+     */
+    fun follow(annotations: List<BorderAnnotation>, before: RobotMap, after: RobotMap): List<BorderAnnotation> {
+        val olds = contours(before).associateBy { it.id }
+        val news = contours(after).associateBy { it.id }
+        return annotations.map { a ->
+            val r = resolve(a, before)
+            val id = r.shapeId?.takeIf { r.status.applied } ?: return@map a
+            val old = olds[id] ?: return@map a
+            val new = news[id] ?: return@map a
+            if (old.points == new.points) return@map a
+            val points = if (a.whole) closed(new.points) else {
+                fun carry(pos: Double) = if (old.points.size == new.points.size) anchorAt(new.points, pos)
+                    else EdgeRedraw.project(new.points, anchorAt(old.points, pos).point)
+                val from = carry(r.from)
+                val to = carry(r.to)
+                if (from.point.distance(to.point) < 1e-6) return@map a
+                // The way round that still follows the mark: ends projected onto a changed ring can swap sides, and the
+                // other way round is the rest of the outline. 2026-12-17: a car's Danger mark carried from 19 m to 78 m,
+                // all round the carport area, and every move from inside it was refused.
+                val arc = listOf(EdgeRedraw.arc(new.points, from, to), EdgeRedraw.arc(new.points, to, from).reversed())
+                    .minBy { deviation(it, r.points) }
+                if (!followsMark(arc, r.points)) return@map a
+                arc
+            }
+            a.copy(shapeId = id, points = points, fingerprint = BorderValidation.fingerprint(new))
+        }
+    }
+
+    /** A carried portion still the same stretch: about as long as before, never a large part of the outline more. */
+    private fun followsMark(carried: List<Point>, before: List<Point>): Boolean =
+        length(carried) <= length(before) * FOLLOW_MAX_GROWTH + FOLLOW_MAX_EXTRA_M
 
     /** Type of the boundary [shapeId] at the point [p] (projected onto it), or null if this part is not typed. */
     fun typeAt(map: RobotMap, annotations: List<BorderAnnotation>, shapeId: Long, p: Point): BorderType? {
@@ -275,10 +317,17 @@ object BorderTypes {
 
     /** Annotation of [map] whose drawn portion passes nearest to [p], within [reachM]; null otherwise. */
     fun annotationNear(map: RobotMap, annotations: List<BorderAnnotation>, p: Point, reachM: Double): BorderAnnotation? {
-        val best = portions(map, annotations).minByOrNull { distanceToPolyline(p, it.points) } ?: return null
-        if (distanceToPolyline(p, best.points) > reachM) return null
-        return annotations.firstOrNull { it.id == best.annotationId }
+        val placed = portions(map, annotations).map { it.annotationId to it.points }
+        // A mark placed on no outline (its area deleted or recorded again) is drawn at its own points: it can be tapped there.
+        val unplaced = unplaced(map, annotations).map { it.id to it.points }
+        val best = (placed + unplaced).filter { it.second.size >= 2 }.minByOrNull { distanceToPolyline(p, it.second) } ?: return null
+        if (distanceToPolyline(p, best.second) > reachM) return null
+        return annotations.firstOrNull { it.id == best.first }
     }
+
+    /** Annotations that fit no boundary of [map]: still used by the planning at their own points ([typedLines]). */
+    fun unplaced(map: RobotMap, annotations: List<BorderAnnotation>): List<BorderAnnotation> =
+        annotations.filter { it.points.size >= 2 && !resolve(it, map).status.applied }
 
     /**
      * Adds (or replaces, same id) [annotation] in [list] and drops the applied annotations now hidden entirely by newer
@@ -353,6 +402,12 @@ object BorderTypeRepository {
     var annotations by mutableStateOf(emptyList<BorderAnnotation>())
         private set
 
+    /**
+     * Map the Border types screen draws (placed outlines with the map corrections), where the annotations are made and
+     * carried along ([BorderTypes.follow]); the planning resolves on it what its own outlines cannot place.
+     */
+    @Volatile var shownMap: RobotMap? = null
+
     /** Editor requested from the Map sheet, shown by [BorderTypeEditorHost]. */
     var editorOpen by mutableStateOf(false)
 
@@ -403,6 +458,8 @@ object BorderTypeRepository {
     private fun lines(map: RobotMap, type: BorderType): List<List<Point>> {
         val list = annotations
         if (list.isEmpty()) return emptyList()
+        shownMap?.let { shown -> return runCatching { BorderTypes.typedLines(map, list, type, shown) }
+            .getOrElse { portions(map).filter { it.type == type && it.points.size >= 2 }.map { it.points } } }
         val kept = PlacedOutlines.current
         val shown = if (kept.isEmpty()) null else map.copy(shapes = map.shapes.map { s ->
             kept[s.id]?.takeIf { s.kind == ShapeKind.ZONE && it.size >= 3 }?.let { s.copy(points = it) } ?: s })

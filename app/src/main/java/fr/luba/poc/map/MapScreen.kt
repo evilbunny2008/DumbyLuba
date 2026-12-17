@@ -639,7 +639,8 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
                     stationEnabled = !mapView.demo && (cloudStation || (mapBase != null && !args.cloud)), followEnabled = !mapView.demo && marker != null,
                     moveEnabled = pointIdle && !state.navTest.running && map.complete, layersEnabled = !mapView.demo || signals.simulatedSurvey,
                     layersShown = signals.displayedSignalSamples.isNotEmpty(),
-                    headlampOn = state.camera.headlampOn, headlampEnabled = headlampEnabled(state, mapView.demo), onHeadlamp = args.onHeadlamp)
+                    headlampOn = state.camera.headlampOn, headlampEnabled = headlampEnabled(state, mapView.demo), onHeadlamp = args.onHeadlamp,
+                    stopEnabled = !mapView.demo && (state.ready || args.cloudReturn?.cancellable == true), onStop = args.onStop)
             }, panels = {
                 // Robot STOP button, collision, forbidden time range or beyond the mapped zones ([RobotProtectionPanel]).
                 val protection = RobotProtection(state, mapView.demo, args.cloud)
@@ -726,9 +727,9 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
         start, zoneStarts, prepared = preparedSimulation != null && mapBase != null, simulateEnabled = simulateEnabled,
         onCompute = latestAction(::calculateMowingPreview), onSimulate = latestAction(::startMowingSimulation), onStartRobot = latestAction(::startPreparedRoute),
         onStop = args.onStop, onTrajectorySpeed = args.onTrajectorySpeed, previewMap = shownPlanningMap)
-    MapStationDialogs(sheets, actions, prep, state, cloudStation, args.cloudReturn, args.cloudRobotName, args.onCloudReturn, args.onCancelCloudReturn,
+    MapStationDialogs(sheets, actions, prep, state, cloudStation, args.cloudReturn, args.cloudRobotName, args.onCloudReturn,
         stationEnabled = pointIdle && !state.navTest.running && mapBase != null, onBaseAction = latestAction1(::baseAction),
-        onStopMammotionTask = args.onStopMammotionTask, onDiscardMissionCheckpoint = args.onDiscardMissionCheckpoint, onSetStation = args.onSetStation)
+        onDiscardMissionCheckpoint = args.onDiscardMissionCheckpoint, onSetStation = args.onSetStation)
 }
 
 /**
