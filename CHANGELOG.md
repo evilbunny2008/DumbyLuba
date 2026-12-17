@@ -4275,3 +4275,8 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.49.17: Map sync reads only what changed: the robot's element list is always read, the elements already read in full
     during this session are kept, and only new ones are asked for (a reading after deleting an area now takes the list
     alone). Fetch map from the map screen still reads everything.
+- 1.49.18: Map sync plans the drive to an outline's start as if the robot already had the area being synced, never
+    leaving it out: the drive stays on the mapped ground, edges included, instead of a straight line beyond the mapped
+    zones once the old copy of the area has been deleted.
+- 1.49.19: Mow while driving: the robot being driven by a joystick renews the 30 s without input on every check, so the
+    blades only stop 30 s after the last joystick input; the stop logs how long since the last input.

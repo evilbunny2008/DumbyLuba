@@ -2438,18 +2438,20 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 
         override suspend fun driveTo(targets: List<Point>, unrecorded: Long?, within: List<Point>?): String? {
             var refusal: String? = null
-            // A zone not in the robot yet is left out of the planning first (a drawn outline may overlap others), then
-            // counted as ground. 2026-12-08: a zone deleted first then recorded again, kept on the phone, lay 6 m
-            // from the robot; without it every approach crossed unmapped ground past a no-go zone, refused.
-            for (left in listOf(unrecorded, null).distinct()) for (target in targets) {
+            // The zone being synced is planned on as if the robot had it already ([unrecorded] kept as ground), never
+            // left out: left out, the way to its start was a straight line beyond the mapped zones, blind to its edges.
+            // 2026-12-08: a zone deleted first then recorded again lay 6 m from the robot, every approach refused without
+            // it. 2026-12-17, user: it should use the new area as if it exists already (the old one deleted first, the
+            // drive to the start went off the map beside the car).
+            for (target in targets) {
                 // Planning the previous attempts can hold the reports back a moment: a fresh robot state first, or every
                 // other start is refused as "older than 2 s" within the same second (2026-12-17, three syncs in a row).
                 awaitFreshState()
                 // Zone counted as ground: through the zones where possible, otherwise straight across unmapped ground.
-                val reason = drive(null) { navigation.startMapNavigation(config(null), target, unrecorded = left, within = within, direct = left == null) } ?: return null
+                val reason = drive(null) { navigation.startMapNavigation(config(null), target, within = within, direct = true) } ?: return null
                 // Interrupted after it started: no other attempt. Refused before moving: next point.
                 if (started) return reason
-                event("map_sync_approach_refused", reason, mapOf("x" to target.x, "y" to target.y, "zoneLeftOut" to (left != null)))
+                event("map_sync_approach_refused", reason, mapOf("x" to target.x, "y" to target.y))
                 refusal = reason
             }
             return refusal ?: tr("no point to drive to", "aucun point à rejoindre")

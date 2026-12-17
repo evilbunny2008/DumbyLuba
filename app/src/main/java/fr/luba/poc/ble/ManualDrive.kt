@@ -189,7 +189,14 @@ internal class ManualDrive(private val host: RobotBle) {
                 mowGuard(t, now)
                 // Blades turning: the supervision lasts 30 s after the last input instead of 5 minutes.
                 val lease = SupervisionLease.shared
-                if ((lease.idleMs() ?: 0L) > SupervisionLease.BLADES_DURATION_MS) {
+                // The robot being driven by a joystick right now counts as input, whatever path the setpoints take: the
+                // 30 s run from the last joystick input, never from the blade start (2026-12-17, user: the blades stopped
+                // after 30 s while being driven).
+                if (state.value.manualActive && now - manualInputAt <= 1000) lease.renew()
+                val idle = lease.idleMs() ?: 0L
+                if (idle > SupervisionLease.BLADES_DURATION_MS) {
+                    event("manual_blades_idle", tr("Blades on without joystick input", "Lames en marche sans action joystick"),
+                        mapOf("idleMs" to idle, "sinceInputMs" to (now - manualInputAt), "manualActive" to state.value.manualActive))
                     lease.set(false)
                     error(tr("no joystick input for 30 s with the blades on, supervision unticked", "aucune action joystick pendant 30 s lames en marche, supervision décochée"))
                 }
