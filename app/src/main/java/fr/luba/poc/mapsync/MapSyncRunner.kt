@@ -190,6 +190,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     /** Starts the sync of the elements whose key is in [keys]. Returns false (with a message) if it cannot start. */
     fun start(keys: Set<String>): Boolean {
         if (state.value.running) return false
+        lastKeys = keys
         port.refusal()?.let { reason -> mutable.value = MapSyncRun(SyncPhase.FAILED, message = reason, finishedAtMs = now()); return false }
         if (keys.isEmpty()) { mutable.value = MapSyncRun(SyncPhase.FAILED, message = tr("Nothing selected", "Rien de sélectionné"), finishedAtMs = now()); return false }
         mutable.value = MapSyncRun(SyncPhase.READING, message = SyncPhase.READING.label, startedAtMs = now())
@@ -299,6 +300,27 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
 
     /** Clears a finished sync (back to the list). */
     fun reset() { if (!state.value.running) mutable.value = MapSyncRun() }
+
+    /** Elements chosen at the last [start], for [retry] when that start was refused before any element was listed. */
+    private var lastKeys: Set<String> = emptySet()
+
+    /** Elements [retry] starts again: those of the failed or stopped sync not yet in the robot. Empty when none. */
+    fun retryKeys(): Set<String> {
+        val run = state.value
+        if (run.running || (run.phase != SyncPhase.FAILED && run.phase != SyncPhase.STOPPED)) return emptySet()
+        if (run.items.isEmpty()) return lastKeys
+        return run.items.filter { it.status != ItemStatus.DONE }.map { it.item.key }.toSet()
+    }
+
+    /**
+     * Starts again, after a failure or a stop, the elements not yet in the robot (2026-12-18, user request: a retry button
+     * on the sync screen). Like [start], the robot map is read afresh and the differences recomputed on it.
+     */
+    fun retry(): Boolean {
+        val keys = retryKeys().takeIf { it.isNotEmpty() } ?: return false
+        port.log("map_sync_retry", tr("Sync tried again", "Synchronisation relancée"), mapOf("keys" to keys.toList()))
+        return start(keys)
+    }
 
     private fun halt(reason: String) {
         port.stopMotion(reason)

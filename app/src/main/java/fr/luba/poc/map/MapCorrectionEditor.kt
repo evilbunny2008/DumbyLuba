@@ -360,6 +360,11 @@ fun MapCorrectionEditor(
         draft = Nudge.shift(d, moved, (b.x - a.x) / len * Nudge.STEP_M, (b.y - a.y) / len * Nudge.STEP_M)
     }
 
+    // Passage points where the sync would likely fail ([fr.luba.poc.mapsync.MapSyncPlanner.riskyPassagePoints]).
+    val riskyPoints = remember(draft, creating, raw, obstacles) {
+        draft?.takeIf { creating == Creating.PASSAGE }?.let { fr.luba.poc.mapsync.MapSyncPlanner.riskyPassagePoints(raw, it, obstacles) }.orEmpty()
+    }
+
     fun insertMarks(points: List<Point>, handles: List<Int>): List<Pair<Int, Point>> {
         val n = points.size
         if (n < (if (creating?.open == true) 2 else 3)) return emptyList()
@@ -573,11 +578,14 @@ fun MapCorrectionEditor(
                         drawLine(colors.Green, s - Offset(0f, 4 * unit), s + Offset(0f, 4 * unit), 1.5f * unit)
                     }
                     nudged(points)?.takeIf { it.size >= 2 }?.let { side -> drawPath(path(side.map { points[it] }, false), colors.Warning, style = Stroke(5f * unit)) }
+                    // Points where the sync would likely fail drawn red (2026-12-18, user request).
+                    val risky = if (creating == Creating.PASSAGE) riskyPoints else emptySet()
                     handles.forEach { i ->
                         val s = view.screen(points[i])
                         val chosen = i == selectedVertex
-                        drawCircle(Color.White, (if (chosen) 11f else 8f) * unit, s)
-                        drawCircle(if (chosen) colors.Warning else colors.Green, (if (chosen) 11f else 8f) * unit, s, style = Stroke(2.5f * unit))
+                        val bad = i in risky
+                        drawCircle(if (bad) colors.Danger else Color.White, (if (chosen) 11f else 8f) * unit, s)
+                        drawCircle(if (chosen) colors.Warning else if (bad) colors.Danger else colors.Green, (if (chosen) 11f else 8f) * unit, s, style = Stroke(2.5f * unit))
                     }
                 }
             }

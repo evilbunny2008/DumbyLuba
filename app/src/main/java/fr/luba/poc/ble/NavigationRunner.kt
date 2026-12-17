@@ -799,7 +799,12 @@ internal class NavigationRunner(private val host: RobotBle) {
                     if (motionWrittenAt > 0 && SystemClock.elapsedRealtime() - motionWrittenAt > 1000) motionProgress.reset()
                     if (motionProgress.blocked(position,positionPrevious,now,linear)) throw RobotBle.NavAbort(tr("Presumed blockage for 3 s: bumper contact not confirmed", "Blocage présumé depuis 3 s : contact bumper non confirmé"))
                     // Envelope and corridor ahead of the robot, projected at most up to the anticipated target.
-                    val motionFailure = MapNavGuard.motionFailure(plan,position,heading,command.target,linear,angular,headingTrusted)
+                    // Not while the robot records a map element (2026-12-18, user: relax it a lot or remove it): a pivot at a
+                    // corner of a zone outline swung the chassis corners past the planned strip and abandoned the recording
+                    // after the robot had already deleted the zone. The route is planned clear of Danger borders and
+                    // obstacles beforehand, and the 30 cm route deviation, blockage, bumper and camera still stop it.
+                    val motionFailure = if (config.drawState != null) null
+                        else MapNavGuard.motionFailure(plan,position,heading,command.target,linear,angular,headingTrusted)
                     if (motionFailure != null) {
                         event("nav_motion_guard", motionFailure, mapOf("segment" to index, "x" to position.x, "y" to position.y,
                             "heading" to heading, "reportedHeading" to reportedHeading, "linear" to linear, "angular" to angular,

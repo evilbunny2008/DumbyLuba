@@ -301,17 +301,36 @@ object MapSyncPlanner {
      * robot's own map, phone-only zones not in it). 2026-12-18: a passage driven in full, its north end in an area drawn on
      * the phone but never synced: the robot ignored the end of recording (no error, stayed in state 34) and saved nothing.
      */
+    /**
+     * Depth of [p] inside the robot's zones of [map] (the deepest), -1 when outside all of them. 2026-12-18: a passage
+     * drawn 10 cm inside a zone ended, as driven, 5 cm outside it, and the robot ignored the end of the recording.
+     */
+    fun zoneDepth(map: RobotMap, p: Point): Double {
+        val at = GeometryFactory().createPoint(Coordinate(p.x, p.y))
+        return map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
+            .mapNotNull { z -> runCatching { valid(polygon(z.points)) }.getOrNull() }
+            .filter { it.covers(at) }.maxOfOrNull { it.boundary.distance(at) } ?: -1.0
+    }
+
+    /**
+     * Points of a passage being drawn where its sync would likely fail, shown red on the correction screen (2026-12-18,
+     * user request): an end less than [PASSAGE_END_DEPTH_M] inside a zone the robot holds ([passageEndsOutside]), and
+     * both points of a segment whose chassis would pass over a saved obstacle (the sync check refuses it).
+     */
+    fun riskyPassagePoints(map: RobotMap, points: List<Point>, obstacles: List<LocalObstacle>,
+                           robot: RobotEnvelope = RobotEnvelope.active): Set<Int> {
+        if (points.size < 2) return emptySet()
+        val risky = mutableSetOf<Int>()
+        if (map.complete) listOf(0, points.lastIndex).filter { zoneDepth(map, points[it]) < PASSAGE_END_DEPTH_M }.forEach { risky += it }
+        points.zipWithNext().forEachIndexed { i, (a, b) ->
+            if (obstacles.any { o -> offLine(listOf(a, b), Point(o.x, o.y)) < robot.halfWidthM + o.radiusM + o.marginM }) { risky += i; risky += i + 1 }
+        }
+        return risky
+    }
+
     fun passageEndsOutside(map: RobotMap, trace: List<Point>): String? {
         if (trace.size < 2) return null
-        val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
-            .mapNotNull { z -> runCatching { valid(polygon(z.points)) }.getOrNull() }
-        // Depth of an end inside the robot's zones: 2026-12-18 a passage drawn 10 cm inside a zone ended, as driven,
-        // 5 cm outside it, and the robot ignored the end of the recording without an error.
-        fun depth(p: Point): Double {
-            val at = GeometryFactory().createPoint(Coordinate(p.x, p.y))
-            return zones.filter { it.covers(at) }.maxOfOrNull { it.boundary.distance(at) } ?: -1.0
-        }
-        val shallow = listOf(trace.first(), trace.last()).filter { depth(it) < PASSAGE_END_DEPTH_M }
+        val shallow = listOf(trace.first(), trace.last()).filter { zoneDepth(map, it) < PASSAGE_END_DEPTH_M }
         if (shallow.isEmpty()) return null
         val at = shallow.joinToString(tr(" and ", " et ")) { "(${"%.1f".format(java.util.Locale.ROOT, it.x)}, ${"%.1f".format(java.util.Locale.ROOT, it.y)})" }
         val cm = Math.round(PASSAGE_END_DEPTH_M * 100)

@@ -293,6 +293,25 @@ class MapSyncRunnerTest {
         assertTrue(robot.corrections.isEmpty())
     }
 
+    /** 2026-12-18: Retry on the sync screen starts again the elements a failed sync left out of the robot. */
+    @Test fun retryAfterAFailureStartsTheElementsNotYetInTheRobot() = runBlocking {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { failTrace = "Bumper" }
+        val runner = MapSyncRunner(robot, this, turnRetryWaitMs = 10, cameraRetryWaitMs = 10, mapReadWaitMs = 10, savePollMs = 1)
+        assertTrue(runner.retryKeys().isEmpty())
+        val keys = robot.differences().map { it.key }.toSet()
+        runner.start(keys)
+        withTimeout(5000) { while (runner.state.value.running) delay(5) }
+        assertEquals(SyncPhase.FAILED, runner.state.value.phase)
+        assertEquals(keys, runner.retryKeys())
+        robot.failTrace = null
+        assertTrue(runner.retry())
+        withTimeout(5000) { while (runner.state.value.running) delay(5) }
+        assertEquals(runner.state.value.message, SyncPhase.DONE, runner.state.value.phase)
+        assertTrue(runner.retryKeys().isEmpty())
+        assertFalse(runner.retry())
+    }
+
     /** 2026-12-05: Pause stops the robot mid-outline with the recording kept; Resume drives the rest, recorded once. */
     @Test fun aPausedOutlineResumesFromWhereTheRobotStopped() = runBlocking {
         val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))

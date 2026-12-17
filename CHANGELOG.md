@@ -4344,3 +4344,11 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.49.38: Correction screen: the arrow buttons move any chosen point, or the side before or after it, while a new
     area, no-go zone or passage is drawn or a drawn passage is edited, as they already did for zone points and
     mowing paths. A tap on a point already placed chooses it instead of adding a point, and a dragged point stays chosen.
+- 1.49.39: Map sync: a failed or stopped sync shows a Retry button that starts again the elements not yet in the
+    robot, with the robot map read afresh, without going back to the list.
+- 1.49.40: Correction screen: while a passage is drawn or edited, points where its sync would likely fail are red: an
+    end less than 40 cm inside an area the robot holds, and both points of a segment passing over a saved obstacle.
+- 1.49.41: Map sync: the envelope and corridor guard no longer stops a recording. A pivot at a corner of a zone outline
+    swung the chassis corners past the planned strip and abandoned the recording after the robot had deleted the zone.
+    The route is still planned clear of Danger borders and obstacles, and route deviation, blockage, bumper and
+    camera still stop it.

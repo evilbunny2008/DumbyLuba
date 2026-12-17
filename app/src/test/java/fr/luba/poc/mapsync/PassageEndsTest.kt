@@ -3,6 +3,9 @@ package fr.luba.poc.mapsync
 import fr.luba.poc.map.MapShape
 import fr.luba.poc.map.Point
 import fr.luba.poc.map.RobotMap
+import fr.luba.poc.obstacles.LocalObstacle
+import fr.luba.poc.obstacles.ObstacleKind
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -23,5 +26,14 @@ class PassageEndsTest {
     @Test fun aPassageEndingJustInsideAZoneEdgeIsRefused() {
         val map = RobotMap(listOf(square(1, 0.0, 5.0), square(2, 9.0, 14.0)), true, "test")
         assertNotNull(MapSyncPlanner.passageEndsOutside(map, listOf(Point(4.0, 2.5), Point(9.1, 2.5))))
+    }
+
+    @Test fun riskyPassagePointsAreTheShallowEndsAndThoseBesideASavedObstacle() {
+        val map = RobotMap(listOf(square(1, 0.0, 5.0), square(2, 9.0, 14.0)), true, "test")
+        val line = listOf(Point(4.0, 2.5), Point(7.0, 2.5), Point(9.1, 2.5))
+        assertEquals(setOf(2), MapSyncPlanner.riskyPassagePoints(map, line, emptyList()))
+        val pot = LocalObstacle("pot", ObstacleKind.values().first(), 5.5, 2.6, 0.2, 0.1)
+        assertEquals(setOf(0, 1, 2), MapSyncPlanner.riskyPassagePoints(map, line, listOf(pot)))
+        assertEquals(emptySet<Int>(), MapSyncPlanner.riskyPassagePoints(map, listOf(Point(4.0, 2.5), Point(10.0, 2.5)), emptyList()))
     }
 }

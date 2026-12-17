@@ -149,6 +149,7 @@ fun MapSyncPage(robot: RobotBle, state: RobotUi, onClose: () -> Unit) {
         onClose, onStart = { robot.mapSync.start(it) }, onStop = { robot.mapSync.stop() }, onPause = { robot.mapSync.pause() }, onResume = { robot.mapSync.resume() }, onReset = { robot.mapSync.reset() },
         onDelete = { robot.mapSync.delete(it) }, onExact = { item, on -> item.shapeId?.let { robot.setMapSyncExact(it, on) } },
         onDiscard = { item -> robot.saveMapCorrections(MapSyncPlanner.discarded(state.mapCorrections, item)) }, obstacles = state.obstacles,
+        retryCount = remember(run) { robot.mapSync.retryKeys().size }, onRetry = { robot.mapSync.retry() },
         plants = plants, onPlants = { item, on -> item.shapeId?.let { robot.setMapSyncPlants(it, on) } },
         driveControls = { CorrectionDrivePanel(robot, state) },
         restore = {
@@ -275,7 +276,9 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
                    restore: (@Composable () -> Unit)? = null,
                    /** Drops the phone changes behind a difference ([MapSyncPlanner.discarded]); false when not saved. */
                    onDiscard: (SyncItem) -> Boolean = { false },
-                   obstacles: List<fr.luba.poc.obstacles.LocalObstacle> = emptyList()) {
+                   obstacles: List<fr.luba.poc.obstacles.LocalObstacle> = emptyList(),
+                   /** Elements a retry would start again after a failed or stopped sync ([MapSyncRunner.retryKeys]). */
+                   retryCount: Int = 0, onRetry: () -> Unit = {}) {
     val colors = MammotionColors
     var confirm by remember { mutableStateOf(false) }
     // Zones close to the smallest area the Mammotion map accepts: asked before the usual confirmation.
@@ -311,7 +314,8 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp).widthIn(max = 720.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (run.phase != SyncPhase.IDLE) RunPanel(run, onStop = onStop, onReset = onReset, onPause = onPause, onResume = onResume)
+            if (run.phase != SyncPhase.IDLE) RunPanel(run, onStop = onStop, onReset = onReset, onPause = onPause, onResume = onResume,
+                retryCount = retryCount, onRetry = onRetry)
             else MoveWarning()
             // Live front camera, as on manual control: what the robot sees while it drives the outlines (2026-12-04, user request).
             LiveCameraView(Modifier.fillMaxWidth(), large = true)
@@ -475,7 +479,8 @@ private fun MoveWarning() {
 
 /** Phase, message, outline progress and STOP while the sync runs; result and back to the list once it ends. */
 @Composable
-private fun RunPanel(run: MapSyncRun, onStop: () -> Unit, onReset: () -> Unit, onPause: () -> Unit = {}, onResume: () -> Unit = {}) {
+private fun RunPanel(run: MapSyncRun, onStop: () -> Unit, onReset: () -> Unit, onPause: () -> Unit = {}, onResume: () -> Unit = {},
+                     retryCount: Int = 0, onRetry: () -> Unit = {}) {
     val colors = MammotionColors
     val tone = when (run.phase) {
         SyncPhase.DONE -> colors.GreenSoft
@@ -505,7 +510,11 @@ private fun RunPanel(run: MapSyncRun, onStop: () -> Unit, onReset: () -> Unit, o
             if (run.paused && run.phase == SyncPhase.RECORDING) Text(tr("Recording kept: leave the mower where it stopped, moving it would be recorded.",
                 "Enregistrement conservé : laissez le robot où il s'est arrêté, le déplacer serait enregistré."), style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
             if (run.running) PrimaryPillButton(tr("STOP", "STOP"), onStop, Modifier.fillMaxWidth().testTag("sync-stop"), icon = Icons.Rounded.Stop)
-            else SecondaryPillButton(tr("Back to the differences", "Revenir aux différences"), onReset, Modifier.fillMaxWidth())
+            // Failed or stopped: the elements not yet in the robot started again in one press (2026-12-18, user request).
+            if (!run.running && retryCount > 0 && (run.phase == SyncPhase.FAILED || run.phase == SyncPhase.STOPPED))
+                PrimaryPillButton(tr("Retry · $retryCount element(s)", "Réessayer · $retryCount élément(s)"), onRetry,
+                    Modifier.fillMaxWidth().testTag("sync-retry"), icon = Icons.Rounded.Sync)
+            if (!run.running) SecondaryPillButton(tr("Back to the differences", "Revenir aux différences"), onReset, Modifier.fillMaxWidth())
         }
     }
 }
