@@ -4325,3 +4325,6 @@ Version 1.44.5: a re-synced area keeps its app name.
     screen on (dimmed) as long as the gateway runs, with or without a pilot: with the screen off, Android 14+ puts the
     Wi-Fi to sleep despite the Wi-Fi lock, and the pilot struggled to reconnect once it had let go. "Black screen when
     idle" keeps it dark.
+- 1.49.32: Saved obstacles drawn on the correction map and the sync map, as on the main map (an obstacle refusing a
+    passage could not be seen there). Camera: the wheel-path guides always show on camera 1, straight ahead while the
+    joystick is idle, bending as it steers.

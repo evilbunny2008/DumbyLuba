@@ -1,5 +1,6 @@
 package fr.luba.poc.mapsync
 
+import fr.luba.poc.map.drawLocalObstacles
 import fr.luba.poc.ui.components.DialogSystemBars
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -147,7 +148,7 @@ fun MapSyncPage(robot: RobotBle, state: RobotUi, onClose: () -> Unit) {
         state.navTest.trail.map { Point(it.x, it.y) }.takeIf { run.phase == SyncPhase.RECORDING }.orEmpty(),
         onClose, onStart = { robot.mapSync.start(it) }, onStop = { robot.mapSync.stop() }, onPause = { robot.mapSync.pause() }, onResume = { robot.mapSync.resume() }, onReset = { robot.mapSync.reset() },
         onDelete = { robot.mapSync.delete(it) }, onExact = { item, on -> item.shapeId?.let { robot.setMapSyncExact(it, on) } },
-        onDiscard = { item -> robot.saveMapCorrections(MapSyncPlanner.discarded(state.mapCorrections, item)) },
+        onDiscard = { item -> robot.saveMapCorrections(MapSyncPlanner.discarded(state.mapCorrections, item)) }, obstacles = state.obstacles,
         plants = plants, onPlants = { item, on -> item.shapeId?.let { robot.setMapSyncPlants(it, on) } },
         driveControls = { CorrectionDrivePanel(robot, state) },
         restore = {
@@ -273,7 +274,8 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
                    plants: Set<Long> = emptySet(), onPlants: (SyncItem, Boolean) -> Unit = { _, _ -> },
                    restore: (@Composable () -> Unit)? = null,
                    /** Drops the phone changes behind a difference ([MapSyncPlanner.discarded]); false when not saved. */
-                   onDiscard: (SyncItem) -> Boolean = { false }) {
+                   onDiscard: (SyncItem) -> Boolean = { false },
+                   obstacles: List<fr.luba.poc.obstacles.LocalObstacle> = emptyList()) {
     val colors = MammotionColors
     var confirm by remember { mutableStateOf(false) }
     // Zones close to the smallest area the Mammotion map accepts: asked before the usual confirmation.
@@ -295,7 +297,7 @@ fun MapSyncContent(map: RobotMap, items: List<SyncItem>?, error: String?, run: M
                     style = MaterialTheme.typography.labelSmall, color = colors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        SyncMap(map, shown, run, MapSyncScreen.focused, robotPoint, heading, trail, Modifier.fillMaxWidth().height(260.dp).padding(horizontal = 12.dp))
+        SyncMap(map, shown, run, MapSyncScreen.focused, robotPoint, heading, trail, Modifier.fillMaxWidth().height(260.dp).padding(horizontal = 12.dp), obstacles)
         // Move the robot and try again without leaving the page (2026-12-05, user: tiresome going in and out of screens).
         // Out of the scrolling column, whose scroll would fight the forward / reverse joystick; hidden while a sync drives,
         // shown again during a pause on the way to an outline (not while recording one: the robot would record the moves).
@@ -611,7 +613,7 @@ private fun kindColor(kind: SyncKind): Color = when (kind) {
  */
 @Composable
 private fun SyncMap(map: RobotMap, items: List<SyncItem>, run: MapSyncRun, focused: String?, robot: Point?, heading: Double?,
-                    trail: List<Point>, modifier: Modifier) {
+                    trail: List<Point>, modifier: Modifier, obstacles: List<fr.luba.poc.obstacles.LocalObstacle> = emptyList()) {
     val colors = MammotionColors
     val excluded = MapSyncScreen.excluded
     // Pinch to zoom, drag to pan, double tap to reset, over the framing below (whole map, or the robot while it drives).
@@ -652,6 +654,8 @@ private fun SyncMap(map: RobotMap, items: List<SyncItem>, run: MapSyncRun, focus
             }
             val thin = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             map.shapes.filter { it.points.size >= 2 }.sortedBy { it.type }.forEach { shape -> drawShape(shape, ::path, thin, colors) }
+            // Saved obstacles, which can refuse an outline or a passage (2026-12-18).
+            drawLocalObstacles(obstacles, ::at, zoomed.toDouble(), colors, unit = 1.dp.toPx())
             val active = run.currentKey ?: focused
             items.forEach { item ->
                 val faded = (item.key in excluded && run.items.isEmpty()) || (picked != null && item.key != picked.key)

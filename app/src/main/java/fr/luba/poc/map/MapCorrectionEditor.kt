@@ -161,6 +161,8 @@ fun MapCorrectionEditor(
     modifier: Modifier = Modifier,
     robot: RobotPose? = null,
     driveControls: (@Composable () -> Unit)? = null,
+    // Saved obstacles, drawn as on the main map (2026-12-18, user: a pot refusing a passage did not show here).
+    obstacles: List<fr.luba.poc.obstacles.LocalObstacle> = emptyList(),
 ) {
     val colors = MammotionColors
     val density = LocalDensity.current
@@ -534,6 +536,7 @@ fun MapCorrectionEditor(
             if (!showOriginal) drawCorrectionMarks(raw, corrected, selectedId, ::path, unit, colors)
             preview?.takeIf { !showOriginal && !drafting }?.let { drawAreas(it.added, it.removed, ::path, unit, colors) }
             raw.station?.let { s -> drawCircle(colors.Ink, 6 * unit, view.screen(s.point)); drawCircle(Color.White, 3 * unit, view.screen(s.point)) }
+            drawLocalObstacles(obstacles, view::screen, view.pxPerMeter, colors, unit = unit)
             // Live mower position and heading, to place boundary points where it actually stands (2026-12-04, user request).
             robot?.let { r ->
                 val s = view.screen(r.position)
