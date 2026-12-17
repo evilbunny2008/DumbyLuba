@@ -2319,6 +2319,12 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 ui.mapLoading -> tr("Wait for the end of the map reading", "Attendez la fin de la lecture de la carte")
                 ui.robotRoute.running || ui.mowing.active || ui.navTest.running || navJob != null || ui.manualActive || ui.driven != null ||
                     ui.borderFrontal.running || ui.teach.running || ui.campaign.running || ui.bladeTestActive -> tr("Stop the current activity of the robot first", "Arrêtez d'abord l'activité en cours du robot")
+                // No RTK fix or float (none or single-point GPS: metres out, position often frozen): every move is planned
+                // from a wrong point. 2026-12-17 21:12: the robot left under the carport roof, position frozen there for
+                // 6 min, the sync tried 24 approaches from it and failed before moving.
+                ui.telemetry.rtkStatus.let { it != null && it != Telemetry.RTK_FIX && it != SYNC_RTK_FLOAT } -> tr(
+                    "No RTK position (status ${ui.telemetry.rtkStatus}, a roof or wall may block it): drive the robot into the open first",
+                    "Pas de position RTK (état ${ui.telemetry.rtkStatus}, un toit ou un mur peut la bloquer) : amenez d'abord le robot à découvert")
                 (ui.telemetry.battery ?: 0) <= SYNC_BATTERY_FLOOR -> tr("Battery unknown or ≤ $SYNC_BATTERY_FLOOR %: charge the robot first", "Batterie inconnue ou ≤ $SYNC_BATTERY_FLOOR % : rechargez d'abord le robot")
                 else -> null
             }
@@ -2436,6 +2442,28 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             return true
         }
 
+        /**
+         * Inputs of a sync drive that stopped, saved as a planning dump ([PlanningDump], `files/planning-dumps`): the
+         * ground the drive was checked on, the robot map, the pose and the line it followed, to replay the stop exactly.
+         * 2026-12-17: a stop on a hump could not be replayed, the phone's safe ground at that moment being unknown.
+         */
+        private fun dumpSyncStop(stage: String, reason: String, line: List<Point>) {
+            val ui = state.value
+            val t = ui.telemetry
+            val dump = runCatching {
+                PlanningDump.json("map_sync_$stage", reason, syncPlanningMap(ui.robotMap), emptyList(), robotPosition(), null,
+                    accesses(ui.robotMap), traceObstacles(), emptyList(), null)
+                    .put("robotShapes", org.json.JSONArray(ui.robotMap.shapes.map { s -> org.json.JSONObject().put("id", s.id.toString()).put("type", s.type)
+                        .put("name", s.name).put("points", org.json.JSONArray(s.points.map { org.json.JSONArray(listOf(it.x, it.y)) })) }))
+                    .put("line", org.json.JSONArray(line.map { org.json.JSONArray(listOf(it.x, it.y)) }))
+                    .put("pose", org.json.JSONObject().put("x", t.x).put("y", t.y).put("heading", t.heading).put("robotState", t.robotState)
+                        .put("rtkStatus", t.rtkStatus).put("positionType", t.positionType).put("selfCheck", t.selfCheck))
+                    .put("exactRecording", exactRecording).put("syncAvoid", syncAvoid.size)
+                    .put("correctionIds", org.json.JSONArray(ui.mapCorrections.filter { it.enabled }.map { it.id }))
+            }.getOrNull() ?: return
+            viewModelScope.launch(Dispatchers.IO) { PlanningDump.save(getApplication(), dump) }
+        }
+
         override suspend fun driveTo(targets: List<Point>, unrecorded: Long?, within: List<Point>?): String? {
             var refusal: String? = null
             // The zone being synced is planned on as if the robot had it already ([unrecorded] kept as ground), never
@@ -2450,10 +2478,11 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 // Zone counted as ground: through the zones where possible, otherwise straight across unmapped ground.
                 val reason = drive(null) { navigation.startMapNavigation(config(null), target, within = within, direct = true, avoid = syncAvoid) } ?: return null
                 // Interrupted after it started: no other attempt. Refused before moving: next point.
-                if (started) return reason
+                if (started) { dumpSyncStop("approach", reason, listOf(target)); return reason }
                 event("map_sync_approach_refused", reason, mapOf("x" to target.x, "y" to target.y))
                 refusal = reason
             }
+            dumpSyncStop("approach", refusal ?: "no point", targets)
             return refusal ?: tr("no point to drive to", "aucun point à rejoindre")
         }
 
@@ -2518,15 +2547,15 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             // Joined beforehand: the robot stands on the start (arrival tolerance); a short link is only added beyond it.
             val path = if (here.distance(trace.first()) > 0.3) listOf(here) + trace else trace
             val plan = try { PointPlanner.tracePlan(syncPlanningMap(ui.robotMap), path, traceObstacles(), accesses(ui.robotMap), edgeM = MapSyncPlanner.NARROW_CLEARANCE_M) }
-                catch (e: IllegalArgumentException) { return e.message ?: e.javaClass.simpleName }
-                catch (e: IllegalStateException) { return e.message ?: e.javaClass.simpleName }
+                catch (e: IllegalArgumentException) { return (e.message ?: e.javaClass.simpleName).also { dumpSyncStop("trace_plan", it, path) } }
+                catch (e: IllegalStateException) { return (e.message ?: e.javaClass.simpleName).also { dumpSyncStop("trace_plan", it, path) } }
             // Faced along the first edge in place first: the join leaves the robot at up to 25° from the outline, and the
             // arc that corrected it while recording took the chassis 15 cm towards the element (footprint or corridor
             // check, outline abandoned): 53 failures out of 300 draws of the bench before, 35 after ([MapSyncSweepTest]; 1 with
             // the heading kept from the join, [NavHeadingMemory]).
             // A pivot on the spot adds no recorded point.
             return drive(progress, recording = true) { navigation.startMapNavigation(config(kind.drawState, plan.points.zipWithNext { a, b -> a.distance(b) }.sum()),
-                preset = plan.copy(alignAtStart = true)) }
+                preset = plan.copy(alignAtStart = true)) }?.also { dumpSyncStop("trace", it, path) }
         }
 
         override suspend fun endRecording(kind: SyncKind): String? {
@@ -2945,6 +2974,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 private const val RELINK_TIMEOUT_MS = 45_000L
 /** Map sync back-off along the outline: the point behind the robot within this many degrees of straight back. */
 private const val BACK_ALONG_MAX_DEGREES = 60.0
+/** RTK float (PyMammotion RTKStatus 5): good enough to start a sync, as at the dock by the house. */
+private const val SYNC_RTK_FLOAT = 5
 /** Map sync approach: robot state at most this old before each attempt (the drive refuses past 2 s). */
 private const val FRESH_STATE_MS = 1_200L
 private const val FRESH_STATE_WAIT_MS = 4_000L

@@ -4300,3 +4300,8 @@ Version 1.44.5: a re-synced area keeps its app name.
     message gives how far off the outline it stood and where.
     The 3 back-offs allowed count for one spot: once the outline is driven 2 m past the last stray, a new one gets 3
     again.
+- 1.49.25: Map sync: refused at the start without an RTK fix or float ("drive the robot into the open first"): under a
+    roof the position froze and every approach was planned from a wrong point.
+- 1.49.26: Map sync: a drive that stops (approach refused or interrupted, outline stopped or not plannable) saves a
+    planning dump (`files/planning-dumps`) with the ground it was checked on, the robot map, the pose, the RTK state and
+    the line it followed, so the stop can be replayed exactly.
