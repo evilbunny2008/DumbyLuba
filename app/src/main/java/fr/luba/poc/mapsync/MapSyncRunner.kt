@@ -103,6 +103,8 @@ interface MapSyncPort {
     fun keepOutline(hash: Long, points: List<Point>, replaced: Collection<Long>) {}
     /** A camera detection the user said to ignore ([fr.luba.poc.vision.CameraCheck]): its saved obstacle removed, the gateway told. */
     fun cameraIgnored(question: fr.luba.poc.vision.CameraCheck.Question) {}
+    /** Objects known on the ground (saved obstacles, recent camera stops), checked against the outlines before any drive. */
+    fun knownObjects(): List<SeenObject> = emptyList()
     /**
      * "Go round" (or no answer) for a camera stop on the drive to an outline's start: true when the object is known to the
      * planning from now on (saved, or kept for this sync), so the drive asked again goes round it.
@@ -322,6 +324,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                 tr("${missing.size} element(s) no longer differ from the robot map", "${missing.size} élément(s) ne diffèrent plus de la carte du robot")) }
             if (queue.isEmpty()) return finish(SyncPhase.DONE, if (missing.isEmpty()) tr("Nothing to send to the robot", "Rien à envoyer au robot")
                 else tr("The robot map already holds the chosen elements", "La carte du robot contient déjà les éléments choisis"))
+            if (objectsInTheWay(queue)) return
             var retries = 0
             while (queue.isNotEmpty()) {
                 val item = queue.removeFirst()
@@ -974,6 +977,45 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         }
     }
 
+    /** Objects already reported ([objectsInTheWay]) and when: started again within [OBJECTS_ACK_MS], the sync goes on. */
+    private val objectsReported = mutableMapOf<String, Long>()
+
+    /**
+     * True (sync failed, nothing deleted or driven) when a known object lies within [OBJECT_CLEAR_M] of the chassis side
+     * along a zone or passage to record: the robot drives the outline with its centre on it, half the chassis beyond.
+     * Reported once: started again within [OBJECTS_ACK_MS], the same objects no longer stop it.
+     * 2026-12-17: the outline ran 10 cm from the wheelie bins; the robot glanced off them 3 m before closing it and the
+     * 81 m recording was abandoned. The camera had stopped for them hours before ("suitcase").
+     */
+    private fun objectsInTheWay(items: Collection<SyncItem>): Boolean {
+        val objects = port.knownObjects()
+        if (objects.isEmpty()) return false
+        val half = fr.luba.poc.obstacles.RobotEnvelope.active.halfWidthM
+        val close = items.filter { it.kind == SyncKind.ZONE || it.kind == SyncKind.PASSAGE }.flatMap { item ->
+            objects.mapNotNull { o ->
+                val clear = MapSyncPlanner.offLine(item.trace, o.point) - o.radiusM - half
+                if (clear < OBJECT_CLEAR_M) Triple(item, o, clear) else null
+            }
+        }.sortedBy { it.third }
+        if (close.isEmpty()) return false
+        val now = now()
+        objectsReported.entries.removeAll { now - it.value > OBJECTS_ACK_MS }
+        val fresh = close.filter { it.second.id !in objectsReported }
+        port.log(if (fresh.isEmpty()) "map_sync_objects_accepted" else "map_sync_objects_close",
+            tr("Known objects close to an outline", "Objets connus près d'un contour"),
+            mapOf("objects" to close.map { (item, o, clear) -> mapOf("key" to item.key, "id" to o.id, "label" to o.label, "x" to o.point.x, "y" to o.point.y, "clearM" to clear) }))
+        if (fresh.isEmpty()) return false
+        close.forEach { objectsReported[it.second.id] = now }
+        val list = fresh.take(3).joinToString("; ") { (item, o, clear) ->
+            val where = "(%.1f, %.1f)".format(java.util.Locale.ROOT, o.point.x, o.point.y)
+            val gap = if (clear < 0) tr("under the mower", "sous le robot") else tr("${(clear * 100).toInt()} cm from the mower", "à ${(clear * 100).toInt()} cm du robot")
+            tr("${item.title}: ${o.label} at $where, $gap", "${item.title} : ${o.label} en $where, $gap")
+        } + if (fresh.size > 3) tr(" and ${fresh.size - 3} more", " et ${fresh.size - 3} de plus") else ""
+        fail(null, tr("An outline passes beside a known object: $list. The mower's middle follows the outline, half of it beyond: move the object, or the outline ${"%.1f".format(java.util.Locale.ROOT, half + OBJECT_CLEAR_M)} m away from it. Start again within 30 min to sync anyway.",
+            "Un contour passe à côté d'un objet connu : $list. Le milieu du robot suit le contour, une moitié au-delà : déplacez l'objet, ou le contour à ${"%.1f".format(java.util.Locale.ROOT, half + OBJECT_CLEAR_M)} m de lui. Relancez dans les 30 min pour synchroniser quand même."))
+        return true
+    }
+
     private fun phase(phase: SyncPhase, key: String?) = mutable.update { it.copy(phase = phase, currentKey = key, message = phase.label) }
 
     private fun mark(key: String, status: ItemStatus, note: String? = null) = mutable.update { run ->
@@ -1082,6 +1124,13 @@ private val OUTSIDE = listOf("Robot footprint outside the safe area", "Emprise d
 /** Back-offs along the outline per outline, and how far back along the outline each one goes. */
 private const val MAX_BACKS = 3
 private const val BACK_ALONG_M = 0.5
+/** Gap wanted between the chassis side and a known object along an outline ([MapSyncRunner.objectsInTheWay]). */
+private const val OBJECT_CLEAR_M = 0.10
+/** Objects reported once are accepted when the sync is started again within this time. */
+private const val OBJECTS_ACK_MS = 30 * 60_000L
+
+/** Object known on the ground: [radiusM] its size around [point]; [id] stable across syncs. */
+data class SeenObject(val id: String, val label: String, val point: Point, val radiusM: Double)
 /** Driven this far past the point of the last stray: the back-off counter starts again. */
 private const val BACK_RECOVERED_M = 2.0
 /** Link failures resumed in one outline before it is abandoned. */

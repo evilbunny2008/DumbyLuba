@@ -2741,6 +2741,19 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 
         override fun clearCameraAvoid() { syncAvoid = emptyList(); lastVisionObstacle = null }
 
+        /**
+         * Saved obstacles, and objects the camera stopped for in the last [SEEN_OBJECT_DAYS] days where it placed them
+         * (stop photos), people, animals and vehicles left out: they move on.
+         */
+        override fun knownObjects(): List<fr.luba.poc.mapsync.SeenObject> {
+            val saved = state.value.obstacles.map { fr.luba.poc.mapsync.SeenObject("obstacle-${it.id}", it.label.ifBlank { it.kind.name.lowercase() }, Point(it.x, it.y), it.radiusM) }
+            val since = Clock.now() - SEEN_OBJECT_DAYS * 86_400_000L
+            val seen = runCatching { fr.luba.poc.vision.VisionPhotos.store?.list().orEmpty() }.getOrDefault(emptyList())
+                .filter { it.at >= since && it.x != null && it.y != null && it.label !in SEEN_OBJECT_MOVING }
+                .map { fr.luba.poc.mapsync.SeenObject("photo-${it.at}", tr("${it.label} seen by the camera", "${it.label} vu(e) par la caméra"), Point(it.x!!, it.y!!), SEEN_OBJECT_RADIUS_M) }
+            return saved + seen
+        }
+
         override fun keepOutline(hash: Long, points: List<Point>, replaced: Collection<Long>) {
             // The recorded zone takes the app name of the one it replaces, before that one is deleted (user, 2026-12-10).
             if (AreaNames.transfer(hash, replaced, points)) event("area_name_transferred", tr("Area name kept for the re-synced area", "Nom de zone gardé pour la zone resynchronisée"),
@@ -2976,6 +2989,12 @@ private const val RELINK_TIMEOUT_MS = 45_000L
 private const val BACK_ALONG_MAX_DEGREES = 60.0
 /** RTK float (PyMammotion RTKStatus 5): good enough to start a sync, as at the dock by the house. */
 private const val SYNC_RTK_FLOAT = 5
+/** Camera stops older than this are not checked against the outlines. */
+private const val SEEN_OBJECT_DAYS = 14
+/** Size given to an object placed by the camera (a wheelie bin is about 0.6 m across). */
+private const val SEEN_OBJECT_RADIUS_M = 0.3
+/** Camera labels that move on by themselves (stop photo labels, spaces for dashes). */
+private val SEEN_OBJECT_MOVING = fr.luba.poc.vision.ObstacleRules.LIVING + setOf("bird", "car", "bicycle", "motorcycle", "bus", "truck")
 /** Map sync approach: robot state at most this old before each attempt (the drive refuses past 2 s). */
 private const val FRESH_STATE_MS = 1_200L
 private const val FRESH_STATE_WAIT_MS = 4_000L

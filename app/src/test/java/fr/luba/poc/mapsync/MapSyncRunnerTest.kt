@@ -66,6 +66,9 @@ class MapSyncRunnerTest {
         /** Moves to the start stopped by the camera on an object, answered with [objectAnswer] (null: never answered). */
         var objectMoves = 0
         var objectAnswer: CameraCheck.Answer? = null
+        /** Objects known on the ground ([MapSyncPort.knownObjects]). */
+        var objects: List<SeenObject> = emptyList()
+        override fun knownObjects(): List<SeenObject> = objects
         /** Questions answered "go round" handed to the port; [placeable]: the object could be placed. */
         val avoided = mutableListOf<String>()
         var placeable = true
@@ -254,6 +257,29 @@ class MapSyncRunnerTest {
         runner.start(chosen)
         withTimeout(5000) { while (runner.state.value.running) delay(5) }
         runner.state.value
+    }
+
+    /**
+     * 2026-12-17: the outline ran 10 cm from wheelie bins the camera had seen; the robot glanced off them and the recording
+     * was abandoned. A known object beside an outline stops the sync before anything is driven; started again, it goes.
+     */
+    @Test fun aKnownObjectBesideAnOutlineIsReportedOnceBeforeAnyDrive() = runBlocking {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
+        val edge = robot.differences().single().trace.let { Point((it[0].x + it[1].x) / 2, (it[0].y + it[1].y) / 2) }
+        robot.objects = listOf(SeenObject("photo-1", "suitcase seen by the camera", Point(edge.x, edge.y), 0.3),
+            SeenObject("photo-2", "far away", Point(edge.x + 40.0, edge.y), 0.3))
+        val runner = MapSyncRunner(robot, this, turnRetryWaitMs = 10, cameraRetryWaitMs = 10, mapReadWaitMs = 10, savePollMs = 1)
+        val keys = robot.differences().map { it.key }.toSet()
+        runner.start(keys)
+        withTimeout(5000) { while (runner.state.value.running) delay(5) }
+        val first = runner.state.value
+        assertEquals(SyncPhase.FAILED, first.phase)
+        assertTrue(first.message, first.message.contains("suitcase") && !first.message.contains("far away"))
+        assertFalse(robot.calls.any { it == "trace" || it.startsWith("start:") || it.startsWith("delete") })
+        runner.start(keys)
+        withTimeout(5000) { while (runner.state.value.running) delay(5) }
+        assertEquals(runner.state.value.message, SyncPhase.DONE, runner.state.value.phase)
     }
 
     @Test fun aMissingZoneIsDrivenRecordedCheckedAndLeavesThePhone() {

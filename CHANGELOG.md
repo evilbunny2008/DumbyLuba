@@ -4305,3 +4305,7 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.49.26: Map sync: a drive that stops (approach refused or interrupted, outline stopped or not plannable) saves a
     planning dump (`files/planning-dumps`) with the ground it was checked on, the robot map, the pose, the RTK state and
     the line it followed, so the stop can be replayed exactly.
+- 1.49.27: Map sync: before anything is deleted or driven, a known object (saved obstacle, or an object the camera
+    stopped for in the last 14 days, people, animals and vehicles left out) within 10 cm of the chassis side along a zone
+    or passage to record stops the sync, naming the object, where it is and how close; started again within 30 min, the
+    sync goes on.
