@@ -215,4 +215,31 @@ class MapElementTypesTest {
         now = 10_000
         assertTrue(t.tick(c).any { LubaMsg.parseFrom(it).nav.hasTodevGethash() })
     }
+
+    @Test fun `elements read before are kept and only the new ones are asked for`() {
+        val first = transfer()
+        first.accept(roots(1, 2, 3), c); first.accept(boundary(1, 0), c); first.accept(boundary(2, 1), c)
+        first.accept(boundary(3, MapTransfer.DRAWING_TYPE, emptyList()), c)
+        val read = first.snapshot()
+        assertTrue(read.complete)
+        val known = MapTransfer.Known.of(read, first.withoutBoundaryReasons)
+        // Area 1 replaced by area 4: the list says so, only 4 is asked for.
+        val t = MapTransfer(3, requestTimeoutMs = 10_000, frameTimeoutMs = 8_000, maxAttempts = 3, clock = { now }, known = known)
+        assertEquals(listOf(4L), requested(t.accept(roots(2, 3, 4), c)))
+        t.accept(boundary(4, 0), c)
+        val map = t.snapshot()
+        assertTrue(map.source, map.complete)
+        assertEquals(listOf(2L, 4L), map.shapes.map { it.id }.sorted())
+        assertEquals(read.shapes.first { it.id == 2L }.points, map.shapes.first { it.id == 2L }.points)
+    }
+
+    @Test fun `with every element known the reading ends on the list alone`() {
+        val first = transfer()
+        first.accept(roots(1, 2), c); first.accept(boundary(1, 0), c); first.accept(boundary(2, 1), c)
+        val t = MapTransfer(3, clock = { now }, known = MapTransfer.Known.of(first.snapshot(), first.withoutBoundaryReasons))
+        assertTrue(requested(t.accept(roots(2), c)).isEmpty())
+        assertTrue(t.finished)
+        assertEquals(listOf(2L), t.snapshot().shapes.map { it.id })
+        assertTrue(t.snapshot().complete)
+    }
 }

@@ -2677,7 +2677,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         override suspend fun readMap(): RobotMap? {
             delay(1500.milliseconds)
             mapReader.refusal()?.let { event("map_sync_read_refused", it); return null }
-            fetchMap()
+            // Only the elements not read yet this session: the element list says what was added and removed.
+            mapReader.fetch(reuse = true)
             val deadline = SystemClock.elapsedRealtime() + RobotMapReader.MAX_READ_MS + 15_000
             delay(300.milliseconds)
             while (state.value.mapLoading && SystemClock.elapsedRealtime() < deadline) delay(300.milliseconds)

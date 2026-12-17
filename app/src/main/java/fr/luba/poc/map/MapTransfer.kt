@@ -38,7 +38,20 @@ import fr.luba.poc.protocol.Commands
  */
 class MapTransfer(private val syncType: Int = 2, initialStation: MapStation? = null,
                   private val requestTimeoutMs: Long = 5_000, private val frameTimeoutMs: Long = 3_000,
-                  private val maxAttempts: Int = 5, private val clock: () -> Long = { System.nanoTime() / 1_000_000 }) {
+                  private val maxAttempts: Int = 5, private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+                  private val known: Known? = null) {
+    /**
+     * Elements already read in full this session ([RobotMapReader]): an element still listed keeps what was read,
+     * only the others are asked for. 2026-12-17, user: a sync re-read every area although only one was being updated
+     * (about 10 s per reading, twice per attempt).
+     */
+    class Known(val shapes: Map<Long, MapShape>, val withoutBoundary: Map<Long, String>, val drawings: List<MapDrawing>) {
+        companion object {
+            fun of(map: RobotMap, withoutBoundary: Map<Long, String>) =
+                Known(map.shapes.associateBy { it.id }, withoutBoundary.filterValues { it != EMPTY }, map.drawings)
+        }
+    }
+    private val reused = linkedMapOf<Long, MapShape>()
     data class Notice(val kind: String, val detail: String, val fields: Map<String, Any?> = emptyMap())
 
     private val stationReader = StationReader(initialStation)
@@ -80,11 +93,13 @@ class MapTransfer(private val syncType: Int = 2, initialStation: MapStation? = n
 
     private val rootsComplete get() = total > 0 && roots.size == total
     private fun complete(h: Long) = frames[h]?.let { it.size == it.values.first().totalFrame } == true
-    private fun done(h: Long) = complete(h) || h in withoutBoundary || h in abandoned
+    private fun done(h: Long) = complete(h) || h in reused || h in withoutBoundary || h in abandoned
     /** Every element is either read or left out (or the reading failed): nothing more will come. */
     val finished: Boolean get() = failure != null || (rootsComplete && hashList.all(::done))
     /** Elements read (boundary or drawing), out of [announced] (null until the element list is received). */
-    val read: Int get() = hashList.count { complete(it) || it in withoutBoundary }
+    val read: Int get() = hashList.count { complete(it) || it in reused || it in withoutBoundary }
+    /** Elements answered without a boundary, with why: kept by the reader for the next [Known]. */
+    val withoutBoundaryReasons: Map<Long, String> get() = withoutBoundary.toMap()
     val announced: Int? get() = if (rootsComplete) hashList.size else null
     /** Elements left out (no answer) or answered empty: why a finished reading is not complete. */
     val missing: Int get() = abandoned.size + withoutBoundary.count { it.value == EMPTY }
@@ -134,6 +149,7 @@ class MapTransfer(private val syncType: Int = 2, initialStation: MapStation? = n
                     hashSet = hashList.toHashSet()
                     if (hashList.size > 1024) throw LimitException(tr("Map too large: ${hashList.size} elements", "Carte trop volumineuse : ${hashList.size} éléments"))
                     note("map_hash_list", tr("${hashList.size} map elements announced", "${hashList.size} éléments de carte annoncés"), mapOf("elements" to hashList.size, "frames" to total))
+                    reuseKnown()
                     out.addAll(next(commands))
                 }
             }
@@ -273,6 +289,17 @@ class MapTransfer(private val syncType: Int = 2, initialStation: MapStation? = n
             mapOf("index" to index(h), "hash" to h, "type" to type, "frames" to frameCount, "points" to 0, "attempts" to attempts, "kind" to reason))
     }
 
+    /** Elements of [known] still listed: kept as read, never asked again. */
+    private fun reuseKnown() {
+        val k = known ?: return
+        for (h in hashList) {
+            k.shapes[h]?.let { reused[h] = it } ?: k.withoutBoundary[h]?.let { withoutBoundary[h] = it }
+        }
+        val asked = hashList.count { !done(it) }
+        note("map_elements_reused", tr("${hashList.size - asked} element(s) already read kept, $asked to read",
+            "${hashList.size - asked} élément(s) déjà lu(s) gardé(s), $asked à lire"), mapOf("kept" to hashList.size - asked, "toRead" to asked))
+    }
+
     /** Requests the first element not read yet, or ends the reading. */
     private fun next(commands: Commands): List<ByteArray> {
         val h = hashList.firstOrNull { !done(it) }
@@ -322,12 +349,14 @@ class MapTransfer(private val syncType: Int = 2, initialStation: MapStation? = n
     }
 
     fun snapshot(): RobotMap {
-        val shapes = frames.mapNotNull { [h, fs] -> val first = fs.values.first(); if (fs.size != first.totalFrame) null else MapShape(h, first.type, fs.toSortedMap().values.flatMap { it.dataCoupleList }.map { Point(it.x.toDouble(), it.y.toDouble()) }, first.nameTime.name) }
+        val shapes = frames.mapNotNull { [h, fs] -> val first = fs.values.first(); if (fs.size != first.totalFrame) null else MapShape(h, first.type, fs.toSortedMap().values.flatMap { it.dataCoupleList }.map { Point(it.x.toDouble(), it.y.toDouble()) }, first.nameTime.name) } +
+            reused.filterKeys { it in hashSet && frames[it] == null }.values
         val uninterpreted = shapes.filter { it.kind == ShapeKind.UNKNOWN }.map { it.type }.distinct().sorted()
         val empty = withoutBoundary.count { it.value == EMPTY }
         val done = rootsComplete && abandoned.isEmpty() && empty == 0 && hashList.all(::done)
         // A drawing of the list, or a tile pushed into a zone of the list.
-        val kept = if (!rootsComplete) emptyList() else drawings.values.filter { it.hash in hashSet || (it.zoneHash != 0L && it.zoneHash in hashSet) }
+        val kept = if (!rootsComplete) emptyList() else (drawings.values + known?.drawings.orEmpty().filter { it.hash !in drawings })
+            .filter { it.hash in hashSet || (it.zoneHash != 0L && it.zoneHash in hashSet) }
         val label = tr("${if (syncType == 2) "BLE" else "Cloud"} map · $read/${if (rootsComplete) hashList.size else "?"} items",
             "Carte ${if (syncType == 2) "BLE" else "cloud"} · $read/${if (rootsComplete) hashList.size else "?"} éléments") +
             (if (abandoned.isNotEmpty()) tr(" · ${abandoned.size} without answer", " · ${abandoned.size} sans réponse") else "") +

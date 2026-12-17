@@ -4272,3 +4272,6 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.49.16: The Border types screen draws marks that fit no current outline (their area deleted from the robot or
     recorded again) dashed at their own points; they still count for the routes, and can be tapped to retype or delete.
     Its note no longer says the marks have no effect on the routes.
+- 1.49.17: Map sync reads only what changed: the robot's element list is always read, the elements already read in full
+    during this session are kept, and only new ones are asked for (a reading after deleting an area now takes the list
+    alone). Fetch map from the map screen still reads everything.

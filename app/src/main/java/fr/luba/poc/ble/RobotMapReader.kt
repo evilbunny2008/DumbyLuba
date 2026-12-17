@@ -59,15 +59,27 @@ internal class RobotMapReader(private val host: RobotBle) {
         return true
     }
 
-    fun fetch() {
+    /**
+     * Last complete reading of this session, for the robot it came from: a later [fetch] with `reuse` asks only for the
+     * elements it does not list. Never taken from the saved cache (an area edited in the Mammotion app meanwhile).
+     */
+    private var lastRead: Triple<String, RobotMap, Map<Long, String>>? = null
+
+    /**
+     * Reads the robot map. [reuse] (map sync): the element list is always read, the elements already read in full this
+     * session are kept and only the new ones are asked for; the manual reading stays complete.
+     */
+    fun fetch(reuse: Boolean = false) {
         refusal()?.let { host.status(it); return }
         job?.cancel()
         val reader = host.stationReader
-        val transfer = MapTransfer(initialStation = reader.station ?: state.value.robotMap.station, clock = { SystemClock.elapsedRealtime() })
+        val robot = state.value.selected?.address
+        val known = lastRead?.takeIf { reuse && robot != null && it.first == robot }?.let { MapTransfer.Known.of(it.second, it.third) }
+        val transfer = MapTransfer(initialStation = reader.station ?: state.value.robotMap.station, clock = { SystemClock.elapsedRealtime() }, known = known)
         this.transfer = transfer
         update { it.copy(mapLoading = true, mapReadFailure = null).withMammotionMap(RobotMap(source = tr("Reading the BLE map…", "Lecture de la carte BLE…"), station = reader.station ?: it.mammotionMap.station)) }
         host.send(commands.sync(), "MAP_SYNC"); host.send(commands.mapHashes(), "MAP_HASHES")
-        event("map_start", tr("Read-only BLE outlines", "Lecture seule des contours BLE"), mapOf("model" to RobotModel.detect(state.value.selected?.name).name, "productType" to state.value.productType,
+        event("map_start", tr("Read-only BLE outlines", "Lecture seule des contours BLE"), mapOf("reuse" to (known != null), "model" to RobotModel.detect(state.value.selected?.name).name, "productType" to state.value.productType,
             "navReceiver" to commands.navReceiver.name, "viaGateway" to state.value.viaGateway))
         // Each element that stops answering is asked again then left out (MapTransfer.tick): the reading moves on
         // instead of stalling; the overall bound only covers a robot that keeps the link without ever finishing.
@@ -116,6 +128,7 @@ internal class RobotMapReader(private val host: RobotBle) {
         val snapshot = transfer.snapshot()
         update { it.withMammotionMap(snapshot) }
         if (snapshot.complete) {
+            state.value.selected?.address?.let { lastRead = Triple(it, snapshot, transfer.withoutBoundaryReasons) }
             host.cacheMammotionMap(snapshot)
             this.transfer = null; update { it.copy(mapLoading = false, mapReadFailure = null) }; event("map_complete", snapshot.source); job?.cancel()
         } else if (transfer.finished) {
