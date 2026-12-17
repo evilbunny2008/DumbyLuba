@@ -566,11 +566,16 @@ fun MapCorrectionEditor(
                         drawLine(colors.Green, s - Offset(0f, 4 * unit), s + Offset(0f, 4 * unit), 1.5f * unit)
                     }
                     nudged(points)?.takeIf { it.size >= 2 }?.let { side -> drawPath(path(side.map { points[it] }, false), colors.Warning, style = Stroke(5f * unit)) }
+                    val closed = points.size >= 3 && !open
                     handles.forEach { i ->
                         val s = view.screen(points[i])
                         val chosen = i == selectedVertex
+                        val tone = if (chosen) colors.Warning else colors.Green
                         drawCircle(Color.White, (if (chosen) 11f else 8f) * unit, s)
-                        drawCircle(if (chosen) colors.Warning else colors.Green, (if (chosen) 11f else 8f) * unit, s, style = Stroke(2.5f * unit))
+                        drawCircle(tone, (if (chosen) 11f else 8f) * unit, s, style = Stroke(2.5f * unit))
+                        // Direction of the line at every point (2026-12-18, user request): towards the next point, the last
+                        // point of an open line continuing from the one before.
+                        nodeDirection(points, i, closed)?.let { (from, to) -> drawNodeArrow(s, view.screen(to) - view.screen(from), (if (chosen) 6.5f else 5f) * unit, tone) }
                     }
                 }
             }
@@ -860,7 +865,10 @@ private fun DrawScope.drawSplitLine(ring: List<Point>, line: List<Point>, path: 
         drawPath(path(other, true), colors.Warning, style = Stroke(2f * unit))
     }
     drawPath(path(snapped, false), colors.Ink, style = Stroke(2.5f * unit, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8 * unit, 5 * unit))))
-    snapped.forEach { drawCircle(Color.White, 7 * unit, screen(it)); drawCircle(colors.Ink, 7 * unit, screen(it), style = Stroke(2f * unit)) }
+    snapped.forEachIndexed { i, p ->
+        drawCircle(Color.White, 7 * unit, screen(p)); drawCircle(colors.Ink, 7 * unit, screen(p), style = Stroke(2f * unit))
+        nodeDirection(snapped, i, false)?.let { (from, to) -> drawNodeArrow(screen(p), screen(to) - screen(from), 4.5f * unit, colors.Ink) }
+    }
 }
 
 private fun DrawScope.drawEdgeLine(ring: List<Point>, line: List<Point>, otherSide: Boolean, path: (List<Point>, Boolean) -> Path,
@@ -875,5 +883,32 @@ private fun DrawScope.drawEdgeLine(ring: List<Point>, line: List<Point>, otherSi
         drawPath(path(result, true), colors.Warning, style = Stroke(2f * unit, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6 * unit, 4 * unit))))
     }
     drawPath(path(snapped, false), colors.Ink, style = Stroke(2.5f * unit))
-    snapped.forEach { drawCircle(Color.White, 7 * unit, screen(it)); drawCircle(colors.Ink, 7 * unit, screen(it), style = Stroke(2f * unit)) }
+    snapped.forEachIndexed { i, p ->
+        drawCircle(Color.White, 7 * unit, screen(p)); drawCircle(colors.Ink, 7 * unit, screen(p), style = Stroke(2f * unit))
+        nodeDirection(snapped, i, false)?.let { (from, to) -> drawNodeArrow(screen(p), screen(to) - screen(from), 4.5f * unit, colors.Ink) }
+    }
+}
+
+/** Segment giving the direction of [points] at point [i]: to the next point, wrapping when [closed]; else from the one before. */
+internal fun nodeDirection(points: List<Point>, i: Int, closed: Boolean): Pair<Point, Point>? {
+    if (points.size < 2) return null
+    val next = if (i < points.lastIndex) i + 1 else if (closed) 0 else -1
+    val pair = if (next >= 0) points[i] to points[next] else points[i - 1] to points[i]
+    return pair.takeIf { it.first != it.second }
+}
+
+/** Small filled arrowhead centred on [center], pointing along screen vector [direction], [size] px from tip to centre. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawNodeArrow(center: Offset, direction: Offset, size: Float, color: Color) {
+    val length = direction.getDistance()
+    if (length < 1e-3f) return
+    val u = direction / length
+    val n = Offset(-u.y, u.x)
+    val tip = center + u * size
+    val back = center - u * (size * 0.7f)
+    drawPath(Path().apply {
+        moveTo(tip.x, tip.y)
+        lineTo(back.x + n.x * size * 0.8f, back.y + n.y * size * 0.8f)
+        lineTo(back.x - n.x * size * 0.8f, back.y - n.y * size * 0.8f)
+        close()
+    }, color)
 }

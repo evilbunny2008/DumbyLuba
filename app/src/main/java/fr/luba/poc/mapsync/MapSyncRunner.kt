@@ -655,6 +655,8 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     /** One element; null after a failure (already reported). */
     private suspend fun sync(item: SyncItem, initial: RobotMap): Synced? {
         mark(item.key, ItemStatus.ACTIVE)
+        // A passage ending outside the robot's zones is never saved: refused before driving it ([MapSyncPlanner.passageEndsOutside]).
+        if (item.kind == SyncKind.PASSAGE) MapSyncPlanner.passageEndsOutside(initial, item.trace)?.let { fail(item.key, it); return null }
         cameraRetries = 0
         lastCameraLoss = null
         liftRetries = 0

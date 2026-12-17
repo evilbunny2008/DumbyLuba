@@ -296,6 +296,32 @@ object MapSyncPlanner {
         (0 until rest.numGeometries).count { rest.getGeometryN(it).area >= SPLIT_PIECE_M2 }
     }.getOrDefault(0)
 
+    /**
+     * Why a passage along [trace] would not be saved by the robot: an end outside every zone the robot holds ([map], the
+     * robot's own map, phone-only zones not in it). 2026-12-18: a passage driven in full, its north end in an area drawn on
+     * the phone but never synced: the robot ignored the end of recording (no error, stayed in state 34) and saved nothing.
+     */
+    fun passageEndsOutside(map: RobotMap, trace: List<Point>): String? {
+        if (trace.size < 2) return null
+        val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
+            .mapNotNull { z -> runCatching { valid(polygon(z.points)) }.getOrNull() }
+        // Depth of an end inside the robot's zones: 2026-12-18 a passage drawn 10 cm inside a zone ended, as driven,
+        // 5 cm outside it, and the robot ignored the end of the recording without an error.
+        fun depth(p: Point): Double {
+            val at = GeometryFactory().createPoint(Coordinate(p.x, p.y))
+            return zones.filter { it.covers(at) }.maxOfOrNull { it.boundary.distance(at) } ?: -1.0
+        }
+        val shallow = listOf(trace.first(), trace.last()).filter { depth(it) < PASSAGE_END_DEPTH_M }
+        if (shallow.isEmpty()) return null
+        val at = shallow.joinToString(tr(" and ", " et ")) { "(${"%.1f".format(java.util.Locale.ROOT, it.x)}, ${"%.1f".format(java.util.Locale.ROOT, it.y)})" }
+        val cm = Math.round(PASSAGE_END_DEPTH_M * 100)
+        return tr("The passage end at $at is not at least $cm cm inside an area the robot holds (an area only drawn on the phone does not count): as driven it can stop just outside, and the robot then does not save it. Move the end further into a synced area, or sync the area it ends in first (in the same run is fine).",
+            "L'extrémité du passage en $at n'est pas à au moins $cm cm à l'intérieur d'une zone du robot (une zone seulement tracée sur le téléphone ne compte pas) : en roulant elle peut s'arrêter juste à l'extérieur, et le robot ne l'enregistre alors pas. Déplacez l'extrémité plus loin dans une zone synchronisée, ou synchronisez d'abord la zone où elle se termine (dans la même synchronisation, c'est possible).")
+    }
+
+    /** Smallest depth of a passage end inside a robot zone ([passageEndsOutside]): RTK and stopping error. */
+    const val PASSAGE_END_DEPTH_M = 0.4
+
     /** Smallest piece of a new zone outside the others counted as a separate section ([outsidePieces]). */
     const val SPLIT_PIECE_M2 = 0.01
 

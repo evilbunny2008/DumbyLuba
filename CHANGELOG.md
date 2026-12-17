@@ -4336,3 +4336,10 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.49.35: "Recharge" from beyond the zones the robot holds (self-check 25, or off the planned surface), or when the
     return cannot start: the robot first moves, blades off, onto the nearest zone in its memory from which the dock can
     be reached (within 12 m, chassis clear of the edge), then the return is asked again, once.
+- 1.49.36: Map sync: a passage with an end outside every area the robot holds (an area only drawn on the phone does
+    not count) is refused before it is driven, with the end named: the robot ignores the end of recording there and
+    saves nothing. Syncing the area first, in the same run, works.
+- 1.49.37: Map sync: each passage end must lie at least 40 cm inside an area the robot holds. A passage drawn 10 cm
+    inside an area ended, as driven, just outside it, and the robot saved nothing without an error.
+- 1.49.38: Correction screen: every point shown while editing (areas, no-go zones, passages, mowing paths, edge and
+    split lines) carries an arrow pointing along the line to the next point.
