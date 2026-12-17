@@ -78,13 +78,13 @@ class GatewayConfigTest {
         assertNull(GatewayConfig.robot(context))
     }
 
-    @Test fun `gateway screen off by default, option kept`() {
-        assertFalse(GatewayConfig.keepScreen(context))
-        GatewayConfig.setKeepScreen(context, true)
+    @Test fun `gateway kept awake by default, option kept`() {
         assertTrue(GatewayConfig.keepScreen(context))
-        // Old implicit key not carried over.
-        prefs.edit().remove("keepScreenOn").putBoolean("keepScreen", true).commit()
+        GatewayConfig.setKeepScreen(context, false)
         assertFalse(GatewayConfig.keepScreen(context))
+        // The older "off" (screen kept on only while piloting) is not carried over.
+        prefs.edit().remove("keepAwakeAlways").putBoolean("keepScreenOn", false).commit()
+        assertTrue(GatewayConfig.keepScreen(context))
     }
 
     @Test fun `silence and wireless debugging kept by default, choices kept`() {

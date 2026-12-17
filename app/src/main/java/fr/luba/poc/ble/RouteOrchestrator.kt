@@ -738,18 +738,95 @@ internal class RouteOrchestrator(private val host: RobotBle) {
      * DumbyLuba route to the approach point in front of the base (blades OFF), then docking through the official return
      * ([startRoute], docking phase).
      */
-    fun baseAction(engine: MowingSimulation, leave: Boolean): Boolean {
+    fun baseAction(engine: MowingSimulation, leave: Boolean, rescued: Boolean = false): Boolean {
         val intent = if (leave) RouteIntent.LEAVE_BASE else RouteIntent.RETURN_TO_BASE
         if (intent == RouteIntent.RETURN_TO_BASE) {
+            // Off the zones the robot holds: neither the Mammotion return nor the local route starts from there; taken
+            // back onto the nearest zone that reaches the dock first, then the return ([ReturnRescue]).
+            if (!rescued && outsideZones(engine) && rescue(engine)) return true
             if (state.value.nativeReturnActive || state.value.telemetry.robotState == 14) {
                 update { it.copy(nativeReturnStatus=tr("Mammotion return already in progress", "Retour Mammotion déjà en cours")) }; return false
             }
-            val local = { event("native_return_fallback", tr("Mammotion return not possible: local route to the base", "Retour Mammotion impossible : trajet local vers la base"),
-                mapOf("status" to state.value.nativeReturnStatus)); startRoute(engine,false,state.value.telemetry.bladeHeightMm ?: 60,intent) }
+            val local = { takeOverForReturn(); event("native_return_fallback", tr("Mammotion return not possible: local route to the base", "Retour Mammotion impossible : trajet local vers la base"),
+                mapOf("status" to state.value.nativeReturnStatus))
+                startRoute(engine,false,state.value.telemetry.bladeHeightMm ?: 60,intent) || (!rescued && rescue(engine)) }
+            // "Recharge" goes, whatever else is going on (2026-12-18, user: it answered "Finish the current activity" while
+            // the joysticks were in use): joystick drive, a map sync and a test drive are stopped first, and the robot is
+            // given a moment to leave its manual mode (state 20), in which it ignores the Mammotion return.
+            if (takeOverForReturn() || state.value.telemetry.robotState == MANUAL_STATE) {
+                host.viewModelScope.launch {
+                    val started = SystemClock.elapsedRealtime()
+                    while ((state.value.telemetry.robotState == MANUAL_STATE || state.value.manualActive || state.value.navTest.running) &&
+                        SystemClock.elapsedRealtime() - started < TAKE_OVER_WAIT_MS) delay(200.milliseconds)
+                    if (!recovery.nativeReturnToBase { val _ = local() }) { val _ = local() }
+                }
+                return true
+            }
             if (recovery.nativeReturnToBase { val _ = local() }) return true
             return local()
         }
         return startRoute(engine,false,state.value.telemetry.bladeHeightMm ?: 60,intent)
+    }
+
+    /** Robot centre beyond the zones it holds (self-check 25, or off the planner's surface). */
+    private fun outsideZones(engine: MowingSimulation): Boolean {
+        val t = state.value.telemetry
+        val x = t.x ?: return false; val y = t.y ?: return false
+        if (t.chargeState in setOf(1, 2)) return false
+        return t.selfCheck == OFF_MAP_SELF_CHECK || runCatching { !engine.routes.bodySafe(Point(x, y)) }.getOrDefault(false)
+    }
+
+    /**
+     * Blades-off move onto the nearest zone in the robot's memory from which the dock can be reached, then the return
+     * again (once). False when there is no such zone within reach or the move is refused.
+     */
+    private fun rescue(engine: MowingSimulation): Boolean {
+        val t = state.value.telemetry
+        val x = t.x ?: return false; val y = t.y ?: return false
+        val here = Point(x, y)
+        takeOverForReturn()
+        val dock = runCatching { engine.routes.localSurfaceId(engine.baseApproach) }.getOrNull() ?: return false
+        val target = ReturnRescue.target(state.value.robotMap, here) { p -> engine.routes.bodySafe(p) && engine.routes.localSurfaceId(p) == dock }
+        if (target == null) {
+            event("return_rescue_none", tr("Recharge: no zone that reaches the dock within ${ReturnRescue.MAX_DISTANCE_M.toInt()} m", "Recharge : aucune zone menant à la base à moins de ${ReturnRescue.MAX_DISTANCE_M.toInt()} m"),
+                mapOf("x" to x, "y" to y))
+            return false
+        }
+        val name = target.zone.name.ifBlank { tr("zone", "zone") }
+        event("return_rescue", tr("Recharge: off the mapped zones, moving onto \"$name\" first (blades off)", "Recharge : hors des zones, déplacement d'abord sur « $name » (lames arrêtées)"),
+            mapOf("x" to x, "y" to y, "targetX" to target.point.x, "targetY" to target.point.y, "distanceM" to target.distanceM, "zone" to target.zone.id))
+        host.navigation.startMapNavigation(NavConfig(pointDestination = true, linearSpeed = PathFollower.linearFor(state.value.trajectorySpeedPercent),
+            angularSpeed = PathFollower.angularLimit(state.value.trajectorySpeedPercent), automatic = true, maxDurationMs = RESCUE_MAX_MS, maxRadiusM = 200.0),
+            target.point, direct = true)
+        if (!state.value.navTest.running) {
+            event("return_rescue_refused", host.state.value.navTest.status.ifBlank { tr("move refused", "déplacement refusé") })
+            return false
+        }
+        update { it.copy(robotRoute = it.robotRoute.copy(status = tr("Off the mapped zones: moving onto \"$name\" (${"%.1f".format(java.util.Locale.ROOT, target.distanceM)} m), then back to the dock",
+            "Hors des zones : déplacement sur « $name » (${"%.1f".format(java.util.Locale.ROOT, target.distanceM)} m), puis retour à la base"))) }
+        host.viewModelScope.launch {
+            val started = SystemClock.elapsedRealtime()
+            while (state.value.navTest.running && SystemClock.elapsedRealtime() - started < RESCUE_MAX_MS + 10_000) delay(500.milliseconds)
+            val now = state.value.telemetry
+            val inside = now.x != null && now.y != null && runCatching { engine.routes.bodySafe(Point(now.x, now.y)) }.getOrDefault(false)
+            event("return_rescue_end", if (inside) tr("Back on a mapped zone: returning to the dock", "De retour sur une zone : retour à la base")
+                else tr("Move onto the zone not completed", "Déplacement sur la zone non terminé"), mapOf("x" to now.x, "y" to now.y, "inside" to inside))
+            if (inside) { delay(1500.milliseconds); val _ = baseAction(engine, false, rescued = true) }
+            else update { it.copy(robotRoute = it.robotRoute.copy(status = tr("Could not get back onto a mapped zone: drive the robot onto one, then Recharge",
+                "Impossible de revenir sur une zone : conduisez le robot sur une zone, puis Recharge"))) }
+        }
+        return true
+    }
+
+    /** Stops what would refuse a return to base (joystick drive, a map sync, a test drive); true if anything was stopped. */
+    private fun takeOverForReturn(): Boolean {
+        val reason = tr("Recharge requested", "Recharge demandée")
+        var stopped = false
+        if (host.mapSync.state.value.running) { host.mapSync.stop(reason); stopped = true }
+        if (state.value.navTest.running) { host.stopNavTest(reason, userInitiated = true); stopped = true }
+        if (state.value.manualActive) { host.stopManual(reason); stopped = true }
+        if (stopped) event("return_take_over", tr("Recharge: current activity stopped first", "Recharge : activité en cours arrêtée d'abord"))
+        return stopped
     }
 
     /**
@@ -3094,3 +3171,12 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         }
     }
 }
+
+/** Robot state while under joystick control: the Mammotion return is ignored until it leaves it. */
+private const val MANUAL_STATE = 20
+/** Longest wait for the robot to leave joystick control before a return to base. */
+private const val TAKE_OVER_WAIT_MS = 5_000L
+/** Self-check value of a robot beyond its mapped zones. */
+private const val OFF_MAP_SELF_CHECK = 25L
+/** Longest blades-off move back onto a zone before a return to base. */
+private const val RESCUE_MAX_MS = 180_000L

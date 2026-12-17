@@ -4328,3 +4328,11 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.49.32: Saved obstacles drawn on the correction map and the sync map, as on the main map (an obstacle refusing a
     passage could not be seen there). Camera: the wheel-path guides always show on camera 1, straight ahead while the
     joystick is idle, bending as it steers.
+- 1.49.33: Map sync: the "outline beside a known object" check counts saved obstacles only, no longer camera stop
+    photos: a photo carries the robot's position when it was taken, not the object's, so one taken on a passage blocked
+    that same passage, often with a wrong label; a deleted obstacle no longer counts.
+- 1.49.34: "Recharge" goes whatever is going on: joystick drive, a map sync or a test drive is stopped first, and the
+    robot gets up to 5 s to leave its manual mode (which ignores the Mammotion return) before the return is sent.
+- 1.49.35: "Recharge" from beyond the zones the robot holds (self-check 25, or off the planned surface), or when the
+    return cannot start: the robot first moves, blades off, onto the nearest zone in its memory from which the dock can
+    be reached (within 12 m, chassis clear of the edge), then the return is asked again, once.
