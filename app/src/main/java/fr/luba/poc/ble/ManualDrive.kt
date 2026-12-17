@@ -235,6 +235,17 @@ internal class ManualDrive(private val host: RobotBle) {
         event("manual_mowing", tr("Mow while driving: off ($reason)", "Tondre en pilotant : désactivé ($reason)"))
     }
 
+    /**
+     * Curvature (1/m, left positive) of a forward joystick command, with this robot's motion gains when calibrated:
+     * positive angular turns counterclockwise. Null when not driving forward (pivot or reverse: the camera faces forward).
+     */
+    private fun curvature(linear: Int, angular: Int): Double? {
+        if (linear <= 0) return null
+        val gains = host.calibration.saved() ?: fr.luba.poc.simulation.DeadReckoning.Calibration(
+            fr.luba.poc.simulation.DeadReckoning.DEFAULT_METERS_PER_UNIT, fr.luba.poc.simulation.DeadReckoning.DEFAULT_DEGREES_PER_UNIT)
+        return Math.toRadians(angular * gains.degreesPerUnit) / (linear * gains.metersPerUnit)
+    }
+
     fun manualInput(linear: Int, angular: Int): Boolean {
         if (state.value.robotRoute.running) return false
         // Finger kept on the joystick after a stop: not a fault, no pop-up.
@@ -266,6 +277,7 @@ internal class ManualDrive(private val host: RobotBle) {
             // Model trial: joystick bounded to the trial ceilings (low speed).
             manualCommand = ModelTrial.joystick(robotName, linear, angular); manualInputAt = SystemClock.elapsedRealtime()
             if (manualCommand.first != 0) manualLastLinear = manualCommand.first
+            fr.luba.poc.camera.JoystickPath.curvature = curvature(manualCommand.first, manualCommand.second)
             if (manualJob == null) {
                 val trial = !ModelSupport.motionValidated(robotName)
                 update { it.copy(manualActive = true, manualStatus = if (trial) tr("Model trial: low-speed control — release to stop", "Essai du modèle : pilotage lent — relâchez pour arrêter")
@@ -380,7 +392,7 @@ internal class ManualDrive(private val host: RobotBle) {
     fun stopManual(reason: String = tr("Joystick released", "Joystick relâché"), sendStop: Boolean = true, keepBlades: Boolean = false) {
         manualBlocked = true
         val active = state.value.manualActive
-        manualJob?.cancel(); manualJob = null; manualCommand = 0 to 0; retracing = false; retracePivoting = false
+        manualJob?.cancel(); manualJob = null; manualCommand = 0 to 0; fr.luba.poc.camera.JoystickPath.curvature = null; retracing = false; retracePivoting = false
         // Blades on: the verified OFF (OFF, zero speed, fresh OFF state awaited, STOP if not confirmed within 5 s). Without
         // sendStop the caller's STOP already writes the blade OFF ([RobotBle.requestStop], bladeMayBeOn).
         val bladesKept = keepBlades && mowing

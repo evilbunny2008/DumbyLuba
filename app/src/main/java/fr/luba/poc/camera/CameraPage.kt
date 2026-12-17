@@ -110,6 +110,7 @@ fun CameraPage(robot: RobotBle, state: RobotUi, cloud: CloudViewModel, cloudStat
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black, MaterialTheme.shapes.medium)) {
             CameraPlayerView(Modifier.fillMaxSize())
             if (calibrating) CalibrationOverlay(marks)
+            WheelPathOverlay(!calibrating && playing && controller.target == 1)
         }
         CameraCalibration(calibrating, { calibrating = it; marks.clear() }, marks, controller.target, playing)
         SettingsGroup(title = tr("Stream", "Flux")) {

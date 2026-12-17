@@ -71,7 +71,9 @@ import kotlinx.coroutines.withContext
 internal enum class EditTool(private val en: String, private val fr: String) {
     POINTS("Points", "Points"), EDGE("Edge", "Bord"), SHAPE("Shape", "Forme"), OFFSET("Offset", "Décalage"),
     /** Zones only: join a neighbouring zone into this one ([MergedZones]). */
-    MERGE("Merge", "Fusion");
+    MERGE("Merge", "Fusion"),
+    /** Zones only: cut along a drawn line into two zones, this one keeping the larger part ([EdgeRedraw.split]). */
+    SPLIT("Split", "Couper");
     val label: String get() = tr(en, fr)
 }
 
@@ -232,7 +234,7 @@ fun MapCorrectionEditor(
 
     fun startTool(t: EditTool, shape: MapShape? = target) {
         if (shape == null) return
-        val pointTools = setOf(EditTool.POINTS, EditTool.EDGE)
+        val pointTools = setOf(EditTool.POINTS, EditTool.EDGE, EditTool.SPLIT)
         if (t !in pointTools && tool in pointTools && draft != null && draft != draftBase) {
             notice = tr("Validate or discard the current edit before changing tools", "Validez ou abandonnez la retouche en cours avant de changer d'outil"); return
         }
@@ -241,7 +243,7 @@ fun MapCorrectionEditor(
         if (t != EditTool.MERGE) mergeWith = null
         if (t !in pointTools) { draft = null; draftBase = null; history = emptyList() }
         tool = t; selectedVertex = null; edgeLine = emptyList()
-        if ((t == EditTool.POINTS || t == EditTool.EDGE) && draft == null) { draft = shape.points; draftBase = shape.points }
+        if (t in pointTools && draft == null) { draft = shape.points; draftBase = shape.points }
         if (t == EditTool.SHAPE && primitive == null) primitive = newPrimitive(PrimitiveKind.SQUARE, 1.0)
     }
 
@@ -272,9 +274,10 @@ fun MapCorrectionEditor(
     // Zone chosen to merge into the selected one: as it stands now, or as it was merged when the merge is reopened.
     val mergePartner: MapShape? = mergeWith?.let { id -> corrected.map.shapes.firstOrNull { it.id == id }
         ?: (editing as? MergedZones)?.takeIf { it.absorbed == id }?.let { MapShape(id, 0, it.absorbedPoints, it.absorbedName) } }
-    val previewKey = listOf<Any?>(corrections, raw, selectedId, tool, creating, editingId, draft, draftBase, primitive, removing, offset, obstacleKind, mergeWith)
+    val previewKey = listOf<Any?>(corrections, raw, selectedId, tool, creating, editingId, draft, draftBase, primitive, removing, offset, obstacleKind, mergeWith,
+        edgeLine.takeIf { tool == EditTool.SPLIT })
     val preview by produceState<EditorPreview?>(null, corrections, raw, selectedId, tool, creating, editingId, draft, draftBase,
-        primitive, removing, offset, obstacleKind, dragging, mergeWith) {
+        primitive, removing, offset, obstacleKind, dragging, mergeWith, edgeLine) {
         if (dragging) return@produceState
         val key = previewKey
         delay(40.milliseconds)
@@ -286,7 +289,8 @@ fun MapCorrectionEditor(
                     else draft?.takeIf { drafted && it.size >= 3 }?.let { (MapCorrections.check(it, draftKind) as? ShapeResult.Refused)?.reason }
                 val candidate = if (refusal != null) null else candidate(corrections, raw, target, editing, editingId, tool, creating, draft, draftBase,
                     usedPoints, usedEdge, primitive, removing, offset.toDouble(), obstacleKind, mergePartner,
-                    if (tool == EditTool.MERGE) BorderTypeRepository.wallLines(corrected.map) + BorderTypeRepository.dangerLines(corrected.map) else emptyList())
+                    if (tool == EditTool.MERGE) BorderTypeRepository.wallLines(corrected.map) + BorderTypeRepository.dangerLines(corrected.map) else emptyList(),
+                    edgeLine)
                 val list = when {
                     candidate == null -> corrections
                     editingId != null -> corrections.map { if (it.id == candidate.id) candidate else it }
@@ -307,7 +311,7 @@ fun MapCorrectionEditor(
     }
 
     val freshPreview = preview?.takeIf { it.key == previewKey }
-    val drafting = creating?.drawn == true || creating == Creating.PATH || (target != null && (tool == EditTool.POINTS || tool == EditTool.EDGE))
+    val drafting = creating?.drawn == true || creating == Creating.PATH || (target != null && (tool == EditTool.POINTS || tool == EditTool.EDGE || tool == EditTool.SPLIT))
     val draftedId = when {
         creating == Creating.TRACE -> editingId?.let(MapCorrections::shapeId)
         drafting -> selectedId
@@ -427,7 +431,7 @@ fun MapCorrectionEditor(
         when {
             creating?.drawn == true -> { pushHistory(); draft = (draft ?: emptyList()) + m }
             creating == Creating.SHAPE || creating == Creating.OBSTACLE -> primitive = primitive?.copy(center = m)
-            target != null && tool == EditTool.EDGE -> edgeLine = edgeLine + m
+            target != null && (tool == EditTool.EDGE || tool == EditTool.SPLIT) -> edgeLine = edgeLine + m
             target != null && tool == EditTool.SHAPE -> primitive = primitive?.copy(center = m)
             creating == Creating.PATH || target != null && tool == EditTool.POINTS -> {
                 val g = hit(o)
@@ -540,6 +544,7 @@ fun MapCorrectionEditor(
                 if (points.size >= 3 && !open) drawPath(path(points, true), (if (noGo) colors.NoGoFill else colors.ZoneFillSelected).copy(alpha = 0.85f))
                 if (points.size >= 2) drawPath(path(points, points.size >= 3 && !open), colors.Green, style = Stroke(2.5f * unit))
                 if (tool == EditTool.EDGE && creating == null) drawEdgeLine(points, edgeLine, otherSide, ::path, view::screen, unit, colors)
+                else if (tool == EditTool.SPLIT && creating == null) drawSplitLine(points, edgeLine, ::path, view::screen, unit, colors)
                 else {
                     val handles = editHandles(points)
                     insertMarks(points, handles).forEach { (_, p) ->
@@ -639,8 +644,14 @@ fun MapCorrectionEditor(
                         onRemoving = { removing = it },
                         onOffset = { offset = it },
                         onCancel = { resetEdit() },
-                        onValidate = { c -> commit(if (editingId != null) corrections.map { if (it.id == c.id) c else it } else corrections + c,
-                            tr("Correction saved: ${c.label}", "Correction enregistrée : ${c.label}") + stationWarning(raw, c)) })
+                        onValidate = { c ->
+                            // Split: the larger part stays this zone (the patch), the other one becomes a new zone.
+                            val part = if (tool == EditTool.SPLIT) draftBase?.let { splitPart(corrections + c, target, it, edgeLine) } else null
+                            if (tool == EditTool.SPLIT && part == null) notice = tr("Split not possible along this line", "Découpe impossible le long de cette ligne")
+                            else commit(if (editingId != null) corrections.map { if (it.id == c.id) c else it } else corrections + listOfNotNull(c, part),
+                                if (part != null) tr("Zone split: ${part.name} added", "Zone coupée : ${part.name} ajoutée")
+                                else tr("Correction saved: ${c.label}", "Correction enregistrée : ${c.label}") + stationWarning(raw, c), undoable = part != null)
+                        })
                     else -> BrowsePanel(corrections.size,
                         onNoGo = { creating = Creating.TRACE; draft = emptyList(); history = emptyList() },
                         onZone = { creating = Creating.ZONE; draft = emptyList(); history = emptyList() },
@@ -698,6 +709,20 @@ private fun stationWarning(raw: RobotMap, c: MapCorrection): String {
     return if (near) tr(" · warning: no-go zone less than 1 m from the station", " · attention : no-go à moins de 1 m de la station") else ""
 }
 
+/**
+ * The part cut off by a split ([EditTool.SPLIT]), as a new zone added on this phone after [corrections] (the patch that
+ * keeps the larger part included): named after the zone, "part 2" (or the next free number).
+ */
+private fun splitPart(corrections: List<MapCorrection>, shape: MapShape, base: List<Point>, line: List<Point>): AddedZone? {
+    val (_, other) = EdgeRedraw.split(base, line) ?: return null
+    val name = MapCorrections.shapeName(shape)
+    val used = corrections.filterIsInstance<AddedZone>().map { it.name }.toSet()
+    val partName = generateSequence(2) { it + 1 }.map { tr("$name part $it", "$name partie $it") }.first { it !in used }
+    val area = MapCorrections.squareMeters(MapCorrections.polygonArea(other))
+    return AddedZone(MapCorrections.nextId(corrections), Clock.now(), tr("DumbyLuba zone $partName · $area", "Zone DumbyLuba $partName · $area"),
+        partName, other, true, driven = false)
+}
+
 /** Name of a new drawn zone: "Drawn area N", the first number not used by another zone added on this phone. */
 private fun drawnName(corrections: List<MapCorrection>): String {
     val used = corrections.filterIsInstance<AddedZone>().map { it.name }.toSet()
@@ -710,7 +735,7 @@ private fun candidate(
     corrections: List<MapCorrection>, raw: RobotMap, target: MapShape?, editing: MapCorrection?, editingId: Long?,
     tool: EditTool, creating: Creating?, draft: List<Point>?, draftBase: List<Point>?, usedPoints: Boolean, usedEdge: Boolean,
     primitive: PrimitiveShape?, removing: Boolean, offset: Double, obstacleKind: ObstacleKind, mergePartner: MapShape? = null,
-    walls: List<List<Point>> = emptyList(),
+    walls: List<List<Point>> = emptyList(), splitLine: List<Point> = emptyList(),
 ): MapCorrection? {
     val id = editingId ?: MapCorrections.nextId(corrections)
     val created = editing?.createdAtMs ?: Clock.now()
@@ -751,6 +776,14 @@ private fun candidate(
             val otherName = MapCorrections.shapeName(other)
             MergedZones(id, created, tr("$name + $otherName merged", "$name + $otherName fusionnées"), shape.id, other.id, otherName, other.points, enabled,
                 MapCorrections.wallsBetween(shape.points, other.points, walls))
+        }
+        EditTool.SPLIT -> {
+            val base = draftBase ?: return null
+            val (kept, _) = EdgeRedraw.split(base, splitLine) ?: return null
+            val (add, cut) = MapCorrections.diff(base, kept)
+            if (add.isEmpty() && cut.isEmpty()) return null
+            ShapePatch(id, created, tr("$name · split (${MapCorrections.balance(add, cut)})", "$name · coupée (${MapCorrections.balance(add, cut)})"), shape.id, fingerprint,
+                add, cut, CorrectionTool.EDGE, enabled = enabled)
         }
         EditTool.OFFSET -> offset.takeIf { abs(it) >= 0.01 }?.let {
             ShapeOffset(id, created, tr("$name · offset ${MapCorrections.centimeters(it)}", "$name · décalage ${MapCorrections.centimeters(it)}"), shape.id, fingerprint, it, enabled)
@@ -800,6 +833,23 @@ private fun DrawScope.drawAreas(added: List<List<Point>>, removed: List<List<Poi
     }
     fill(added, colors.Green)
     fill(removed, colors.Danger)
+}
+
+/** Split line over the zone: the part that becomes a new zone tinted, the line and its points. */
+private fun DrawScope.drawSplitLine(ring: List<Point>, line: List<Point>, path: (List<Point>, Boolean) -> Path,
+                                    screen: (Point) -> Offset, unit: Float, colors: LubaColors) {
+    if (line.isEmpty()) return
+    val snapped = line.toMutableList()
+    if (ring.size >= 3) {
+        snapped[0] = EdgeRedraw.project(ring, line.first()).point
+        if (line.size >= 2) snapped[snapped.lastIndex] = EdgeRedraw.project(ring, line.last()).point
+    }
+    if (line.size >= 2) EdgeRedraw.split(ring, line)?.let { (_, other) ->
+        drawPath(path(other, true), colors.Warning.copy(alpha = 0.35f))
+        drawPath(path(other, true), colors.Warning, style = Stroke(2f * unit))
+    }
+    drawPath(path(snapped, false), colors.Ink, style = Stroke(2.5f * unit, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8 * unit, 5 * unit))))
+    snapped.forEach { drawCircle(Color.White, 7 * unit, screen(it)); drawCircle(colors.Ink, 7 * unit, screen(it), style = Stroke(2f * unit)) }
 }
 
 private fun DrawScope.drawEdgeLine(ring: List<Point>, line: List<Point>, otherSide: Boolean, path: (List<Point>, Boolean) -> Path,

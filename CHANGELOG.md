@@ -4309,3 +4309,11 @@ Version 1.44.5: a re-synced area keeps its app name.
     stopped for in the last 14 days, people, animals and vehicles left out) within 10 cm of the chassis side along a zone
     or passage to record stops the sync, naming the object, where it is and how close; started again within 30 min, the
     sync goes on.
+- 1.49.28: Camera: while the joystick drives forward, the live front camera view (camera window and Camera page) shows
+    where the chassis sides will pass, curving with the steering like a car's reversing guides: red within 0.5 m of the
+    bumper, amber to 1 m, green to 3 m, with marks across at 0.5, 1 and 2 m. Drawn through the camera calibration and the
+    robot's motion gains; nothing while pivoting or reversing.
+- 1.49.29: Map corrections: "Split" tool for a zone, synced or not: a line tapped across it (ends on the boundary, any
+    bends) cuts it in two; the zone keeps the larger part (a correction like an edge redrawn) and the other part becomes
+    a new zone "<name> part 2", renamed from the corrections list; the sync records both. Refused when the line leaves
+    the zone or a part would be under 0.5 m².

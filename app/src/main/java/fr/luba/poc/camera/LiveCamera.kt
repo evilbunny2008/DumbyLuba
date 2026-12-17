@@ -319,6 +319,7 @@ private fun LiveCameraContent(modifier: Modifier, large: Boolean) {
                 onRetry = if (live.eligible) ({ live.retry() }) else null)
             else CameraLoading(large)
         }
+        WheelPathOverlay(phase == LiveCamera.Phase.PLAYER && controller.target == 1)
         if (phase == LiveCamera.Phase.PLAYER) Text(ObstaclePhotoUi.cameraLabel(controller.target).replaceFirstChar { it.uppercase() },
             Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
                 .padding(horizontal = 6.dp, vertical = 1.dp),

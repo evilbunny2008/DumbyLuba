@@ -1,5 +1,6 @@
 package fr.luba.poc.map
 
+import kotlin.math.abs
 import kotlin.math.floor
 
 /**
@@ -71,6 +72,22 @@ object EdgeRedraw {
             listOf(b.point) + inner.reversed() + ab.dropLast(1)
         }
         return dedupe(result).takeIf { it.size >= 3 }
+    }
+
+    /**
+     * The two parts of [ring] cut along [line] (ends snapped to the boundary, as for [replace]): the larger part first.
+     * Null when the line does not cut it into two valid zones (ends coincide, a part crossing itself or smaller than
+     * [MapCorrections.MIN_ZONE_AREA_M2]).
+     */
+    fun split(ring: List<Point>, line: List<Point>): Pair<List<Point>, List<Point>>? {
+        val one = replace(ring, line, false) ?: return null
+        val two = replace(ring, line, true) ?: return null
+        val parts = listOf(one, two).sortedByDescending { MapCorrections.polygonArea(it) }
+        if (parts.any { MapCorrections.polygonArea(it) < MapCorrections.MIN_ZONE_AREA_M2 || MapCorrections.check(it, ShapeKind.ZONE) is ShapeResult.Refused }) return null
+        // Both parts together are the zone: a line leaving it would add ground to one part.
+        val total = MapCorrections.polygonArea(ring)
+        if (abs(MapCorrections.polygonArea(parts[0]) + MapCorrections.polygonArea(parts[1]) - total) > maxOf(0.05, total * 0.01)) return null
+        return parts[0] to parts[1]
     }
 
     /** Coinciding consecutive points (less than 1 mm) removed, ends included. */

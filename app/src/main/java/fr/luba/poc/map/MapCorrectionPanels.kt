@@ -256,7 +256,7 @@ internal fun ShapePanel(
     val name = MapCorrections.shapeName(target)
     Text(if (target.kind == ShapeKind.NO_GO) "No-go · $name".takeIf { name != "No-go" } ?: "No-go" else name, style = MaterialTheme.typography.titleSmall)
     // Merging is for zones: a no-go zone keeps the four tools.
-    if (!reopened) Segmented(EditTool.entries.filter { it != EditTool.MERGE || target.kind == ShapeKind.ZONE }.map { it to it.label }, tool, onTool)
+    if (!reopened) Segmented(EditTool.entries.filter { (it != EditTool.MERGE && it != EditTool.SPLIT) || target.kind == ShapeKind.ZONE }.map { it to it.label }, tool, onTool)
     when (tool) {
         EditTool.POINTS -> {
             Hint(tr("Drag a point to move it; \"+\" adds a point; zoom in to see all the points.", "Glissez un point pour le déplacer ; « + » ajoute un point ; zoomez pour voir tous les points."))
@@ -274,6 +274,14 @@ internal fun ShapePanel(
             PrimaryPillButton(tr("Apply this edge", "Appliquer ce bord"), onEdgeApply, Modifier.fillMaxWidth(), enabled = edgeLine.size >= 2)
             PreviewLine(preview, if (draft == draftBase) tr("No edge applied", "Aucun bord appliqué") else tr("Edge applied", "Bord appliqué"))
             ValidateRow(preview, onCancel, onValidate, onUndo, canUndo)
+        }
+        EditTool.SPLIT -> {
+            Hint(tr("Tap the boundary where the cut starts, any bends, then the boundary where it ends. The orange part becomes a new zone (\"$name part 2\", renamed from the corrections list); this zone keeps the rest. The sync records both.",
+                "Touchez le contour au début de la coupe, les coudes éventuels, puis le contour à la fin. La partie orange devient une nouvelle zone (« $name partie 2 », renommable depuis la liste des corrections) ; cette zone garde le reste. La synchro enregistre les deux."))
+            SecondaryPillButton(tr("Previous point", "Point précédent"), onEdgeUndo, Modifier.fillMaxWidth(), enabled = edgeLine.isNotEmpty())
+            PreviewLine(preview, if (edgeLine.size < 2) tr("Draw the cut across the zone", "Tracez la coupe à travers la zone")
+                else tr("The line must cross the zone from edge to edge, leaving two parts of at least 0.5 m²", "La ligne doit traverser la zone d'un bord à l'autre, en laissant deux parties d'au moins 0,5 m²"))
+            ValidateRow(preview, onCancel, onValidate)
         }
         EditTool.SHAPE -> {
             Segmented(listOf(false to tr("Add", "Ajouter"), true to tr("Remove", "Retirer")), removing, onRemoving)

@@ -231,4 +231,19 @@ class MapCorrectionsTest {
             assertTrue("$name: ${report.selected.diagnostics}", report.selected.valid)
         }
     }
+
+    /** Split tool: a line across a zone gives its two parts, the larger first; a line not crossing it gives nothing. */
+    @Test fun aLineAcrossAZoneSplitsItIntoTwoParts() {
+        val zone = listOf(Point(0.0, 0.0), Point(6.0, 0.0), Point(6.0, 2.0), Point(0.0, 2.0))
+        val (big, small) = requireNotNull(EdgeRedraw.split(zone, listOf(Point(4.0, -0.3), Point(4.0, 2.3))))
+        assertEquals(8.0, MapCorrections.polygonArea(big), 1e-6)
+        assertEquals(4.0, MapCorrections.polygonArea(small), 1e-6)
+        assertTrue(small.all { it.x >= 4.0 - 1e-9 } && big.all { it.x <= 4.0 + 1e-9 })
+        // With a bend: the parts still make up the whole zone.
+        val (a, b) = requireNotNull(EdgeRedraw.split(zone, listOf(Point(2.0, 0.0), Point(3.0, 1.0), Point(2.0, 2.0))))
+        assertEquals(12.0, MapCorrections.polygonArea(a) + MapCorrections.polygonArea(b), 1e-6)
+        // Leaving the zone between its ends, or cutting off a sliver under 0.5 m²: refused.
+        assertNull(EdgeRedraw.split(zone, listOf(Point(1.0, 0.0), Point(2.0, -1.0), Point(3.0, 0.0))))
+        assertNull(EdgeRedraw.split(zone, listOf(Point(5.9, -0.1), Point(6.1, 0.1))))
+    }
 }
