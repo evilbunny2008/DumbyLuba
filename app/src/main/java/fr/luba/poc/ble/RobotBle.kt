@@ -2448,7 +2448,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 // other start is refused as "older than 2 s" within the same second (2026-12-17, three syncs in a row).
                 awaitFreshState()
                 // Zone counted as ground: through the zones where possible, otherwise straight across unmapped ground.
-                val reason = drive(null) { navigation.startMapNavigation(config(null), target, within = within, direct = true) } ?: return null
+                val reason = drive(null) { navigation.startMapNavigation(config(null), target, within = within, direct = true, avoid = syncAvoid) } ?: return null
                 // Interrupted after it started: no other attempt. Refused before moving: next point.
                 if (started) return reason
                 event("map_sync_approach_refused", reason, mapOf("x" to target.x, "y" to target.y))
@@ -2694,6 +2694,18 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 
         override fun cameraIgnored(question: CameraCheck.Question) = update { it }
 
+        override fun cameraAvoid(question: CameraCheck.Question): Boolean {
+            // A fixed object is already saved; another one (bins read as a suitcase…) is kept for this sync only.
+            if (question.obstacle != null && state.value.obstacles.any { it.id == question.obstacle }) return true
+            val seen = lastVisionObstacle ?: return false
+            if (syncAvoid.none { it.id == seen.id }) syncAvoid = syncAvoid + seen
+            event("map_sync_camera_avoid", tr("Object seen by the camera gone round on the way to the start", "Objet vu par la caméra contourné en rejoignant le départ"),
+                mapOf("id" to seen.id, "x" to seen.x, "y" to seen.y, "radiusM" to seen.radiusM))
+            return true
+        }
+
+        override fun clearCameraAvoid() { syncAvoid = emptyList(); lastVisionObstacle = null }
+
         override fun keepOutline(hash: Long, points: List<Point>, replaced: Collection<Long>) {
             // The recorded zone takes the app name of the one it replaces, before that one is deleted (user, 2026-12-10).
             if (AreaNames.transfer(hash, replaced, points)) event("area_name_transferred", tr("Area name kept for the re-synced area", "Nom de zone gardé pour la zone resynchronisée"),
@@ -2725,6 +2737,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         val reason = VisionStopWire.display(wire)
         if (!state.value.let { it.robotRoute.running || it.navTest.running }) return false
         val obstacle = learnVisionObstacle(wire)
+        lastVisionObstacle = obstacle
         val asked = askCameraCheck(wire, obstacle)
         routes.cancelLiftResume(reason)
         // Mowing tracked by the gateway: the gateway has stopped the robot and ends its tracking; the route goes round the
@@ -2785,6 +2798,10 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         q.obstacle?.let { id -> if (state.value.obstacles.any { it.id == id }) { deleteObstacle(id); if (visionObstacles > 0) visionObstacles-- } }
         update { it }
     }
+
+    /** Object of the last camera stop ([learnVisionObstacle]), and those a map sync goes round on its drives ([MapSyncPort.cameraAvoid]). */
+    internal var lastVisionObstacle: LocalObstacle? = null
+    internal var syncAvoid: List<LocalObstacle> = emptyList()
 
     /** Fixed objects saved from camera stops ([VisionGround]): a map sync recomputes its outline round them. */
     internal var visionObstacles = 0L

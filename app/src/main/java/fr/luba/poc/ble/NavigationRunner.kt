@@ -263,7 +263,7 @@ internal class NavigationRunner(private val host: RobotBle) {
      * 18:35, user: the robot inside "Area C" was taken across its edge (the raised pavers) to reach the start.
      */
     internal fun startMapNavigation(requested: NavConfig, target: Point? = null, preset: MapNavPlan? = null, unrecorded: Long? = null,
-                                    within: List<Point>? = null, direct: Boolean = false) {
+                                    within: List<Point>? = null, direct: Boolean = false, avoid: List<LocalObstacle> = emptyList()) {
         navDirect = direct
         lastRefusal = null
         // Blades stopped (move to a point, bypass, border positioning, map sync, navigation test): no height chosen, the
@@ -314,7 +314,7 @@ internal class NavigationRunner(private val host: RobotBle) {
                         navMap.shapes.filter { it.kind != ShapeKind.ZONE && it.kind != ShapeKind.PASSAGE })
                     unrecorded != null -> navMap.copy(shapes = navMap.shapes.filterNot { it.id == unrecorded })
                     else -> navMap
-                }, here, target, state.value.obstacles,
+                }, here, target, state.value.obstacles + avoid.filter { a -> state.value.obstacles.none { it.id == a.id } },
                     offMap = config.pointDestination, base = navBase, charging = charging, accesses = navAccesses, direct = direct)
             // Map sync: a way to an outline mostly off the mapped ground is a straight line blind to everything there.
             // 2026-12-08: the zone being re-recorded (left out of the plan) had just had its older copy deleted, and the
@@ -323,7 +323,7 @@ internal class NavigationRunner(private val host: RobotBle) {
                 throw IllegalStateException(tr("the way to the outline is %.1f m beyond the mapped ground (straight, without border check): drive the mower near its start, then sync again",
                     "le chemin vers le contour passe %.1f m hors des zones cartographiées (en ligne droite, sans contrôle des bords) : amenez le robot près de son départ, puis relancez").format(I18n.locale, off))
             }
-            navPlanObstacles = state.value.obstacles.toSet()
+            navPlanObstacles = (state.value.obstacles + avoid).toSet()
             navStarted = SystemClock.elapsedRealtime()
             host.navStartedAtMs = Clock.now()
             navTestId = UUID.randomUUID().toString()

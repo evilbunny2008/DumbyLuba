@@ -4280,3 +4280,10 @@ Version 1.44.5: a re-synced area keeps its app name.
     zones once the old copy of the area has been deleted.
 - 1.49.19: Mow while driving: the robot being driven by a joystick renews the 30 s without input on every check, so the
     blades only stop 30 s after the last joystick input; the stop logs how long since the last input.
+- 1.49.20: Map sync waits for the answer to a camera stop on the way to an outline's start, as on the outline itself:
+    "Ignore" drives on, "Go round" (or no answer in 2 minutes) plans the drive round the object seen. Camera questions
+    have their own notification channel: alarm sound on the alarm volume and their own vibration, ringing once per
+    question.
+- 1.49.21: Map sync waits up to 45 s for the robot to show a recorded element, reading its list every 3 s, before the
+    explicit save, then up to 45 s again. Since 1.49.17 the list came back within a second of the end of the recording,
+    before the robot had added the element (10-20 s), and the sync failed a complete outline.

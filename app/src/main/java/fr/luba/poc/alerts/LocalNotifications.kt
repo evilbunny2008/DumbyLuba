@@ -4,6 +4,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.graphics.drawable.Icon
 import android.content.Context
 import android.content.Intent
@@ -60,6 +62,18 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
                 Severity.WARNING -> NotificationManager.IMPORTANCE_DEFAULT
                 Severity.CRITICAL -> NotificationManager.IMPORTANCE_HIGH
             }).apply { description = tr("DumbyLuba local alerts · ${it.name}", "Alertes locales DumbyLuba · ${it.name}") })
+        }
+        // Questions (camera stop: ignore it or go round?) ring with the alarm sound on the alarm volume, with their own
+        // vibration, apart from every other alert. 2026-12-17, user: lost in the noise of the other notifications.
+        quietly {
+            manager.createNotificationChannel(NotificationChannel(QUESTION_CHANNEL, tr("Robot · questions (obstacles)", "Robot · questions (obstacles)"),
+                NotificationManager.IMPORTANCE_HIGH).apply {
+                description = tr("The robot is waiting for an answer: an obstacle seen by the camera", "Le robot attend une réponse : un obstacle vu par la caméra")
+                val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                enableVibration(true); vibrationPattern = QUESTION_VIBRATION
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            })
         }
         runCatching {
             val saved = AlertJournal.decode(preferences.getString("journal", null) ?: "{}")
@@ -121,7 +135,10 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
     private fun deliver(key: String, alert: RobotAlert) {
         val previous = records[key]
         // Gate stops: each arrival rings, not only the first in 15 minutes.
-        val decision = AlertDedup.decide(previous.takeUnless { alert.kind in AlertKind.ALWAYS_POSTED || alert.kind in AlertKind.QUESTIONS }, alert.severity, clock())
+        val question = alert.kind in AlertKind.QUESTIONS
+        val decision = AlertDedup.decide(previous.takeUnless { alert.kind in AlertKind.ALWAYS_POSTED || question }, alert.severity, clock())
+            // A question rings once: shown again a moment later with its photo, it updates silently.
+            .let { d -> if (question && previous != null && clock() - previous.soundedAt in 0 until QUESTION_REPEAT_MS) d.copy(audible = false, record = d.record.copy(soundedAt = previous.soundedAt)) else d }
         val level = decision.record.severity
         if (!enabled(level)) return
         val count = (previous?.count ?: 0) + alert.count
@@ -132,7 +149,7 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
         val group = group(alert.context.robotId)
         // Attached photo (obstacle): thumbnail in the collapsed notification, large image once expanded.
         val picture = alert.photo?.let(::loadPicture)
-        val notification = Notification.Builder(context, channel(level))
+        val notification = Notification.Builder(context, if (question && manager.getNotificationChannel(QUESTION_CHANNEL) != null) QUESTION_CHANNEL else channel(level))
             .setSmallIcon(R.drawable.ic_robot_alert)
             .setContentTitle("${level.name} · ${alert.kind.title}")
             .setContentText("${alert.context.robotName} · ${alert.detail}")
@@ -146,7 +163,7 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
             // OnlyAlertOnce is not enough after the user dismissed the notification.
             .setGroupAlertBehavior(if(decision.audible) Notification.GROUP_ALERT_CHILDREN else Notification.GROUP_ALERT_SUMMARY)
             .setOnlyAlertOnce(!decision.audible)
-            .setCategory(Notification.CATEGORY_ERROR).build()
+            .setCategory(if (question) Notification.CATEGORY_ALARM else Notification.CATEGORY_ERROR).build()
         runCatching {
             // Android keeps the channel of an existing notification: recreate it on escalation.
             if (previous != null && level != previous.severity) manager.cancel(tag, 1)
@@ -202,6 +219,11 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
     companion object {
         /** Android channel of a level, opened from the panel settings. */
         fun channelId(level: Severity) = "robot_local_${level.name.lowercase()}_v1"
+        /** Channel of the questions ([AlertKind.QUESTIONS]): alarm sound and volume, its own vibration. */
+        const val QUESTION_CHANNEL = "robot_local_question_v1"
+        val QUESTION_VIBRATION = longArrayOf(0, 600, 200, 600, 200, 600)
+        /** The same question posted again within this time (its photo arriving) does not ring again. */
+        const val QUESTION_REPEAT_MS = 30_000L
         const val PICTURE_MAX_SIDE = 1024
         fun format(alert: RobotAlert): String {
             val time = SimpleDateFormat("dd/MM HH:mm:ss", I18n.locale).format(Date(alert.at))

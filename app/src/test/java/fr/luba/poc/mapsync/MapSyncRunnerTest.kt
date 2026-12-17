@@ -11,6 +11,7 @@ import fr.luba.poc.map.ShapePatch
 import fr.luba.poc.map.CorrectionTool
 import fr.luba.poc.obstacles.LocalObstacle
 import fr.luba.poc.obstacles.ObstacleKind
+import fr.luba.poc.vision.CameraCheck
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -62,6 +63,13 @@ class MapSyncRunnerTest {
         var blindMoves = 0
         /** Moves to the start where the robot does not translate before one goes through. */
         var stalledMoves = 0
+        /** Moves to the start stopped by the camera on an object, answered with [objectAnswer] (null: never answered). */
+        var objectMoves = 0
+        var objectAnswer: CameraCheck.Answer? = null
+        /** Questions answered "go round" handed to the port; [placeable]: the object could be placed. */
+        val avoided = mutableListOf<String>()
+        var placeable = true
+        override fun cameraAvoid(question: CameraCheck.Question): Boolean { avoided += question.label; return placeable }
         /** Moves to the start where the wheels turn without the robot moving (into a garden bed) before one goes through. */
         var wheelStalls = 0
         /** Moves to the start where the robot will not spin, before one goes through; first target of each move. */
@@ -86,6 +94,13 @@ class MapSyncRunnerTest {
             if (wheelStalls > 0) { wheelStalls--; calls += "drive"; return "Lift or blockage detected: Wheels commanded without progress: 0 cm traveled for 25 cm expected in 3.0 s — robot lifted or stuck" }
             if (stalledMoves > 0) { stalledMoves--; calls += "drive"; return "Presumed blockage: no translation for 3 s, bumper contact not confirmed" }
             if (blindMoves > 0) { blindMoves--; calls += "drive"; return "Gateway camera: no image for 2.7 s while driving, robot stopped" }
+            if (objectMoves > 0) {
+                // The camera sees an object on the way: the question is asked, the user answers a moment later.
+                objectMoves--; calls += "drive"
+                val q = CameraCheck.ask("suitcase", 54, position, null)
+                objectAnswer?.let { a -> Thread { Thread.sleep(30); CameraCheck.answer(a, q.id) }.start() }
+                return "Gateway camera: Suitcase ahead (54 %), robot stopped"
+            }
             calls += "drive"
             if (turnRefusals > 0) { turnRefusals--; return "Robot error -2804 · The robot control is delayed due to poor Bluetooth connection" }
             position = arrive?.invoke(targets) ?: targets.first(); return null
@@ -168,7 +183,7 @@ class MapSyncRunnerTest {
             calls += "end:${kind.type}"
             val outline = recordedOutline ?: stored(lastTrace, kind)
             val element = MapShape(nextId++, kind.type, outline)
-            if (saveNeeded) unsaved = element else map = map.copy(shapes = map.shapes + element)
+            if (saveNeeded) unsaved = element else if (readsBeforeShown > 0) late = element else map = map.copy(shapes = map.shapes + element)
             recordingType = null
             return null
         }
@@ -187,7 +202,14 @@ class MapSyncRunnerTest {
         }
         /** Map reads refused until the gateway's robot link is reopened. */
         var refusedReads = false
-        override suspend fun readMap(): RobotMap? { calls += "read"; return if (refusedReads) null else map }
+        override suspend fun readMap(): RobotMap? {
+            calls += "read"
+            late?.let { element -> if (--readsBeforeShown <= 0) { map = map.copy(shapes = map.shapes + element); late = null } }
+            return if (refusedReads) null else map
+        }
+        /** Reads of the map after the end of a recording before the robot shows the element ([late]). */
+        var readsBeforeShown = 0
+        private var late: MapShape? = null
         override fun corrections() = corrections
         override fun saveCorrections(corrections: List<MapCorrection>): Boolean { calls += "save:${corrections.size}"; this.corrections = corrections; return true }
         override fun stopMotion(reason: String) { calls += "stop" }
@@ -202,7 +224,7 @@ class MapSyncRunnerTest {
     }
 
     private fun runToEnd(robot: FakeRobot, keys: Set<String>? = null): MapSyncRun = runBlocking {
-        val runner = MapSyncRunner(robot, this, turnRetryWaitMs = 10, cameraRetryWaitMs = 10, mapReadWaitMs = 10)
+        val runner = MapSyncRunner(robot, this, turnRetryWaitMs = 10, cameraRetryWaitMs = 10, mapReadWaitMs = 10, savePollMs = 1)
         val chosen = keys ?: robot.differences().map { it.key }.toSet()
         runner.start(chosen)
         withTimeout(5000) { while (runner.state.value.running) delay(5) }
@@ -224,7 +246,7 @@ class MapSyncRunnerTest {
     @Test fun aPausedOutlineResumesFromWhereTheRobotStopped() = runBlocking {
         val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
         val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone))
-        val runner = MapSyncRunner(robot, this, turnRetryWaitMs = 10)
+        val runner = MapSyncRunner(robot, this, turnRetryWaitMs = 10, savePollMs = 1)
         robot.pauseOnTrace = { runner.pause() }
         runner.start(robot.differences().map { it.key }.toSet())
         withTimeout(5000) { while (!runner.state.value.paused) delay(5) }
@@ -252,6 +274,37 @@ class MapSyncRunnerTest {
         val failed = runToEnd(blind)
         assertEquals(SyncPhase.FAILED, failed.phase)
         assertTrue(failed.message, failed.message.contains("no image"))
+    }
+
+    /** 2026-12-17: the robot showed the new zone 13-19 s after the end; read from the list alone, the sync failed at 3 s. */
+    @Test fun aRecordedElementShownLateIsWaitedFor() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { readsBeforeShown = 6 }
+        val run = runToEnd(robot)
+        assertEquals(run.message, SyncPhase.DONE, run.phase)
+        assertFalse(robot.calls.contains("save-map"))
+        assertTrue(robot.logged.contains("map_sync_saved_late"))
+    }
+
+    /** 2026-12-17: bins beside the way to the start stopped the camera; the sync gave up as the question was posted. */
+    @Test fun aCameraStopOnTheWayToTheStartWaitsForTheAnswer() {
+        val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        CameraCheck.reset()
+        val round = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { objectMoves = 1; objectAnswer = CameraCheck.Answer.AVOID }
+        assertEquals(SyncPhase.DONE, runToEnd(round).phase)
+        assertEquals(listOf("suitcase"), round.avoided)
+        assertEquals(2, round.calls.count { it == "drive" })
+        CameraCheck.reset()
+        val ignore = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { objectMoves = 1; objectAnswer = CameraCheck.Answer.IGNORE }
+        assertEquals(SyncPhase.DONE, runToEnd(ignore).phase)
+        assertTrue(ignore.avoided.isEmpty())
+        // Gone round, but the object could not be placed: the stop ends the sync as before.
+        CameraCheck.reset()
+        val lost = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(zone)).apply { objectMoves = 1; objectAnswer = CameraCheck.Answer.AVOID; placeable = false }
+        val failed = runToEnd(lost)
+        assertEquals(SyncPhase.FAILED, failed.phase)
+        assertTrue(failed.message, failed.message.contains("Suitcase"))
+        CameraCheck.reset()
     }
 
     /** 2026-12-08: off the safe area mid-outline: backed along the outline, still recording, then driven on; 3 times at most. */
@@ -726,7 +779,8 @@ class MapSyncRunnerTest {
         robot.saveNeeded = true
         val run = runToEnd(robot)
         assertEquals(run.message, SyncPhase.DONE, run.phase)
-        assertEquals(listOf("read", "drive", "join", "start:0", "trace", "end:0", "read", "save-map", "read", "save:0"), robot.calls)
+        // Read again while waiting for the robot to show it (15 times), then saved explicitly and found.
+        assertEquals(listOf("read", "drive", "join", "start:0", "trace", "end:0", "read") + List(15) { "read" } + listOf("save-map", "read", "save:0"), robot.calls)
     }
 
     @Test fun anElementMissingAfterTheRecordingDeletesNothing() {
@@ -746,7 +800,7 @@ class MapSyncRunnerTest {
         val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), emptyList())
         robot.refuse = "Battery ≤ 40 %"
         runBlocking {
-            val runner = MapSyncRunner(robot, this)
+            val runner = MapSyncRunner(robot, this, savePollMs = 1)
             assertFalse(runner.start(setOf("create:1")))
             assertEquals(SyncPhase.FAILED, runner.state.value.phase)
             assertEquals("Battery ≤ 40 %", runner.state.value.message)
@@ -755,7 +809,7 @@ class MapSyncRunnerTest {
     }
 
     private fun deleteToEnd(robot: FakeRobot, shape: MapShape): MapSyncRun = runBlocking {
-        val runner = MapSyncRunner(robot, this)
+        val runner = MapSyncRunner(robot, this, savePollMs = 1)
         runner.delete(shape)
         withTimeout(5000) { while (runner.state.value.running) delay(5) }
         runner.state.value
@@ -780,7 +834,7 @@ class MapSyncRunnerTest {
             override fun saveCorrections(corrections: List<MapCorrection>): Boolean = error("must not save")
         }
         val run = runBlocking {
-            val runner = MapSyncRunner(robot, this)
+            val runner = MapSyncRunner(robot, this, savePollMs = 1)
             runner.delete(lawn)
             withTimeout(5000) { while (runner.state.value.running) delay(5) }
             runner.state.value
@@ -791,7 +845,7 @@ class MapSyncRunnerTest {
 
     @Test fun refusedWhenTheRobotCannotWriteItsMap() {
         val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), emptyList()).apply { refuse = "Connect the robot" }
-        val ok = runBlocking { MapSyncRunner(robot, this).let { r -> r.delete(lawn).also { assertEquals(SyncPhase.FAILED, r.state.value.phase) } } }
+        val ok = runBlocking { MapSyncRunner(robot, this, savePollMs = 1).let { r -> r.delete(lawn).also { assertEquals(SyncPhase.FAILED, r.state.value.phase) } } }
         assertFalse(ok)
         assertTrue(robot.calls.isEmpty())
     }

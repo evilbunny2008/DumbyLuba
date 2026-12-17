@@ -103,6 +103,13 @@ interface MapSyncPort {
     fun keepOutline(hash: Long, points: List<Point>, replaced: Collection<Long>) {}
     /** A camera detection the user said to ignore ([fr.luba.poc.vision.CameraCheck]): its saved obstacle removed, the gateway told. */
     fun cameraIgnored(question: fr.luba.poc.vision.CameraCheck.Question) {}
+    /**
+     * "Go round" (or no answer) for a camera stop on the drive to an outline's start: true when the object is known to the
+     * planning from now on (saved, or kept for this sync), so the drive asked again goes round it.
+     */
+    fun cameraAvoid(question: fr.luba.poc.vision.CameraCheck.Question): Boolean = false
+    /** A new sync: objects kept to go round by an earlier one are forgotten. */
+    fun clearCameraAvoid() {}
     /** Immediate stop of any movement. Never throws. */
     fun stopMotion(reason: String)
     fun log(kind: String, text: String, fields: Map<String, Any?> = emptyMap())
@@ -157,13 +164,16 @@ data class MapSyncRun(
  */
 class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineScope, private val now: () -> Long = System::currentTimeMillis,
                     private val turnRetryWaitMs: Long = TURN_RETRY_WAIT_MS, private val cameraRetryWaitMs: Long = CAMERA_RETRY_WAIT_MS,
-                    private val liftWaitMs: Long = LIFT_WAIT_MS, private val mapReadWaitMs: Long = MAP_READ_WAIT_MS) {
+                    private val liftWaitMs: Long = LIFT_WAIT_MS, private val mapReadWaitMs: Long = MAP_READ_WAIT_MS,
+                    private val savePollMs: Long = SAVE_POLL_MS) {
     private val mutable = MutableStateFlow(MapSyncRun())
     val state: StateFlow<MapSyncRun> = mutable.asStateFlow()
     private var job: Job? = null
     @Volatile private var recording = false
     /** Drives of the current element stopped by the camera's lost image and tried again ([cameraRetry]). */
     private var cameraRetries = 0
+    /** Camera object stops answered on the drives of the current sync ([cameraApproach]). */
+    private var cameraApproaches = 0
     /** Where the robot stood at the last lost camera image ([cameraRetry]). */
     private var lastCameraLoss: Point? = null
     /** Drives of the current element stopped by a brief lift and tried again ([liftRetry]). */
@@ -183,6 +193,8 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         mutable.value = MapSyncRun(SyncPhase.READING, message = SyncPhase.READING.label, startedAtMs = now())
         // A new sync: detections ignored during an earlier task stop again ([CameraCheck]).
         fr.luba.poc.vision.CameraCheck.clearIgnored()
+        port.clearCameraAvoid()
+        cameraApproaches = 0
         port.log("map_sync_start", tr("Sync with the Mammotion map started", "Synchronisation avec la carte Mammotion démarrée"), mapOf("keys" to keys.toList()))
         job = scope.launch { run(keys) }
         return true
@@ -501,10 +513,35 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                     "Robot immobile : nouvel essai dans ${turnRetryWaitMs / 1000} s ($stalls/$STALL_RETRIES)")) }
                 delay(turnRetryWaitMs.milliseconds)
                 mutable.update { it.copy(message = it.phase.label) }
-            } else if (!cameraRetry(result) && !liftRetry(result, false)) break
+            } else if (!cameraApproach(result) && !cameraRetry(result) && !liftRetry(result, false)) break
             result = move()
         }
         return result
+    }
+
+    /**
+     * Camera stop on an object during the drive to an outline's start: the answer is awaited, as on the outline itself
+     * (2026-12-17, user: the sync gave up in the second the question was posted, bins beside the way). "Ignore": the drive
+     * is asked again, the gateway ignoring that object there. "Go round", or no answer within [CameraCheck.WAIT_MS]: asked
+     * again with the object in the planning, so it goes round. False when no question explains [reason], after
+     * [CAMERA_APPROACH_RETRIES] such stops, or when the object could not be placed.
+     */
+    private suspend fun cameraApproach(reason: String?): Boolean {
+        if (fr.luba.poc.vision.CameraCheck.fresh() == null || cameraApproaches >= CAMERA_APPROACH_RETRIES) return false
+        val question = fr.luba.poc.vision.CameraCheck.fresh() ?: return false
+        cameraApproaches++
+        port.log("map_sync_camera_question", tr("Camera stop on the way to the start: waiting for the user to say whether to ignore it",
+            "Arrêt caméra en rejoignant le départ : attente de l'avis de l'utilisateur"), mapOf("label" to question.label, "score" to question.score, "reason" to reason))
+        mutable.update { it.copy(message = tr("Stopped by the camera (${question.label}): ignore it or go round? (notification)",
+            "Arrêt par la caméra (${question.label}) : l'ignorer ou contourner ? (notification)")) }
+        val answer = fr.luba.poc.vision.CameraCheck.await(question)
+        mutable.update { it.copy(message = it.phase.label) }
+        val ignored = answer == fr.luba.poc.vision.CameraCheck.Answer.IGNORE
+        if (ignored) port.cameraIgnored(question)
+        val goes = ignored || port.cameraAvoid(question)
+        port.log("map_sync_camera_answer", tr("Camera stop answered: ${answer?.name ?: "no answer, going round"}", "Arrêt caméra : réponse ${answer?.name ?: "aucune, contournement"}"),
+            mapOf("label" to question.label, "answer" to answer?.name, "driveAgain" to goes))
+        return goes
     }
 
     /**
@@ -576,6 +613,27 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
      * after a restart the robot refused its element list ("result 1") and the sync failed on its
      * first read ("The robot map could not be read").
      */
+    /**
+     * The robot map read again every [savePollMs], [SAVE_POLLS] times at most, until the element recorded for [item]
+     * shows in it: that map and the element, or null.
+     */
+    private suspend fun awaitCreated(before: RobotMap, item: SyncItem): Pair<RobotMap, MapShape>? {
+        repeat(SAVE_POLLS) { poll ->
+            mutable.update { it.copy(message = tr("Waiting for the robot to save the outline (${(poll + 1) * savePollMs / 1000} s)",
+                "Attente de l'enregistrement du contour par le robot (${(poll + 1) * savePollMs / 1000} s)")) }
+            delay(savePollMs.milliseconds)
+            val map = port.readMap() ?: return@repeat
+            MapSyncPlanner.created(before, map, item.kind, item.outline)?.let { found ->
+                port.log("map_sync_saved_late", tr("Element shown by the robot ${(poll + 1) * savePollMs / 1000} s after the end", "Élément montré par le robot ${(poll + 1) * savePollMs / 1000} s après la fin"),
+                    mapOf("key" to item.key, "waitMs" to (poll + 1) * savePollMs))
+                mutable.update { it.copy(message = it.phase.label) }
+                return map to found
+            }
+        }
+        mutable.update { it.copy(message = it.phase.label) }
+        return null
+    }
+
     private suspend fun readMap(): RobotMap? {
         for (attempt in 1..MAP_READ_TRIES) {
             port.readMap()?.let { return it }
@@ -762,13 +820,17 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         }
         var read = after
         var created = MapSyncPlanner.created(before, read, item.kind, item.outline)
+        // The robot adds the element to its list 10-20 s after the end of the recording (2026-12-17: 13 and 19 s). Read
+        // whole, the map took that long by itself; read from the list alone (1.49.17) it came back after 3 s, saw nothing
+        // and failed an 82 m outline the robot was still saving. Asked again until it shows, before the explicit save.
+        created = created ?: awaitCreated(before, item)?.also { read = it.first }?.second
         if (created == null) {
             // Not saved by the end of the recording alone: explicit save of the mapping (BLE), then read again once.
             port.log("map_sync_save", tr("Element missing after the end of the recording: explicit save", "Élément absent après la fin de l'enregistrement : sauvegarde explicite"),
                 mapOf("key" to item.key, "elements" to read.shapes.size))
             port.saveRecording()
             read = readMap() ?: read
-            created = MapSyncPlanner.created(before, read, item.kind, item.outline)
+            created = MapSyncPlanner.created(before, read, item.kind, item.outline) ?: awaitCreated(before, item)?.also { read = it.first }?.second
         }
         if (created == null) {
             fail(item.key, (ended?.let { "$it · " } ?: "") + tr("the new element is not in the robot map: nothing was changed on the phone",
@@ -976,6 +1038,8 @@ private val STALLED = listOf("Wheels commanded without progress", "Roues command
 private const val STALL_RETRIES = 2
 /** Drives stopped by the gateway camera's lost image tried again, per element, and the wait before each. */
 private const val CAMERA_RETRIES = 3
+/** Camera object stops answered on the drives to the starts within one sync ([MapSyncRunner.cameraApproach]). */
+private const val CAMERA_APPROACH_RETRIES = 5
 private const val CAMERA_RETRY_WAIT_MS = 5_000L
 /** Stop for a lift the robot reported ([fr.luba.poc.ble.RobotBle] lift errors), both languages. */
 private val LIFTED = listOf("Lift reported by the robot", "Soulèvement signalé par le robot")
@@ -989,6 +1053,9 @@ private fun lifted(reason: String): Boolean = LIFTED.any { it in reason } ||
 /** Reads of the robot map before giving up, and the wait between them. */
 private const val MAP_READ_TRIES = 3
 private const val MAP_READ_WAIT_MS = 10_000L
+/** Reads of the robot map waiting for a recorded element to show ([MapSyncRunner.awaitCreated]): 45 s at most. */
+private const val SAVE_POLL_MS = 3_000L
+private const val SAVE_POLLS = 15
 /** Robot moved this far since the last lost camera image: the image came back, the count starts again. */
 private const val CAMERA_PROGRESS_M = 0.5
 /** Drives stopped by a lift tried again, per element, and the longest wait for the robot back on its wheels before each. */
