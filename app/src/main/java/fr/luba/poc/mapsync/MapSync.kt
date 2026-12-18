@@ -1198,6 +1198,20 @@ object MapSyncPlanner {
     }
 
     /** Distance from [here] to [trace]. */
+    /**
+     * Share of [path] driven with the robot at [here] and heading for point [index] (the follower's current target):
+     * its projection on the legs around that point, by distance. 2026-12-18: counted in points passed, a straight passage
+     * (one leg) showed 100 % from its first metre.
+     */
+    fun drivenShare(path: List<Point>, index: Int, here: Point): Double {
+        if (path.size < 2) return 0.0
+        val total = length(path).takeIf { it > 0 } ?: return 0.0
+        val legs = (maxOf(1, index - 1)..minOf(path.lastIndex, index + 1)).filter { it in 1..path.lastIndex }
+        val (leg, at) = legs.map { i -> i to project(path[i - 1], path[i], here) }.minByOrNull { (_, q) -> q.distance(here) } ?: return 0.0
+        val before = path.subList(0, leg).zipWithNext { a, b -> a.distance(b) }.sum()
+        return ((before + path[leg - 1].distance(at)) / total).coerceIn(0.0, 1.0)
+    }
+
     fun offLine(trace: List<Point>, here: Point): Double =
         trace.zipWithNext().minOfOrNull { (a, b) -> project(a, b, here).distance(here) } ?: Double.POSITIVE_INFINITY
 

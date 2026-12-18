@@ -4352,3 +4352,5 @@ Version 1.44.5: a re-synced area keeps its app name.
     swung the chassis corners past the planned strip and abandoned the recording after the robot had deleted the zone.
     The route is still planned clear of Danger borders and obstacles, and route deviation, blockage, bumper and
     camera still stop it.
+- 1.49.42: Map sync: the share recorded follows the distance driven along the route, not the points passed: a
+    straight passage showed 100 % from its first metre.

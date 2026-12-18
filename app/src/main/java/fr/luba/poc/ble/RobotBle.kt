@@ -2444,7 +2444,10 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             }
             while (state.value.navTest.running || navJob != null) {
                 val nav = state.value.navTest
-                if (progress != null && nav.segmentCount > 0) progress(nav.segmentIndex.toDouble() / nav.segmentCount)
+                // By distance along the planned route, not points passed ([MapSyncPlanner.drivenShare]).
+                val here = robotPosition()
+                if (progress != null && nav.segmentCount > 0) progress(if (here != null && nav.planned.size >= 2)
+                    MapSyncPlanner.drivenShare(nav.planned, nav.segmentIndex, here) else nav.segmentIndex.toDouble() / nav.segmentCount)
                 delay(250.milliseconds)
             }
             val nav = state.value.navTest

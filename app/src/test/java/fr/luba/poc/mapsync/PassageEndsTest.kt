@@ -36,4 +36,12 @@ class PassageEndsTest {
         assertEquals(setOf(0, 1, 2), MapSyncPlanner.riskyPassagePoints(map, line, listOf(pot)))
         assertEquals(emptySet<Int>(), MapSyncPlanner.riskyPassagePoints(map, listOf(Point(4.0, 2.5), Point(10.0, 2.5)), emptyList()))
     }
+
+    @Test fun progressOnAStraightPassageFollowsTheDistanceDriven() {
+        val line = listOf(Point(0.0, 0.0), Point(10.0, 0.0))
+        assertEquals(0.3, MapSyncPlanner.drivenShare(line, 1, Point(3.0, 0.1)), 1e-9)
+        val loop = listOf(Point(0.0, 0.0), Point(10.0, 0.0), Point(10.0, 10.0), Point(0.0, 10.0), Point(0.0, 0.0))
+        // Near the closing corner, heading for the last point: not taken for the start.
+        assertEquals(0.95, MapSyncPlanner.drivenShare(loop, 4, Point(0.0, 2.0)), 1e-9)
+    }
 }
