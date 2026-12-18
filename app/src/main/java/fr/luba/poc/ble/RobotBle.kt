@@ -74,6 +74,7 @@ import fr.luba.poc.obstacles.*
 import fr.luba.poc.proto.LubaMsgProto.LubaMsg
 import fr.luba.poc.proto.MctrlNavProto
 import fr.luba.poc.protocol.*
+import fr.luba.poc.relay.RelayService
 import fr.luba.poc.relay.RobotLinkService
 import fr.luba.poc.simulation.*
 import fr.luba.poc.ui.RobotModel
@@ -1766,7 +1767,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         event("model_trial_ended", reason, mapOf("robotName" to ended.robotName, "durationMs" to SystemClock.elapsedRealtime() - ended.sinceMs))
     }
 
-    fun disconnect() {
+    fun disconnect(reason: String = tr("Disconnection requested", "Déconnexion demandée")) {
         endModelTrial(tr("Disconnection", "Déconnexion"))
         userDisconnected = true
         routes.gatewayUpdateResume?.cancel(); routes.gatewayUpdateResume = null
@@ -1775,7 +1776,39 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         campaign.abortCampaign(tr("User disconnection", "Déconnexion utilisateur"))
         stopScan()
         if (gatt == null || closing) return
-        requestStop(true, tr("Disconnection requested", "Déconnexion demandée"), intentional=true)
+        requestStop(true, reason, intentional=true)
+    }
+    private var inBackground = false
+    private var parkWatch: Job? = null
+    /** The app is back in the foreground: no more parking; a parked link is reopened by the automatic search. */
+    fun foreground() {
+        inBackground = false
+        parkWatch?.cancel(); parkWatch = null
+    }
+    private fun parkSituation() = state.value.let { s ->
+        LinkPark.Situation(viaGateway = s.viaGateway, chargeState = s.telemetry.chargeState, screenActivity = needsScreen(),
+            autonomous = autonomousRunning(), syncing = mapSync.state.value.running, remoteLeg = remoteLegActive,
+            rechargeCycle = routes.rechargeCycle, checkpoint = routes.routeCheckpoint != null,
+            resumePending = routes.gatewayUpdateResume?.isActive == true, relay = RelayService.status.value.running)
+    }
+    /** In the background with the link kept: closes it once the robot has sat charging with nothing to do ([LinkPark]). */
+    private fun watchForPark() {
+        parkWatch?.cancel()
+        parkWatch = viewModelScope.launch {
+            var since = 0L
+            while (inBackground) {
+                delay(LinkPark.CHECK_MS.milliseconds)
+                if (!inBackground) return@launch
+                val now = SystemClock.elapsedRealtime()
+                since = LinkPark.since(since, gatt != null && !closing && state.value.ready && LinkPark.idle(parkSituation()), now)
+                if (LinkPark.due(since, now)) {
+                    event("link_parked", tr("Phone in the background, robot charging with nothing to do: link closed to save the phone's battery",
+                        "Téléphone en arrière-plan, robot en charge sans tâche : liaison fermée pour économiser la batterie du téléphone"))
+                    disconnect(tr("Link parked: robot charging, app in the background", "Liaison mise en veille : robot en charge, application en arrière-plan"))
+                    return@launch
+                }
+            }
+        }
     }
     /** Activities that require the operator on screen (hold, joystick): stopped in the background. */
     private fun needsScreen(): Boolean {
@@ -1801,6 +1834,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             } else if (autonomousRunning()) {
                 event("lifecycle", tr("Automatic mission continued in the background; link kept by the service", "Mission automatique poursuivie en arrière-plan ; liaison maintenue par le service"))
             }
+            inBackground = true
+            watchForPark()
             return
         }
         alerts.intentionalAlertStop()

@@ -79,6 +79,8 @@ internal class ManualDrive(private val host: RobotBle) {
         const val SLOW_WRITE_MS = 300L
         /** Blades on while driving. 30 % (the blade test's floor, [BladeController]) until 2026-12-05 (user: 15 %). */
         const val BLADE_BATTERY_FLOOR = 15
+        /** A temporary fault ([mowTransientFault]) lasting longer than this stops the blades of "Mow while driving". */
+        const val MOW_TRANSIENT_GRACE_MS = 5_000L
     }
 
     private var manualJob: Job? = null
@@ -159,34 +161,64 @@ internal class ManualDrive(private val host: RobotBle) {
         mowJob = host.viewModelScope.launch { mowSession() }
     }
 
-    /** Conditions for the blades to turn, checked at the tick and every 200 ms while they do. */
+    /** Conditions for the blades to turn, checked at the tick (all at once, [mowMajorGuard] and [mowTransientFault]). */
     private fun mowGuard(t: Telemetry, now: Long) {
+        mowMajorGuard(t)
+        mowTransientFault(t, now)?.let { error(it) }
+    }
+
+    /**
+     * Major problems: the blades stop at once (2026-12-18, user: blades keep spinning unless there is a major problem).
+     * Supervision, another run, battery floor, blades in an unexpected state, a collision or positioning lock, bumper.
+     */
+    private fun mowMajorGuard(t: Telemetry) {
         val robotName = state.value.selected?.name
         check(ModelSupport.motionValidated(robotName)) { tr("Mowing while driving needs a validated model", "Tondre en pilotant demande un modèle validé") }
         check(SupervisionLease.shared.active) { tr("Tick \"I am supervising the robot\" first (it lapses after 5 minutes without input)",
             "Cochez d'abord « Je supervise le robot » (expire après 5 minutes sans action)") }
-        check(state.value.ready && !closing && log.healthy) { tr("Link unavailable", "Liaison indisponible") }
         check(!state.value.taskStopPending && !state.value.robotRoute.running && !state.value.mowing.active && !state.value.navTest.running &&
             !state.value.teach.running && !state.value.borderFrontal.running && !state.value.campaign.running && !state.value.bladeTestActive &&
             !state.value.mapLoading && heightTarget == null && (!bladeMayBeOn || manualBladesOn) && !bladeOffPending) {
             tr("Finish the mission or test in progress", "Terminer la mission ou l'essai en cours") }
-        check((t.battery ?: 0) > BLADE_BATTERY_FLOOR) { tr("Battery ≤$BLADE_BATTERY_FLOOR %", "Batterie ≤$BLADE_BATTERY_FLOOR %") }
-        TeachSafety.tickFailure(if (devicePrevious == 0L) null else now - devicePrevious, t.battery, expectedBlades(t.sensorStatus), JOYSTICK_BATTERY_FLOOR)
-            ?.let { error(it) }
+        check((t.battery ?: 100) > BLADE_BATTERY_FLOOR) { tr("Battery ≤$BLADE_BATTERY_FLOOR %", "Batterie ≤$BLADE_BATTERY_FLOOR %") }
+        val sensors = expectedBlades(t.sensorStatus)
+        check(sensors == null || sensors and (7 shl 9) == 0) { tr("Unexpected active blades", "Lames actives inattendues") }
         check(SelfCheck.joystickAllowed(t.selfCheck) || edgeLatchIgnored(t)) { SelfCheck.refusal(t.selfCheck) }
         check(!TeachSafety.bumperHealthAlert(host.guardSensors(t.sensorStatus))) {
             BumperRest.refusal(host.guardSensors(t.sensorStatus), ModelSupport.motionValidated(robotName)) }
-        check(t.robotState in listOf(11, 20)) { tr("Robot not ready (state ${t.robotState})", "Robot non prêt (état ${t.robotState})") }
+    }
+
+    /**
+     * Temporary problems (link stall, late robot state, write queue backed up, robot briefly out of manual mode): the
+     * wheels stop, the blades keep turning, and only a fault lasting [MOW_TRANSIENT_GRACE_MS] stops them. Null when none.
+     */
+    private fun mowTransientFault(t: Telemetry, now: Long): String? = when {
+        !state.value.ready || closing || !log.healthy -> tr("Link unavailable", "Liaison indisponible")
+        devicePrevious == 0L || now - devicePrevious !in 0..2000 -> tr("Robot state missing or stale", "État robot absent ou périmé")
+        t.battery == null -> tr("Battery unknown", "Batterie inconnue")
+        t.sensorStatus == null -> tr("Sensors missing", "Capteurs absents")
+        queue.size > 4 -> tr("BLE queue saturated", "File BLE saturée")
+        t.robotState !in listOf(11, 20) -> tr("Robot not ready (state ${t.robotState})", "Robot non prêt (état ${t.robotState})")
+        else -> null
     }
 
     /** Blades kept turning while the box stays ticked: manual mowing mode, then the discs once state 20 is seen, every 500 ms. */
     private suspend fun mowSession() {
         var modeAt = 0L
+        var troubleSince = 0L
         try {
             update { it.copy(manualStatus = tr("Blades starting — untick \"Mow while driving\" to stop them", "Démarrage des lames — décochez « Tondre en pilotant » pour les arrêter")) }
             while (state.value.manualMowing) {
                 val now = SystemClock.elapsedRealtime(); val t = state.value.telemetry
-                mowGuard(t, now)
+                mowMajorGuard(t)
+                // A temporary fault stops the wheels (the joystick's own checks) but not the blades, unless it lasts.
+                val trouble = mowTransientFault(t, now)
+                if (trouble == null) { if (troubleSince != 0L) event("manual_blades_glitch_end", tr("Temporary fault over, blades kept on", "Défaut temporaire terminé, lames maintenues"),
+                    mapOf("ms" to now - troubleSince)); troubleSince = 0L }
+                else {
+                    if (troubleSince == 0L) { troubleSince = now; event("manual_blades_glitch", tr("Temporary fault, blades kept on: $trouble", "Défaut temporaire, lames maintenues : $trouble")) }
+                    check(now - troubleSince <= MOW_TRANSIENT_GRACE_MS) { trouble }
+                }
                 // Blades turning: the supervision lasts 30 s after the last input instead of 5 minutes.
                 val lease = SupervisionLease.shared
                 // The robot being driven by a joystick right now counts as input, whatever path the setpoints take: the
@@ -200,8 +232,7 @@ internal class ManualDrive(private val host: RobotBle) {
                     lease.set(false)
                     error(tr("no joystick input for 30 s with the blades on, supervision unticked", "aucune action joystick pendant 30 s lames en marche, supervision décochée"))
                 }
-                check(queue.size <= 4) { tr("BLE queue saturated", "File BLE saturée") }
-                if (now >= modeAt) {
+                if (trouble == null && now >= modeAt) {
                     val discs = t.robotState == 20
                     if (discs && !manualBladesOn) { manualBladesOn = true; bladeMayBeOn = true
                         update { it.copy(manualStatus = tr("Blades on — untick \"Mow while driving\" to stop them", "Lames en marche — décochez « Tondre en pilotant » pour les arrêter")) }
@@ -344,7 +375,9 @@ internal class ManualDrive(private val host: RobotBle) {
                 manualInterrupted(error.message ?: tr("Control interrupted", "Pilotage interrompu"))
                 return false
             }
-            stopManual(tr("Control refused: ${error.message}", "Pilotage refusé : ${error.message}"))
+            // The wheels stop; the blades are the blade session's to stop ([mowSession]): a refused joystick input
+            // (finger still down after a release, a late robot state) is no reason to stop them (2026-12-18, user).
+            stopManual(tr("Control refused: ${error.message}", "Pilotage refusé : ${error.message}"), keepBlades = true)
             val text = tr("Control refused: ${error.message}", "Pilotage refusé : ${error.message}")
             update { it.copy(manualStatus = text, manualError = if (blocked || !supervised()) it.manualError else it.manualError ?: text) }
             return false
@@ -363,7 +396,9 @@ internal class ManualDrive(private val host: RobotBle) {
             if (!contact && host.alerts.linkCaused()) host.alerts.linkStop(reason)
             else host.alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, reason)
         }
-        stopManual(reason)
+        // Wheels stopped; the blades only with a probable contact or bumper alert, otherwise their session decides
+        // (major problems at once, temporary ones only if they last: 2026-12-18, user).
+        stopManual(reason, keepBlades = !contact && !TeachSafety.bumperHealthAlert(sensors))
         // A contact opens the obstacle sheet instead.
         if (!contact) { manualFault(reason); return }
         manualContactUntil = SystemClock.elapsedRealtime() + ManualContact.GRACE_MS

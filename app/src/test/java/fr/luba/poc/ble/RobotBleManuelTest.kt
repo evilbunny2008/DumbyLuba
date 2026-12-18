@@ -99,6 +99,26 @@ class RobotBleManuelTest {
         fr.luba.poc.manual.SupervisionLease.shared.set(false)
     }
 
+    /** 2026-12-18, user: a glitch stops the robot moving, the blades keep spinning; only a major problem stops them. */
+    @Test fun `mow while driving, a refused joystick input stops the wheels and keeps the blades`() {
+        bench.connect()
+        fr.luba.poc.manual.SupervisionLease.shared.set(true)
+        bench.ble.setManualMowing(true)
+        bench.until(3000, "blades on") { bench.sim.bladesOn }
+        bench.ble.beginManualGesture()
+        assertTrue(hold(300, 0, 1000))
+        bench.ble.stopManual(keepBlades = true)
+        // Finger still down after the release: the input is refused ("new press required").
+        assertFalse(bench.ble.manualInput(300, 0))
+        bench.advance(3000)
+        assertEquals("The robot stops", 0.0, bench.sim.speed, 0.005)
+        assertTrue("The blades keep turning", bench.sim.bladesOn)
+        assertTrue(bench.state.manualMowing)
+        bench.ble.setManualMowing(false)
+        bench.until(6000, "blades OFF confirmed") { !bench.sim.bladesOn && !bench.ble.bladeOffPending }
+        fr.luba.poc.manual.SupervisionLease.shared.set(false)
+    }
+
     @Test fun `the STOP button ends mow while driving too`() {
         bench.connect()
         fr.luba.poc.manual.SupervisionLease.shared.set(true)

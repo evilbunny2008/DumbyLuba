@@ -178,6 +178,11 @@ class MainActivity : ComponentActivity() {
         UpdateCheck.maybeCheck()
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (::robot.isInitialized) robot.foreground()
+    }
+
     override fun onStop() {
         // Folding / unfolding the Fold or rotating: the activity is recreated at once and the app stays in the
         // foreground. Do not stop the mission or drop BLE for a mere screen change.

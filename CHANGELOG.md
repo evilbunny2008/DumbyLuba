@@ -4354,3 +4354,11 @@ Version 1.44.5: a re-synced area keeps its app name.
     camera still stop it.
 - 1.49.42: Map sync: the share recorded follows the distance driven along the route, not the points passed: a
     straight passage showed 100 % from its first metre.
+- 1.49.43: Mow while driving: a refused joystick input or a joystick stop by a temporary fault stops the wheels only.
+    The blades stop at once only for a major problem (supervision, another run, battery floor, unexpected blade
+    state, collision or positioning lock, bumper or contact); a temporary one (link stall, late robot state, write
+    queue backed up, robot briefly out of manual mode) stops them only if it lasts more than 5 s.
+- 1.49.44: Pilot through the gateway: with the app in the background and the robot charging on its base with nothing
+    to do (no task, sync, recording, recharge cycle or resume) for 2 minutes, the robot link is closed, which ends the
+    background service with its wake lock and high-performance Wi-Fi lock. The gateway keeps its own link; the app
+    reconnects by itself when it comes back to the foreground.
