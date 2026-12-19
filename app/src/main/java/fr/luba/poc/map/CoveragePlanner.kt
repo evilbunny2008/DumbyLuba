@@ -69,6 +69,10 @@ object CoveragePlanner {
     private const val LAWN_WEAR_COST_M = 0.05
     /** Sweep pattern: a pivot weighs like this many metres of driving when the orientation is chosen. */
     private const val SWEEP_PIVOT_COST_M = 5.0
+    /** Orientations routed in full (links and U-turns checked) after ranking every orientation by its passes alone. */
+    internal const val ROUTED_ORIENTATIONS = 6
+    /** Ranking of the orientations before routing: metres a turn between two passes counts for. */
+    private const val TURN_PROXY_M = 5.0
     /**
      * Lawn friendly: the one-in-several order of a cell is kept up to this times the cost of its zigzag. It used to have
      * to be cheaper; on 2026-12-01 with the Yuka mini (19 cm cut, 12 cm spacing) the grass a rolling U-turn leaves at
@@ -794,15 +798,28 @@ object CoveragePlanner {
             val spiralMode = mode == CoverageMode.SPIRAL
             val extra = if (spiralMode) 1 else 0
             var spiralCandidate: Pair<SpiralSweep.Result, Preview>? = null
+            // Passes of every orientation first (cheap), then the full route (links and every U-turn checked against the
+            // chassis, the bulk of the planning time) only for the [ROUTED_ORIENTATIONS] with the fewest turns and metres.
+            // 2026-12-19: 3 front zones at 10 cm spacing took about 60 s on the pilot, 95 % of it checking U-turns of
+            // orientations that were never kept.
+            val sweeps = PreparationPool.map(angles.size, {}, minParallel = 2) { index ->
+                try {
+                    val first = sweep(angles[index])
+                    val second = if(mode==CoverageMode.CHECKERBOARD || mode==CoverageMode.SURVEY_GRID) sweep(angles[index]+90) else emptyList()
+                    Result.success(first to second)
+                } catch (e: IllegalArgumentException) { Result.failure(e) }
+            }
+            val routedAngles: Set<Int> = if (orientationRule != null || angles.size <= ROUTED_ORIENTATIONS) angles.toSet() else
+                angles.indices.filter { sweeps[it].isSuccess }.sortedBy { i -> sweeps[i].getOrThrow().let { (first, second) ->
+                    (first + second).sumOf { line -> line.path.zipWithNext().sumOf { (a, b) -> a.distance(b) } } + (first.size + second.size) * TURN_PROXY_M } }
+                    .take(ROUTED_ORIENTATIONS).map { angles[it] }.toSet()
             val evaluated = PreparationPool.map(angles.size + extra, {}, minParallel = 2) { slot ->
                 if (slot < extra) { spiralCandidate = spiral(); return@map null }
                 val angle = angles[slot - extra]
-                val first: List<SweepLine>
-                val second: List<SweepLine>
-                try {
-                    first = sweep(angle)
-                    second = if(mode==CoverageMode.CHECKERBOARD || mode==CoverageMode.SURVEY_GRID) sweep(angle+90) else emptyList()
-                } catch (e: IllegalArgumentException) { return@map Evaluated(emptyList(), e) }
+                val swept = sweeps[slot - extra]
+                swept.exceptionOrNull()?.let { return@map Evaluated(emptyList(), it as IllegalArgumentException) }
+                if (angle !in routedAngles) return@map null
+                val (first, second) = swept.getOrThrow()
                 val orders = if(second.isEmpty()) listOf(first) else listOf(first+second,second+first)
                 try {
                     Evaluated(orders.flatMap { order -> listOf(route(order,angle),route(order.reversed().map { it.copy(path=it.path.reversed()) },angle)) }

@@ -30,6 +30,19 @@ class OffMapLatchTest {
         assertFalse(OffMapLatch.movable(25L, 0, beyond = false))
     }
 
+    @Test fun anAreaAddedOnThePhoneIsBeyondTheRobotMap() {
+        val added = listOf(Point(20.0, 0.0), Point(30.0, 0.0), Point(30.0, 20.0), Point(20.0, 20.0))
+        val corrected = RobotMap(listOf(MapShape(1, 0, zone), MapShape(-1_000_067, 0, added)), true, "BLE",
+            mammotionShapes = listOf(MapShape(1, 0, zone)))
+        assertFalse(PointPlanner.beyondMapped(corrected, Point(25.0, 10.0)))
+        assertTrue(PointPlanner.beyondRobotMap(corrected, Point(25.0, 10.0)))
+        assertFalse(PointPlanner.beyondRobotMap(corrected, Point(10.0, 10.0)))
+        val sections = PointPlanner.beyondRobotMapSections(corrected, listOf(Point(10.0, 10.0), Point(28.0, 10.0)))
+        assertEquals(1, sections.size)
+        assertTrue(OffMapLatch.onSections(Point(25.0, 10.0), sections))
+        assertFalse(OffMapLatch.onSections(Point(10.0, 10.0), sections))
+    }
+
     @Test fun beyondTheMappedZonesIncludesTheChassisAcrossTheBorder() {
         assertFalse(PointPlanner.beyondMapped(map, Point(10.0, 10.0)))
         assertFalse(PointPlanner.beyondMapped(map, Point(19.5, 10.0)))

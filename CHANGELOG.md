@@ -4364,3 +4364,24 @@ Version 1.44.5: a re-synced area keeps its app name.
     reconnects by itself when it comes back to the foreground.
 - 1.49.45: The "Robot unlocked" note above the map bar no longer stays for good: it hides itself after 6 s, and a touch
     anywhere on it closes it at once. Every closable map note now closes on a touch, not only on its "OK".
+- 1.49.46: Mowing an area drawn on the phone but not synced to the robot no longer stops at its edge. There the robot
+    raises self-check 25 ("outside the task area") with nothing touched; the app took it for a collision, saved an
+    estimated obstacle, backed off and replanned round it, then gave up. A 25 with the bumper and lift clear, beyond the
+    robot's own zones (the Mammotion map, without the phone's added or changed areas), is now ignored during mowing, on
+    the gateway (the leg carries the sections beyond the robot's map) and on the phone. Inside the robot's map, or with
+    the bumper pressed or a contact code, it stops as before.
+- 1.49.47: Faster route planning. Every orientation of a zone's passes was routed in full, its links and every U-turn
+    checked against the chassis, although only one is kept: 3 front zones at 10 cm spacing took about 60 s on the pilot,
+    95 % of it on U-turns of orientations never used. The passes of every orientation are now ranked first by their
+    metres and number of turns, and only the 6 best are routed in full (`CoveragePlanner.ROUTED_ORIENTATIONS`). The same
+    dump replayed gives the same route about 3 times faster.
+- 1.49.48: Slopes: the passes along a sloping fence kept drifting off their line.
+  - The slope compensation no longer switches itself off for the rest of a leg. Once 2 lines had dropped the slip
+    expected from the phone tilt or the slope memory, the gateway stopped using it until the leg ended: one 34-minute
+    mowing lost it after its 7th such line, and the passes ran with no expected slip at all. A wrong expectation is
+    still dropped on each line where it pushes the robot off (`SLOPE_CONTRADICT_AWAY_M`), for that line only.
+  - Slower on slopes: the heading comes about once a second, so at full speed the robot drives about 0.6 m before it
+    sees its own heading, and on a slope that is when it gets pushed off its line. The gateway now drives at 0.25 m/s
+    where the ground under the robot slopes 6° or more (phone levelled on its flat-ground reference), where the slip
+    expected or remembered there reaches 3 %, or where the line holds 6° of uphill trim, and keeps that speed for
+    1.5 m after the last such reading (`PathFollower.slopeSpeedLimit`). Failure reports add `slopeSlow` and `slopeDeg`.

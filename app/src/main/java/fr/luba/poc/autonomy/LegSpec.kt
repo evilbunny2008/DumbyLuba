@@ -74,7 +74,8 @@ data class LegSpec(
      */
     val slideField: SlideField? = null,
     /**
-     * Move to a point beyond the mapped zones: sections driven beyond the map. On them, self-check 25 is ignored
+     * Sections driven beyond the map: on a move to a point, beyond the mapped zones; on a mowing leg, beyond the robot's
+     * own map (an area drawn on the phone only, blades on). On them, self-check 25 without contact is ignored
      * ([fr.luba.poc.protocol.OffMapLatch]). Optional trailing field, after [slideField]: an older gateway ignores it
      * (stop on 25 as before), an older pilot does not send it.
      */

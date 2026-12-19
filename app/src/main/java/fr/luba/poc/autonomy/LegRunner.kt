@@ -436,11 +436,13 @@ class LegRunner(
                 val live = view.telemetry
                 NavSafety.automaticPositionFailure(now - view.positionPrevious, live.x, live.y)?.let { error(it) }
                 NavSafety.tickFailure(now - view.devicePrevious, live.battery, live.sensorStatus, true, RouteRecharge.RESERVE_PERCENT)?.let { error(it) }
-                // Move beyond the map: self-check 25 published on its sections is not a contact ([OffMapLatch]); for a
-                // blade-OFF move to a point ([LegSpec.latchFree]), nowhere as long as the bumper and lift are clear.
-                val offMapLatch = !blades && ((spec.offMapSections.isNotEmpty() && OffMapLatch.ignored(live.selfCheck, live.sensorStatus,
+                // Beyond the robot's own map: self-check 25 published on the leg's sections is not a contact ([OffMapLatch]),
+                // blades on or off (a mowing leg in an area drawn on the phone only); for a blade-OFF move to a point
+                // ([LegSpec.latchFree]), nowhere as long as the bumper and lift are clear. A real contact still stops it
+                // through the bumper bits and the contact code.
+                val offMapLatch = (spec.offMapSections.isNotEmpty() && OffMapLatch.ignored(live.selfCheck, live.sensorStatus,
                     OffMapLatch.onSections(live.x?.let { x -> live.y?.let { y -> Point(x, y) } }, spec.offMapSections))) ||
-                    (spec.latchFree && OffMapLatch.joystickIgnored(live.selfCheck, live.sensorStatus)))
+                    (!blades && spec.latchFree && OffMapLatch.joystickIgnored(live.selfCheck, live.sensorStatus))
                 val protectionUp = !(live.robotState in (if (spec.departure) listOf(11, 15, 20, 39) else listOf(11, 20)) && (SelfCheck.nominal(live.selfCheck) || offMapLatch))
                 // Protection waiting for the contact code: cleared, or delay elapsed without contact → stop on the protection.
                 latch?.let { (since, reason) -> if (!protectionUp || now - since >= CollisionLatch.CONTACT_GRACE_MS) error(reason) }
@@ -532,7 +534,9 @@ class LegRunner(
                 val speedPercent = spec.speedPercent
                 // Heading not confirmed, or pivot not measured yet: slow advance; adaptive speed on the slowed stretches and degraded RTK.
                 val setLinear = AdaptiveSpeed.setLinear(speedPercent, spec.speedCaps, path, follower.index, predicted.position, live, env.wall(), spec.adaptiveSpeed)
-                val linearLimit = if (!headingTrusted) minOf(setLinear, DeadReckoning.UNCONFIRMED_LINEAR) else reckoning.postPivotLinear(setLinear)
+                // Slower on sloping ground, decided here on the gateway from its own tilt and slope memory ([PathFollower.slopeSpeedLimit]).
+                val slopeLinear = follower.slopeSpeedLimit(predicted.position, setLinear, reckoning.metersPerUnit)
+                val linearLimit = if (!headingTrusted) minOf(slopeLinear, DeadReckoning.UNCONFIRMED_LINEAR) else reckoning.postPivotLinear(slopeLinear)
                 val command = follower.command(predicted.position, predicted.headingDegrees, linearLimit,
                     PathFollower.angularLimit(speedPercent), reckoning.degreesPerUnit, reckoning.metersPerUnit,
                     RangeArrival.APPROACH_MIN_LINEAR, follower.deviation(position), reckoning.rotationCalibrated)

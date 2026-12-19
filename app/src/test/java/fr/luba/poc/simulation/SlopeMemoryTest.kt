@@ -174,6 +174,71 @@ class SlopeMemoryTest {
         assertTrue("$worst vs $plain", worst < plain - 0.015)
     }
 
+    /**
+     * 2026-12-19, front fence: one leg dropped the expected slip on 7 lines and, from the 2nd, ignored it for the rest of
+     * the leg. One leg back and forth across a slope, expectation constant (right): wrong on every west pass (dropped
+     * there), right on the east ones, which keep using it after two dropped west passes.
+     */
+    @Test fun `an expectation dropped on two lines still helps the later lines of the leg`() {
+        val slip = 0.12
+        val right = object : PathFollower.SlipSensor {
+            override fun expected() = -slip
+            override fun observe(measured: Double, metres: Double) {}
+            override fun commit() {}
+        }
+        val ys = listOf(0.0, 0.6, 1.2, 1.8, 2.4)
+        val edges = ys.flatMapIndexed { k, y ->
+            val east = k % 2 == 0
+            val line = SimEdge(Point(if (east) 0.0 else 3.0, y), Point(if (east) 3.0 else 0.0, y), true)
+            if (k == ys.lastIndex) listOf(line) else listOf(line, SimEdge(line.b, Point(line.b.x, ys[k + 1]), true))
+        }
+        fun drive(sensor: PathFollower.SlipSensor?): Pair<Double, PathFollower> {
+            val follower = PathFollower(edges, 0, edges.size, 0.12).also { it.slipSensor = sensor }
+            var x = 0.0; var y = 0.0; var heading = 0.0; var worst = 0.0
+            val lag = ArrayDeque(List(2) { 0.0 })
+            for (step in 0 until 6000) {
+                val c = follower.command(Point(x, y), heading, 300, 351, dpu, mpu, 80)
+                if (c.done) break
+                lag.addLast(c.angular * dpu); heading += lag.removeFirst() * 0.2
+                val v = c.linear * mpu * 0.2
+                x += v * cos(Math.toRadians(heading)); y += v * sin(Math.toRadians(heading)) - slip * v
+                if (follower.index == edges.lastIndex && x in 0.8..2.6) worst = maxOf(worst, ys.last() - y)
+            }
+            return worst to follower
+        }
+        val (plain, _) = drive(null)
+        val (worst, follower) = drive(right)
+        println("LEG AFTER DROPS: last pass worst %.2f m downhill (no expectation %.2f), dropped %d".format(worst, plain, follower.droppedExpectations))
+        assertTrue("${follower.droppedExpectations}", follower.droppedExpectations >= 2)
+        assertTrue("$worst vs $plain", worst < plain - 0.015)
+    }
+
+    @Test fun `sloping ground slows the mower and the speed comes back past the hold distance`() {
+        var degrees: Double? = 8.0
+        val tilted = object : PathFollower.SlipSensor {
+            override fun expected(): Double? = null
+            override fun observe(measured: Double, metres: Double) {}
+            override fun commit() {}
+            override fun slopeDegrees() = degrees
+        }
+        val follower = PathFollower(listOf(SimEdge(Point(0.0, 0.0), Point(10.0, 0.0), true)), 0, 1, 0.12)
+        val slow = (PathFollower.SLOPE_SLOW_MPS / mpu).toInt()
+        // No slope source at all (pilot tracking, ESP32 parity): unchanged.
+        assertEquals(400, follower.slopeSpeedLimit(Point(0.0, 0.0), 400, mpu))
+        follower.slipSensor = tilted
+        assertEquals(slow.toDouble(), follower.slopeSpeedLimit(Point(1.0, 0.0), 400, mpu).toDouble(), 1.0)
+        // Below the slow speed already: kept.
+        assertEquals(100, follower.slopeSpeedLimit(Point(1.0, 0.0), 100, mpu))
+        // Flat again: held for SLOPE_SLOW_HOLD_M, then full speed.
+        degrees = 2.0
+        assertEquals(slow.toDouble(), follower.slopeSpeedLimit(Point(2.0, 0.0), 400, mpu).toDouble(), 1.0)
+        assertEquals(400, follower.slopeSpeedLimit(Point(1.0 + PathFollower.SLOPE_SLOW_HOLD_M + 0.1, 0.0), 400, mpu))
+        // Gentle tilt but a slip remembered there: slowed.
+        follower.slope = SlopeMemory().also { m ->
+            repeat(10) { m.observe(Point(5.0, 0.0), 0.0, 1.0, -0.08, 0.5) }; m.commit() }
+        assertTrue(follower.slopeSpeedLimit(Point(5.0, 0.0), 400, mpu) < 400)
+    }
+
     private companion object { const val MOUNT = 90.0 }
 
     @Test fun `a line learns only across its own direction and both ways agree`() {

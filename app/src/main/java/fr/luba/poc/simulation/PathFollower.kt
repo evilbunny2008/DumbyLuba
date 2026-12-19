@@ -158,11 +158,12 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
          * Expected slip ([slipSensor], [slope]) dropped for the rest of the line once the robot sits this far off it on the
          * side that expectation steers towards: it is holding the robot downhill, not against the slope. 2026-12-12, by
          * the fence along the footpath: three passes in two minutes yawed 15° towards the fence with no "against its
-         * steering" report (the follower meant it) until the chassis left the area. After [SLOPE_CONTRADICT_LINES]
-         * such lines the expectation is no longer used for the rest of the leg (a tilted holder is wrong on every pass).
+         * steering" report (the follower meant it) until the chassis left the area. Dropped for that line only: until
+         * 1.49.48, after 2 such lines it was no longer used for the rest of the leg; 2026-12-19, along the front fence,
+         * one 34-minute leg lost it after its 7th line (4 % expected slip ignored, estimate 0) and the passes drifted.
+         * A wrong expectation still costs each line only [SLOPE_CONTRADICT_AWAY_M] of driving away from it.
          */
         const val SLOPE_CONTRADICT_M = 0.08
-        const val SLOPE_CONTRADICT_LINES = 2
         /**
          * …and only after the robot has driven this far while moving further off on that side. 2026-12-15, user: the
          * mower kept misjudging the slope near the fence out front, ran into the small gate and lifted its front wheels.
@@ -176,6 +177,19 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
          * and the next line there starts from it.
          */
         const val TRIM_LEARN_M = 1.0
+        /**
+         * Slower on slopes ([slopeSpeedLimit]): the heading arrives about once a second, so at full speed the robot drives
+         * about 0.6 m before it sees its own heading, and on a slope that is when it is pushed off its line. 2026-12-19,
+         * user: mow the sloping section by the front fence slower. Slowed to [SLOPE_SLOW_MPS] where the ground under the
+         * robot slopes at least [SLOPE_SLOW_DEGREES] (gateway phone levelled on its flat-ground reference), where the slip
+         * expected or remembered there reaches [SLOPE_SLOW_RATIO], or where the current line holds [SLOPE_SLOW_TRIM_DEGREES]
+         * of uphill trim; kept for [SLOPE_SLOW_HOLD_M] after the last such reading, so the speed does not hunt.
+         */
+        const val SLOPE_SLOW_MPS = 0.25
+        const val SLOPE_SLOW_DEGREES = 6.0
+        const val SLOPE_SLOW_RATIO = 0.03
+        const val SLOPE_SLOW_TRIM_DEGREES = 6.0
+        const val SLOPE_SLOW_HOLD_M = 1.5
         /** Reference heading: direction of the route over this distance ahead of the robot (curved borders). */
         const val PREVIEW_M = 0.25
         /** Pivot along the line only if the lateral offset requires more than this angle. */
@@ -400,6 +414,8 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         fun expected(): Double?
         fun observe(measured: Double, metres: Double)
         fun commit()
+        /** Slope of the ground under the robot (°, any direction), or null: no levelled reading ([SLOPE_SLOW_DEGREES]). */
+        fun slopeDegrees(): Double? = null
     }
     /** Preferred over [slope] where it gives an expectation. */
     var slipSensor: SlipSensor? = null
@@ -425,7 +441,29 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
      */
     fun slopeDiagnostics(): Map<String, Any?> = mapOf("slopeSource" to lastSource, "slopeExpected" to lastExpected,
         "slopeDropped" to expectationDropped, "slopeDroppedLines" to droppedExpectations, "slopeOwn" to lastOwn,
-        "slopeEstimate" to lastEstimate, "slopeTrimDeg" to lastTrim, "slopeIntegralDeg" to slopeTrim, "slopeTrimSeedDeg" to trimSeed)
+        "slopeEstimate" to lastEstimate, "slopeTrimDeg" to lastTrim, "slopeIntegralDeg" to slopeTrim, "slopeTrimSeedDeg" to trimSeed,
+        "slopeSlow" to (slowAt != null), "slopeDeg" to lastSlopeDegrees)
+
+    /** Last position where the slope called for [SLOPE_SLOW_MPS], and the last ground slope read (°). */
+    private var slowAt: Point? = null
+    private var lastSlopeDegrees: Double? = null
+
+    /**
+     * [linear] capped to [SLOPE_SLOW_MPS] on sloping ground (see [SLOPE_SLOW_MPS]); unchanged elsewhere and without any
+     * slope source (pilot tracking, ESP32 parity: neither [slipSensor] nor [slope] set).
+     */
+    fun slopeSpeedLimit(position: Point, linear: Int, metersPerUnit: Double): Int {
+        if (slipSensor == null && slope == null) return linear
+        val degrees = slipSensor?.slopeDegrees()
+        lastSlopeDegrees = degrees
+        val sensed = slipSensor?.expected()?.let(::abs) ?: 0.0
+        val remembered = slope?.slip(position)?.let { hypot(it.x, it.y) } ?: 0.0
+        if ((degrees ?: 0.0) >= SLOPE_SLOW_DEGREES || max(sensed, remembered) >= SLOPE_SLOW_RATIO || abs(lastTrim) >= SLOPE_SLOW_TRIM_DEGREES)
+            slowAt = position
+        val at = slowAt ?: return linear
+        if (position.distance(at) > SLOPE_SLOW_HOLD_M) { slowAt = null; return linear }
+        return min(linear, max(MIN_LINEAR, (SLOPE_SLOW_MPS / metersPerUnit).roundToInt()))
+    }
 
     /** The expected slip was contradicted on the current line ([SLOPE_CONTRADICT_M]). */
     private var expectationDropped = false
@@ -745,7 +783,7 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         if (expected != null && !expectationDropped && contraryM >= SLOPE_CONTRADICT_AWAY_M) {
             expectationDropped = true; droppedExpectations++
         }
-        val remembered = expected.takeUnless { expectationDropped || droppedExpectations >= SLOPE_CONTRADICT_LINES }
+        val remembered = expected.takeUnless { expectationDropped }
         val prior = if (remembered != null) SLOPE_PRIOR_M else SLOPE_FIRST_M
         val own = if (lineMetres > 0) lineSlip / lineMetres else 0.0
         val beyond = sign(own) * max(0.0, abs(own) - SLOPE_DEAD_BAND)

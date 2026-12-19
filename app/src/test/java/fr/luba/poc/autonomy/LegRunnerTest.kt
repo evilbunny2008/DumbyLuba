@@ -271,6 +271,20 @@ class LegRunnerTest {
         assertEquals(LegOutcome.FAILED, run(elsewhere, spec(cutting = false).copy(offMapSections = far)).outcome)
     }
 
+    /** Mowing an area drawn on the phone only: 25 without contact on the leg's sections keeps the blades-on leg going. */
+    @Test fun collisionLatchBeyondTheRobotMapDoesNotStopAMowingLeg() {
+        val env = robotAtStart()
+        env.onTick = { if (it.elapsedMs > 15_000 && it.selfCheck == 0L) it.selfCheck = 25L }
+        val beyond = listOf(listOf(Point(-1.0, 0.0), Point(7.0, 0.0), Point(7.0, 0.5), Point(-1.0, 0.5)))
+        val result = run(env, spec(cutting = true).copy(offMapSections = beyond))
+        assertEquals(result.text, LegOutcome.DONE, result.outcome)
+        assertTrue(env.sent.none { it == "ROUTE_LATCH_STOP" })
+        // Inside the robot's map, 25 still stops the mowing leg.
+        val inside = robotAtStart()
+        inside.onTick = { if (it.elapsedMs > 15_000 && it.selfCheck == 0L) it.selfCheck = 25L }
+        assertEquals(LegOutcome.FAILED, run(inside, spec(cutting = true)).outcome)
+    }
+
     /** 2026-12-02: sync of a zone beyond the robot's zones, 25 raised before the planned section beyond the map. */
     @Test fun latchFreeMoveIgnoresAContactFreeLatchAnywhereButNotWithTheBumperOrBlades() {
         val env = robotAtStart()

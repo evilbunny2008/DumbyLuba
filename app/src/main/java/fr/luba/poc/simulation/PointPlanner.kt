@@ -301,6 +301,41 @@ object PointPlanner {
         return !inner.covers(point(p))
     }
 
+    /** Zones and passages of the robot's own map, shrunk like [innerCache], cached on [RobotMap.originalShapes]. */
+    private var ownCache: Pair<List<MapShape>, Area?>? = null
+
+    private fun ownInner(map: RobotMap): Area? {
+        if (!map.complete || map.source.contains("DÉMONSTRATION", true)) return null
+        val shapes = map.originalShapes
+        return ownCache?.takeIf { it.first === shapes }?.second ?: run {
+            val zones = shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
+            val built = if (zones.isEmpty()) null else try {
+                val margin = RobotEnvelope.active.halfWidthM + 0.05
+                UnaryUnionOp.union(zones.map { polygon(it.points).let { area -> if (area.isValid) area else area.buffer(0.0) } } +
+                    shapes.filter { it.kind == ShapeKind.PASSAGE && it.points.size >= 2 }.map { line(it.points).buffer(margin + 0.4) })
+                    .buffer(-OffMapLatch.INSIDE_TOLERANCE_M)
+            } catch (_: RuntimeException) { null }
+            ownCache = shapes to built
+            built
+        }
+    }
+
+    /**
+     * True if the robot centre [p] stands beyond the zones the robot itself knows ([RobotMap.originalShapes], without the
+     * areas added or changed on the phone), or within [fr.luba.poc.protocol.OffMapLatch.INSIDE_TOLERANCE_M] of their
+     * edge. There the robot raises self-check 25 "outside the task area" with nothing touched: an area drawn on the
+     * phone and not synced is mowed beyond the robot's own map.
+     */
+    fun beyondRobotMap(map: RobotMap, p: Point?): Boolean {
+        if (p == null || !p.x.isFinite() || !p.y.isFinite()) return false
+        val inner = ownInner(map) ?: return false
+        return try { !inner.covers(point(p)) } catch (_: RuntimeException) { false }
+    }
+
+    /** Sections of [points] beyond the robot's own map ([beyondRobotMap]), for the gateway, which has no map. */
+    fun beyondRobotMapSections(map: RobotMap, points: List<Point>): List<List<Point>> =
+        ownInner(map)?.let { offMapSections(it, points) }.orEmpty()
+
     /** No-go zones of the last map widened by [fr.luba.poc.protocol.OffMapLatch.INSIDE_TOLERANCE_M], cached like [innerCache]. */
     private var exclusionCache: Pair<List<MapShape>, org.locationtech.jts.geom.prep.PreparedGeometry?>? = null
 

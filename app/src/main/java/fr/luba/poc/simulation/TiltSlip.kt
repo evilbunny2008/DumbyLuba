@@ -59,6 +59,16 @@ class TiltSlip(
 
     private var sum = DoubleArray(3); private var slip = 0.0; private var metres = 0.0
 
+    /**
+     * Slope of the ground under the robot (°, any direction), from the reading levelled on the flat-ground reference;
+     * null without that reference (the mount's own tilt would read as slope) or without a flat, recent reading.
+     */
+    override fun slopeDegrees(): Double? {
+        calibration ?: return null
+        val f = features() ?: return null
+        return Math.toDegrees(kotlin.math.atan(kotlin.math.hypot(f[0], f[1])))
+    }
+
     @Synchronized
     override fun expected(): Double? {
         if (!known && lines < MIN_LINES_UNKNOWN) return null

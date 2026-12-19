@@ -1299,7 +1299,11 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 val live = state.value.telemetry
                 NavSafety.automaticPositionFailure(now-positionPrevious,live.x,live.y)?.let { error(it) }
                 NavSafety.tickFailure(now-devicePrevious,live.battery,host.guardSensors(live.sensorStatus),true,RouteRecharge.RESERVE_PERCENT)?.let { error(it) }
-                val protectionUp = live.robotState !in (if (departure) listOf(11,15,20,39) else listOf(11,20)) || !SelfCheck.nominal(live.selfCheck)
+                // Beyond the robot's own map (area drawn on the phone only): 25 without contact, bumper and lift clear, is
+                // the robot saying "outside the task area", not a collision: tracking carries on ([PointPlanner.beyondRobotMap]).
+                val ownMapLatch = OffMapLatch.ignored(live.selfCheck,host.guardSensors(live.sensorStatus),
+                    PointPlanner.beyondRobotMap(state.value.robotMap,live.x?.let { x -> live.y?.let { y -> Point(x,y) } }))
+                val protectionUp = live.robotState !in (if (departure) listOf(11,15,20,39) else listOf(11,20)) || !(SelfCheck.nominal(live.selfCheck) || ownMapLatch)
                 // Protection the robot can clear by itself: the mission waits then resumes ([ProtectionPause]).
                 fun protectionStop(reason: String): Nothing = if (ProtectionPause.pausable(reason)) throw RouteProtection(follower.index,reason) else error(reason)
                 // Protection waiting for the contact code: cleared, or delay elapsed without contact → stop on the protection.
@@ -1519,6 +1523,12 @@ internal class RouteOrchestrator(private val host: RobotBle) {
          * outcome (end, low battery, contact, added obstacle, safety stop). Good Wi-Fi: live progress, surveys and
          * telemetry; Wi-Fi down: the robot carries on, the link is re-established and the state replayed.
          */
+        /** Parts of [path] from edge [from] beyond the robot's own map, where its 25 is no contact ([LegSpec.offMapSections]). */
+        fun robotMapSections(path: List<SimEdge>, from: Int): List<List<Point>> {
+            val tail = path.drop(from)
+            if (tail.isEmpty()) return emptyList()
+            return LegSpec.boundedSections(PointPlanner.beyondRobotMapSections(state.value.robotMap, listOf(tail.first().a) + tail.map { it.b }))
+        }
         suspend fun followAllRemote(path: List<SimEdge>, from: Int = 0, shown: Boolean = false, watchBattery: Boolean = false,
                                     departure: Boolean = false, lastArrivalM: Double? = null): Int {
             val link = gatt as? GatewayLink ?: error(tr("Autonomous tracking: no gateway link", "Suivi autonome : liaison passerelle absente"))
@@ -1536,7 +1546,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         calibration.saved(), knownObstacles(), sampling = shown && signalSurveys.surveyContours.isNotEmpty(), baseZone = routeBaseZone,
                         slideField = difficulties.slideFor(path), speedCaps = speedCaps.of(path).take(LegSpec.MAX_SPEED_CAPS),
                         fixedHeight = ModelSupport.fixedCutHeight(state.value.selected?.name), gentleStart = gentleStartNext,
-                        returnCost = if (watchBattery) returnCost() else null, rocking = PathFollower.ROCKING_ENABLED, tiltMount = tiltMount()).fitted {
+                        returnCost = if (watchBattery) returnCost() else null, rocking = PathFollower.ROCKING_ENABLED, tiltMount = tiltMount(),
+                        offMapSections = robotMapSections(path, from)).fitted {
                         event("gateway_speed_caps_dropped", tr("Speed limits too large for the gateway: set speed everywhere", "Limites de vitesse trop volumineuses pour la passerelle : vitesse réglée partout")) }
                     // Obstacle list too long for one frame: tracked from here rather than a send that would cut the link.
                     if (spec.encode().size > LegFrames.MAX_PAYLOAD) {
