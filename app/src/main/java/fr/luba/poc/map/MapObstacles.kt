@@ -28,10 +28,10 @@ fun DrawScope.drawLocalObstacles(
         val center = screen(Point(obstacle.x, obstacle.y))
         val margin = obstacle.radiusM + LocalObstacle.planningMarginM(obstacle.marginM)
         if (obstacle.incidents.isNotEmpty()) drawCircle(colors.ObstacleLocalStroke.copy(alpha = (0.08f + obstacle.incidents.size * 0.04f).coerceAtMost(0.35f)),
-            ((margin + LocalObstacle.PASS_SIDE_GAP_M + 0.2) * scale).toFloat(), center)
+            ((margin + LocalObstacle.STRAIGHT_SIDE_GAP_M + 0.2) * scale).toFloat(), center)
         val physical = (obstacle.radiusM * scale).toFloat().coerceAtLeast(4f * unit)
         val excluded = (margin * scale).toFloat().coerceAtLeast(physical)
-        val keepOut = ((margin + LocalObstacle.PASS_SIDE_GAP_M) * scale).toFloat().coerceAtLeast(excluded)
+        val keepOut = ((margin + LocalObstacle.STRAIGHT_SIDE_GAP_M) * scale).toFloat().coerceAtLeast(excluded)
         drawCircle(colors.ObstacleLocalStroke.copy(alpha = 0.10f), keepOut, center)
         drawCircle(colors.ObstacleKeepOut, keepOut, center,
             style = Stroke(1.5f * unit, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f * unit, 4f * unit))))

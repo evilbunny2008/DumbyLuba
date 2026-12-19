@@ -51,9 +51,16 @@ object ObstacleBend {
 
     fun eligible(disc: ObstacleDisc, robot: RobotEnvelope): Boolean = exclusionM(disc, robot).let { it > 0.0 && it <= MAX_EXCLUSION_M }
 
-    /** Robot centre kept at least this far from the obstacle centre on a pass: a straight pass beyond it is not bent. */
+    /** Gap between the chassis side and the margin on a straight pass beside the obstacle ([LocalObstacle.STRAIGHT_SIDE_GAP_M]). */
+    const val STRAIGHT_GAP_M = LocalObstacle.STRAIGHT_SIDE_GAP_M
+
+    /**
+     * Robot centre kept at least this far from the obstacle centre on a pass: a straight pass beyond it is not bent.
+     * 2026-12-20: the chassis side [STRAIGHT_GAP_M] from the margin (it was the bend gap, 20 cm, and at least the 35 cm
+     * follow radius: with the 12 cm margin floor, passes stayed 0.5–0.7 m from a 5 cm pole saved with a 0 margin).
+     */
     fun sideRadiusM(disc: ObstacleDisc, robot: RobotEnvelope): Double =
-        max(exclusionM(disc, robot) + robot.halfWidthM + SIDE_GAP_M, TurnOptimizer.FOLLOW_RADIUS_M)
+        exclusionM(disc, robot) + robot.halfWidthM + STRAIGHT_GAP_M
 
     /** Whole turning reserve plus [GAP_M]: no pass end, where the robot may pivot, comes inside it. */
     fun reserveM(disc: ObstacleDisc, robot: RobotEnvelope): Double = disc.radiusM + GAP_M
@@ -102,7 +109,8 @@ object ObstacleBend {
     /** Free ground round all of [discs], for the final check of a bent pass. */
     private fun worldEnvelope(discs: List<ObstacleDisc>, robot: RobotEnvelope): TrajectoryEnvelope {
         worlds.get()?.let { (d, r, e) -> if (d == discs && r == robot) return e }
-        val envelope = TrajectoryEnvelope(area(discs.map { Point(it.x, it.y) to exclusionM(it, robot) + SIDE_GAP_M }, 600.0), robot)
+        // Straight parts: [STRAIGHT_GAP_M]; the bends were already sized for [SIDE_GAP_M] ([bendRadiusM]).
+        val envelope = TrajectoryEnvelope(area(discs.map { Point(it.x, it.y) to exclusionM(it, robot) + STRAIGHT_GAP_M }, 600.0), robot)
         worlds.set(Triple(discs, robot, envelope))
         return envelope
     }

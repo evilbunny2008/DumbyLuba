@@ -40,7 +40,9 @@ object FollowObstacleGuard {
     }
 
     /** Gap kept between the chassis side and the obstacle when the robot drives past a planned obstacle ([passReachM]). */
-    const val SIDE_GAP_M = 0.04
+    // 0 since 2026-12-20 (was 4 cm): straight passes are planned 5 cm from a small obstacle's margin, and a 4 cm guard
+    // gap left 1 cm of drift before a stop; the chassis reaching the margin itself still stops the robot.
+    const val SIDE_GAP_M = 0.0
 
     /**
      * Reserve of a planned obstacle for a move along the route (not an in-place pivot): the chassis side, not its turning

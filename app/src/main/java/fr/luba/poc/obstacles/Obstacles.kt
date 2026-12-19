@@ -100,7 +100,8 @@ data class LocalObstacle(
     ): LocalObstacle = copy(x = x, y = y, radiusM = radiusM, marginM = marginM, kind = kind, label = label, updatedAtMs = maxOf(updatedAtMs, atMs))
 
     companion object {
-        const val MIN_RADIUS_M = 0.05
+        /** 2 cm: a 5 cm clothes line pole is saved at its real size (2026-12-20). */
+        const val MIN_RADIUS_M = 0.02
         const val MAX_RADIUS_M = 2.0
         const val MAX_MARGIN_M = 2.0
         const val MAX_INCIDENTS = 200
@@ -108,8 +109,11 @@ data class LocalObstacle(
          * Smallest safety margin the route planning keeps around an obstacle ([fr.luba.poc.planning.DockClearance.fit]),
          * whatever its saved margin. 2026-12-10: a clothes line pole saved with a 0 margin, links and resume joins
          * passed 2 cm from its side and the tracking guard stopped the mowing four times in two minutes.
+         * 2026-12-20, user: a 0 margin must let the mower come really close; the 12 cm floor kept the passes some 30 cm
+         * further than asked. Removed: the saved margin is used as is, the tracking guard keeps no side gap of its own
+         * ([fr.luba.poc.obstacles.FollowObstacleGuard.SIDE_GAP_M]) and the bumper handles a brush against the object.
          */
-        const val MIN_PLANNING_MARGIN_M = 0.12
+        const val MIN_PLANNING_MARGIN_M = 0.0
         /**
          * Gap planned between the chassis and the planning margin when a pass bends round an obstacle
          * ([fr.luba.poc.map.ObstacleBend]): room for the robot's drift off its line on curves. 2026-12-10, 1.43.22 bends
@@ -118,13 +122,19 @@ data class LocalObstacle(
          * drifted up to 15 cm, U-turns 26 cm.
          */
         const val PASS_SIDE_GAP_M = 0.20
+        /**
+         * Gap planned between the chassis side and the planning margin on a straight pass beside an obstacle (no bend):
+         * a straight line drifts far less than a curve. 2026-12-20, user: a 0 margin should bring the mower right
+         * up to a 5 cm pole, not 30 cm off.
+         */
+        const val STRAIGHT_SIDE_GAP_M = 0.05
 
         /** Margin the route planning keeps for a saved [marginM]. */
         fun planningMarginM(marginM: Double): Double = max(marginM, MIN_PLANNING_MARGIN_M)
 
         /** Distance between the robot centre and the obstacle centre when the robot drives past it. */
         fun passCentreM(radiusM: Double, marginM: Double, robot: RobotEnvelope): Double =
-            radiusM + planningMarginM(marginM) + PASS_SIDE_GAP_M + robot.halfWidthM
+            radiusM + planningMarginM(marginM) + STRAIGHT_SIDE_GAP_M + robot.halfWidthM
 
         /** Distance kept between the robot centre and the obstacle centre where the robot may pivot (pass ends). */
         fun pivotCentreM(radiusM: Double, marginM: Double, robot: RobotEnvelope): Double =

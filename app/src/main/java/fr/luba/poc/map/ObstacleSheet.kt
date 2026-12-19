@@ -54,7 +54,7 @@ sealed interface MapPick {
  */
 object ObstacleSelection {
     /** Step of the size sliders (5 cm). */
-    const val STEP_M = 0.05
+    const val STEP_M = 0.01
 
     /**
      * Item tapped at [p] (meters) at scale [scale] (pixels per meter): the nearest among the contacts if
@@ -117,7 +117,7 @@ object ObstacleSelection {
      * the pivot reserve, far more than a pass keeps.
      */
     fun gapLabel(radiusM: Double, marginM: Double, robot: RobotEnvelope = RobotEnvelope.active): String {
-        val side = LocalObstacle.planningMarginM(marginM) + LocalObstacle.PASS_SIDE_GAP_M
+        val side = LocalObstacle.planningMarginM(marginM) + LocalObstacle.STRAIGHT_SIDE_GAP_M
         val centre = LocalObstacle.passCentreM(radiusM, marginM, robot)
         val pivot = LocalObstacle.pivotCentreM(radiusM, marginM, robot)
         return tr("Driving past: mower side ${Format.num(side, 2)} m from the object (centre ${Format.num(centre, 2)} m) · pivots: centre ${Format.num(pivot, 2)} m away",
