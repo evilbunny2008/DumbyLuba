@@ -4416,3 +4416,19 @@ Version 1.44.5: a re-synced area keeps its app name.
     was driven off by hand. The robot's own map used for 25 (`PointPlanner.beyondRobotMap`) now holds its zones only:
     on a passage, 25 with the bumper and lift clear is ignored by the gateway and the phone as beyond the map, and a
     start or resume there goes ahead. A passage still counts as mapped for everything else (no drive back inside).
+- 1.49.54: The gateway runs the mowing (phases 2 to 5 of the plan). Once the pilot has planned a mowing, Start and
+    Resume hand it over to the gateway phone instead of running it on the pilot:
+  - The pilot saves the mowing's first checkpoint without moving, sends the gateway everything the mowing reads (map
+    state files, the robot map cache, checkpoint and trail, mowing history and mowing settings; never an account,
+    relay or pairing file: `MissionBundle`), then asks for the handover with the robot and the mowing settings.
+  - The gateway's own copy of the app connects to its gateway service over loopback as the mowing controller,
+    prepares the plan again and checks it is the pilot's plan, then resumes it (`MissionHosting`). Every recovery,
+    bypass, pause, return and automatic resume is then decided on the gateway. If the plans differ, or the gateway
+    does not answer within 3 minutes, the pilot runs the mowing itself as before.
+  - The pilot watches: progress, trail, notifications and camera questions come from the gateway (`MissionMirror`);
+    STOP, pause, resume and the camera answer are sent to it (the gateway writes the robot's stop itself first). It
+    writes nothing to the robot, and drops its foreground notification: it can go to the background, restart or lose
+    the Wi-Fi without stopping the mowing, and comes back as a watcher.
+  - What the mowing learnt and did (checkpoint, trail, history, difficulties, slides, calibration) goes back to the
+    pilot every 5 minutes and at the end; the pilot's own edits and settings are never overwritten.
+  - Smart features has a switch "Gateway runs the mowing" (on) to go back to the pilot running it.

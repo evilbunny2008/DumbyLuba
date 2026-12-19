@@ -95,7 +95,9 @@ class GatewayChannel private constructor(val socket: Socket, val input: DataInpu
  * [GatewayWireText.display].
  */
 class GatewayLink private constructor(private val host: String, private val port: Int, private val code: String,
-    private val address: String, private val name: String?, private val listener: RobotLink.Listener) : RobotLink {
+    private val address: String, private val name: String?, private val listener: RobotLink.Listener,
+    /** The gateway phone's own pilot running a mowing ([GatewayProtocol.MISSION_HOST] before opening the robot link). */
+    private val missionHost: Boolean = false) : RobotLink {
     private val outbox = LinkedBlockingDeque<Frame>()
     @Volatile private var closed = false
     @Volatile private var channel: GatewayChannel? = null
@@ -109,6 +111,15 @@ class GatewayLink private constructor(private val host: String, private val port
     val supportsDockExit: Boolean get() = supportsLegs && channel?.capabilities?.contains(GatewayProtocol.CAP_DOCK_EXIT) == true
     /** Gateway that writes the headlamp commands during its tracking ([LegFrames.LEG_ACCESSORY]). */
     val supportsAccessory: Boolean get() = supportsLegs && channel?.capabilities?.contains(GatewayProtocol.CAP_ACCESSORY) == true
+    /** Let in as a watcher of a mowing run by the gateway ([GatewayProtocol.ROLE_WATCHER]): no robot link of its own. */
+    val welcomedAsWatcher: Boolean get() = channel?.role == GatewayProtocol.ROLE_WATCHER
+    /** Mowing run by the gateway: its EVENTs (role, started, refused, state, ended…) as sent, kind then text; reader thread. */
+    @Volatile var missionEvents: ((kind: String, text: String) -> Unit)? = null
+    /** Mowing command to the gateway ([MissionControl]); false if it cannot be sent. */
+    fun missionControl(action: Int, argument: String = ""): Boolean =
+        !closed && supportsMission && outbox.offer(Frame(GatewayProtocol.MISSION_CONTROL, MissionControl.frame(action, argument)))
+    /** Gateway able to run a mowing itself ([GatewayProtocol.CAP_MISSION]): it takes the mowing inputs. */
+    val supportsMission: Boolean get() = supportsLegs && channel?.capabilities?.contains(GatewayProtocol.CAP_MISSION) == true
     /** Gateway updated over Wi-Fi (ESP32): it receives the [GatewayOta.duringMowing] setting. */
     val supportsOta: Boolean get() = channel?.capabilities?.contains(GatewayProtocol.CAP_OTA) == true
 
@@ -187,9 +198,16 @@ class GatewayLink private constructor(private val host: String, private val port
             channel = opened
             if (closed) { opened.close(); return }
             var writer = startWriter(opened)
+            // First of all: admitted as a watcher, the session takes the controller's place before anything else counts.
+            if (missionHost) outbox.offer(Frame(GatewayProtocol.MISSION_HOST))
             if (opened.capabilities.contains(GatewayProtocol.CAP_AUTONOMY)) outbox.offer(Frame(LegFrames.LEG_HELLO))
             pushConfig()
-            outbox.offer(Frame(GatewayProtocol.OPEN, GatewayProtocol.open(address, name)))
+            if (opened.role == GatewayProtocol.ROLE_WATCHER && !missionHost) {
+                // The gateway runs a mowing: this phone watches it. The robot's notifications come without a robot link of
+                // its own (OPEN would be refused), so the link counts as ready at once.
+                listener.onEvent(this, "gateway_watching", tr("Gateway running a mowing: this phone watches it", "Passerelle qui mène une tonte : ce téléphone la suit"))
+                listener.onReady(this, WATCH_MTU)
+            } else outbox.offer(Frame(GatewayProtocol.OPEN, GatewayProtocol.open(address, name)))
             if (visionArmed) pushVision()
             listener.onEvent(this, "gateway_open", tr("Gateway authenticated; robot Bluetooth connection requested",
                 "Passerelle authentifiée ; connexion Bluetooth du robot demandée"))
@@ -275,6 +293,7 @@ class GatewayLink private constructor(private val host: String, private val port
                         "Photo d'arrêt caméra gardée : ${VisionPhotoStore.describe(photo)}"), mapOf("file" to photo.file.name))
                 }
                 GatewayProtocol.EVENT -> frame.text().split('\n', limit = 2).let { parts ->
+                    missionEvents?.let { handle -> quietly { handle(parts[0], parts.getOrElse(1) { "" }) } }
                     listener.onEvent(this, "gateway_" + parts[0], tr("Gateway: ", "Passerelle : ") + GatewayWireText.display(parts.getOrElse(1) { "" }))
                 }
                 in LegFrames.GATEWAY_TO_PILOT -> listener.onLegFrame(this, frame.type, frame.payload)
@@ -394,6 +413,8 @@ class GatewayLink private constructor(private val host: String, private val port
         private val UNREACHABLE_PREFIXES = listOf("Passerelle injoignable", "Gateway unreachable")
         /** Longest Wi-Fi outage recovered during autonomous tracking: a little more than the gateway's automatic stop (20 min). */
         const val OUTAGE_LIMIT_MS = 25 * 60_000L
+        /** MTU given to a watching pilot's link, which writes nothing (the usual robot MTU). */
+        const val WATCH_MTU = 498
         /** Interval between status lines while recovering from an outage. */
         const val RECONNECT_REPORT_MS = 30_000L
         /** True if the loss concerns the gateway phone itself (Wi-Fi, silence, unreachable), not the robot Bluetooth. */
@@ -402,9 +423,10 @@ class GatewayLink private constructor(private val host: String, private val port
         fun gatewayUnreachable(reason: String) = UNREACHABLE_PREFIXES.any { reason.startsWith(it) }
         fun open(config: GatewayConfig, address: String, name: String?, listener: RobotLink.Listener): GatewayLink? =
             open(config.host, config.port, config.pilotCode, address, listener, name)
-        fun open(host: String, port: Int, code: String, address: String, listener: RobotLink.Listener, name: String? = null): GatewayLink? {
+        fun open(host: String, port: Int, code: String, address: String, listener: RobotLink.Listener, name: String? = null,
+                 missionHost: Boolean = false): GatewayLink? {
             if (host.isBlank()) return null
-            return GatewayLink(host, port, code, address, name, listener).also { it.start() }
+            return GatewayLink(host, port, code, address, name, listener, missionHost).also { it.start() }
         }
     }
 }

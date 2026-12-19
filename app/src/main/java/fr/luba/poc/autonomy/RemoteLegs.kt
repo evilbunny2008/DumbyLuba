@@ -88,6 +88,9 @@ class RemoteLegs(private val transport: LegTransport, private val uploadTimeoutM
 
     suspend fun ensureGuard(surface: Geometry): Int = ensure(guardCache, surface, LegBlobs.KIND_GUARD) { LegBlobs.encodeSurface(surface) }
 
+    /** Sends the mowing inputs ([fr.luba.poc.ble.MissionBundle]); returns once the gateway wrote them, throws otherwise. */
+    suspend fun sendBundle(data: ByteArray) { upload(LegBlobs.KIND_BUNDLE, data) }
+
     /**
      * Sends [routes] and [guards] ahead, in [scope], so that the next trackings find them on the gateway (Fold test of
      * 2026-11-02: 2.1 to 2.6 s of upload, robot standing still, before each tracking handed over). A failed sending is

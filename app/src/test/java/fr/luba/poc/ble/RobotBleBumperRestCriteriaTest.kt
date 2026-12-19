@@ -302,8 +302,8 @@ class RobotBleBumperRestCriteriaTest {
             .newInstance(Socket(), DataInputStream(ByteArrayInputStream(ByteArray(0))), DataOutputStream(ByteArrayOutputStream()))
         GatewayChannel::class.java.getDeclaredField("capabilities").apply { isAccessible = true }.set(channel, setOf(GatewayProtocol.CAP_AUTONOMY))
         val listener = RobotBle::class.java.getDeclaredField("linkListener").apply { isAccessible = true }.get(ble)
-        val link = GatewayLink::class.java.declaredConstructors.first { it.parameterCount == 6 }.apply { isAccessible = true }
-            .newInstance("127.0.0.1", 1, "000000", device.address, device.name, listener) as GatewayLink
+        val link = GatewayLink::class.java.declaredConstructors.first { it.parameterCount == 7 }.apply { isAccessible = true }
+            .newInstance("127.0.0.1", 1, "000000", device.address, device.name, listener, false) as GatewayLink
         GatewayLink::class.java.getDeclaredField("channel").apply { isAccessible = true }.set(link, channel)
         assertTrue(link.supportsLegs)
         return link

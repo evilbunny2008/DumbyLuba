@@ -125,6 +125,8 @@ class GatewayRobot(
     private val idleRetryMs: Long = IDLE_RETRY_MS,
     /** Folder keeping the slope knowledge across restarts ([fr.luba.poc.autonomy.SlopeStateStore]); null: memory only. */
     private val slopeDir: java.io.File? = null,
+    /** Mowing inputs from the pilot ([fr.luba.poc.ble.MissionBundle]) written on this phone: null once written, else why not. */
+    private val onMissionBundle: (ByteArray) -> String? = { "données de tonte non prises en charge" },
 ) {
     /** Last safety stop written by the gateway, handed to the next pilot. */
     private class StopRecord(val at: Long, val outcome: String)
@@ -427,6 +429,8 @@ class GatewayRobot(
     fun unwatch(watcher: GatewayPilot) = synchronized(lock) { if (watchers.remove(watcher) != null) publish() }
 
     fun watcherCount(): Int = synchronized(lock) { watchers.size }
+    /** EVENT to the pilot holding the robot and every watcher (mowing run by the gateway: started, state, ended). */
+    fun announce(kind: String, text: String) = audience().forEach { it.event(kind, text) }
 
     /**
      * A watcher's mowing command ([GatewayProtocol.MISSION_CONTROL]), passed to the mowing controller (the plugged-in
@@ -547,6 +551,7 @@ class GatewayRobot(
         override fun emergencyStop(): String = ownEmergencyStop()
         override fun nativeDock(approach: Point): String = dockAlone(approach)
         override fun startDelayMs(): Long = GatewayVision.settleMs()
+        override fun missionBundle(data: ByteArray): String? = onMissionBundle(data)
         override fun refusal(): String? = synchronized(lock) {
             when {
                 link == null || !ready -> "Robot non connecté en Bluetooth sur la passerelle"

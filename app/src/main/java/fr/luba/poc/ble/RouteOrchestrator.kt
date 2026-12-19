@@ -536,6 +536,21 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     }
 
     private var backInsideJob: Job? = null
+    /**
+     * Progress of a new mowing of [engine] before it moves: what [startRoute] saves, and what the pilot hands over to the
+     * gateway ([MissionHandover]) so that the gateway resumes it from its very start.
+     */
+    internal fun freshCheckpoint(engine: MowingSimulation, robotId: String, cutting: Boolean, heightMm: Int, planningAvoidance: MissionAvoidance?,
+                                 now: Long = Clock.now(), fingerprint: String = MissionProgress.fingerprint(engine.edges),
+                                 recharge: RouteRecharge = RouteRecharge(engine.config.returnPercent.toInt(), engine.config.resumePercent.toInt()),
+                                 range: MowRange? = MowRange.of(engine.config).takeUnless { it.whole }): MissionCheckpoint =
+        MissionCheckpoint(robotId, MissionProgress.mapKey(engine.map), fingerprint, engine.edges.size, engine.preview,
+            cutting, heightMm, recharge.low, recharge.high, totalMeters = MissionProgress.totalCuttingMeters(engine.edges), startedAt = now,
+            avoidance = planningAvoidance ?: MissionAvoidance.of(state.value.difficulties), bladeZones = engine.bladeZones,
+            base = missionBase(engine)).let { fresh -> range?.checkpoint(engine.edges, fresh) ?: fresh }
+    /** An automatic resume or a drive back in is due: the mowing is not over ([MissionHosting]). */
+    internal fun resumePending(): Boolean =
+        listOf(gatewayUpdateResume, liftResumeJob, dockResumeJob, fieldResumeJob, backInsideJob).any { it?.isActive == true }
     /** Why the last [startRoute] was refused, null when it started: only a planning refusal drives the robot in. */
     private var startRefusal: Exception? = null
 
@@ -1006,10 +1021,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 val checkpoint = resume?.copy(interruption = null, updatedAt = now, resumes = resume.resumes + 1, heightMm = heightMm,
                     returnPercent = recharge.low, resumePercent = recharge.high,
                     avoidance = MissionAvoidance.forResume(resume, state.value.difficulties, state.value.obstacles))
-                    ?: MissionCheckpoint(robotId, MissionProgress.mapKey(engine.map), engineFingerprint, engine.edges.size, engine.preview,
-                        cutting, heightMm, recharge.low, recharge.high, totalMeters = MissionProgress.totalCuttingMeters(engine.edges), startedAt = now,
-                        avoidance = planningAvoidance ?: MissionAvoidance.of(state.value.difficulties), bladeZones = engine.bladeZones,
-                        base = missionBase(engine)).let { fresh -> range?.checkpoint(engine.edges, fresh) ?: fresh }
+                    ?: freshCheckpoint(engine, robotId, cutting, heightMm, planningAvoidance, now, engineFingerprint, recharge, range)
                 range?.let { r -> event("mission_range", tr("Part of the route: ${Math.round(r.startPercent)} % to ${Math.round(r.stopPercent)} %",
                     "Partie du trajet : ${Math.round(r.startPercent)} % à ${Math.round(r.stopPercent)} %"),
                     mapOf("startPercent" to r.startPercent, "stopPercent" to r.stopPercent, "edge" to checkpoint.edge,

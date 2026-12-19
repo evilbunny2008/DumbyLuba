@@ -523,6 +523,14 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
             mapOf("file" to file, "reason" to error.message))
     }
 
+    /** History file written by the other phone (mowing run by the gateway, [MissionBundle]) read again, in place of the one shown. */
+    fun reloadHistory() {
+        host.viewModelScope.launch(Dispatchers.IO) {
+            val loaded = runCatching { historyStore.read() }.getOrNull() ?: return@launch
+            handler.post { update { ui -> ui.copy(mowingHistory = loaded.sortedByDescending { it.startedAt }) } }
+        }
+    }
+
     // Last in the class: the writer coroutines may start before the constructor of the host finishes, and read the
     // stores declared above.
     init {

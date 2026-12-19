@@ -172,7 +172,24 @@ internal class RobotAlertCenter(private val host: RobotBle) {
         post(kind, severity, detail, photo)
     }
 
+    /**
+     * Notification raised by the mowing the gateway runs ([GatewayProtocol.MISSION_ALERT_EVENT]: kind, severity, detail),
+     * posted on this watching pilot: the gateway already held it while it retried.
+     */
+    internal fun mirrored(text: String) {
+        val parts = text.split('|', limit = 3)
+        val kind = runCatching { AlertKind.valueOf(parts[0]) }.getOrNull() ?: return
+        val severity = runCatching { Severity.valueOf(parts.getOrElse(1) { "" }) }.getOrNull() ?: return
+        post(kind, severity, parts.getOrElse(2) { kind.title }, null)
+    }
+
     private fun post(kind: AlertKind, severity: Severity, detail: String, photo: String?) {
+        // Mowing run by this gateway phone: the watching pilots post it, not this phone on the robot.
+        if (host.hosting.active) {
+            host.hosting.announce(GatewayProtocol.MISSION_ALERT_EVENT, "${kind.name}|${severity.name}|$detail")
+            event("alert_to_pilot", tr("Notification sent to the pilot: ${kind.title}", "Notification envoyée au pilote : ${kind.title}"), mapOf("kind" to kind.name))
+            return
+        }
         if (kind in OutageAlertSettings.KINDS && (!OutageAlertSettings.enabled(host.getApplication()) ||
                 (kind == AlertKind.RTK_LOST && !OutageAlertSettings.rtkEnabled(host.getApplication())))) {
             event("alert_muted", tr("Outage alert not notified (turned off): ${kind.title}", "Alerte de coupure non notifiée (désactivée) : ${kind.title}"),

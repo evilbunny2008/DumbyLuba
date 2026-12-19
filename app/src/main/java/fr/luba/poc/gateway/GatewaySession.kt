@@ -54,6 +54,8 @@ class GatewaySession(
     private val tiltMs: Long = GatewayProtocol.TILT_MS,
     /** Takes the mowing controller's place ([GatewayAdmission.promote]) on a [GatewayProtocol.MISSION_HOST] frame. */
     private val promote: (GatewaySession) -> Boolean = { false },
+    /** The pilot holding the robot hands the mowing over ([MissionControl.HANDOVER], its JSON argument). */
+    private val handover: (String) -> Unit = {},
 ) {
     private val outbox = LinkedBlockingQueue<Frame>()
     @Volatile private var finished = false
@@ -182,8 +184,11 @@ class GatewaySession(
                     GatewayProtocol.RELINK -> if (attached) robot.relink(pilot)
                     GatewayProtocol.CLOSE -> { intentional = true; break }
                     LegFrames.LEG_HELLO -> legPilot = true
-                    // Mowing frames from the usual pilot: refused, never a reason to end the session (safety stop).
-                    GatewayProtocol.MISSION_HOST, GatewayProtocol.MISSION_CONTROL -> refuseCommand()
+                    // Mowing frames from the usual pilot: refused, never a reason to end the session (safety stop), except
+                    // handing the mowing over to the gateway while it holds the robot.
+                    GatewayProtocol.MISSION_CONTROL -> if (attached && frame.payload.firstOrNull()?.toInt() == MissionControl.HANDOVER)
+                        handover(frame.payload.copyOfRange(1, frame.payload.size).toString(Charsets.UTF_8)) else refuseCommand()
+                    GatewayProtocol.MISSION_HOST -> refuseCommand()
                     LegFrames.LEG_ACCESSORY -> if (attached) robot.accessory(pilot, frame.payload)
                     GatewayProtocol.VISION -> {
                         visionArmed = frame.payload.firstOrNull() == 1.toByte()

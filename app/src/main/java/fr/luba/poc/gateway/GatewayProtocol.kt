@@ -72,6 +72,19 @@ object GatewayProtocol {
     const val ROBOT_LINK_EVENT = "robot_link"
     /** EVENT to a watcher: its robot command was refused ([MissionControl.WATCH_ONLY]). */
     const val REFUSED_EVENT = "refused"
+    /**
+     * EVENTs to every pilot about a mowing run by the gateway: started after a [MissionControl.HANDOVER] (text: the
+     * robot's address), refused (text: why; the pilot then mows itself), ended (text: how), and its state about once a
+     * second ([fr.luba.poc.ble.MissionMirror] JSON).
+     */
+    const val MISSION_STARTED_EVENT = "mission_started"
+    const val MISSION_REFUSED_EVENT = "mission_refused"
+    const val MISSION_ENDED_EVENT = "mission_ended"
+    const val MISSION_STATE_EVENT = "mission_state"
+    /** EVENTs to every pilot before [MISSION_ENDED_EVENT]: what the mowing learnt and did, in pieces ([fr.luba.poc.ble.MissionChunks]). */
+    const val MISSION_RETURN_EVENT = "mission_return"
+    /** EVENT to every pilot: a phone notification raised by the mowing run by the gateway ([fr.luba.poc.ble.MissionMirror.alert]). */
+    const val MISSION_ALERT_EVENT = "mission_alert"
     const val VISION_STOP_EVENT = "vision_stop"
     /** Event (EVENT frame): weeds seen during a "Seek weeds" mowing ([fr.luba.poc.vision.WeedScan.encode]). */
     const val WEEDS_EVENT = "weeds_seen"
@@ -474,6 +487,12 @@ object MissionControl {
     const val RETURN = 4
     /** Answer to a camera question: argument = the answer as [fr.luba.poc.vision.CameraCheck] encodes it. */
     const val CAMERA_ANSWER = 5
+    /**
+     * From the pilot holding the robot (never a watcher): the gateway is to run the mowing whose checkpoint and inputs
+     * it was just sent; argument = [fr.luba.poc.ble.MissionHandover] JSON (robot, mowing settings).
+     */
+    const val HANDOVER = 6
+    /** Actions a watcher may send (HANDOVER is the holding pilot's only). */
     fun known(action: Int) = action in STOP..CAMERA_ANSWER
     fun frame(action: Int, argument: String = ""): ByteArray = byteArrayOf(action.toByte()) + argument.toByteArray(Charsets.UTF_8)
     /** Wire refusal sent to a watcher for any robot command ([GatewayWireText]). */

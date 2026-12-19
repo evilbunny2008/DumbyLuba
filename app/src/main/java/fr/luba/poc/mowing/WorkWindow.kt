@@ -51,8 +51,9 @@ object WorkWindowSetting {
     val flow: StateFlow<WorkWindow> get() = state
     val value: WorkWindow get() = state.value
 
-    fun init(context: Context) {
-        if (prefs != null) return
+    /** [force]: read again (mowing run by the gateway: the pilot's settings were just written here, [fr.luba.poc.ble.MissionBundle]). */
+    fun init(context: Context, force: Boolean = false) {
+        if (prefs != null && !force) return
         prefs = context.applicationContext.getSharedPreferences("work_window", Context.MODE_PRIVATE).also {
             state.value = WorkWindow(it.getBoolean("enabled", false), it.getInt("start", WorkWindow.DEFAULT_START),
                 it.getInt("end", WorkWindow.DEFAULT_END)).sanitized()

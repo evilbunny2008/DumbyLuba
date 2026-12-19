@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Grass
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Umbrella
 import androidx.compose.runtime.Composable
@@ -40,6 +41,10 @@ internal fun SmartFeaturesGroup() {
             icon = Icons.Rounded.Grass,
             subtitle = tr("When the mowing is complete, the robot mows the spots it missed before going home: those that mow the most for the least battery, joined by curves only",
                 "Une fois la tonte terminée, le robot tond les endroits oubliés avant de rentrer : ceux qui tondent le plus pour le moins de batterie, reliés par des courbes uniquement"))
+        ToggleRow(tr("Gateway runs the mowing", "La passerelle mène la tonte"), flags.gatewayRunsMowing, { SmartFeatures.set(flags.copy(gatewayRunsMowing = it)) },
+            icon = Icons.Rounded.Router,
+            subtitle = tr("Once this phone has planned the mowing, the gateway phone on the robot runs it and makes every decision; this phone only watches and can go to the background. Off: this phone runs the mowing.",
+                "Une fois la tonte planifiée sur ce téléphone, le téléphone passerelle sur le robot la mène et prend toutes les décisions ; ce téléphone ne fait que suivre et peut passer en arrière-plan. Désactivé : ce téléphone mène la tonte."))
         ToggleRow(tr("Return to base on confirmed rain", "Retour à la base sur pluie confirmée"), weather.rainReturn, WeatherService::setRainReturn,
             icon = Icons.Rounded.Umbrella, enabled = weather.monitoring && weather.location != null,
             subtitle = if (weather.monitoring && weather.location != null) tr("Resumed after 30 min of dry weather, twice per mowing at most",

@@ -257,6 +257,9 @@ data class LegSpec(
 object LegBlobs {
     const val KIND_ROUTE = 1
     const val KIND_GUARD = 2
+    /** Mowing inputs for a mowing run by the gateway ([fr.luba.poc.ble.MissionBundle]). */
+    const val KIND_BUNDLE = 3
+    val KINDS = setOf(KIND_ROUTE, KIND_GUARD, KIND_BUNDLE)
 
     fun encodeRoute(edges: List<SimEdge>): ByteArray = ByteArrayOutputStream().also { bytes ->
         DataOutputStream(bytes).use { out ->

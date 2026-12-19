@@ -48,6 +48,11 @@ interface LegHost {
     fun nativeDock(approach: Point): String = tr("docking not supported by this host", "accostage non pris en charge par cet hôte")
     /** Wait still needed before the robot may drive (camera stream starting on the robot), ms; polled until 0. */
     fun startDelayMs(): Long = 0L
+    /**
+     * Mowing inputs sent by the pilot ([LegBlobs.KIND_BUNDLE], [fr.luba.poc.ble.MissionBundle]), written into this
+     * phone's own files and settings: null once written, otherwise why not.
+     */
+    fun missionBundle(data: ByteArray): String? = tr("mowing inputs not supported by this host", "données de tonte non prises en charge par cet hôte")
 }
 
 /**
@@ -188,7 +193,7 @@ class GatewayAutonomy(
         // Abandoned uploads (pilot gone between BEGIN and END): at most a few uploads in progress, the oldest are dropped.
         synchronized(lock) { while (uploads.size >= MAX_UPLOADS) uploads.remove(uploads.keys.first()) }
         if (begin.size !in 1..LegFrames.MAX_BLOB_BYTES) { send(LegFrames.BLOB_REJECTED, LegFrames.blobRejected(begin.id, tr("Size ${begin.size} refused", "Taille ${begin.size} refusée"))); return }
-        if (begin.kind != LegBlobs.KIND_ROUTE && begin.kind != LegBlobs.KIND_GUARD) { send(LegFrames.BLOB_REJECTED, LegFrames.blobRejected(begin.id, tr("Unknown type ${begin.kind}", "Type ${begin.kind} inconnu"))); return }
+        if (begin.kind !in LegBlobs.KINDS) { send(LegFrames.BLOB_REJECTED, LegFrames.blobRejected(begin.id, tr("Unknown type ${begin.kind}", "Type ${begin.kind} inconnu"))); return }
         synchronized(lock) { uploads[begin.id] = Upload(begin.kind, ByteArray(begin.size)) }
     }
 
@@ -211,6 +216,10 @@ class GatewayAutonomy(
                     // Decoding outside the lock: the tracking safety loop takes it at every tick.
                     val edges = LegBlobs.decodeRoute(upload.data)
                     synchronized(lock) { routes[id] = edges; while (routes.size > MAX_KEPT) routes.remove(routes.keys.first()) }
+                }
+                if (upload.kind == LegBlobs.KIND_BUNDLE) {
+                    // Applied in full or not at all; the pilot is told either way.
+                    host.missionBundle(upload.data)?.let { refusal -> send(LegFrames.BLOB_REJECTED, LegFrames.blobRejected(id, refusal)); return@execute }
                 }
                 if (upload.kind == LegBlobs.KIND_GUARD) {
                     val guard = EnvelopeGuard(TrajectoryEnvelope(LegBlobs.decodeSurface(upload.data), RobotEnvelope.active))

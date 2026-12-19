@@ -411,8 +411,9 @@ object BorderTypeRepository {
     /** Editor requested from the Map sheet, shown by [BorderTypeEditorHost]. */
     var editorOpen by mutableStateOf(false)
 
-    fun init(context: Context) {
-        if (dir != null) return
+    /** [force]: read again (mowing run by the gateway: the pilot's border marks were just written here). */
+    fun init(context: Context, force: Boolean = false) {
+        if (dir != null && !force) return
         val d = context.applicationContext.filesDir
         dir = d
         annotations = load(d)

@@ -1,0 +1,175 @@
+package fr.luba.poc.ble
+
+import android.app.Application
+import android.content.Context
+import android.os.SystemClock
+import androidx.lifecycle.viewModelScope
+import fr.luba.poc.Clock
+import fr.luba.poc.gateway.GatewayConfig
+import fr.luba.poc.gateway.GatewayLink
+import fr.luba.poc.gateway.GatewayMissionInputs
+import fr.luba.poc.gateway.GatewayProtocol
+import fr.luba.poc.gateway.GatewayRole
+import fr.luba.poc.gateway.MissionControl
+import fr.luba.poc.i18n.tr
+import fr.luba.poc.quietly
+import fr.luba.poc.vision.CameraCheck
+import fr.luba.poc.relay.RobotLinkService
+import fr.luba.poc.simulation.MissionAvoidance
+import fr.luba.poc.simulation.MissionCheckpointStore
+import fr.luba.poc.simulation.MowingSimulation
+import fr.luba.poc.simulation.RobotRoute
+import fr.luba.poc.simulation.SmartFeatures
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+
+/**
+ * Pilot side of a mowing run by the gateway (2026-12-19, user: once the pilot has planned the route, the gateway makes
+ * the decisions, so that the pilot can go to the background, restart or lose the Wi-Fi without stopping the mowing).
+ *
+ * A new mowing is handed over rather than started here when the gateway can run one ([GatewayLink.supportsMission]):
+ * its first checkpoint is saved without moving, the mowing inputs ([MissionBundle]) are sent, then
+ * [MissionControl.HANDOVER] with the robot and the mowing settings ([MissionRequest]). The gateway prepares the plan
+ * again and resumes it from that checkpoint; this phone then only watches ([watching]). When the gateway refuses, or
+ * does not answer, the mowing is started here as before, from the same checkpoint.
+ */
+internal class MissionHandover(private val host: RobotBle) {
+    private var job: Job? = null
+    private var answer: CompletableDeferred<String?>? = null
+
+    /** The gateway runs the mowing: this phone watches and writes nothing to the robot. */
+    @Volatile var watching = false
+        private set
+
+    private fun link(): GatewayLink? = (host.gatt as? GatewayLink)?.takeIf { it.supportsMission && SmartFeatures.gatewayRunsMowing }
+
+    private suspend fun send(reason: String) {
+        val began = SystemClock.elapsedRealtime()
+        val app = host.getApplication<Application>()
+        val data = withContext(Dispatchers.IO) {
+            MissionBundle.collect(app.filesDir, { name -> app.getSharedPreferences(name, Context.MODE_PRIVATE).all }, Clock.now())
+        }
+        host.legs.sendBundle(data)
+        host.event("mission_bundle_sent", tr("Mowing inputs sent to the gateway", "Données de tonte envoyées à la passerelle"),
+            mapOf("bytes" to data.size, "ms" to SystemClock.elapsedRealtime() - began, "reason" to reason))
+    }
+
+    /**
+     * Hands the mowing of [engine] over to the gateway: a new one ([cutting], [heightMm], [avoidance]) or, with [resume],
+     * the interrupted one from its checkpoint. False when this gateway cannot run it: the caller starts it here as
+     * usual. True once the handover is under way; should the gateway refuse it, the mowing is resumed here then.
+     */
+    fun handOver(engine: MowingSimulation, cutting: Boolean, heightMm: Int, avoidance: MissionAvoidance?, resume: Boolean): Boolean {
+        val link = link() ?: return false
+        val robot = host.state.value.selected ?: return false
+        if (job?.isActive == true || host.state.value.robotRoute.running || watching) return false
+        val checkpoint = if (resume) host.state.value.missionCheckpoint?.takeIf { it.robotId == robot.address } ?: return false
+            else host.routes.freshCheckpoint(engine, robot.address, RobotRoute.cuttingAllowed(engine.preview, cutting), heightMm, avoidance)
+        host.update { it.copy(missionCheckpoint = checkpoint) }
+        host.status(tr("Handing the mowing over to the gateway…", "Tonte confiée à la passerelle…"))
+        val waiting = CompletableDeferred<String?>().also { answer = it }
+        job = host.viewModelScope.launch {
+            val refusal = try {
+                val app = host.getApplication<Application>()
+                withContext(Dispatchers.IO) { MissionCheckpointStore(app.filesDir).save(checkpoint) }
+                send("handover")
+                check(link.missionControl(MissionControl.HANDOVER, MissionRequest(robot.address, robot.name, engine.config).encode())) {
+                    tr("gateway unreachable", "passerelle injoignable")
+                }
+                withTimeout(ANSWER_S.seconds) { waiting.await() }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (error: Exception) { error.message ?: error.javaClass.simpleName }
+            finally { answer = null }
+            if (refusal == null) {
+                host.event("mission_handed_over", tr("Mowing run by the gateway: this phone watches", "Tonte menée par la passerelle : ce téléphone suit"))
+                host.status(tr("Mowing run by the gateway", "Tonte menée par la passerelle"))
+                return@launch
+            }
+            host.event("mission_handover_refused", tr("Mowing not handed over to the gateway ($refusal): started on this phone",
+                "Tonte non confiée à la passerelle ($refusal) : démarrée sur ce téléphone"), mapOf("reason" to refusal))
+            if (!watching) host.routes.resumeRobotRoute(engine)
+        }
+        return true
+    }
+
+    /** Let in as a watcher on connecting: the gateway was already running a mowing. */
+    fun watchFromWelcome() { if (!watching) { watching = true; watchingStarted() } }
+
+    /**
+     * Watching from now on: nothing of this phone keeps the mowing going, so the background link service and its
+     * notification go (2026-12-19, user: why the foreground notification once the gateway runs the mowing).
+     */
+    private fun watchingStarted() {
+        host.event("mission_watching", tr("Watching the mowing run by the gateway", "Suivi de la tonte menée par la passerelle"))
+        RobotLinkService.stop(host.getApplication())
+    }
+
+    /** EVENT from the gateway ([GatewayLink.missionEvents]), on the main thread. */
+    fun onGatewayEvent(kind: String, text: String) {
+        when (kind) {
+            GatewayProtocol.ROLE_EVENT -> {
+                val now = text == GatewayProtocol.ROLE_WATCHER
+                if (now && !watching) { watching = true; watchingStarted() } else watching = now
+            }
+            GatewayProtocol.MISSION_CONTROL_EVENT -> host.hosting.control(text)
+            GatewayProtocol.MISSION_STATE_EVENT -> if (watching) quietly {
+                val (route, question) = MissionMirror.apply(host.state.value.robotRoute, text)
+                host.update { it.copy(robotRoute = route) }
+                CameraCheck.mirror(question)
+            }
+            GatewayProtocol.MISSION_ALERT_EVENT -> if (watching) host.alerts.mirrored(text)
+            GatewayProtocol.MISSION_RETURN_EVENT -> received(text)
+            GatewayProtocol.MISSION_STARTED_EVENT -> answer?.complete(null)
+            GatewayProtocol.MISSION_REFUSED_EVENT -> answer?.complete(text.ifBlank { tr("refused", "refusée") })
+            GatewayProtocol.MISSION_ENDED_EVENT -> {
+                watching = false
+                host.event("mission_gateway_ended", tr("Mowing run by the gateway ended: $text", "Fin de la tonte menée par la passerelle : $text"))
+            }
+        }
+    }
+
+    private val pieces = MissionChunks.Assembler()
+
+    /** A piece of what the gateway's mowing sends back ([MissionBundle.Kind.RETURN]); applied here once whole. */
+    private fun received(text: String) {
+        val app = host.getApplication<Application>()
+        if (GatewayConfig.read(app).role == GatewayRole.GATEWAY) return
+        val whole = try { pieces.add(text) } catch (error: Exception) { null } ?: return
+        val address = host.state.value.selected?.address
+        host.viewModelScope.launch {
+            try {
+                val applied = withContext(Dispatchers.IO) {
+                    MissionBundle.apply(whole, app.filesDir, MissionBundle.Kind.RETURN, GatewayMissionInputs.prefsWriter(app))
+                }
+                address?.let(host::reloadMowingInputs)
+                host.event("mission_return_applied", tr("Mowing results received from the gateway", "Résultats de la tonte reçus de la passerelle"),
+                    mapOf("files" to applied.files, "bytes" to applied.bytes))
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (error: Exception) {
+                host.event("mission_return_failed", tr("Mowing results from the gateway not written: ${error.message}", "Résultats de la tonte de la passerelle non écrits : ${error.message}"))
+            }
+        }
+    }
+
+    /** STOP pressed while watching: the gateway stops the robot itself first, then its mowing ([MissionControl.STOP]). */
+    fun stop(): Boolean = control(MissionControl.STOP)
+
+    /** A mowing command pressed while watching ([MissionControl]); false when not watching or the gateway is unreachable. */
+    fun control(action: Int, argument: String = ""): Boolean {
+        if (!watching) return false
+        val sent = (host.gatt as? GatewayLink)?.missionControl(action, argument) == true
+        host.event("mission_control_sent", tr("Mowing command sent to the gateway", "Commande de tonte envoyée à la passerelle"), mapOf("action" to action, "sent" to sent))
+        return sent
+    }
+
+    companion object {
+        /** Bundle, plan prepared again on the gateway (about a minute for a large lawn), robot link and start. */
+        const val ANSWER_S = 180
+    }
+}

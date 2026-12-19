@@ -45,6 +45,9 @@ object CameraCheck {
         return q
     }
 
+    /** Question pending on the gateway that runs the mowing, shown on the watching pilot ([fr.luba.poc.ble.MissionMirror]). */
+    @Synchronized fun mirror(q: Question?) { if (mutablePending.value?.id != q?.id) mutablePending.value = q }
+
     /** The marked frame of the stop, when it arrives after the question. */
     @Synchronized fun attachPhoto(path: String, takenAt: Long): Question? {
         val q = mutablePending.value ?: return null

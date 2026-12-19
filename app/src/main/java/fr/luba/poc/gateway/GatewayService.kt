@@ -26,7 +26,10 @@ import androidx.core.content.ContextCompat
 import fr.luba.poc.BuildConfig
 import fr.luba.poc.Clock
 import fr.luba.poc.MainActivity
+import androidx.lifecycle.ViewModelProvider
 import fr.luba.poc.ble.GattLink
+import fr.luba.poc.ble.RobotBle
+import fr.luba.poc.relay.RelayApplication
 import fr.luba.poc.i18n.I18n
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.quietly
@@ -159,7 +162,8 @@ class GatewayService : Service() {
                 // Notification: robot state (connected over Bluetooth, controlled or not) visible without opening the app.
                 quietly { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(robotState.label)) }
             }, onRemember = { address, name -> GatewayConfig.saveRobot(this, address, name) }, hostCheck = { health()?.autonomyFailure() }, cuttingCheck = { health()?.cuttingFailure() }, tilt = { tilt?.current()?.first },
-                trace = { event, detail, fields -> log.write(event, detail, fields) }, slopeDir = filesDir)
+                trace = { event, detail, fields -> log.write(event, detail, fields) }, slopeDir = filesDir,
+                onMissionBundle = ::writeMissionBundle)
             robot = shared
             GatewayVision.autonomyRunning = { shared.autonomy.running }
             GatewayVision.stopper = shared::visionStop
@@ -261,7 +265,7 @@ class GatewayService : Service() {
         val code = GatewayConfig.read(this).code
         val shared = robot ?: run { quietly { client.close() }; return }
         val current = GatewaySession(client, code, limiter, shared, ::scan, ::report, health = { GatewayHealthReader.read(this) },
-            tilt = tilt?.let { sensor -> { sensor.current() } }, promote = admission::promote)
+            tilt = tilt?.let { sensor -> { sensor.current() } }, promote = admission::promote, handover = ::hostMission)
         if (!admission.admit(current, client)) return
         wifi?.acquire()
         holdScreen(true)
@@ -361,6 +365,30 @@ class GatewayService : Service() {
     }.getOrNull()
 
     private fun report(text: String) = report(text, persist = true)
+    /**
+     * The pilot holding the robot hands the mowing over: this phone's own [RobotBle] runs it ([MissionHosting]),
+     * connected to this service over loopback as the mowing controller.
+     */
+    private fun hostMission(request: String) {
+        val shared = robot ?: return
+        Handler(Looper.getMainLooper()).post {
+            val ble = ViewModelProvider(application as RelayApplication, ViewModelProvider.AndroidViewModelFactory.getInstance(application))[RobotBle::class.java]
+            ble.hosting.announce = shared::announce
+            ble.hosting.expectHost = admission::expectHost
+            ble.hosting.start(request)
+        }
+    }
+    /** Mowing inputs from the pilot written into this phone's files and settings ([GatewayMissionInputs]), logged. */
+    private fun writeMissionBundle(data: ByteArray): String? {
+        val refusal = GatewayMissionInputs.write(this, data)
+        val applied = GatewayMissionInputs.last
+        quietly {
+            if (refusal == null && applied != null) log.write("mission_bundle", tr("Mowing inputs received from the pilot", "Données de tonte reçues du pilote"),
+                mapOf("files" to applied.files, "prefs" to applied.prefs, "bytes" to applied.bytes, "sentAt" to applied.sentAt))
+            else log.write("mission_bundle_refused", tr("Mowing inputs from the pilot not written: $refusal", "Données de tonte du pilote non écrites : $refusal"), mapOf("bytes" to data.size))
+        }
+        return refusal
+    }
     private fun report(text: String, persist: Boolean) {
         if (persist) log.write("gateway_report", text)
         val stamp = SimpleDateFormat("HH:mm:ss", I18n.locale).format(Date())

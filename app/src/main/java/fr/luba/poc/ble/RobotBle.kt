@@ -47,6 +47,7 @@ import fr.luba.poc.gateway.GatewayRetry
 import fr.luba.poc.gateway.GatewayRole
 import fr.luba.poc.gateway.GatewayScanFailed
 import fr.luba.poc.gateway.GatewayService
+import fr.luba.poc.gateway.MissionControl
 import fr.luba.poc.gateway.KeepaliveLoss
 import fr.luba.poc.gateway.PhoneWifi
 import fr.luba.poc.vision.KnownDiscs
@@ -163,9 +164,28 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 
     /** Route missions (mowing, surveys, station trips): preparation, tracking from the phone or by the gateway, recharge and resume, checkpoints and gateway update resume. */
     internal val routes = RouteOrchestrator(this)
-    fun startRobotRoute(engine: MowingSimulation, cutting: Boolean, heightMm: Int, avoidance: MissionAvoidance? = null): Boolean = routes.startRobotRoute(engine, cutting, heightMm, avoidance)
-    fun resumeRobotRoute(engine: MowingSimulation, skipTo: MissionResume? = null): Boolean = routes.resumeRobotRoute(engine, skipTo)
+    /** Start and resume asked on screen: handed over to a gateway able to run the mowing ([MissionHandover]), else run here. */
+    fun startRobotRoute(engine: MowingSimulation, cutting: Boolean, heightMm: Int, avoidance: MissionAvoidance? = null): Boolean =
+        handover.handOver(engine, cutting, heightMm, avoidance, resume = false) || routes.startRobotRoute(engine, cutting, heightMm, avoidance)
+    fun resumeRobotRoute(engine: MowingSimulation, skipTo: MissionResume? = null): Boolean =
+        handover.control(MissionControl.RESUME) ||
+            (skipTo == null && handover.handOver(engine, true, 0, null, resume = true)) || routes.resumeRobotRoute(engine, skipTo)
     fun discardMissionCheckpoint() = routes.discardMissionCheckpoint()
+    /**
+     * Mowing run by this gateway phone ([MissionHosting]): the pilot's files and settings just written here
+     * ([MissionBundle]) read again, in place of what this phone loaded at its start.
+     */
+    internal fun reloadMowingInputs(address: String) {
+        val app = getApplication<Application>()
+        PlacedOutlines.load(app.filesDir); AreaNames.load(app.filesDir); BorderTypeRepository.init(app, force = true)
+        WorkWindowSetting.init(app, force = true); SmartFeatures.init(app, force = true); CameraGeometry.load(app)
+        val corrections = correctionStore.load()
+        update { it.copy(obstacles = obstacleStore.load(), missionCheckpoint = checkpointStore.read(address))
+            .withMammotionMap(mapCache.read(address) ?: RobotMap(), corrections) }
+        difficulties.publishDifficulties(difficultyStore.load(), persist = false)
+        slideField = synchronized(slideStore) { slideStore.load() }
+        taskHistory.reloadHistory()
+    }
     fun baseAction(engine: MowingSimulation, leave: Boolean): Boolean = routes.baseAction(engine, leave)
 
     private val mapCache = MapCache(app).also { cache -> quietly { cache.keepCopies() } }
@@ -307,6 +327,10 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         // Outcome of a leg the gateway ran without this pilot: what it mowed is credited to the interrupted mowing.
         l.orphanResult = { result -> handler.post { routes.creditGatewayLeg(result) } }
     }
+    /** Mowing inputs sent to a gateway able to run the mowing ([MissionHandover]). */
+    internal val handover = MissionHandover(this)
+    /** Gateway phone: the mowing it runs for the pilot ([MissionHosting]). */
+    internal val hosting = MissionHosting(this)
     /** A tracking run is handed to the gateway: this phone writes nothing more to the robot (the gateway holds it). */
     @Volatile internal var remoteLegActive = false
     internal var gatewayOutageSince = 0L
@@ -997,7 +1021,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     }
     fun connect(device: SeenRobot) {
         if (gatt != null) return
-        if (GatewayConfig.read(getApplication()).role == GatewayRole.GATEWAY) {
+        if (GatewayConfig.read(getApplication()).role == GatewayRole.GATEWAY && !hosting.active) {
             // The gateway holds the link itself (kept alive, shared with the pilot phone).
             stopScan()
             GatewayService.connectRobot(getApplication(), device.address, device.name)
@@ -1036,6 +1060,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 else if (gateway.role == GatewayRole.CLIENT && !gatewayFallback) GatewayLink.open(gateway, device.address, device.name, linkListener)
                 else GattLink.open(getApplication(), adapter, device.address, linkListener)
             if (gatt == null) { status(tr("Bluetooth unavailable", "Bluetooth indisponible")); release(); return }
+            (gatt as? GatewayLink)?.missionEvents = { kind, text -> handler.post { handover.onGatewayEvent(kind, text) } }
             update { it.copy(viaGateway = gatt is GatewayLink) }
             val transport = gatt?.description ?: tr("unknown link", "liaison inconnue")
             event("link_opened", tr("Link $transport", "Liaison $transport"), mapOf("transport" to transport))
@@ -1128,6 +1153,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         override fun onReady(link: RobotLink, mtu: Int) = dispatch(link) {
             update { it.copy(mtu = mtu) }
             if (closing) return@dispatch
+            if ((link as? GatewayLink)?.welcomedAsWatcher == true) handover.watchFromWelcome()
             handshake?.cancel(); handshake = null
             started = SystemClock.elapsedRealtime()
             watchdog.start(started)
@@ -1137,7 +1163,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             if (gatewayRestartAt != 0L) event("gateway_restart_back", tr("Gateway back after its restart", "Passerelle revenue après son redémarrage"),
                 mapOf("afterMs" to readyAt - gatewayRestartAt))
             gatewayRestartAt = 0L
-            RobotLinkService.start(getApplication())?.let { failure ->
+            if (!hosting.active && !handover.watching) RobotLinkService.start(getApplication())?.let { failure ->
                 event("link_service_failed", tr("Background link service not started: ${failure.message}", "Service de liaison en arrière-plan non démarré : ${failure.message}"))
             }
             event("connected", tr("GATT ready, MTU ${state.value.mtu}", "GATT prêt, MTU ${state.value.mtu}"))
@@ -1564,6 +1590,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     internal fun send(payload: ByteArray, label: String, nativeReturn: Boolean = false, periodic: Boolean = false) {
         check(ExternalNavigationPolicy.allows(payload, nativeReturn)) { tr("Firmware navigation forbidden: use the local BLE route", "Navigation firmware interdite : utiliser le trajet BLE local") }
         if (gatt == null) return
+        // Mowing run by the gateway: it alone writes to the robot; this phone watches ([MissionHandover]).
+        if (handover.watching) return
         // Read-only mode (docs/features/supported-models.md): a model that is not validated only receives read and
         // stop commands. Last barrier, whatever the screen or the activity that built the command.
         val robotName = state.value.selected?.name
@@ -1658,6 +1686,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
      * kept, so the resume panel continues the mowing where it stopped. [stop] remains the full STOP, link closed.
      */
     fun pause() {
+        if (handover.control(MissionControl.PAUSE)) return
         if (closing || !state.value.robotRoute.running) return
         userStopAt = Clock.now()
         routes.cancelLiftResume(tr("Paused", "Mise en pause"))
@@ -1672,6 +1701,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
      * [stop], which also cancels the reconnection. The notification STOP and removing the app keep [stop].
      */
     fun halt() {
+        if (handover.stop()) { event("mission_stop_sent", tr("STOP sent to the gateway running the mowing", "STOP envoyé à la passerelle qui mène la tonte")); status(tr("STOP sent to the gateway", "STOP envoyé à la passerelle")); return }
         if (closing || gatt == null || !state.value.ready) { stop(); return }
         userStopAt = Clock.now()
         routes.cancelLiftResume(tr("Manual STOP", "STOP manuel"))
@@ -1682,6 +1712,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     }
     fun stop() {
         userStopAt = Clock.now()
+        // Watching the mowing run by the gateway: the gateway stops the robot itself, then ends its mowing.
+        if (handover.stop()) { event("mission_stop_sent", tr("STOP sent to the gateway running the mowing", "STOP envoyé à la passerelle qui mène la tonte")); status(tr("STOP sent to the gateway", "STOP envoyé à la passerelle")); return }
         routes.cancelLiftResume(tr("Manual STOP", "STOP manuel"))
         routes.cancelFieldResume(tr("Manual STOP", "STOP manuel"))
         wantLink = false; reconnectTimer?.cancel(); reconnectTimer = null
@@ -1823,6 +1855,9 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     }
     fun background(keepConnection: Boolean = false) {
         event("lifecycle", tr("Application in the background", "Application hors premier plan"))
+        // Mowing run by this gateway phone, or by the gateway this phone watches: the screen has nothing to do with it
+        // (no stop, no parking); a watching link the system closes ends nothing on the gateway.
+        if (hosting.active || handover.watching) { inBackground = true; return }
         stopScan()
         val keep = (keepConnection || RobotLinkService.active.value) && gatt != null && !closing && state.value.ready
         if (keep) {
@@ -2895,6 +2930,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     fun answerCameraCheck(answer: CameraCheck.Answer, id: Long? = null) {
         val q = CameraCheck.pending.value ?: return
         if (id != null && id != q.id) return
+        // The question was asked on the gateway running the mowing: answered there.
+        if (handover.control(MissionControl.CAMERA_ANSWER, "${answer.name}|${q.id}")) { CameraCheck.answer(answer, q.id); alerts.resolve(AlertKind.CAMERA_CHECK); return }
         CameraCheck.answer(answer, id)
         alerts.resolve(AlertKind.CAMERA_CHECK)
         event("camera_check_answered", tr("Camera stop: ${if (answer == CameraCheck.Answer.IGNORE) "ignored" else "kept stopped"} by the user",
