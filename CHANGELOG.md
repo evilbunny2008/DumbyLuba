@@ -4456,3 +4456,13 @@ Version 1.44.5: a re-synced area keeps its app name.
   - If the position does not come back, the stop is resumed automatically like the other passing faults.
   - The mowing bar at the bottom of the map no longer carries the pause and STOP buttons, which cut its text short;
     a pause button now sits under the red STOP of the map's side bar while a mowing runs.
+  - Small obstacles (a clothes line pole) with a 0 margin: the mowing comes much closer.
+    - The saved margin is used as is: the 12 cm minimum the planning added to every obstacle is gone.
+    - No gap of the planner's own beyond the saved margin: a straight pass beside a small obstacle may bring the
+      mower's side right up to it (it kept 20 cm plus the 12 cm minimum, and at least 35 cm from the centre), and the
+      pass that would hit it bends round as tightly as the chassis allows (it kept 20 cm of drift room). Only the
+      room the corners sweep when turning is kept. A drift onto the obstacle is stopped at contact by the tracking
+      guards and recovered automatically (back-off, then back onto the route).
+    - The tracking guard stops the robot only when its side reaches the obstacle's margin (it kept 4 cm more).
+    - Obstacle radius down to 2 cm and sizes set in 1 cm steps (were 5 cm), so a thin pole can be saved at its real
+      size. The map drawing and the "Driving past" figure show the new gap.

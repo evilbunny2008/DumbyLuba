@@ -75,7 +75,7 @@ class ObstacleSelectionTest {
         assertEquals(3.2, saved.x, 1e-9)
         assertEquals(2.1, saved.y, 1e-9)
         assertEquals(0.4, saved.radiusM, 1e-9)
-        assertEquals(0.6, saved.marginM, 1e-9)
+        assertEquals(0.62, saved.marginM, 1e-9)
         assertEquals("Obstacle rencontré le 31/10/2026 10:00", saved.label)
         // Saved, it hides the presumed obstacle made by the same contacts.
         val cluster = fr.luba.poc.difficulty.PresumedObstacles.Cluster(Point(3.2, 2.1), listOf(contact), 0.45)
@@ -102,16 +102,19 @@ class ObstacleSelectionTest {
         assertEquals(LocalObstacle.MIN_RADIUS_M, ObstacleSelection.clampRadius(0.0), 1e-9)
         assertEquals(LocalObstacle.MAX_MARGIN_M, ObstacleSelection.clampMargin(5.0), 1e-9)
         assertEquals(0.35, ObstacleSelection.clampMargin(0.3499), 1e-9)
-        assertTrue(ObstacleSelection.exclusionLabel(0.1, 1.0).startsWith("En passant : côté de la tondeuse à 1,20 m de l'objet"))
+        assertTrue(ObstacleSelection.exclusionLabel(0.1, 1.0).startsWith("En passant : côté de la tondeuse à 1,00 m de l'objet"))
     }
 
-    /** 2026-12-10: a 10 cm pole saved with no margin showed 0.56 m, the pivot reserve, as the space avoided. */
+    /**
+     * 2026-12-10: a 10 cm pole saved with no margin showed 0.56 m, the pivot reserve, as the space avoided.
+     * 2026-12-20: a 0 margin is kept as 0 (no 12 cm floor, no side gap): the chassis side may come right up to the object.
+     */
     @Test fun gapLabelShowsThePassGapWithThePlanningMarginAndThePivotReserveApart() {
         val robot = fr.luba.poc.obstacles.RobotEnvelope.YUKA_MINI
-        assertEquals(0.05 + 0.12 + 0.20 + robot.halfWidthM, LocalObstacle.passCentreM(0.05, 0.0, robot), 1e-9)
-        assertEquals(0.05 + 0.12 + robot.turnClearanceM, LocalObstacle.pivotCentreM(0.05, 0.0, robot), 1e-9)
+        assertEquals(0.05 + robot.halfWidthM, LocalObstacle.passCentreM(0.05, 0.0, robot), 1e-9)
+        assertEquals(0.05 + robot.turnClearanceM, LocalObstacle.pivotCentreM(0.05, 0.0, robot), 1e-9)
         val label = ObstacleSelection.gapLabel(0.05, 0.0, robot)
-        assertTrue(label, label.startsWith("En passant : côté de la tondeuse à 0,32 m de l'objet (centre à 0,58 m)"))
+        assertTrue(label, label.startsWith("En passant : côté de la tondeuse à 0,00 m de l'objet (centre à 0,26 m)"))
     }
 
     @Test fun tapOnARegisteredObstacleOpensItsSheet() {

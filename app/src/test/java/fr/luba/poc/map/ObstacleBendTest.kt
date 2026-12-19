@@ -37,10 +37,11 @@ class ObstacleBendTest {
     @Test fun passRollsRoundThePoleOnItsOwnSideAsCloseAsTheChassisAllows() {
         val disc = pole()
         // 2026-12-10, user: a 41 cm wide mower should not keep 0.7 m from a 10 cm pole when it drives past it.
-        assertEquals("side clearance", 0.22 + yuka.halfWidthM + ObstacleBend.SIDE_GAP_M, ObstacleBend.sideRadiusM(disc, yuka), 1e-9)
+        // 2026-12-20, user: with a 0 margin the mower should come right up to the obstacle: no side gap on a straight pass.
+        assertEquals("side clearance", 0.22 + yuka.halfWidthM + ObstacleBend.STRAIGHT_GAP_M, ObstacleBend.sideRadiusM(disc, yuka), 1e-9)
         for (lateral in listOf(0.0, 0.1, -0.3)) {
             val radius = ObstacleBend.bendRadiusM(disc, lateral, yuka)
-            // 2026-12-10: 5 cm of drift room was not enough on the robot (17 cm drift on the bend): 20 cm now.
+            // 2026-12-10: 5 cm of drift room was not enough on the robot (17 cm drift on the bend): 20 cm; 0 since 2026-12-20 (user).
             assertTrue("inside the turning reserve plus the drift room at lateral $lateral: $radius",
                 radius < 0.22 + yuka.turnClearanceM + ObstacleBend.SIDE_GAP_M - 0.05)
             assertTrue("one step tighter would not clear", radius >= ObstacleBend.sideRadiusM(disc, yuka) - 1e-9)
@@ -91,7 +92,8 @@ class ObstacleBendTest {
         val centre = Point(disc.x, disc.y)
         fun closest(p: Preview) = p.runs.minOf { run -> run.zipWithNext().minOf { (a, b) -> Geometry.distance(centre, a, b) } }
         assertEquals("one cell", 1, sweep.runCellIds.distinct().size)
-        assertTrue("passes roll close round the pole: ${closest(sweep)}", closest(sweep) < ObstacleBend.sideRadiusM(disc, yuka) + 0.1)
+        // Within one pass spacing (0.12 m) of the side distance: the nearest straight pass depends on where the rows fall.
+        assertTrue("passes roll close round the pole: ${closest(sweep)}", closest(sweep) < ObstacleBend.sideRadiusM(disc, yuka) + 0.12)
         assertTrue("chassis side clear: ${closest(sweep)}", closest(sweep) >= ObstacleBend.sideRadiusM(disc, yuka) - 2e-3)
         assertTrue("cells either side of the pole without the Sweep pattern", fast.runCellIds.distinct().size > 1)
         val pivots = { p: Preview -> PivotCount.of(p) + 2 * (p.runs.size - 1) }

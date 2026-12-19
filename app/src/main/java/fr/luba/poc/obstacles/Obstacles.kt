@@ -120,14 +120,17 @@ data class LocalObstacle(
          * planned 5 cm from a pole's margin: the robot drifted 17 cm towards the pole on the bend, its outline entered the
          * margin and the gateway stopped the mowing ("Robot envelope outside the safe corridor"); curves of the same run
          * drifted up to 15 cm, U-turns 26 cm.
+         * 2026-12-20, user: the obstacle is placed with the robot for its position only; with a 0 cm margin the mower may
+         * come right up to it, no gap of the planner's own. 0 (was 20 cm): a drift onto the obstacle is stopped by the
+         * tracking guards at contact and recovered (back-off, link back to the route).
          */
-        const val PASS_SIDE_GAP_M = 0.20
+        const val PASS_SIDE_GAP_M = 0.0
         /**
          * Gap planned between the chassis side and the planning margin on a straight pass beside an obstacle (no bend):
          * a straight line drifts far less than a curve. 2026-12-20, user: a 0 margin should bring the mower right
-         * up to a 5 cm pole, not 30 cm off.
+         * up to a 5 cm pole, not 30 cm off; then (same day) no gap at all beyond the saved margin.
          */
-        const val STRAIGHT_SIDE_GAP_M = 0.05
+        const val STRAIGHT_SIDE_GAP_M = 0.0
 
         /** Margin the route planning keeps for a saved [marginM]. */
         fun planningMarginM(marginM: Double): Double = max(marginM, MIN_PLANNING_MARGIN_M)
