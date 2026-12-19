@@ -112,7 +112,7 @@ class GatewayLink private constructor(private val host: String, private val port
     /** Gateway that writes the headlamp commands during its tracking ([LegFrames.LEG_ACCESSORY]). */
     val supportsAccessory: Boolean get() = supportsLegs && channel?.capabilities?.contains(GatewayProtocol.CAP_ACCESSORY) == true
     /** Let in as a watcher of a mowing run by the gateway ([GatewayProtocol.ROLE_WATCHER]): no robot link of its own. */
-    val welcomedAsWatcher: Boolean get() = channel?.role == GatewayProtocol.ROLE_WATCHER
+    val welcomedAsWatcher: Boolean get() = !missionHost && channel?.role == GatewayProtocol.ROLE_WATCHER
     /** Mowing run by the gateway: its EVENTs (role, started, refused, state, ended…) as sent, kind then text; reader thread. */
     @Volatile var missionEvents: ((kind: String, text: String) -> Unit)? = null
     /** Mowing command to the gateway ([MissionControl]); false if it cannot be sent. */

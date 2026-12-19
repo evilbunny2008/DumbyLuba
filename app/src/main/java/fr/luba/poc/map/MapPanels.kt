@@ -105,6 +105,8 @@ internal fun MapSideBar(
     stationEnabled: Boolean, followEnabled: Boolean, moveEnabled: Boolean, layersEnabled: Boolean, layersShown: Boolean,
     headlampOn: Boolean? = null, headlampEnabled: Boolean = false, onHeadlamp: (Boolean) -> Unit = {},
     stopEnabled: Boolean = false, onStop: () -> Unit = {},
+    /** A mowing running: pause (progress kept for the resume) shown under STOP. */
+    pauseShown: Boolean = false, onPause: () -> Unit = {},
 ) {
     val colors = MammotionColors
     Column(Modifier.verticalScroll(rememberScrollState()),
@@ -113,6 +115,8 @@ internal fun MapSideBar(
         // STOP always on the map, first in the bar: whatever the robot is doing (route, move, return to base, sync).
         // 2026-12-17, user: the map did not always show a stop, and Recharge opened a pop-up only to carry one.
         MapStopButton(onStop, stopEnabled)
+        // Pause next to STOP (2026-12-20, user: the pause and STOP of the mowing bar cut its text short).
+        if (pauseShown) MapSideButton(Icons.Rounded.Pause, tr("Pause the mowing", "Mettre la tonte en pause"), onPause)
         // Compass: follows the map rotation, a tap brings north back to the top.
         MapCompass(camera().rotation, { degrees -> onCamera(camera().rotatedBy(degrees)) })
         MapSideButton(Icons.Rounded.EvStation, tr("Charging station", "Station de charge"), { sheets.baseDialog = true },

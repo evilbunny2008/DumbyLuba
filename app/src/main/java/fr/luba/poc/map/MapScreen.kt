@@ -640,7 +640,8 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
                     moveEnabled = pointIdle && !state.navTest.running && map.complete, layersEnabled = !mapView.demo || signals.simulatedSurvey,
                     layersShown = signals.displayedSignalSamples.isNotEmpty(),
                     headlampOn = state.camera.headlampOn, headlampEnabled = headlampEnabled(state, mapView.demo), onHeadlamp = args.onHeadlamp,
-                    stopEnabled = !mapView.demo && (state.ready || args.cloudReturn?.cancellable == true), onStop = args.onStop)
+                    stopEnabled = !mapView.demo && (state.ready || args.cloudReturn?.cancellable == true), onStop = args.onStop,
+                    pauseShown = !mapView.demo && state.robotRoute.running, onPause = args.onPause)
             }, panels = {
                 // Robot STOP button, collision, forbidden time range or beyond the mapped zones ([RobotProtectionPanel]).
                 val protection = RobotProtection(state, mapView.demo, args.cloud)
@@ -684,7 +685,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
                     onSettings = { if (heat) sheets.signalPanel = true else { simulation.pause(); sheets.signalHistoryOpen = true } },
                     source = signals.pinnedSurvey?.takeIf { !signals.simulatedSurvey && it === signals.overlaySurvey }?.let { surveyShortLabel(it) },
                     onClearSource = { SignalOverlay.clear() })
-                if (state.robotRoute.showSupervision && (state.robotRoute.running || !problemShown)) MowingLiveBar(state, args.onStop, args.onPause) { sheets.signalPanel = true }
+                if (state.robotRoute.showSupervision && (state.robotRoute.running || !problemShown)) MowingLiveBar(state) { sheets.signalPanel = true }
                 else if (sim.engine != null && !mapView.demo && !args.cloud && !heat) SimulatedRouteBar(sheets)
                 sim.state?.takeIf { !showingRobotRoute }?.let { s ->
                     val total = sim.engine?.total ?: return@let

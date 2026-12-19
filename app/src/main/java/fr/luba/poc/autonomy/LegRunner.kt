@@ -412,9 +412,11 @@ class LegRunner(
                 env.linkProblem()?.let { error(it) }
                 if (now >= nextSync) { env.send(commands.sync(), "ROUTE_SYNC"); nextSync = now + 5000 }
                 if (now >= nextReports) { env.send(commands.reports(true, periodMs = 200), "ROUTE_REPORTS_KEEP"); nextReports = now + 8000 }
-                // Reports paused for a few seconds (robot camera starting): robot stopped and waited for ([ReportStall]).
-                // Blades OFF only: with the blades turning, a stale report still ends the range at once.
-                when (if (blades) ReportStall.Step.RUN else stall.step(now, ReportStall.stale(now - view.devicePrevious, now - view.positionPrevious))) {
+                // Reports paused for a few seconds (robot camera starting, a late position): robot stopped and waited for
+                // ([ReportStall]). Blades on too since 2026-12-20 (a 2.9 s gap in the positions ended a mowing until resumed by
+                // hand): the robot stands with its blades turning, as while they spin up, and the firmware still stops them
+                // on a lift.
+                when (stall.step(now, ReportStall.stale(now - view.devicePrevious, now - view.positionPrevious))) {
                     ReportStall.Step.STOP -> {
                         env.purge(); env.send(commands.movement(0, 0), "ROUTE_STALL_STOP"); reckoning.sent(now, 0, 0)
                         stallEvent(stall, now, view, follower.index + 1)
@@ -422,7 +424,8 @@ class LegRunner(
                     }
                     ReportStall.Step.WAIT -> {
                         // Manual mode kept alive as for any commanded stop.
-                        if (bumperWatch && now >= keepalive) { env.send(commands.manualMow(1, 0, heightMm), "ROUTE_BUMPER_KEEPALIVE_OFF"); keepalive = now + 500 }
+                        if (blades && now >= keepalive) { env.send(commands.manualBlades(true, heightMm), "ROUTE_STALL_BLADES_KEEPALIVE"); keepalive = now + 600 }
+                        else if (!blades && bumperWatch && now >= keepalive) { env.send(commands.manualMow(1, 0, heightMm), "ROUTE_BUMPER_KEEPALIVE_OFF"); keepalive = now + 500 }
                         env.send(commands.movement(0, 0), "ROUTE_STALL_WAIT"); reckoning.sent(now, 0, 0)
                         env.delay(200); continue
                     }

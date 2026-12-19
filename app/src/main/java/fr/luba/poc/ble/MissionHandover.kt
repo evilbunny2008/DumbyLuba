@@ -107,8 +107,19 @@ internal class MissionHandover(private val host: RobotBle) {
         return true
     }
 
-    /** Let in as a watcher on connecting: the gateway was already running a mowing. */
-    fun watchFromWelcome() { if (!watching) { watching = true; watchingStarted() } }
+    /**
+     * Link ready: watching only if the gateway let this phone in as a watcher (it runs a mowing). Otherwise this phone
+     * holds the robot again, even if it missed the end of the gateway's mowing (2026-12-20: the end came while it was
+     * reconnecting; still watching, it wrote nothing more and lost the telemetry every 46 s for two hours).
+     */
+    fun linkReady(watcher: Boolean) {
+        if (host.hosting.active) return
+        if (watcher && !watching) { watching = true; watchingStarted() }
+        else if (!watcher && watching) {
+            watching = false
+            host.event("mission_watching_over", tr("The gateway no longer runs a mowing: this phone holds the robot again", "La passerelle ne mène plus de tonte : ce téléphone reprend le robot"))
+        }
+    }
 
     /**
      * Watching from now on: nothing of this phone keeps the mowing going, so the background link service and its
@@ -121,6 +132,9 @@ internal class MissionHandover(private val host: RobotBle) {
 
     /** EVENT from the gateway ([GatewayLink.missionEvents]), on the main thread. */
     fun onGatewayEvent(kind: String, text: String) {
+        // On the gateway phone running the mowing, only the watchers' commands concern it: everything else it sends
+        // itself, and taking it back would echo it (2026-12-20: its own alert raised again some 9,000 times in 7 s).
+        if (host.hosting.active) { if (kind == GatewayProtocol.MISSION_CONTROL_EVENT) host.hosting.control(text); return }
         when (kind) {
             GatewayProtocol.ROLE_EVENT -> {
                 val now = text == GatewayProtocol.ROLE_WATCHER

@@ -48,8 +48,9 @@ object TransientResume {
         "BLE interrupted", "BLE interrompu", "BLE link interrupted", "Liaison BLE interrompue",
         "gateway Wi-Fi", "Wi-Fi de la passerelle", "Gateway unreachable", "Passerelle injoignable",
         "GATT timeout", "timeout GATT",
-        // Robot report late.
+        // Robot report late (2026-12-20: a 2.9 s gap in the positions stopped a mowing until resumed by hand).
         "Robot state stale", "État robot périmé",
+        "Position missing or stale", "Position absente ou périmée",
     )
 
     /**

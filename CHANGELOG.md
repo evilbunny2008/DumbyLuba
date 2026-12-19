@@ -4435,3 +4435,24 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.49.55: The pilot watching a mowing run by the gateway draws the planned route (what is left of it from the
     checkpoint), sends Recharge to the gateway (it pauses the mowing, its progress kept, then sends the robot home as the
     pilot's own Recharge does), and removes a notification once the gateway clears the incident behind it.
+- 1.49.56: Fixes for the first mowing run by the gateway, which stopped 5 s after the handover and flooded both
+    phones with "Unexpected stop":
+  - The gateway's own mowing controller is let in as a watcher for a moment before taking over; the app on the
+    gateway then took itself for a watcher and wrote nothing to the robot, so the blades were never confirmed off and
+    the route stopped ("Blade stop not confirmed"). A controller's link is never a watching one now.
+  - On the gateway running the mowing, its own forwarded notifications came back to it and were sent again, some
+    9,000 times in a few seconds. It now takes only the watchers' commands from what it is sent.
+  - A watching pilot no longer asks for the robot's signal strength (the gateway refused it and the pilot took the
+    unanswered request for a link failure, dropping the link every few seconds); the gateway answers such a request
+    as unavailable anyway. The mowing state sent every second is no longer written to the pilot's log.
+  - A pilot that missed the end of the gateway's mowing (it came while the pilot was reconnecting) stayed in watch-only
+    mode, wrote nothing to the robot and lost the telemetry every 46 s. Each connection now sets watching from how the
+    gateway let the pilot in.
+
+- 1.49.57: A short gap in the robot's positions while mowing (2.9 s without a position) ended the route ("Position
+  missing or stale in automatic mode") and waited for a manual resume:
+  - With the blades on, the tracking now stops the robot and waits up to 12 s for a fresh position (blades kept
+    turning, as while they spin up), then carries on, as it already did with the blades off.
+  - If the position does not come back, the stop is resumed automatically like the other passing faults.
+  - The mowing bar at the bottom of the map no longer carries the pause and STOP buttons, which cut its text short;
+    a pause button now sits under the red STOP of the map's side bar while a mowing runs.

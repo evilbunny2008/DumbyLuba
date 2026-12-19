@@ -13,6 +13,7 @@ class TransientResumeTest {
             "Link closed",
             "FAILED — GATT timeout (ROUTE_BACKOFF without confirmation in 1.5 s), STOP possibly unavailable",
             "Route interrupted: Robot state stale",
+            "Route interrupted: Position missing or stale in automatic mode",
             "Caméra de la passerelle : aucune image depuis 2.5 s en roulant, robot arrêté",
             "Liaison fermée",
         ).forEach { assertTrue(it, TransientResume.transient(it)) }

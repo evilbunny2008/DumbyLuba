@@ -177,6 +177,7 @@ internal class RobotAlertCenter(private val host: RobotBle) {
      * posted on this watching pilot: the gateway already held it while it retried.
      */
     internal fun mirrored(text: String) {
+        if (host.hosting.active) return
         val parts = text.split('|', limit = 3)
         // Incident over on the gateway: its notifications go here too.
         if (parts[0] == RESOLVED) {

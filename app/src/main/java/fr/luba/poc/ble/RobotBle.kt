@@ -1089,6 +1089,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     } }
     private val linkListener = object : RobotLink.Listener {
         override fun onEvent(link: RobotLink, kind: String, text: String, fields: Map<String, Any?>) = dispatch(link) {
+            // State of a mowing run by the gateway, every second, and its results in pieces: handled, not logged ([MissionHandover]).
+            if (kind == "gateway_" + GatewayProtocol.MISSION_STATE_EVENT || kind == "gateway_" + GatewayProtocol.MISSION_RETURN_EVENT) return@dispatch
             event(kind, text, fields + mapOf("sinceConnectMs" to SystemClock.elapsedRealtime() - connectRequestedAt, "closing" to closing))
             // A camera stop the mowing goes round or pauses for ([CameraStop]) raises no alert.
             val visionHandled = kind == "gateway_" + GatewayProtocol.VISION_STOP_EVENT && visionStopped(text)
@@ -1155,7 +1157,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         override fun onReady(link: RobotLink, mtu: Int) = dispatch(link) {
             update { it.copy(mtu = mtu) }
             if (closing) return@dispatch
-            if ((link as? GatewayLink)?.welcomedAsWatcher == true) handover.watchFromWelcome()
+            handover.linkReady((link as? GatewayLink)?.welcomedAsWatcher == true)
             handshake?.cancel(); handshake = null
             started = SystemClock.elapsedRealtime()
             watchdog.start(started)
@@ -1200,7 +1202,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                     if (!outage && now >= nextRssi) {
                         // Gateway: Redmi ↔ robot RSSI (phone mounted on it, constant); Wi-Fi round trip avoided while moving.
                         val gatewayMotion = state.value.viaGateway && (autonomousRunning() || needsScreen())
-                        if (!gatewayMotion) { queue.addLast(Operation.Rssi); pump() }
+                        // Watching a mowing run by the gateway: no robot link of its own to read (the gateway refuses it).
+                        if (!gatewayMotion && !handover.watching) { queue.addLast(Operation.Rssi); pump() }
                         nextRssi = now + if (state.value.viaGateway) 30_000 else 5000
                     }
                     if (now >= nextSummary) { campaign.diagnosticSnapshot(now); nextSummary = now + 5000 }

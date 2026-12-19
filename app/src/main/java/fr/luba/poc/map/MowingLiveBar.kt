@@ -35,7 +35,6 @@ import fr.luba.poc.i18n.tr
 import fr.luba.poc.simulation.RoutePhase
 import fr.luba.poc.ui.MowingLiveStats
 import fr.luba.poc.ui.components.LubaProgress
-import fr.luba.poc.ui.components.StopAction
 import fr.luba.poc.ui.theme.Dimens
 import fr.luba.poc.ui.theme.MammotionColors
 
@@ -46,7 +45,7 @@ import fr.luba.poc.ui.theme.MammotionColors
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MowingLiveBar(state: RobotUi, onStop: () -> Unit, onPause: () -> Unit, onDetails: () -> Unit) {
+fun MowingLiveBar(state: RobotUi, onDetails: () -> Unit) {
     val colors = MammotionColors
     val route = state.robotRoute
     val record = state.mowingRecord?.takeIf { route.cutProgress != null }
@@ -82,9 +81,7 @@ fun MowingLiveBar(state: RobotUi, onStop: () -> Unit, onPause: () -> Unit, onDet
                         maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     Text(route.status, style = MaterialTheme.typography.labelSmall, color = colors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                // Pause keeps the progress (resume panel); STOP is the full safety stop. Both keep the link ([fr.luba.poc.ble.RobotBle.halt]).
-                if (route.running) IconButton(onClick = onPause) { Icon(Icons.Rounded.Pause, contentDescription = tr("Pause the mowing", "Mettre la tonte en pause"), tint = colors.TextPrimary) }
-                if (route.running) StopAction(onStop)
+                // Pause and STOP are on the map's side bar ([MapSideBar]): here they cut the text short (2026-12-20).
                 IconButton(onClick = onDetails) { Icon(Icons.Rounded.MoreHoriz, contentDescription = tr("Route and local mowing details", "Détails du trajet et de la tonte locale")) }
             }
             stats.fraction?.let { LubaProgress(it, Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(4.dp)) }

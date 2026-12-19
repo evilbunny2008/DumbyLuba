@@ -114,8 +114,9 @@ class GatewaySession(
                 pilot.event(GatewayProtocol.ROLE_EVENT, GatewayProtocol.ROLE_CONTROLLER)
                 report(tr("The gateway's own pilot runs the mowing", "Le pilote propre de la passerelle mène la tonte"))
             } else refuseCommand()
-            // A write gets its answer (the pilot waits for it), refused.
+            // A write gets its answer (the pilot waits for it), refused; so does a signal reading (no robot link of its own).
             GatewayProtocol.WRITE -> pilot.written(-1)
+            GatewayProtocol.RSSI -> pilot.rssi(0, -1)
             // Watching changes nothing on this phone's camera watch, which follows the controller.
             GatewayProtocol.VISION, LegFrames.LEG_HELLO -> Unit
             else -> refuseCommand()
