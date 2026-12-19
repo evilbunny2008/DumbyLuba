@@ -178,6 +178,12 @@ internal class RobotAlertCenter(private val host: RobotBle) {
      */
     internal fun mirrored(text: String) {
         val parts = text.split('|', limit = 3)
+        // Incident over on the gateway: its notifications go here too.
+        if (parts[0] == RESOLVED) {
+            val kinds = parts.getOrElse(1) { "" }.split(',').mapNotNull { runCatching { AlertKind.valueOf(it) }.getOrNull() }
+            if (kinds.isNotEmpty()) notifications.resolve(alertRobotId(), kinds.toSet())
+            return
+        }
         val kind = runCatching { AlertKind.valueOf(parts[0]) }.getOrNull() ?: return
         val severity = runCatching { Severity.valueOf(parts.getOrElse(1) { "" }) }.getOrNull() ?: return
         post(kind, severity, parts.getOrElse(2) { kind.title }, null)
@@ -211,6 +217,7 @@ internal class RobotAlertCenter(private val host: RobotBle) {
     /** Incident over (robot unlocked and mowing again): its notifications are removed ([LocalNotifications.resolve]). */
     internal fun resolve(vararg kinds: AlertKind) {
         synchronized(heldAlerts) { kinds.forEach { heldAlerts.remove(it)?.cancel() } }
+        if (host.hosting.active && kinds.isNotEmpty()) host.hosting.announce(GatewayProtocol.MISSION_ALERT_EVENT, "$RESOLVED|${kinds.joinToString(",") { it.name }}")
         notifications.resolve(alertRobotId(), kinds.toSet())
     }
     /** Robot identifier of the alerts (notification tag), as in [alert]. */
@@ -225,6 +232,7 @@ internal class RobotAlertCenter(private val host: RobotBle) {
      */
     internal fun linkRestored() {
         synchronized(heldAlerts) { OutageAlertSettings.LINK_KINDS.forEach { heldAlerts.remove(it)?.cancel() } }
+        if (host.hosting.active) host.hosting.announce(GatewayProtocol.MISSION_ALERT_EVENT, "$RESOLVED|${OutageAlertSettings.LINK_KINDS.joinToString(",") { it.name }}")
         event("alert_resolved", tr("Link back: outage notifications removed", "Liaison revenue : notifications de coupure retirées"))
         notifications.resolve(alertRobotId(), OutageAlertSettings.LINK_KINDS)
     }
@@ -546,3 +554,5 @@ private val IMMEDIATE_ALERTS = setOf(AlertKind.GATEWAY_DETACHED, AlertKind.BATTE
 private const val RETRY_HOLD_MAX_MS = 180_000L
 /** Hold of a stop alert before it is posted, long enough for an automatic resume to start (9 s on 2026-12-06). */
 private const val STOP_ALERT_HOLD_MS = 20_000L
+/** First field of a [GatewayProtocol.MISSION_ALERT_EVENT] that clears notifications (then their kinds, comma-separated). */
+private const val RESOLVED = "RESOLVED"

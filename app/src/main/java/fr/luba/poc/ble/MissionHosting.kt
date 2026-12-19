@@ -141,9 +141,27 @@ internal class MissionHosting(private val host: RobotBle) {
             MissionControl.RESUME -> engine?.let { e ->
                 if (!host.state.value.robotRoute.running) host.viewModelScope.launch { host.routes.resumeRobotRoute(host.routes.reprepared(e)) }
             }
+            MissionControl.RETURN -> engine?.let { e -> returnHome(e) }
             MissionControl.CAMERA_ANSWER -> argument.split('|').let { parts ->
                 runCatching { CameraCheck.Answer.valueOf(parts[0]) }.getOrNull()?.let { answer -> host.answerCameraCheck(answer, parts.getOrNull(1)?.toLongOrNull()) }
             }
+        }
+    }
+
+    /**
+     * Recharge asked by a watching pilot: the mowing is paused (its progress kept for a resume), then the robot goes
+     * home as from the pilot's own Recharge (RouteOrchestrator.baseAction: Mammotion return, else the local route).
+     */
+    private fun returnHome(e: MowingSimulation) {
+        host.viewModelScope.launch {
+            if (host.state.value.robotRoute.running) {
+                host.pause()
+                val began = Clock.now()
+                while (host.state.value.robotRoute.running && Clock.now() - began < RETURN_WAIT_MS) delay(200.milliseconds)
+            }
+            if (!host.routes.baseAction(e, leave = false))
+                host.event("mission_host_return_refused", tr("Recharge asked by the pilot not started: ${host.state.value.nativeReturnStatus}",
+                    "Recharge demandée par le pilote non lancée : ${host.state.value.nativeReturnStatus}"))
         }
     }
 
@@ -174,5 +192,7 @@ internal class MissionHosting(private val host: RobotBle) {
         const val POLL_MS = 1000L
         const val QUIET_MS = 120_000L
         const val RETURN_PERIOD_MS = 5 * 60_000L
+        /** Longest wait for the mowing to stop before the robot is sent home. */
+        const val RETURN_WAIT_MS = 10_000L
     }
 }

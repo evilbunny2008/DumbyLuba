@@ -19,6 +19,8 @@ import fr.luba.poc.simulation.MissionAvoidance
 import fr.luba.poc.simulation.MissionCheckpointStore
 import fr.luba.poc.simulation.MowingSimulation
 import fr.luba.poc.simulation.RobotRoute
+import fr.luba.poc.simulation.RobotRouteUi
+import fr.luba.poc.simulation.RoutePhase
 import fr.luba.poc.simulation.SmartFeatures
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
@@ -87,6 +89,13 @@ internal class MissionHandover(private val host: RobotBle) {
             catch (error: Exception) { error.message ?: error.javaClass.simpleName }
             finally { answer = null }
             if (refusal == null) {
+                // The plan is drawn as when this phone runs it: what is left of it from the checkpoint; the gateway's
+                // state then brings the progress and the trail ([MissionMirror]).
+                val left = engine.edges.drop(checkpoint.edge.coerceAtMost(engine.edges.size))
+                host.update { it.copy(robotRoute = RobotRouteUi(running = true, started = true, phase = RoutePhase.FOLLOWING, heightMm = checkpoint.heightMm,
+                    returnPercent = checkpoint.returnPercent, resumePercent = checkpoint.resumePercent, count = left.size,
+                    planned = if (left.isEmpty()) emptyList() else listOf(left.first().a) + left.map { e -> e.b },
+                    status = tr("Mowing run by the gateway", "Tonte menée par la passerelle"))) }
                 host.event("mission_handed_over", tr("Mowing run by the gateway: this phone watches", "Tonte menée par la passerelle : ce téléphone suit"))
                 host.status(tr("Mowing run by the gateway", "Tonte menée par la passerelle"))
                 return@launch

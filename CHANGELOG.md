@@ -4432,3 +4432,6 @@ Version 1.44.5: a re-synced area keeps its app name.
   - What the mowing learnt and did (checkpoint, trail, history, difficulties, slides, calibration) goes back to the
     pilot every 5 minutes and at the end; the pilot's own edits and settings are never overwritten.
   - Smart features has a switch "Gateway runs the mowing" (on) to go back to the pilot running it.
+- 1.49.55: The pilot watching a mowing run by the gateway draws the planned route (what is left of it from the
+    checkpoint), sends Recharge to the gateway (it pauses the mowing, its progress kept, then sends the robot home as the
+    pilot's own Recharge does), and removes a notification once the gateway clears the incident behind it.

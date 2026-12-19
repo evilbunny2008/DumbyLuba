@@ -186,7 +186,9 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         slideField = synchronized(slideStore) { slideStore.load() }
         taskHistory.reloadHistory()
     }
-    fun baseAction(engine: MowingSimulation, leave: Boolean): Boolean = routes.baseAction(engine, leave)
+    /** Recharge while watching the mowing run by the gateway: the gateway sends the robot home ([MissionControl.RETURN]). */
+    fun baseAction(engine: MowingSimulation, leave: Boolean): Boolean =
+        (!leave && handover.control(MissionControl.RETURN)) || routes.baseAction(engine, leave)
 
     private val mapCache = MapCache(app).also { cache -> quietly { cache.keepCopies() } }
     private val obstacleStore = ObstacleStore(app)
