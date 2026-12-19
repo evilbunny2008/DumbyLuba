@@ -32,6 +32,12 @@ internal class CalibrationStore(private val host: RobotBle) {
     private val calibrationPreferences = host.getApplication<Application>().getSharedPreferences("motion_calibration", 0)
     private var calibrationSavedAt = 0L
     fun saved(): DeadReckoning.Calibration? {
+        // Gains saved before 1.49.52 may have learnt from turns the robot did not obey ([DeadReckoning.LEARN_RATIO]):
+        // dropped once, the robot starts again from the default and relearns.
+        if (!calibrationPreferences.getBoolean(LEARN_GATE_KEY, false)) {
+            calibrationPreferences.edit { clear(); putBoolean(LEARN_GATE_KEY, true) }
+            event(tr("Saved robot calibration reset: learnt again from this mission", "Étalonnage du robot réinitialisé : réappris à cette mission"))
+        }
         val id = state.value.selected?.address ?: return null
         val meters = calibrationPreferences.getString("mpu_$id", null)?.toDoubleOrNull() ?: return null
         val degrees = calibrationPreferences.getString("dpu_$id", null)?.toDoubleOrNull() ?: return null
@@ -60,4 +66,6 @@ internal class CalibrationStore(private val host: RobotBle) {
             putString("mpu_$id", calibration.metersPerUnit.toString()); putString("dpu_$id", calibration.degreesPerUnit.toString())
         }
     }
+
+    private companion object { const val LEARN_GATE_KEY = "learn_gate_1_49_52" }
 }

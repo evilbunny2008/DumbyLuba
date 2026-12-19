@@ -158,12 +158,16 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
          * Expected slip ([slipSensor], [slope]) dropped for the rest of the line once the robot sits this far off it on the
          * side that expectation steers towards: it is holding the robot downhill, not against the slope. 2026-12-12, by
          * the fence along the footpath: three passes in two minutes yawed 15° towards the fence with no "against its
-         * steering" report (the follower meant it) until the chassis left the area. Dropped for that line only: until
-         * 1.49.48, after 2 such lines it was no longer used for the rest of the leg; 2026-12-19, along the front fence,
-         * one 34-minute leg lost it after its 7th line (4 % expected slip ignored, estimate 0) and the passes drifted.
-         * A wrong expectation still costs each line only [SLOPE_CONTRADICT_AWAY_M] of driving away from it.
+         * steering" report (the follower meant it) until the chassis left the area. Off for the rest of the leg after
+         * [SLOPE_CONTRADICT_LINES] lines in a row dropped it (a line of [SLOPE_HELD_LINE_M] that kept it resets the count).
+         * Until 1.49.48, after any 2 such lines: along the front fence one 34-minute leg lost a right 4 % expectation
+         * after its 7th line and the passes drifted. 1.49.48 dropped it per line only: 2026-12-19, on flat passes where it
+         * was wrong every time (21 lines), each line started by steering for a slip that was not there and the robot
+         * weaved (heading error 23° RMS on the straights, against 6° once 1.49.47 had switched it off).
          */
         const val SLOPE_CONTRADICT_M = 0.08
+        const val SLOPE_CONTRADICT_LINES = 2
+        const val SLOPE_HELD_LINE_M = 1.0
         /**
          * …and only after the robot has driven this far while moving further off on that side. 2026-12-15, user: the
          * mower kept misjudging the slope near the fence out front, ran into the small gate and lifted its front wheels.
@@ -416,6 +420,12 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         fun commit()
         /** Slope of the ground under the robot (°, any direction), or null: no levelled reading ([SLOPE_SLOW_DEGREES]). */
         fun slopeDegrees(): Double? = null
+        /**
+         * Expectation wrong on [SLOPE_CONTRADICT_LINES] lines in a row: off for the next legs too, not only this one
+         * ([TiltSlip.OFF_MS]). Each recovery starts a new leg, which otherwise drove 2 wrong lines again (2026-12-19).
+         */
+        fun switchOff() {}
+        fun switchedOff(): Boolean = false
     }
     /** Preferred over [slope] where it gives an expectation. */
     var slipSensor: SlipSensor? = null
@@ -440,7 +450,7 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
      * line's own measurement, the estimate used and the resulting uphill trim (°, positive turns right).
      */
     fun slopeDiagnostics(): Map<String, Any?> = mapOf("slopeSource" to lastSource, "slopeExpected" to lastExpected,
-        "slopeDropped" to expectationDropped, "slopeDroppedLines" to droppedExpectations, "slopeOwn" to lastOwn,
+        "slopeDropped" to expectationDropped, "slopeDroppedLines" to droppedExpectations, "slopeOff" to expectationOff, "slopeOwn" to lastOwn,
         "slopeEstimate" to lastEstimate, "slopeTrimDeg" to lastTrim, "slopeIntegralDeg" to slopeTrim, "slopeTrimSeedDeg" to trimSeed,
         "slopeSlow" to (slowAt != null), "slopeDeg" to lastSlopeDegrees)
 
@@ -473,6 +483,10 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
     /** Lines whose expected slip was contradicted, for the diagnostics. */
     var droppedExpectations = 0
         private set
+    /** Lines in a row that dropped it ([SLOPE_CONTRADICT_LINES]), and whether the current line had one at all. */
+    private var droppedInARow = 0
+    private var lineHadExpectation = false
+    private val expectationOff get() = droppedInARow >= SLOPE_CONTRADICT_LINES || slipSensor?.switchedOff() == true
     /** Distance driven along the current line and the heading of the last command. */
     private var lineDriven = 0.0
     private var lastHeading = Double.NaN
@@ -734,6 +748,11 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         val previousLateral = lastLateral
         var step = 0.0
         if (line == null || abs(wrap(reference - line)) > 30.0) {
+            if (!expectationOff) {
+                if (expectationDropped) droppedInARow++ else if (lineHadExpectation && lineDriven >= SLOPE_HELD_LINE_M) droppedInARow = 0
+                if (droppedInARow >= SLOPE_CONTRADICT_LINES) slipSensor?.switchOff()
+            }
+            lineHadExpectation = false
             endLine(); trimHeading = reference; trimFrom = position; slopeTrim = 0.0; contraryM = 0.0; seedContraryM = 0.0
             lineSlip = 0.0; lineMetres = 0.0; lastLateral = lateralM; lineDriven = 0.0; expectationDropped = false
             // The trim lines needed here before, beyond the slip they measured: the integrator starts from it.
@@ -779,11 +798,13 @@ class PathFollower(private val edges: List<SimEdge>, private val start: Int, pri
         lastExpected = expected; lastSource = if (sensed != null) "tilt" else if (expected != null) "memory" else "none"
         // Positive slip (towards the left) is met by turning right: the robot then right of the line (negative offset)
         // means the expectation pushes it off, wrong sign or too large (tilted holder, wet grass changed).
-        contraryM = if (expected != null && !expectationDropped) contrary(contraryM, expected) else 0.0
-        if (expected != null && !expectationDropped && contraryM >= SLOPE_CONTRADICT_AWAY_M) {
+        val active = expected != null && !expectationDropped && !expectationOff
+        if (active) lineHadExpectation = true
+        contraryM = if (active) contrary(contraryM, requireNotNull(expected)) else 0.0
+        if (active && contraryM >= SLOPE_CONTRADICT_AWAY_M) {
             expectationDropped = true; droppedExpectations++
         }
-        val remembered = expected.takeUnless { expectationDropped }
+        val remembered = expected.takeUnless { expectationDropped || expectationOff }
         val prior = if (remembered != null) SLOPE_PRIOR_M else SLOPE_FIRST_M
         val own = if (lineMetres > 0) lineSlip / lineMetres else 0.0
         val beyond = sign(own) * max(0.0, abs(own) - SLOPE_DEAD_BAND)

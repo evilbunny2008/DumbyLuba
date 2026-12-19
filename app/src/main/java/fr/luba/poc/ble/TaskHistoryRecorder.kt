@@ -26,6 +26,7 @@ import fr.luba.poc.history.MowingOutcome
 import fr.luba.poc.history.MowingRecord
 import fr.luba.poc.history.MowingTracker
 import fr.luba.poc.history.RealCoverage
+import fr.luba.poc.history.RecentCutRate
 import fr.luba.poc.history.TaskEvent
 import fr.luba.poc.history.TaskEventRecorder
 import fr.luba.poc.history.TaskEventType
@@ -120,6 +121,7 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
     @Volatile private var trackFull = false
 
     private var historyTracker: MowingTracker? = null
+    private var historyRecentRate = RecentCutRate()
     private var historyJob: Job? = null
     private var historyRechargeBase = 0
     /** Plan of the mowing being measured (preview and map), to record the directions it actually mowed. */
@@ -216,6 +218,7 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
             "${record.kind.label} · ${record.mode} · ${record.zoneNames.joinToString(", ")}",
             mapOf("mode" to record.mode, "zones" to record.zoneNames.size, "link" to host.trackingLink().name, "progress" to record.progress))
         historyTracker = MowingTracker(record.totals)
+        historyRecentRate = RecentCutRate()
         historyRechargeBase = record.recharges
         historySavedAt = 0L
         update { it.copy(mowingRecord = record) }
@@ -419,8 +422,10 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
         // Saved progress (any coverage task); otherwise, the share of the route travelled.
         val done = routeCheckpoint?.doneMeters ?: if (record.kind == TaskKind.MOW) 0.0
             else if (route.count > 0) record.cuttingMeters * route.index.coerceIn(0, route.count) / route.count else 0.0
+        val doneNow = maxOf(record.doneMeters, done)
+        val recent = historyRecentRate.add(totals.activeSeconds, doneNow - (routeCheckpoint?.skippedMeters ?: 0.0))
         val next = record.copy(totals = totals, recharges = historyRechargeBase + route.rechargeCycles,
-            doneMeters = maxOf(record.doneMeters, done), batteryEnd = t.battery ?: record.batteryEnd)
+            doneMeters = doneNow, batteryEnd = t.battery ?: record.batteryEnd, recentCutMps = recent)
         update { it.copy(mowingRecord = next) }
         if (SystemClock.elapsedRealtime() - historySavedAt >= 30_000) historyPersist(next)
     }

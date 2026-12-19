@@ -42,6 +42,36 @@ class LiveEtaTest {
         assertEquals(50 * 30.0, fast.remainingSeconds - leaving.remainingSeconds, 1e-6)
     }
 
+    /**
+     * 2026-12-19: slow first 5 minutes (0.28 m/s, camera stop), then 0.38 m/s. The average since the start kept rising
+     * and the time left fell faster than the clock; the speed of the last minutes gives the real pace.
+     */
+    @Test fun theRecentSpeedReplacesTheAverageSinceTheStart() {
+        val rate = RecentCutRate()
+        var cut = 0.0; var last: Double? = null
+        for (s in 0..1380 step 2) {
+            cut += if (s < 300) 0.28 * 2 else 0.38 * 2
+            last = rate.add(s.toDouble(), cut)
+        }
+        assertEquals(0.38, requireNotNull(last), 0.005)
+        val r = record(MowingTotals(activeSeconds = 1380.0, batteryUsed = 20.0), done = cut).copy(recentCutMps = last)
+        val eta = requireNotNull(LiveEta.of(r, 80, cut / 1000.0, now))
+        assertEquals(0.38, eta.cutMetresPerSecond, 0.005)
+        val average = requireNotNull(LiveEta.of(r.copy(recentCutMps = null), 80, cut / 1000.0, now))
+        assertTrue("${average.cutMetresPerSecond}", average.cutMetresPerSecond < 0.36)
+    }
+
+    @Test fun theRecentSpeedWaitsForEnoughTimeIgnoresChargingAndRestartsWhenProgressGoesBack() {
+        val rate = RecentCutRate()
+        assertNull(rate.add(0.0, 0.0))
+        assertNull("under 3 min", rate.add(120.0, 40.0))
+        assertEquals(0.3, requireNotNull(rate.add(200.0, 60.0)), 1e-9)
+        // Charging: active time stands still, nothing changes.
+        assertEquals(0.3, requireNotNull(rate.add(200.0, 60.0)), 1e-9)
+        // Another mowing's progress (lower): the window starts again.
+        assertNull(rate.add(210.0, 5.0))
+    }
+
     @Test fun nothingWithoutACuttingLength() {
         assertNull(LiveEta.of(record().copy(cuttingMeters = 0.0), 80, null, now))
     }

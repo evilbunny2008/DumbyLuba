@@ -4385,3 +4385,34 @@ Version 1.44.5: a re-synced area keeps its app name.
     where the ground under the robot slopes 6° or more (phone levelled on its flat-ground reference), where the slip
     expected or remembered there reaches 3 %, or where the line holds 6° of uphill trim, and keeps that speed for
     1.5 m after the last such reading (`PathFollower.slopeSpeedLimit`). Failure reports add `slopeSlow` and `slopeDeg`.
+  - Time left on the mowing bar: it fell faster than the clock. It divided the cutting metres left by the average
+    cutting speed since the start, which lags behind when the pace changes (a slow start, then longer passes) and
+    counted the metres skipped by a resume further on as cut in no time. It now uses the speed of the last 10 minutes
+    of active time, skipped metres left out (`RecentCutRate`); the average since the start until those 10 minutes
+    hold 3 minutes and 10 m of measurement.
+- 1.49.49: The slope slow-down of 1.49.48 is switched off. In the field it triggered on flat ground as well, from slip
+    remembered there, and at about 0.15 m/s the robot weaved: the heading swung about 27° every second and reversed every
+    3 to 4 s, against about 7° a second at full speed on 1.49.47, and lines left their corridor. `PathFollower.slopeSpeedLimit`
+    stays for a narrower trigger; the gateway no longer applies it. The rest of 1.49.48 is unchanged.
+- 1.49.50: Weaving on flat passes. Since 1.49.48 the slip expected from the phone tilt was used again on every new line
+    even where it was wrong every time (21 lines in one leg): each line started by steering for a slip that was not
+    there, then dropped it, and the heading error on the straights was about 23° RMS against 6° once 1.49.47 had
+    switched it off. It is now off for the rest of the leg after 2 lines in a row dropped it; a line that kept it for
+    1 m or more resets the count (`PathFollower.SLOPE_CONTRADICT_LINES`, `SLOPE_HELD_LINE_M`), so an expectation wrong
+    only on the downhill passes (front fence) stays in use. Failure reports add `slopeOff`.
+- 1.49.51: The tilt expectation switched off by 1.49.50 stays off for the following legs for 20 minutes
+    (`TiltSlip.OFF_MS`). Every recovery (route deviation, back-off, camera stop) starts a new leg, and each one drove
+    2 more wrong lines before switching it off again: one leg failed 23 s after starting.
+- 1.49.52: Over-steering and pivoting everywhere, flat ground included. The rotation gain the robot learns (degrees
+    turned per steering unit, saved per robot and reused at each start) fell from 0.116 to 0.067 in two legs: it learnt
+    from turns the robot did not obey (a full-lock turn ignored while self-check 25 was latched, pivots dragged
+    against the steering). Reused, it steered about 1.7× too hard. A calibrated gain now ignores any rotation measured
+    outside 0.6–1.6× of it (`DeadReckoning.LEARN_RATIO`); a robot learnt from the default keeps its first 5 samples
+    free (`FREE_SAMPLES`). Gains saved before this version are dropped once at the first start, and the robot learns
+    again from the default.
+- 1.49.53: Self-check 25 on a passage no longer stops the mowing. On a passage between two areas the robot raised 25
+    ("outside the task area") with nothing touched. The passage counted as part of the robot's own map, so the leg took
+    it for a collision, found no room to back off, stopped the mowing, and every resume was refused until the robot
+    was driven off by hand. The robot's own map used for 25 (`PointPlanner.beyondRobotMap`) now holds its zones only:
+    on a passage, 25 with the bumper and lift clear is ignored by the gateway and the phone as beyond the map, and a
+    start or resume there goes ahead. A passage still counts as mapped for everything else (no drive back inside).

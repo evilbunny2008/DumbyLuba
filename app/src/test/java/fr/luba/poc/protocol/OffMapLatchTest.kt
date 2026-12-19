@@ -43,6 +43,25 @@ class OffMapLatchTest {
         assertFalse(OffMapLatch.onSections(Point(10.0, 10.0), sections))
     }
 
+    /**
+     * 2026-12-19: on a passage between two areas the robot raised 25 with nothing touched; the passage counted as its own
+     * map, so the leg took it for a collision and every resume was refused. A passage is beyond its task area.
+     */
+    @Test fun aPassageIsBeyondTheRobotMapButStillMapped() {
+        val other = listOf(Point(40.0, 0.0), Point(60.0, 0.0), Point(60.0, 20.0), Point(40.0, 20.0))
+        val passage = listOf(Point(19.0, 10.0), Point(41.0, 10.0))
+        val shapes = listOf(MapShape(1, 0, zone), MapShape(3, 0, other), MapShape(2, 2, passage))
+        val linked = RobotMap(shapes, true, "BLE", mammotionShapes = shapes)
+        assertFalse("still mapped: no drive back inside", PointPlanner.beyondMapped(linked, Point(30.0, 10.0)))
+        assertTrue(PointPlanner.beyondRobotMap(linked, Point(30.0, 10.0)))
+        assertFalse(PointPlanner.beyondRobotMap(linked, Point(10.0, 10.0)))
+        assertTrue(OffMapLatch.ignored(25L, 0, PointPlanner.beyondRobotMap(linked, Point(30.0, 10.0))))
+        val sections = PointPlanner.beyondRobotMapSections(linked, listOf(Point(10.0, 10.0), Point(50.0, 10.0)))
+        assertTrue(OffMapLatch.onSections(Point(30.0, 10.0), sections))
+        assertFalse(OffMapLatch.onSections(Point(10.0, 10.0), sections))
+        assertFalse(OffMapLatch.onSections(Point(50.0, 10.0), sections))
+    }
+
     @Test fun beyondTheMappedZonesIncludesTheChassisAcrossTheBorder() {
         assertFalse(PointPlanner.beyondMapped(map, Point(10.0, 10.0)))
         assertFalse(PointPlanner.beyondMapped(map, Point(19.5, 10.0)))

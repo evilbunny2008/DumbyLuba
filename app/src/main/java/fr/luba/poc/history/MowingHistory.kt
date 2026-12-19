@@ -72,6 +72,8 @@ data class MowingRecord(
     val links: Set<TrackingLink> = emptySet(),
     /** Route trackings handed to the gateway on the robot (autonomous tracking). */
     val gatewayLegs: Int = 0,
+    /** Cutting speed over the last minutes of this mowing ([RecentCutRate]), for [LiveEta]; memory only, not saved. */
+    val recentCutMps: Double? = null,
 ) {
     val progress: Double get() = if (cuttingMeters <= 0) 0.0 else (doneMeters / cuttingMeters).coerceIn(0.0, 1.0)
     val finished: Boolean get() = outcome != MowingOutcome.RUNNING

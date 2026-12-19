@@ -35,6 +35,14 @@ class DeadReckoning(
         const val DEFAULT_DEGREES_PER_UNIT = 0.12
         val METERS_RANGE = 0.0003..0.003
         val DEGREES_RANGE = 0.04..0.3
+        /**
+         * A rotation measured this far from the current gain is not learnt: the robot did not obey (protection latched,
+         * lifted, wheels slipping, pushed by a slide). 2026-12-19: a full-lock turn ignored in self-check 25 and pivots
+         * dragged on a slope took the gain from 0.116 to 0.067 °/unit in two legs; reused, it steered 1.7× too hard and
+         * the robot weaved everywhere, flat ground included.
+         */
+        val LEARN_RATIO = 0.6..1.6
+        const val FREE_SAMPLES = 5
         /** Unexplained gap between two published headings: robot realignment. */
         const val JUMP_DEGREES = 45.0
         /** Minimum movement to measure a reliable travel direction (centimetre RTK). */
@@ -241,6 +249,20 @@ class DeadReckoning(
     var rotationCalibrated = calibration != null
         private set
     /** Gains to keep for the next mission, once the rotation is calibrated on this robot. */
+    /** Rotation gains learnt since the start, without a saved calibration ([learnRotation]). */
+    private var rotationSamples = 0
+    private val startedCalibrated = rotationCalibrated
+
+    /**
+     * One measured rotation gain (°/unit). From a saved calibration, or after the first [FREE_SAMPLES] of a robot
+     * learnt from the default, kept only within [LEARN_RATIO] of the current one.
+     */
+    private fun learnRotation(measured: Double) {
+        if ((startedCalibrated || rotationSamples >= FREE_SAMPLES) && measured / degreesPerUnit !in LEARN_RATIO) return
+        degreesPerUnit = (0.7 * degreesPerUnit + 0.3 * measured).coerceIn(DEGREES_RANGE)
+        rotationCalibrated = true; rotationSamples++
+    }
+
     val calibration: Calibration? get() = if (rotationCalibrated) Calibration(metersPerUnit, degreesPerUnit) else null
 
     private fun wrap180(degrees: Double) = ((degrees + 540) % 360 + 360) % 360 - 180
@@ -306,11 +328,11 @@ class DeadReckoning(
                 // Steady rotation only: at the end of a pivot, small commands coincide with the
                 // residual rotation (actual delay, inertia); execution bench of 2026-10-10: gain estimated
                 // 20 % too high, predicted heading ahead in curves, deviation over 30 cm at 100 %.
-                degreesPerUnit = (0.7 * degreesPerUnit + 0.3 * abs(turned / turnUnits)).coerceIn(DEGREES_RANGE).also { rotationCalibrated = true }
+                learnRotation(abs(turned / turnUnits))
             if (restStarted) { restUnits += turnUnits; restTurned += turned }
             if (atRest(at)) {
                 if (restStarted && abs(restUnits) >= REST_CALIBRATION_UNITS && restTurned * restUnits > 0)
-                    degreesPerUnit = (0.7 * degreesPerUnit + 0.3 * abs(restTurned / restUnits)).coerceIn(DEGREES_RANGE).also { rotationCalibrated = true }
+                    learnRotation(abs(restTurned / restUnits))
                 restUnits = 0.0; restTurned = 0.0; restStarted = true
             }
             val moved = position.distance(previous)

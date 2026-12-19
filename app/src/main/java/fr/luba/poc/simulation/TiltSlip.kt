@@ -1,9 +1,12 @@
 package fr.luba.poc.simulation
 
+import fr.luba.poc.Clock
 import fr.luba.poc.map.PhoneGravity
 import fr.luba.poc.map.PhoneMount
 import fr.luba.poc.map.PhoneTilt
 import fr.luba.poc.map.TiltCalibration
+import kotlin.math.atan
+import kotlin.math.hypot
 
 /**
  * Sideways slip expected from the tilt of the gateway phone lying on the robot, before the robot has slipped.
@@ -35,7 +38,13 @@ class TiltSlip(
         const val MIN_LINES_UNKNOWN = 4
         /** Forgetting per line (wet / dry grass changing over the day). */
         const val FORGET = 0.98
+        /** Off for the following legs this long once a leg found it wrong ([PathFollower.SlipSensor.switchOff]). */
+        const val OFF_MS = 20 * 60_000L
     }
+
+    @Volatile private var offUntil = 0L
+    override fun switchOff() { offUntil = Clock.now() + OFF_MS }
+    override fun switchedOff(): Boolean = Clock.now() < offUntil
 
     private val theta: DoubleArray
     private val p: Array<DoubleArray>
@@ -66,7 +75,7 @@ class TiltSlip(
     override fun slopeDegrees(): Double? {
         calibration ?: return null
         val f = features() ?: return null
-        return Math.toDegrees(kotlin.math.atan(kotlin.math.hypot(f[0], f[1])))
+        return Math.toDegrees(atan(hypot(f[0], f[1])))
     }
 
     @Synchronized

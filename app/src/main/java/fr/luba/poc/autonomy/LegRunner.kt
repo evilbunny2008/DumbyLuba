@@ -534,8 +534,10 @@ class LegRunner(
                 val speedPercent = spec.speedPercent
                 // Heading not confirmed, or pivot not measured yet: slow advance; adaptive speed on the slowed stretches and degraded RTK.
                 val setLinear = AdaptiveSpeed.setLinear(speedPercent, spec.speedCaps, path, follower.index, predicted.position, live, env.wall(), spec.adaptiveSpeed)
-                // Slower on sloping ground, decided here on the gateway from its own tilt and slope memory ([PathFollower.slopeSpeedLimit]).
-                val slopeLinear = follower.slopeSpeedLimit(predicted.position, setLinear, reckoning.metersPerUnit)
+                // Slope slow-down ([PathFollower.slopeSpeedLimit]) off since 1.49.49: in the field it slowed flat ground too
+                // (slip remembered there) and at about 0.15 m/s the heading swung about 27° every second, against about 7° at
+                // full speed. Kept in PathFollower for a later, narrower trigger.
+                val slopeLinear = setLinear
                 val linearLimit = if (!headingTrusted) minOf(slopeLinear, DeadReckoning.UNCONFIRMED_LINEAR) else reckoning.postPivotLinear(slopeLinear)
                 val command = follower.command(predicted.position, predicted.headingDegrees, linearLimit,
                     PathFollower.angularLimit(speedPercent), reckoning.degreesPerUnit, reckoning.metersPerUnit,

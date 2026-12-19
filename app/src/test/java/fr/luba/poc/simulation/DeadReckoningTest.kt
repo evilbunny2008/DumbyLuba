@@ -31,6 +31,29 @@ class DeadReckoningTest {
         assertTrue(fast.degreesPerUnit <= DeadReckoning.DEGREES_RANGE.endInclusive)
     }
 
+    /** 2026-12-19: a turn the robot did not obey (protection latched) took a calibrated 0.116 to 0.067. */
+    @Test fun `a calibrated gain ignores a rotation the robot did not obey`() {
+        val r = DeadReckoning(calibration = DeadReckoning.Calibration(0.0011, 0.116))
+        var heading = 0.0
+        r.fix(Point(0.0, 0.0), heading, 0)
+        for (second in 1..10) {
+            r.sent((second - 1) * 1000L, 0, 200)
+            heading += 200 * 0.02 // full turn command, robot barely turning
+            r.fix(Point(0.0, 0.0), heading % 360, second * 1000L)
+        }
+        assertEquals(0.116, r.degreesPerUnit, 1e-9)
+        // A real 20 % change is still learnt.
+        val drift = DeadReckoning(calibration = DeadReckoning.Calibration(0.0011, 0.116))
+        heading = 0.0
+        drift.fix(Point(0.0, 0.0), heading, 0)
+        for (second in 1..10) {
+            drift.sent((second - 1) * 1000L, 0, 200)
+            heading += 200 * 0.14
+            drift.fix(Point(0.0, 0.0), heading % 360, second * 1000L)
+        }
+        assertEquals(0.14, drift.degreesPerUnit, 0.01)
+    }
+
     @Test fun `predicted straight-line advance`() {
         val r = DeadReckoning()
         r.fix(Point(1.0, 2.0), 90.0, 0)

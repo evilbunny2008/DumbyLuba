@@ -895,7 +895,11 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             check(engine.map.samePlanAs(state.value.robotMap) && engine.map.complete) { tr("The route must use the connected robot's map", "Le trajet doit utiliser la carte du robot connecté") }
             NavSafety.startFailure(state.value.selected?.name, SystemClock.elapsedRealtime()-devicePrevious,
                 t.battery,if (initiallyDocked && t.robotState in setOf(11,15,39)) 11 else t.robotState,host.guardSensors(t.sensorStatus),t.selfCheck,state.value.campaign.running,
-                state.value.bladeTestActive,state.value.mapLoading,heightMm,if(initiallyDocked) -1 else RouteRecharge.RESERVE_PERCENT,heights = state.value.cutHeights)?.let { error(it) }
+                state.value.bladeTestActive,state.value.mapLoading,heightMm,if(initiallyDocked) -1 else RouteRecharge.RESERVE_PERCENT,heights = state.value.cutHeights,
+                // 25 with the bumper and lift clear beyond the robot's own zones (on a passage, an area drawn on the phone):
+                // "outside the task area", not a contact; the route carries on from there ([PointPlanner.beyondRobotMap]).
+                ignoreOffMapLatch = OffMapLatch.ignored(t.selfCheck,host.guardSensors(t.sensorStatus),
+                    PointPlanner.beyondRobotMap(state.value.robotMap,t.x?.let { x -> t.y?.let { y -> Point(x,y) } })))?.let { error(it) }
             NavSafety.automaticPositionFailure(SystemClock.elapsedRealtime()-positionPrevious,t.x,t.y)?.let { error(it) }
             // Physical geometry (obstacles at their real radius, no margin): possible clearance at the start.
             val physicalRoutes = RoutePlanning.physical(engine.map, state.value.planningObstacles,

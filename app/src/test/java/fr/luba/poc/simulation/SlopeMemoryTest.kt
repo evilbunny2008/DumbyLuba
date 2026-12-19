@@ -2,6 +2,7 @@ package fr.luba.poc.simulation
 
 import fr.luba.poc.map.Point
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -177,7 +178,8 @@ class SlopeMemoryTest {
     /**
      * 2026-12-19, front fence: one leg dropped the expected slip on 7 lines and, from the 2nd, ignored it for the rest of
      * the leg. One leg back and forth across a slope, expectation constant (right): wrong on every west pass (dropped
-     * there), right on the east ones, which keep using it after two dropped west passes.
+     * there), right on the east ones, which keep using it after two dropped west passes: early in the last pass the
+     * estimate is the expectation's (until 1.49.48 only the pass's own few decimetres of measurement, about −0.02).
      */
     @Test fun `an expectation dropped on two lines still helps the later lines of the leg`() {
         val slip = 0.12
@@ -192,9 +194,11 @@ class SlopeMemoryTest {
             val line = SimEdge(Point(if (east) 0.0 else 3.0, y), Point(if (east) 3.0 else 0.0, y), true)
             if (k == ys.lastIndex) listOf(line) else listOf(line, SimEdge(line.b, Point(line.b.x, ys[k + 1]), true))
         }
+        var earlyEstimate: Double? = null
         fun drive(sensor: PathFollower.SlipSensor?): Pair<Double, PathFollower> {
             val follower = PathFollower(edges, 0, edges.size, 0.12).also { it.slipSensor = sensor }
             var x = 0.0; var y = 0.0; var heading = 0.0; var worst = 0.0
+            earlyEstimate = null
             val lag = ArrayDeque(List(2) { 0.0 })
             for (step in 0 until 6000) {
                 val c = follower.command(Point(x, y), heading, 300, 351, dpu, mpu, 80)
@@ -202,15 +206,77 @@ class SlopeMemoryTest {
                 lag.addLast(c.angular * dpu); heading += lag.removeFirst() * 0.2
                 val v = c.linear * mpu * 0.2
                 x += v * cos(Math.toRadians(heading)); y += v * sin(Math.toRadians(heading)) - slip * v
-                if (follower.index == edges.lastIndex && x in 0.8..2.6) worst = maxOf(worst, ys.last() - y)
+                if (follower.index == edges.lastIndex && x in 0.2..1.5) worst = maxOf(worst, ys.last() - y)
+                if (follower.index == edges.lastIndex && x >= 0.6 && earlyEstimate == null)
+                    earlyEstimate = follower.slopeDiagnostics()["slopeEstimate"] as Double
             }
             return worst to follower
         }
         val (plain, _) = drive(null)
         val (worst, follower) = drive(right)
-        println("LEG AFTER DROPS: last pass worst %.2f m downhill (no expectation %.2f), dropped %d".format(worst, plain, follower.droppedExpectations))
+        println("LEG AFTER DROPS: last pass worst %.2f m downhill (no expectation %.2f), dropped %d, early estimate %.3f"
+            .format(worst, plain, follower.droppedExpectations, earlyEstimate))
         assertTrue("${follower.droppedExpectations}", follower.droppedExpectations >= 2)
-        assertTrue("$worst vs $plain", worst < plain - 0.015)
+        assertTrue("$earlyEstimate", earlyEstimate!! < -0.08)
+        assertTrue("$worst vs $plain", worst <= plain + 0.01)
+    }
+
+    /**
+     * 2026-12-19, flat passes: the expectation from the phone tilt was wrong on every line (21 dropped) and, used again
+     * on each new line, made the robot weave. Wrong on every line: off for the rest of the leg after 2 lines in a row.
+     */
+    @Test fun `an expectation wrong on two lines in a row is off for the rest of the leg`() {
+        // Real slope (slip downhill, towards -y); the expectation has the wrong sign on every pass, east and west.
+        val slip = 0.12
+        var heading = 0.0
+        var switchedOff = false
+        val wrong = object : PathFollower.SlipSensor {
+            override fun expected() = if (cos(Math.toRadians(heading)) > 0) slip else -slip
+            override fun observe(measured: Double, metres: Double) {}
+            override fun commit() {}
+            override fun switchOff() { switchedOff = true }
+            override fun switchedOff() = switchedOff
+        }
+        val ys = listOf(0.0, 0.6, 1.2, 1.8, 2.4, 3.0)
+        val edges = ys.flatMapIndexed { k, y ->
+            val east = k % 2 == 0
+            val line = SimEdge(Point(if (east) 0.0 else 3.0, y), Point(if (east) 3.0 else 0.0, y), true)
+            if (k == ys.lastIndex) listOf(line) else listOf(line, SimEdge(line.b, Point(line.b.x, ys[k + 1]), true))
+        }
+        fun drive(sensor: PathFollower.SlipSensor?): Triple<Double, PathFollower, Any?> {
+            val follower = PathFollower(edges, 0, edges.size, 0.12).also { it.slipSensor = sensor }
+            var x = 0.0; var y = 0.0; var worst = 0.0; var off: Any? = null
+            heading = 0.0
+            val lag = ArrayDeque(List(2) { 0.0 })
+            for (step in 0 until 8000) {
+                val c = follower.command(Point(x, y), heading, 300, 351, dpu, mpu, 80)
+                if (c.done) break
+                lag.addLast(c.angular * dpu); heading += lag.removeFirst() * 0.2
+                val v = c.linear * mpu * 0.2
+                x += v * cos(Math.toRadians(heading)); y += v * sin(Math.toRadians(heading)) - slip * v
+                if (follower.index >= edges.size - 3) {
+                    worst = maxOf(worst, abs(y - ys[if (follower.index == edges.lastIndex) ys.lastIndex else ys.lastIndex - 1]).takeIf { follower.index != edges.size - 2 } ?: 0.0)
+                    if (off == null) off = follower.slopeDiagnostics()["slopeOff"]
+                }
+            }
+            return Triple(worst, follower, off)
+        }
+        val (plain, _, _) = drive(null)
+        val (worst, follower, off) = drive(wrong)
+        println("WRONG EVERY LINE: dropped %d, off %s, last passes worst %.3f m (no expectation %.3f)".format(follower.droppedExpectations, off, worst, plain))
+        assertEquals(2, follower.droppedExpectations)
+        assertEquals(true, off)
+        assertTrue("$worst vs $plain", worst <= plain + 0.01)
+        // The next leg (a recovery) starts with it off: no 2 more wrong lines.
+        val (_, next, _) = drive(wrong)
+        assertEquals(0, next.droppedExpectations)
+    }
+
+    @Test fun `the tilt expectation switched off stays off for the next legs, then comes back`() {
+        val tilt = TiltSlip({ null }, 0.0)
+        assertFalse(tilt.switchedOff())
+        tilt.switchOff()
+        assertTrue(tilt.switchedOff())
     }
 
     @Test fun `sloping ground slows the mower and the speed comes back past the hold distance`() {

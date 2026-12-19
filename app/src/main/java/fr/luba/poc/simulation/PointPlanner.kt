@@ -309,10 +309,10 @@ object PointPlanner {
         val shapes = map.originalShapes
         return ownCache?.takeIf { it.first === shapes }?.second ?: run {
             val zones = shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
+            // Zones only: on a passage the robot is outside its task area and raises 25 there too (2026-12-19, passage
+            // between two areas: 25 with nothing touched, taken for a collision, mowing stopped and every resume refused).
             val built = if (zones.isEmpty()) null else try {
-                val margin = RobotEnvelope.active.halfWidthM + 0.05
-                UnaryUnionOp.union(zones.map { polygon(it.points).let { area -> if (area.isValid) area else area.buffer(0.0) } } +
-                    shapes.filter { it.kind == ShapeKind.PASSAGE && it.points.size >= 2 }.map { line(it.points).buffer(margin + 0.4) })
+                UnaryUnionOp.union(zones.map { polygon(it.points).let { area -> if (area.isValid) area else area.buffer(0.0) } })
                     .buffer(-OffMapLatch.INSIDE_TOLERANCE_M)
             } catch (_: RuntimeException) { null }
             ownCache = shapes to built
@@ -322,7 +322,7 @@ object PointPlanner {
 
     /**
      * True if the robot centre [p] stands beyond the zones the robot itself knows ([RobotMap.originalShapes], without the
-     * areas added or changed on the phone), or within [fr.luba.poc.protocol.OffMapLatch.INSIDE_TOLERANCE_M] of their
+     * areas added or changed on the phone; its passages count as beyond), or within [fr.luba.poc.protocol.OffMapLatch.INSIDE_TOLERANCE_M] of their
      * edge. There the robot raises self-check 25 "outside the task area" with nothing touched: an area drawn on the
      * phone and not synced is mowed beyond the robot's own map.
      */
