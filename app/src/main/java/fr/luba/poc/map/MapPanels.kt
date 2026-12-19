@@ -60,6 +60,7 @@ import fr.luba.poc.ui.theme.MammotionColors
 import fr.luba.poc.weather.WeatherPillSegment
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /*
@@ -195,6 +196,7 @@ internal fun RobotProtectionPanel(
     // Forbidden time range: a message is enough (can be hidden until the next state change).
     var forbiddenHidden by remember(selfCheck) { mutableStateOf(false) }
     var positioningHidden by remember(selfCheck) { mutableStateOf(false) }
+    var unlockedHidden by remember { mutableStateOf<String?>(null) }
     if (robotBlocked && protection.forbiddenTime && !state.unlockPending) {
         if (!forbiddenHidden) MapFloatingNote(tr("Outside the working hours set in the Mammotion app: the robot refuses to work " +
             "until the end of this range. Nothing to unlock. To stop being blocked, disable this range in the Mammotion " +
@@ -253,9 +255,16 @@ internal fun RobotProtectionPanel(
             }
         }
     }
-    else if (state.unlockStatus.startsWith(tr("Robot unlocked", "Robot déverrouillé")) && !pointMode)
-        MapFloatingNote(state.unlockStatus, NoteTone.SUCCESS)
+    else if (state.unlockStatus.startsWith(tr("Robot unlocked", "Robot déverrouillé")) && !pointMode && unlockedHidden != state.unlockStatus) {
+        // A success needs no action: it hides itself after a few seconds, or at once when touched.
+        val shown = state.unlockStatus
+        LaunchedEffect(shown) { delay(UNLOCKED_NOTE_MS); unlockedHidden = shown }
+        MapFloatingNote(shown, NoteTone.SUCCESS) { unlockedHidden = shown }
+    }
 }
+
+/** How long the "Robot unlocked" success note stays on the map. */
+internal const val UNLOCKED_NOTE_MS = 6_000L
 
 /** Manual access being drawn: free passage into the zones, travelled with blades stopped. */
 @Composable
@@ -509,7 +518,9 @@ internal fun MapPanel(
 @Composable
 internal fun MapFloatingNote(text: String, tone: NoteTone, onDismiss: (() -> Unit)? = null) {
     val colors = MammotionColors
-    Surface(shape = MaterialTheme.shapes.medium, color = colors.Surface, shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
+    // Dismissible notes close on a touch anywhere on them, not only on "OK".
+    val touch = if (onDismiss != null) Modifier.clickable(onClick = onDismiss) else Modifier
+    Surface(shape = MaterialTheme.shapes.medium, color = colors.Surface, shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth().then(touch)) {
         Row(Modifier.padding(Dimens.Xs), verticalAlignment = Alignment.CenterVertically) {
             StatusNote(text, tone = tone, modifier = Modifier.weight(1f))
             if (onDismiss != null) TextAction("OK", onDismiss)

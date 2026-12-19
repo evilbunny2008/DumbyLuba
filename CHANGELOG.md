@@ -4362,3 +4362,5 @@ Version 1.44.5: a re-synced area keeps its app name.
     to do (no task, sync, recording, recharge cycle or resume) for 2 minutes, the robot link is closed, which ends the
     background service with its wake lock and high-performance Wi-Fi lock. The gateway keeps its own link; the app
     reconnects by itself when it comes back to the foreground.
+- 1.49.45: The "Robot unlocked" note above the map bar no longer stays for good: it hides itself after 6 s, and a touch
+    anywhere on it closes it at once. Every closable map note now closes on a touch, not only on its "OK".
