@@ -1882,7 +1882,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     }
 
     init {
-        viewModelScope.launch { while (true) { delay(2000.milliseconds); runCatching { updateLinkService() } } }
+        viewModelScope.launch { while (true) { delay(2000.milliseconds); quietly { updateLinkService() } } }
     }
     fun background(keepConnection: Boolean = false) {
         event("lifecycle", tr("Application in the background", "Application hors premier plan"))
