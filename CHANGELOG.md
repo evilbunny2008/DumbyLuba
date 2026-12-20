@@ -4466,3 +4466,16 @@ Version 1.44.5: a re-synced area keeps its app name.
     - The tracking guard stops the robot only when its side reaches the obstacle's margin (it kept 4 cm more).
     - Obstacle radius down to 2 cm and sizes set in 1 cm steps (were 5 cm), so a thin pole can be saved at its real
       size. The map drawing and the "Driving past" figure show the new gap.
+  - Map sync, front yard on 2026-12-20:
+    - Recording an outline is tracked by the gateway, in a recording mode that keeps the robot recording (no manual
+      mode, no blade command, the slow recording speeds). Tracked from the pilot over Wi-Fi, with the heading a second
+      late and no slope handling, the robot weaved into the house wall and slid on the slope.
+    - "No safe way to join the outline from here": the robot is driven to the start of the outline first and the join
+      looked for again before the sync gives up.
+    - Retry after a replaced zone was deleted first: the zone, now one to create, is found under its new key. The retry
+      said "The robot map already holds the chosen elements" with the zone gone from the robot.
+    - A joystick or bumper-mode write unconfirmed through the gateway (weak Wi-Fi) still stops the robot, but its
+      "Unexpected stop" notification waits for the link to come back like any link loss.
+- 1.49.58: Obstacles can be renamed: a name field at the top of a saved obstacle's sheet on the map (blank shows its
+  kind, as before). Also the first build numbered for the changes installed at 11:06 under 1.49.57 (no gap round small
+  obstacles, outline recording tracked by the gateway, the sync join, retry and joystick-notification fixes).

@@ -393,7 +393,7 @@ internal class ManualDrive(private val host: RobotBle) {
         val sensors = host.guardSensors(live.sensorStatus)
         val contact = ManualContact.suspected(live.selfCheck, sensors)
         if (!contact || TeachSafety.bumperHealthAlert(sensors)) {
-            if (!contact && host.alerts.linkCaused()) host.alerts.linkStop(reason)
+            if (!contact && host.alerts.linkCaused(reason)) host.alerts.linkStop(reason)
             else host.alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, reason)
         }
         // Wheels stopped; the blades only with a probable contact or bumper alert, otherwise their session decides

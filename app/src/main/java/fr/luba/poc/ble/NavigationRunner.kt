@@ -566,8 +566,9 @@ internal class NavigationRunner(private val host: RobotBle) {
                 plan.departure?.let { exit -> navDockExit(config, exit); plan = plan.copy(departure = null); navMapPlan = plan; index = 1 }
                 // Gateway mounted on the robot: same tracking as mowing (LegRunner, over Bluetooth on the robot), without
                 // depending on Wi-Fi for each setpoint. Contact, added obstacle and deviation are still handled here as before.
-                // Recorded outline: tracked from here (the gateway tracking enters the manual mode).
-                if (!config.tonte && !config.tracing && plan.physicalGuard && plan.routes != null && host.autonomousLegsAvailable()) {
+                // Recorded outline: tracked by the gateway too since 2026-12-20, in its recording mode ([LegSpec.drawState]: no
+                // manual mode, recording speeds); from here, the heading came a second late and the robot weaved into a wall.
+                if (!config.tonte && plan.physicalGuard && plan.routes != null && host.autonomousLegsAvailable()) {
                     val outcome = try {
                         followNavRemote(plan, index) { target ->
                             // Points passed: result recorded as with tracking from here.
@@ -586,6 +587,8 @@ internal class NavigationRunner(private val host: RobotBle) {
                             }
                             localIncidentPending = true
                             if (!state.value.navTest.running) throw RobotBle.NavAbort(tr("${encounter.message}: stop maintained", "${encounter.message} : arrêt maintenu"))
+                            // Recorded outline: no bypass drawn into the element, as when tracked from here.
+                            if (config.tracing) throw RobotBle.NavAbort(tr("Obstacle or contact on the outline: stopped, no bypass while recording", "Obstacle ou contact sur le contour : arrêt, pas de contournement pendant un enregistrement"))
                             continue
                         }
                         // A CancellationException is an IllegalStateException: the drive cancelled by [abandonNav] (camera
@@ -876,7 +879,9 @@ internal class NavigationRunner(private val host: RobotBle) {
                 val guardId = legs.ensureGuard(routes.physicalSurface)
                 val spec = LegSpec(legs.nextLegId(), routeId, fromPoint - 1, cutting = false, shown = true,
                     watchBattery = false, departure = false, lastArrivalM = null, heightMm = state.value.cutHeights.clamp(navConfig.heightMm),
-                    speedPercent = state.value.trajectorySpeedPercent.coerceIn(10, 100), returnPercent = RouteRecharge.RESERVE_PERCENT.coerceIn(10, 80),
+                    // Recording an outline: forward speed of the recording ([MapSyncPlanner.TRACE_LINEAR], 5 units per %).
+                    speedPercent = (if (navConfig.tracing) minOf(state.value.trajectorySpeedPercent, fr.luba.poc.mapsync.MapSyncPlanner.TRACE_LINEAR / 5)
+                        else state.value.trajectorySpeedPercent).coerceIn(10, 100), returnPercent = RouteRecharge.RESERVE_PERCENT.coerceIn(10, 80),
                     baseApproach = null, guardId = guardId, physicalGuardId = guardId, calibration = calibration.saved(),
                     // Mower-placed edge being recorded: driven on its points, saved obstacles left out ([RobotBle.exactRecording]).
                     obstacles = if (host.exactRecording) emptyList()
@@ -884,7 +889,7 @@ internal class NavigationRunner(private val host: RobotBle) {
                             .map { o -> LegObstacle(o.id, o.x, o.y, o.radiusM, o.exclusionRadiusM, o.id in planned) },
                     sampling = false, slideField = difficulties.slideFor(path), speedCaps = PathSpeedCaps { routes.speedZones }.of(path).take(LegSpec.MAX_SPEED_CAPS),
                     offMapSections = if (navConfig.pointDestination && !navConfig.tonte) LegSpec.boundedSections(plan.offMap) else emptyList(),
-                    latchFree = navConfig.pointDestination && !navConfig.tonte).fitted()
+                    latchFree = navConfig.pointDestination && !navConfig.tonte, drawState = navConfig.drawState).fitted()
                 if (spec.encode().size > LegFrames.MAX_PAYLOAD) return null
                 update { it.copy(navTest = it.navTest.copy(status = tr("Drive tracked by the gateway · point $fromPoint/${plan.points.size-1}", "Déplacement suivi par la passerelle · point $fromPoint/${plan.points.size-1}"))) }
                 return host.routes.runRemoteLeg(link, spec, path, obstacles = { state.value.obstacles }, planned = { planned }, originOf = { -1 },
@@ -1020,7 +1025,7 @@ internal class NavigationRunner(private val host: RobotBle) {
         // a lost camera image while the sync was only waiting to retry.
         if (outcome in setOf("ABORTED", "FAILED") && !host.mapSync.state.value.running) {
             host.alerts.alertMotionFailure(detail)
-            if (host.alerts.linkCaused()) host.alerts.linkStop(detail) else host.alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, detail)
+            if (host.alerts.linkCaused(detail)) host.alerts.linkStop(detail) else host.alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, detail)
             if(detail.contains(tr("resume", "reprise"),ignoreCase=true)) host.alerts.alert(AlertKind.RESUME_FAILED, Severity.CRITICAL, detail)
         }
         val elapsed = SystemClock.elapsedRealtime() - navStarted

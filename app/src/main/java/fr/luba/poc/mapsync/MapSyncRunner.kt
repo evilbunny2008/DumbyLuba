@@ -309,8 +309,13 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         val run = state.value
         if (run.running || (run.phase != SyncPhase.FAILED && run.phase != SyncPhase.STOPPED)) return emptySet()
         if (run.items.isEmpty()) return lastKeys
-        return run.items.filter { it.status != ItemStatus.DONE }.map { it.item.key }.toSet()
+        // With each element its phone shape: a replaced zone deleted first comes back as a zone to create, under another
+        // key (2026-12-20: the retry then found nothing and said the robot already held it, the zone gone from the robot).
+        return run.items.filter { it.status != ItemStatus.DONE }.flatMap { listOfNotNull(it.item.key, it.item.shapeId?.let(::shapeKey)) }.toSet()
     }
+
+    /** Pseudo-key choosing whatever difference records the phone shape [id] ([retryKeys]). */
+    private fun shapeKey(id: Long) = "$SHAPE_KEY$id"
 
     /**
      * Starts again, after a failure or a stop, the elements not yet in the robot (2026-12-18, user request: a retry button
@@ -338,8 +343,9 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             }
             var before = readMap() ?: run { fail(null, tr("The robot map could not be read", "La carte du robot n'a pas pu être lue")); return }
             val all = port.differences()
-            val chosen = all.filter { it.key in keys }
-            val missing = keys - all.map { it.key }.toSet()
+            val chosen = all.filter { it.key in keys || it.shapeId?.let { id -> shapeKey(id) in keys } == true }
+            val missing = (keys.filterNot { it.startsWith(SHAPE_KEY) }.toSet() - all.map { it.key }.toSet())
+                .filterNot { key -> chosen.any { c -> c.shapeId != null && shapeKey(c.shapeId) in keys } }.toSet()
             val queue = ArrayDeque(chosen.filter { it.possible })
             val items = chosen.map { if (it.possible) SyncRunItem(it) else SyncRunItem(it, ItemStatus.SKIPPED, it.refusal) }
             mutable.update { it.copy(items = items, message = if (missing.isEmpty()) "" else
@@ -813,7 +819,21 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         if (from != null && from.distance(trace.first()) > MapSyncPlanner.JOINED_M && !(atStart && !inside(from))) {
             val options = MapSyncPlanner.joins(trace, item.kind.closed, from, inside, port.robotHeading()).filter { !inside(it.first()) }
                 .let { all -> if (atStart) listOf(trace) + all.filter { it.first() != trace.first() } else all }
-            val chosen = port.firstDrivable(options.map { listOf(from) + it.take(2) })?.let { options[it] } ?: run {
+            var chosen = port.firstDrivable(options.map { listOf(from) + it.take(2) })?.let { options[it] }
+            // No straight join from here: driven to the start the usual way, then the join looked for again, before giving
+            // up (2026-12-20: refused once, then joined from almost the same place on the next try).
+            if (chosen == null) {
+                port.log("map_sync_join_moved", tr("No straight join from here: moving to the start of the outline first", "Aucun raccord droit depuis ici : déplacement au début du contour d'abord"),
+                    mapOf("key" to item.key, "x" to from.x, "y" to from.y))
+                val moved = pausable { retryRefusedTurn { port.driveTo(MapSyncPlanner.approaches(trace, item.kind, item.outline), unrecorded(item), within(item)) } }
+                val there = port.robotPosition()
+                if (moved == null && there != null) {
+                    val again = MapSyncPlanner.joins(trace, item.kind.closed, there, inside, port.robotHeading()).filter { !inside(it.first()) }
+                    chosen = if (there.distance(trace.first()) <= MapSyncPlanner.JOINED_M) trace
+                        else port.firstDrivable(again.map { listOf(there) + it.take(2) })?.let { again[it] }
+                }
+            }
+            if (chosen == null) {
                 fail(item.key, tr("No safe way to join the outline from here: record it with the Mammotion app",
                     "Aucun raccord sûr vers le contour depuis ici : enregistrez-le avec l'app Mammotion")); return null
             }
@@ -821,10 +841,11 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             // join to an edge beside a shrub stopped 2 s in, "Local obstacle inside the robot envelope"). Bumper and camera
             // still stop the robot.
             port.recordExactly(item.exact || item.drivenEdge)
-            val joined = try { pausable { retryRefusedTurn { port.driveExact(listOf(port.robotPosition() ?: from, chosen.first())) } } }
+            val picked: List<Point> = chosen
+            val joined = try { pausable { retryRefusedTurn { port.driveExact(listOf(port.robotPosition() ?: from, picked.first())) } } }
                 finally { port.recordExactly(false) }
             joined?.let { interrupted(item, learnt, tr("Join onto the outline interrupted: $it", "Raccord au contour interrompu : $it")); return null }
-            trace = chosen
+            trace = picked
         }
         phase(SyncPhase.STARTING, item.key)
         recording = true
@@ -1079,6 +1100,8 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     companion object {
         /** Robot already at the start of the outline: no move before the recording. */
         const val ARRIVED_M = 0.3
+        /** Prefix of the pseudo-keys choosing an element by its phone shape ([MapSyncRunner.retryKeys]). */
+        private const val SHAPE_KEY = "shape:"
         /** Outlines planned again round obstacles the camera saw, per sync. */
         const val MAX_OBSTACLE_RETRIES = 2
         /**

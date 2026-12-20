@@ -141,6 +141,10 @@ class OffMapLatchTest {
         assertEquals(mount, LegSpec.decode(spec.copy(tiltMount = mount).encode()).tiltMount)
         assertEquals(TiltMountSpec(null, null), LegSpec.decode(spec.copy(tiltMount = TiltMountSpec(null, null)).encode()).tiltMount)
         assertEquals(null, LegSpec.decode(spec.encode()).tiltMount)
+        // Outline recorded through the gateway (2026-12-20): the recording state travels with the leg, absent otherwise.
+        assertEquals(32, LegSpec.decode(spec.copy(drawState = 32).encode()).drawState)
+        assertEquals(null, LegSpec.decode(spec.encode()).drawState)
+        assertEquals(mount, LegSpec.decode(spec.copy(tiltMount = mount, drawState = 31).encode()).tiltMount)
         assertEquals(emptyList<List<Point>>(), LegSpec.decode(spec.copy(offMapSections = emptyList()).encode()).offMapSections)
         assertTrue(OffMapLatch.onSections(Point(22.0, 10.8), sections))
         assertFalse(OffMapLatch.onSections(Point(22.0, 11.5), sections))

@@ -348,8 +348,9 @@ class LegRunner(
         }
         showIndex(from)
         // Manual mode (state 20) also with blades OFF: the firmware only publishes the bumper contact (-1014) that way.
-        // Except when leaving the station.
-        val bumperWatch = !spec.departure
+        // Except when leaving the station, and while recording an outline (manual mode would end the recording).
+        val recording = spec.drawState != null
+        val bumperWatch = !spec.departure && !recording
         // Blades refused before any command (gateway battery too low); blades-OFF ranges are still followed.
         if (blades) env.cuttingFailure()?.let { error(it) }
         if ((blades || bumperWatch) && env.view().telemetry.robotState != 20) {
@@ -368,7 +369,10 @@ class LegRunner(
         reckoning.sent(env.now(), 0, 0)
         val bladeGate = RouteBladeGate.unique("ROUTE_BLADES_${from}_${if (blades) "ON" else "OFF"}", blades)
         env.onWritten { label, at -> bladeGate.written(label, at); if (label.startsWith("ROUTE_MOVE")) moveWritten(label, at) }
-        env.send(if (blades || !bumperWatch) commands.manualBlades(blades, heightMm) else commands.manualMow(1, 0, heightMm), bladeGate.label)
+        // Recording an outline: no blade command (it would put the robot in manual mode); blades stopped, read as for any
+        // blades-OFF range.
+        if (recording && !blades) bladeGate.written(bladeGate.label, env.now())
+        else env.send(if (blades || !bumperWatch) commands.manualBlades(blades, heightMm) else commands.manualMow(1, 0, heightMm), bladeGate.label)
         val begin = env.now()
         val meters = (from until to).sumOf { path[it].meters }
         // Long range (full border): proportional budget, at least 5 cm/s on average.
@@ -446,7 +450,7 @@ class LegRunner(
                 val offMapLatch = (spec.offMapSections.isNotEmpty() && OffMapLatch.ignored(live.selfCheck, live.sensorStatus,
                     OffMapLatch.onSections(live.x?.let { x -> live.y?.let { y -> Point(x, y) } }, spec.offMapSections))) ||
                     (!blades && spec.latchFree && OffMapLatch.joystickIgnored(live.selfCheck, live.sensorStatus))
-                val protectionUp = !(live.robotState in (if (spec.departure) listOf(11, 15, 20, 39) else listOf(11, 20)) && (SelfCheck.nominal(live.selfCheck) || offMapLatch))
+                val protectionUp = !(live.robotState in (if (spec.departure) listOf(11, 15, 20, 39) else listOfNotNull(11, 20, spec.drawState)) && (SelfCheck.nominal(live.selfCheck) || offMapLatch))
                 // Protection waiting for the contact code: cleared, or delay elapsed without contact → stop on the protection.
                 latch?.let { (since, reason) -> if (!protectionUp || now - since >= CollisionLatch.CONTACT_GRACE_MS) error(reason) }
                 // Positioning loss (weak satellite signal) with the robot still driving: ridden through for a few seconds.
@@ -543,7 +547,8 @@ class LegRunner(
                 val slopeLinear = setLinear
                 val linearLimit = if (!headingTrusted) minOf(slopeLinear, DeadReckoning.UNCONFIRMED_LINEAR) else reckoning.postPivotLinear(slopeLinear)
                 val command = follower.command(predicted.position, predicted.headingDegrees, linearLimit,
-                    PathFollower.angularLimit(speedPercent), reckoning.degreesPerUnit, reckoning.metersPerUnit,
+                    PathFollower.angularLimit(speedPercent).let { if (recording) minOf(it, fr.luba.poc.mapsync.MapSyncPlanner.TRACE_ANGULAR) else it },
+                    reckoning.degreesPerUnit, reckoning.metersPerUnit,
                     RangeArrival.APPROACH_MIN_LINEAR, follower.deviation(position), reckoning.rotationCalibrated)
                 index = follower.index
                 // Slope state and the command it gave, in the failure report (2026-12-12: no way to tell from the logs

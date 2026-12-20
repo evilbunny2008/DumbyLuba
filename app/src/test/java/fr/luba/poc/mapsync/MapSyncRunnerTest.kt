@@ -303,7 +303,8 @@ class MapSyncRunnerTest {
         runner.start(keys)
         withTimeout(5000) { while (runner.state.value.running) delay(5) }
         assertEquals(SyncPhase.FAILED, runner.state.value.phase)
-        assertEquals(keys, runner.retryKeys())
+        // Each element with its phone shape (2026-12-20): a replaced zone deleted first comes back under another key.
+        assertEquals(keys, runner.retryKeys().filterNot { it.startsWith("shape:") }.toSet())
         robot.failTrace = null
         assertTrue(runner.retry())
         withTimeout(5000) { while (runner.state.value.running) delay(5) }

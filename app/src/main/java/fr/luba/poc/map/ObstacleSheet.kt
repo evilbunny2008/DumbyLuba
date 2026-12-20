@@ -29,6 +29,7 @@ import fr.luba.poc.ui.Format
 import fr.luba.poc.ui.components.ChipChoice
 import fr.luba.poc.ui.components.KeyValueRow
 import fr.luba.poc.ui.components.LubaDialog
+import fr.luba.poc.ui.components.LubaTextField
 import fr.luba.poc.ui.components.PrimaryPillButton
 import fr.luba.poc.ui.components.SecondaryPillButton
 import fr.luba.poc.ui.components.SliderRow
@@ -145,7 +146,7 @@ fun ColumnScope.ObstacleSizeEditor(kind: ObstacleKind, onKind: (ObstacleKind) ->
     KeyValueRow(tr("Excluded zone", "Zone exclue"), ObstacleSelection.exclusionLabel(radius.toDouble(), margin.toDouble()))
 }
 
-/** Sheet of a saved obstacle tapped on the map: exclusion zone size, or deletion. */
+/** Sheet of a saved obstacle tapped on the map: name, exclusion zone size, or deletion. */
 @Composable
 fun ObstacleEditSheet(obstacles: List<LocalObstacle>) {
     val openedId by MapExtraLayers.openedObstacle.collectAsState()
@@ -153,8 +154,11 @@ fun ObstacleEditSheet(obstacles: List<LocalObstacle>) {
     var kind by remember(obstacle.id) { mutableStateOf(obstacle.kind) }
     var radius by remember(obstacle.id) { mutableFloatStateOf(obstacle.radiusM.toFloat()) }
     var margin by remember(obstacle.id) { mutableFloatStateOf(obstacle.marginM.toFloat()) }
+    // Name (2026-12-20, user: obstacles must be renameable); blank shows the kind, as before.
+    var name by remember(obstacle.id) { mutableStateOf(obstacle.label) }
     var confirmDelete by remember(obstacle.id) { mutableStateOf(false) }
     LubaDialog(onDismissRequest = { MapExtraLayers.close() }, title = obstacle.label.ifBlank { obstacle.kind.label }, content = {
+        LubaTextField(name, { name = it.take(MAX_NAME_LENGTH) }, tr("Name", "Nom"), placeholder = kind.label)
         KeyValueRow("Position", "${Format.num(obstacle.x, 2)} / ${Format.num(obstacle.y, 2)} m")
         if (obstacle.incidents.isNotEmpty()) KeyValueRow("Incidents", "${obstacle.incidents.size}")
         if (confirmDelete) {
@@ -176,7 +180,7 @@ fun ObstacleEditSheet(obstacles: List<LocalObstacle>) {
             PrimaryPillButton(tr("Save", "Enregistrer"), {
                 MapExtraLayers.actions?.invoke(DifficultyAction.Register(obstacle.edited(
                     radiusM = ObstacleSelection.clampRadius(radius.toDouble()), marginM = ObstacleSelection.clampMargin(margin.toDouble()),
-                    kind = kind, atMs = Clock.now())))
+                    kind = kind, label = name.trim(), atMs = Clock.now())))
                 MapExtraLayers.close()
             }, Modifier.weight(1f))
         }
@@ -225,3 +229,6 @@ fun PresumedObstacleSheet(ui: DifficultyUi) {
         }
     })
 }
+
+/** Longest obstacle name typed in its sheet: the limit [LocalObstacle] accepts. */
+private const val MAX_NAME_LENGTH = 120

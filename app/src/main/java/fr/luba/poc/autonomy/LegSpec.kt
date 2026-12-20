@@ -133,6 +133,14 @@ data class LegSpec(
      * an older pilot does not send it (the slope is then learnt from the slips alone).
      */
     val tiltMount: TiltMountSpec? = null,
+    /**
+     * Outline recorded for the Mammotion map (sync): the robot's recording state (31, 32 or 34), which the leg keeps. No
+     * manual mode (it would end the recording), no blade command, rotation held to the recording ceiling
+     * ([fr.luba.poc.mapsync.MapSyncPlanner.TRACE_ANGULAR]). 2026-12-20: tracked from the pilot over Wi-Fi, with the
+     * heading a second late and no slope handling, the robot weaved into the house wall and slid on the slope while
+     * recording. Optional trailing field, after [tiltMount]: an older gateway ignores it (manual mode: recording lost).
+     */
+    val drawState: Int? = null,
 ) {
     init {
         // Decoded on the gateway: the messages go back to the pilot in the refusal, in the gateway phone's language.
@@ -197,6 +205,8 @@ data class LegSpec(
                 out.writeBoolean(m.reference != null)
                 out.writeDouble(m.reference?.x ?: 0.0); out.writeDouble(m.reference?.y ?: 0.0); out.writeDouble(m.reference?.z ?: 0.0)
             }
+            out.writeBoolean(drawState != null)
+            drawState?.let { out.writeShort(it) }
         }
     }.toByteArray()
 
@@ -230,13 +240,14 @@ data class LegSpec(
                 val hasReference = input.readBoolean(); val rx = input.readDouble(); val ry = input.readDouble(); val rz = input.readDouble()
                 TiltMountSpec(angle.takeIf { hasAngle && it.isFinite() }, PhoneGravity(rx, ry, rz).takeIf { hasReference && it.norm.isFinite() && it.norm > 1.0 })
             } else null
+            val drawState = if (input.available() > 0 && input.readBoolean()) input.readUnsignedShort() else null
             LegSpec(legId, routeId, from, cutting = flags and 1 != 0, shown = flags and 2 != 0, watchBattery = flags and 4 != 0,
                 departure = flags and 8 != 0, lastArrivalM = arrival.takeIf { hasArrival }, heightMm = height, speedPercent = speed,
                 returnPercent = low, baseApproach = if (hasBase) Point(bx, by) else null, guardId = guard, physicalGuardId = physical,
                 calibration = if (hasCalibration) DeadReckoning.Calibration(mpu, dpu) else null, obstacles = obstacles,
                 sampling = flags and 16 != 0, dockExit = flags and 32 != 0, baseZone = baseZone, slideField = slideField,
                 offMapSections = offMap, speedCaps = speedCaps, adaptiveSpeed = adaptiveSpeed, fixedHeight = flags and 64 != 0,
-                gentleStart = flags and 128 != 0, returnCost = returnCost, dockRestHeading = dockRestHeading, latchFree = latchFree, rocking = rocking, tiltMount = tiltMount)
+                gentleStart = flags and 128 != 0, returnCost = returnCost, dockRestHeading = dockRestHeading, latchFree = latchFree, rocking = rocking, tiltMount = tiltMount, drawState = drawState)
         }
 
         const val MAX_OFF_MAP_SECTIONS = 8

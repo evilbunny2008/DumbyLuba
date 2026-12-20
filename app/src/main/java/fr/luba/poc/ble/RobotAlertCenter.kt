@@ -524,7 +524,13 @@ internal class RobotAlertCenter(private val host: RobotBle) {
     }
     private var linkStopCheck: Job? = null
     /** Link failure behind a stop being reported: the link is closing or not ready. */
-    internal fun linkCaused(): Boolean = host.closing || !state.value.ready
+    /**
+     * Stop caused by the link: closing or closed, or a write left unconfirmed ([reason] a GATT timeout), whose failure
+     * closes the link just after. 2026-12-20: joystick and bumper-mode writes through the gateway on weak Wi-Fi, each
+     * "Unexpected stop" notified at once though the link was back within seconds.
+     */
+    internal fun linkCaused(reason: String? = null): Boolean = host.closing || !state.value.ready ||
+        reason?.let { it.contains("GATT timeout", ignoreCase = true) || it.contains("timeout GATT", ignoreCase = true) } == true
 
     internal fun intentionalAlertStop() { alertMonitor.disarm(); alertCommunicationExpected=false; alertLinkFault=false }
     internal fun alertRouteFailure(detail: String) {
