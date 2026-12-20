@@ -1167,9 +1167,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             if (gatewayRestartAt != 0L) event("gateway_restart_back", tr("Gateway back after its restart", "Passerelle revenue après son redémarrage"),
                 mapOf("afterMs" to readyAt - gatewayRestartAt))
             gatewayRestartAt = 0L
-            if (!hosting.active && !handover.watching) RobotLinkService.start(getApplication())?.let { failure ->
-                event("link_service_failed", tr("Background link service not started: ${failure.message}", "Service de liaison en arrière-plan non démarré : ${failure.message}"))
-            }
+            // Foreground service (and its notification) only while this phone runs something itself ([linkServiceNeeded]).
+            updateLinkService()
             event("connected", tr("GATT ready, MTU ${state.value.mtu}", "GATT prêt, MTU ${state.value.mtu}"))
             send(commands.sync(), "sync(2)")
             send(reportsCommand(false), "RPT_START")
@@ -1858,12 +1857,41 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         val s = state.value
         return s.robotRoute.running || s.mowing.running || (s.navTest.running && navConfig.automatic)
     }
+
+    /**
+     * The foreground service (its "robot connected" notification) is needed only while this phone itself runs something
+     * that must go on with the app in the background: a route, a move, a map sync, its own mowing, an automatic resume
+     * it waits for. 2026-12-20, user: the notification stayed on the pilot while it was only connected (robot docked),
+     * with the gateway running the mowings. Not while watching or hosting a mowing run by the gateway.
+     */
+    private fun linkServiceNeeded(): Boolean {
+        val s = state.value
+        return s.ready && !closing && !hosting.active && !handover.watching &&
+            (autonomousRunning() || s.navTest.running || s.mowing.active || mapSync.state.value.running ||
+                routes.resumePending() || alerts.rain.waiting)
+    }
+
+    /** Starts the service when needed; stops it when not, unless the app is in the background (parking decides then). */
+    private fun updateLinkService() {
+        val active = RobotLinkService.active.value
+        if (linkServiceNeeded()) {
+            if (!active) RobotLinkService.start(getApplication())?.let { failure ->
+                event("link_service_failed", tr("Background link service not started: ${failure.message}", "Service de liaison en arrière-plan non démarré : ${failure.message}"))
+            }
+        } else if (active && !inBackground && !closing) RobotLinkService.stop(getApplication())
+    }
+
+    init {
+        viewModelScope.launch { while (true) { delay(2000.milliseconds); runCatching { updateLinkService() } } }
+    }
     fun background(keepConnection: Boolean = false) {
         event("lifecycle", tr("Application in the background", "Application hors premier plan"))
         // Mowing run by this gateway phone, or by the gateway this phone watches: the screen has nothing to do with it
         // (no stop, no parking); a watching link the system closes ends nothing on the gateway.
         if (hosting.active || handover.watching) { inBackground = true; return }
         stopScan()
+        // Service settled first: an activity started under the 2 s check would otherwise lose its link here.
+        updateLinkService()
         val keep = (keepConnection || RobotLinkService.active.value) && gatt != null && !closing && state.value.ready
         if (keep) {
             // Link kept by the foreground service: only hold-to-run activities stop.

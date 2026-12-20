@@ -4479,3 +4479,6 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.49.58: Obstacles can be renamed: a name field at the top of a saved obstacle's sheet on the map (blank shows its
   kind, as before). Also the first build numbered for the changes installed at 11:06 under 1.49.57 (no gap round small
   obstacles, outline recording tracked by the gateway, the sync join, retry and joystick-notification fixes).
+- 1.49.59: Pilot: the "robot connected" foreground notification shows only while this phone itself runs something that must
+    go on in the background (a route, a move, a map sync, its own mowing, an automatic resume it waits for). It
+    stayed up whenever the pilot was connected, the robot docked and the gateway running the mowings.
