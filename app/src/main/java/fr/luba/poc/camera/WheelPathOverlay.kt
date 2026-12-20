@@ -75,8 +75,9 @@ object WheelPath {
 }
 
 /**
- * The two side lines over the live picture while the joystick drives forward ([JoystickPath]): red within 0.5 m of the
- * bumper, amber to 1 m, green beyond, with marks across at 0.5, 1 and 2 m. The stream is 4:3, centred in the box.
+ * The two side lines over the live picture while the joystick drives forward ([JoystickPath]): green within 0.5 m of the
+ * bumper, amber to 1 m, red beyond (2026-12-20, user: green in front of the mower, then yellow, then red), with marks
+ * across at 0.5, 1 and 2 m. The stream is 4:3, centred in the box.
  */
 @Composable
 fun BoxScope.WheelPathOverlay(shown: Boolean) {
@@ -97,9 +98,9 @@ fun BoxScope.WheelPathOverlay(shown: Boolean) {
 }
 
 private fun colour(aheadM: Double) = when {
-    aheadM < 0.5 -> Color(0xFFE53935)
+    aheadM < 0.5 -> Color(0xFF43A047)
     aheadM < 1.0 -> Color(0xFFFFC107)
-    else -> Color(0xFF43A047)
+    else -> Color(0xFFE53935)
 }
 
 private fun DrawScope.segment(a: Offset, b: Offset, colour: Color, width: Float) {

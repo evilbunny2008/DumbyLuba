@@ -17,6 +17,9 @@ internal const val BACK_OFF_LINEAR = 100
 /** Maximum number of slide map cells sent to the gateway (≈ 20 bytes each, 16 KB frame). */
 internal const val SLIDE_CELLS_TO_GATEWAY = 300
 internal const val BACK_OFF_TIMEOUT_MS = 20_000L
+/** A back-off past its time limit goes on while it gets this much further within [BACK_OFF_STALL_MS]. */
+internal const val BACK_OFF_PROGRESS_M = 0.03
+internal const val BACK_OFF_STALL_MS = 4_000L
 /** Forward escape after a spinning back-off ([SafetyTestRunner.forwardEscape]): longest distance and time. */
 internal const val FORWARD_ESCAPE_MAX_M = 1.2
 internal const val FORWARD_ESCAPE_MS = 12_000L

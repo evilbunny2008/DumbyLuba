@@ -4497,3 +4497,14 @@ Version 1.44.5: a re-synced area keeps its app name.
   - Short sideways steps (up to 35 cm, turning 60° or more in and back out) in blades-off stretches are folded into
     the edge before, when that stays on the drivable surface: the route through the front gate had a 22 cm step
     costing two pivots of about 90° on every crossing.
+  - Starting a mowing handed to the gateway: a write still queued as the pilot became a watcher, refused by the
+    gateway (-1), no longer counts as a link failure. It stopped every new mowing with a disconnection error until
+    Resume was pressed.
+  - Log storage setting on the Logs page: Standard (last 5 launches), 1, 2, 5 or 10 GB per phone, from the next
+    start of the app; the standard limits apply with less than 2 GB free.
+- 1.50.1: A back-off still getting further goes on past its time limit (up to three times it); it gives up only
+  once stuck for 4 s. 2026-12-20: reversing steadily at 5 cm/s out of a tight spot, stopped at 0.96 m of 1.5 m by
+  the limit, a hard stop with the mowing interrupted.
+  Wheel-path overlay on the camera: green nearest the mower, then amber, then red further out. Its curve while
+  turning follows the robot's real turn when driving forward (about 0.6 of the pivot rate: full left/right at full
+  speed drove a 1.7 m radius, drawn as 1.0 m), and no longer logs the calibration on every joystick move.

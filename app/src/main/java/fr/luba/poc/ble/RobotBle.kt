@@ -1224,6 +1224,17 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             lastWriteLatencyMs = latency
             event("gatt_write_callback", tr("Write delay ${op.label}", "Délai écriture ${op.label}"), mapOf("statusCode" to code, "latencyMs" to latency,
                 "label" to op.label, "batchId" to op.batch, "finalStop" to op.finalStop))
+            // A write still queued as this phone became a watcher of the gateway's mowing: the gateway refuses it (-1).
+            // Not a link failure: 2026-12-20, each new mowing handed over stopped with "GATT write: -1", the link closed
+            // and Resume was needed. Dropped with the rest of the queue; a watcher writes nothing.
+            if (code != BluetoothGatt.GATT_SUCCESS && handover.watching) {
+                operationTimeout?.cancel(); operationTimeout = null; current = null
+                val dropped = queue.count { it is Operation.Write }
+                queue.removeAll { it is Operation.Write }
+                event("write_refused_watching", tr("Write refused by the gateway: this phone now only watches its mowing", "Écriture refusée par la passerelle : ce téléphone ne fait plus que suivre sa tonte"),
+                    mapOf("label" to op.label, "statusCode" to code, "dropped" to dropped))
+                pump(); return@dispatch
+            }
             if (code != BluetoothGatt.GATT_SUCCESS) { fail(tr("GATT write: $code", "Écriture GATT : $code")); return@dispatch }
             operationTimeout?.cancel(); operationTimeout = null; current = null
             update { it.copy(commandsSent = it.commandsSent + 1) }

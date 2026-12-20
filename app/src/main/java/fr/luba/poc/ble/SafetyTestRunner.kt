@@ -431,6 +431,8 @@ internal class SafetyTestRunner(private val host: RobotBle) {
         // Heading hold ([BackOffSteering]): in-place pivots when the robot yaws while reversing (wheel slip).
         val reportedAtStart = state.value.telemetry.heading?.takeIf { it.isFinite() }
         var pivotSince = 0L; var pivotMs = 0L; var pivots = 0; var maxError = 0.0; var pivotFrom = BackOffSteering.FREE_START_M
+        // Progress along the back-off: the time limit only runs out while the robot no longer gets further.
+        var furthest = 0.0; var progressAt = began
         try {
             while (true) {
                 val now = SystemClock.elapsedRealtime()
@@ -450,8 +452,13 @@ internal class SafetyTestRunner(private val host: RobotBle) {
                 val maxLateral = if (recording) RECORDING_BACK_LATERAL_M else 0.12
                 if (lateral > maxLateral) throw BackOffDeviation(tr("Back-off deviation >%.0f cm (%.0f cm)", "Écart au recul >%.0f cm (%.0f cm)").format(maxLateral*100,lateral*100))
                 if (along >= length-0.03) break
-                // Longer back-offs ([fr.luba.poc.map.TurnBackOffSetting], up to 2 m): at least 15 s per meter.
-                check(now-began-pivotMs < maxOf(BACK_OFF_TIMEOUT_MS,(length*15_000).toLong())) { tr("Back-off timed out: clearance point not reached", "Recul expiré : point de dégagement non atteint") }
+                if (along > furthest + BACK_OFF_PROGRESS_M) { furthest = along; progressAt = now }
+                // Longer back-offs ([fr.luba.poc.map.TurnBackOffSetting], up to 2 m): at least 15 s per meter, longer while
+                // the robot still gets further (2026-12-20: reversing steadily at 5 cm/s, stopped at 0.96 of 1.5 m by the
+                // limit, a hard stop), up to three times that; stuck for [BACK_OFF_STALL_MS] after the limit, it gives up.
+                val limit = maxOf(BACK_OFF_TIMEOUT_MS,(length*15_000).toLong())
+                val spent = now-began-pivotMs
+                check(spent < limit || (spent < 3*limit && now-progressAt < BACK_OFF_STALL_MS)) { tr("Back-off timed out: clearance point not reached", "Recul expiré : point de dégagement non atteint") }
                 val reported = live.heading?.takeIf { it.isFinite() }
                 val bodyHeading = if (reportedAtStart != null && reported != null) BackOffSteering.current(heading,reportedAtStart,reported) else heading
                 val headingError = BackOffSteering.error(BackOffSteering.wanted(heading,from,target,position),bodyHeading)

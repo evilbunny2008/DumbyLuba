@@ -31,7 +31,7 @@ internal class CalibrationStore(private val host: RobotBle) {
     /** Motion gains calibrated per robot (BLE address), reused at the start of the next mission. */
     private val calibrationPreferences = host.getApplication<Application>().getSharedPreferences("motion_calibration", 0)
     private var calibrationSavedAt = 0L
-    fun saved(): DeadReckoning.Calibration? {
+    fun saved(log: Boolean = true): DeadReckoning.Calibration? {
         // Gains saved before 1.49.52 may have learnt from turns the robot did not obey ([DeadReckoning.LEARN_RATIO]):
         // dropped once, the robot starts again from the default and relearns.
         if (!calibrationPreferences.getBoolean(LEARN_GATE_KEY, false)) {
@@ -43,7 +43,7 @@ internal class CalibrationStore(private val host: RobotBle) {
         val degrees = calibrationPreferences.getString("dpu_$id", null)?.toDoubleOrNull() ?: return null
         if (!meters.isFinite() || !degrees.isFinite()) return null
         return DeadReckoning.Calibration(meters, degrees).also {
-            event(tr("Robot calibration reused from the previous mission", "Étalonnage du robot repris de la mission précédente"),
+            if (log) event(tr("Robot calibration reused from the previous mission", "Étalonnage du robot repris de la mission précédente"),
                 mapOf("metersPerUnit" to it.metersPerUnit, "degreesPerUnit" to it.degreesPerUnit))
         }
     }

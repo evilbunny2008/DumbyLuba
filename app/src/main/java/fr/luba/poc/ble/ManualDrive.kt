@@ -272,9 +272,11 @@ internal class ManualDrive(private val host: RobotBle) {
      */
     private fun curvature(linear: Int, angular: Int): Double? {
         if (linear <= 0) return null
-        val gains = host.calibration.saved() ?: fr.luba.poc.simulation.DeadReckoning.Calibration(
+        // Read without logging: called on every joystick move (it logged "calibration reused" ~10 times a second).
+        val gains = host.calibration.saved(log = false) ?: fr.luba.poc.simulation.DeadReckoning.Calibration(
             fr.luba.poc.simulation.DeadReckoning.DEFAULT_METERS_PER_UNIT, fr.luba.poc.simulation.DeadReckoning.DEFAULT_DEGREES_PER_UNIT)
-        return Math.toRadians(angular * gains.degreesPerUnit) / (linear * gains.metersPerUnit)
+        val k = ARC_YAW_RATIO * Math.toRadians(angular * gains.degreesPerUnit) / (linear * gains.metersPerUnit)
+        return k.coerceIn(-MAX_ARC_CURVATURE, MAX_ARC_CURVATURE)
     }
 
     fun manualInput(linear: Int, angular: Int): Boolean {
@@ -458,3 +460,12 @@ internal class ManualDrive(private val host: RobotBle) {
         event("manual_stop", reason)
     }
 }
+
+/**
+ * Turn rate while driving forward against the pivot rate the gains are learnt from: 2026-12-20, full forward with full
+ * left/right (300, 135) drove a curve of about 0.6 /m (1.7 m radius) where the gains gave 0.98 /m, so the wheel-path
+ * overlay bent much more than the robot ([fr.luba.poc.camera.WheelPathOverlay]).
+ */
+private const val ARC_YAW_RATIO = 0.6
+/** Tightest curve drawn (1/m): almost a pivot, the side lines would only hook back over the picture. */
+private const val MAX_ARC_CURVATURE = 1.0 / 0.35
