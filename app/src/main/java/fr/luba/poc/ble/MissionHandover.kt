@@ -116,7 +116,7 @@ internal class MissionHandover(private val host: RobotBle) {
         if (host.hosting.active) return
         if (watcher && !watching) { watching = true; watchingStarted() }
         else if (!watcher && watching) {
-            watching = false
+            watching = false; gateDialogGone()
             host.event("mission_watching_over", tr("The gateway no longer runs a mowing: this phone holds the robot again", "La passerelle ne mène plus de tonte : ce téléphone reprend le robot"))
         }
     }
@@ -138,7 +138,7 @@ internal class MissionHandover(private val host: RobotBle) {
         when (kind) {
             GatewayProtocol.ROLE_EVENT -> {
                 val now = text == GatewayProtocol.ROLE_WATCHER
-                if (now && !watching) { watching = true; watchingStarted() } else watching = now
+                if (now && !watching) { watching = true; watchingStarted() } else { watching = now; if (!now) gateDialogGone() }
             }
             GatewayProtocol.MISSION_CONTROL_EVENT -> host.hosting.control(text)
             GatewayProtocol.MISSION_STATE_EVENT -> if (watching) quietly {
@@ -151,11 +151,14 @@ internal class MissionHandover(private val host: RobotBle) {
             GatewayProtocol.MISSION_STARTED_EVENT -> answer?.complete(null)
             GatewayProtocol.MISSION_REFUSED_EVENT -> answer?.complete(text.ifBlank { tr("refused", "refusée") })
             GatewayProtocol.MISSION_ENDED_EVENT -> {
-                watching = false
+                watching = false; gateDialogGone()
                 host.event("mission_gateway_ended", tr("Mowing run by the gateway ended: $text", "Fin de la tonte menée par la passerelle : $text"))
             }
         }
     }
+
+    /** A gate dialog mirrored from the gateway's mowing ([RobotAlertCenter.mirrored]) goes with it. */
+    private fun gateDialogGone() { if (host.state.value.gateWaiting != null) host.update { it.copy(gateWaiting = null) } }
 
     private val pieces = MissionChunks.Assembler()
 

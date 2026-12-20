@@ -261,7 +261,8 @@ object RobotRoute {
         val fromHeading = leaving.lastOrNull { it.escape }?.let(::headingOf) ?: heading
         engine.routes.requirePath(listOf(from)+(joined+rest).map { it.b },fromHeading,if (seek) null else dockHeading)
         requireOutsideBaseZone(engine.routes, leaving + rest)
-        return MissionEdges(leaving + rest, leaving.size, leaving.size + mowing.size, engineFrom, reordered?.second)
+        val nav = physical ?: engine.routes
+        return MissionEdges(TransitJogs.smooth(leaving + rest) { a, b -> nav.safe(a, b) }, leaving.size, leaving.size + mowing.size, engineFrom, reordered?.second)
     }
 
     /**
@@ -311,4 +312,39 @@ class RouteBladeGate(val label: String, private val enabled: Boolean) {
     }
     fun confirmed(deviceAt: Long, bladeBits: Int): Boolean =
         writtenAt?.let { deviceAt > it && bladeBits == if (enabled) 1 else 0 } == true
+}
+
+/**
+ * Short sideways steps in a blades-off stretch (2026-12-20, in the front gate: 0.22 m at -77° then +81°): two pivots
+ * of about 90° on every crossing, and a resume next to it turned round to drive back to it. The step is folded into
+ * the edge before it, when that straight line stays on the navigable surface. Edge count and order are kept (the
+ * indices of progress and resume stay valid); cutting edges are never touched.
+ */
+object TransitJogs {
+    /** Longest step folded away. */
+    const val MAX_M = 0.35
+    /** A step turns this much at least, in then back out the other way. */
+    const val MIN_TURN_DEG = 60.0
+    /** The edge before is this long at least (the fold barely changes its direction). */
+    const val MIN_BEFORE_M = 0.5
+
+    private fun direction(e: SimEdge) = Math.toDegrees(atan2(e.b.y - e.a.y, e.b.x - e.a.x))
+    private fun turn(a: SimEdge, b: SimEdge) = ((direction(b) - direction(a) + 540.0) % 360.0) - 180.0
+
+    fun smooth(edges: List<SimEdge>, safe: (Point, Point) -> Boolean): List<SimEdge> {
+        if (edges.size < 3) return edges
+        val out = edges.toMutableList()
+        for (i in 1 until out.size - 1) {
+            val before = out[i - 1]; val step = out[i]; val after = out[i + 1]
+            if (listOf(before, step, after).any { it.cutting || it.bladesOn || it.escape }) continue
+            if (step.meters < 1e-6 || step.meters > MAX_M || before.meters < MIN_BEFORE_M || after.meters < 1e-6) continue
+            val into = turn(before, step); val out2 = turn(step, after)
+            if (kotlin.math.abs(into) < MIN_TURN_DEG || kotlin.math.abs(out2) < MIN_TURN_DEG || (into > 0) == (out2 > 0)) continue
+            if (!safe(before.a, step.b)) continue
+            val f = before.meters / (before.meters + step.meters)
+            val mid = Point(before.a.x + (step.b.x - before.a.x) * f, before.a.y + (step.b.y - before.a.y) * f)
+            out[i - 1] = before.copy(b = mid); out[i] = step.copy(a = mid)
+        }
+        return out
+    }
 }

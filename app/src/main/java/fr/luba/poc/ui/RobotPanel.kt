@@ -231,6 +231,7 @@ fun RobotPanel(
                 PrimaryPillButton(tr("Export all (ZIP)", "Tout exporter (ZIP)"), exportArchive, Modifier.weight(1f), enabled = !state.campaign.running, icon = Icons.Rounded.IosShare)
             }
         }) {
+            LogStorageGroup()
             SettingsGroup(title = tr("Latest events", "Derniers événements")) {
                 if (state.events.isEmpty()) InfoNote(tr("No events.", "Aucun événement."))
                 LogLines(state.events.asReversed())
@@ -619,5 +620,23 @@ private fun GatewayRobotNote() {
             InfoNote(tr("Hands the robot back to the Mammotion app or to direct Bluetooth (no more automatic reconnection).", "Rend le robot à l'app Mammotion ou au Bluetooth direct (plus de reconnexion automatique)."))
         }
         if (refused.isNotBlank()) StatusNote(refused, tone = NoteTone.WARNING)
+    }
+}
+
+/**
+ * Space the logs may take on this phone ([LogStorageSetting]). 2026-12-20, user: the phones have plenty of storage;
+ * the runs needed to look into a problem had already been deleted.
+ */
+@Composable
+private fun LogStorageGroup() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var budget by remember { mutableStateOf(fr.luba.poc.diagnostics.LogStorageSetting.budgetMb(context)) }
+    SettingsGroup(title = tr("Log storage", "Stockage des journaux")) {
+        fr.luba.poc.ui.components.ChipChoice(fr.luba.poc.diagnostics.LogStorageSetting.CHOICES.map { it to fr.luba.poc.diagnostics.LogStorageSetting.label(it) }, budget,
+            { mb -> budget = mb; fr.luba.poc.diagnostics.LogStorageSetting.set(context, mb) })
+        InfoNote(tr("Space the logs may take on this phone, older launches deleted beyond it. Standard keeps the last 5 launches. " +
+            "Applies from the next start of the app; with less than 2 GB free, the standard limits apply.",
+            "Espace que les journaux peuvent occuper sur ce téléphone, les lancements plus anciens supprimés au-delà. Standard garde les 5 derniers lancements. " +
+            "S'applique au prochain démarrage de l'application ; avec moins de 2 Go libres, les limites standard s'appliquent."))
     }
 }

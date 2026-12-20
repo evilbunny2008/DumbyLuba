@@ -492,8 +492,13 @@ object MissionControl {
      * it was just sent; argument = [fr.luba.poc.ble.MissionHandover] JSON (robot, mowing settings).
      */
     const val HANDOVER = 6
+    /**
+     * The gate the mowing waits at is open (the gate notification's button or dialog on a watching pilot). 2026-12-20:
+     * without it the watching pilot's "Gate open" did nothing, and only STOP was left.
+     */
+    const val GATE_OPEN = 7
     /** Actions a watcher may send (HANDOVER is the holding pilot's only). */
-    fun known(action: Int) = action in STOP..CAMERA_ANSWER
+    fun known(action: Int) = action in STOP..CAMERA_ANSWER || action == GATE_OPEN
     fun frame(action: Int, argument: String = ""): ByteArray = byteArrayOf(action.toByte()) + argument.toByteArray(Charsets.UTF_8)
     /** Wire refusal sent to a watcher for any robot command ([GatewayWireText]). */
     const val WATCH_ONLY = "Tonte menée par la passerelle : commande refusée"

@@ -46,6 +46,8 @@ internal class MissionHosting(private val host: RobotBle) {
     /** Plan of the mowing run here, for a resume asked by a watching pilot. */
     private var engine: MowingSimulation? = null
     private var started = false
+    /** A watching pilot sent STOP: the mowing ends here as soon as its route has stopped ([watchUntilOver]). */
+    @Volatile private var released = false
     /** EVENT to every pilot phone (set by the gateway service: [fr.luba.poc.gateway.GatewayRobot.announce]). */
     @Volatile var announce: (kind: String, text: String) -> Unit = { _, _ -> }
     /** Lets this phone's loopback connection in as the mowing controller ([fr.luba.poc.gateway.GatewayAdmission.expectHost]). */
@@ -62,6 +64,7 @@ internal class MissionHosting(private val host: RobotBle) {
     private fun begin(json: String) {
         val request = try { MissionRequest.decode(json) } catch (error: Exception) { refuse(tr("invalid request (${error.message})", "demande invalide (${error.message})")); return }
         if (active) { refuse(tr("a mowing is already run here", "une tonte est déjà menée ici")); return }
+        released = false
         if (host.gatt != null) { refuse(tr("this phone already has a robot link", "ce téléphone a déjà une liaison robot")); return }
         host.reloadMowingInputs(request.address)
         val checkpoint = host.state.value.missionCheckpoint?.takeIf { it.robotId == request.address }
@@ -121,6 +124,8 @@ internal class MissionHosting(private val host: RobotBle) {
             if (Clock.now() - sentBackAt >= RETURN_PERIOD_MS) { sentBackAt = Clock.now(); quietly { sendBack() } }
             quietly { mirror.next(host.state.value.robotRoute, CameraCheck.pending.value, Clock.now())?.let { announce(GatewayProtocol.MISSION_STATE_EVENT, it) } }
             val busy = host.state.value.robotRoute.running || host.routes.resumePending() || host.alerts.rain.waiting
+            // STOP from a watching pilot: the robot goes back to the pilots as soon as the route has stopped.
+            if (released && !host.state.value.robotRoute.running) return
             val now = Clock.now()
             if (busy) quietSince = 0L else if (quietSince == 0L) quietSince = now else if (now - quietSince >= QUIET_MS) return
         }
@@ -136,12 +141,15 @@ internal class MissionHosting(private val host: RobotBle) {
         val argument = text.substringAfter('\n', "")
         host.event("mission_host_control", tr("Mowing command from a watching pilot", "Commande de tonte d'un pilote qui suit"), mapOf("action" to action))
         when (action) {
-            MissionControl.STOP -> host.halt()
+            // STOP: the user takes over; the robot is handed back at once instead of after [QUIET_MS] (2026-12-20: the
+            // pilot, still watching for two minutes, dropped every joystick command). Pause keeps the mowing here.
+            MissionControl.STOP -> { released = true; host.halt() }
             MissionControl.PAUSE -> host.pause()
             MissionControl.RESUME -> engine?.let { e ->
                 if (!host.state.value.robotRoute.running) host.viewModelScope.launch { host.routes.resumeRobotRoute(host.routes.reprepared(e)) }
             }
             MissionControl.RETURN -> engine?.let { e -> returnHome(e) }
+            MissionControl.GATE_OPEN -> host.gateOpened()
             MissionControl.CAMERA_ANSWER -> argument.split('|').let { parts ->
                 runCatching { CameraCheck.Answer.valueOf(parts[0]) }.getOrNull()?.let { answer -> host.answerCameraCheck(answer, parts.getOrNull(1)?.toLongOrNull()) }
             }

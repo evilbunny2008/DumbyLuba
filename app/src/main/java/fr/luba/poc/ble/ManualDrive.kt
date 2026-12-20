@@ -283,6 +283,13 @@ internal class ManualDrive(private val host: RobotBle) {
         val blocked = manualBlocked
         try {
             check(!manualBlocked) { tr("New joystick press required", "Nouvel appui joystick requis") }
+            // Watching a mowing run by the gateway: this phone writes nothing to the robot, the joystick did nothing and said
+            // nothing (2026-12-20, after a STOP). The gateway is asked to stop and hand the robot back.
+            if (host.handover.watching) {
+                host.handover.control(fr.luba.poc.gateway.MissionControl.STOP)
+                error(tr("Mowing run by the gateway: it is being stopped so this phone can drive the robot, try again in a few seconds",
+                    "Tonte menée par la passerelle : arrêt en cours pour que ce téléphone pilote le robot, réessayer dans quelques secondes"))
+            }
             check(linear in -Commands.JOYSTICK_MAX_LINEAR..Commands.JOYSTICK_MAX_LINEAR &&
                 angular in -Commands.JOYSTICK_MAX_ANGULAR..Commands.JOYSTICK_MAX_ANGULAR) { tr("Joystick out of bounds", "Joystick hors limites") }
             val t = state.value.telemetry

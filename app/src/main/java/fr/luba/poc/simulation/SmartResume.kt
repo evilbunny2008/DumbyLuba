@@ -193,6 +193,42 @@ object SmartResume {
         return withSpans(edges, previous, next).copy(updatedAt = now)
     }
 
+    /** Furthest along a blades-off stretch ahead of the checkpoint that a robot moved by hand is still taken along. */
+    const val MOVED_AHEAD_MAX_M = 15.0
+    /** The robot moved by hand lies this close to that stretch at most. */
+    const val MOVED_AHEAD_NEAR_M = 1.0
+    /**
+     * Ahead of the checkpoint by more than this: any point behind the robot costs a turn round (2026-12-20: 0.4 m
+     * behind, two pivots of 180° before it went on).
+     */
+    const val MOVED_AHEAD_MIN_M = 0.15
+
+    /**
+     * Robot moved by hand along the route before a resume (2026-12-20: driven through the gate it waited at, after a
+     * STOP): the checkpoint moved up to the robot, so the resume goes on from there instead of turning round to drive
+     * back to where it stopped. Only along blades-off edges (transits, the gate passage) right after the checkpoint,
+     * at most [MOVED_AHEAD_MAX_M]: no mowing is skipped. Null when the robot is not ahead on such a stretch.
+     */
+    fun movedAhead(edges: List<SimEdge>, checkpoint: MissionCheckpoint, robot: Point, now: Long): MissionCheckpoint? {
+        if (checkpoint.edge !in edges.indices) return null
+        val from = pointOf(edges, PlanPos(checkpoint.edge, checkpoint.point)) ?: return null
+        val behind = robot.distance(from)
+        var along = 0.0
+        var best: Pair<Int, Point>? = null
+        var bestGap = MOVED_AHEAD_NEAR_M
+        for (i in checkpoint.edge until edges.size) {
+            val e = edges[i]
+            if (e.cutting || e.escape || along > MOVED_AHEAD_MAX_M) break
+            val p = MissionProgress.project(e, robot)
+            val ahead = along + (e.a.distance(p) - if (i == checkpoint.edge) e.a.distance(from) else 0.0)
+            val gap = robot.distance(p)
+            if (ahead > MOVED_AHEAD_MIN_M && ahead <= MOVED_AHEAD_MAX_M && gap <= bestGap && gap < behind - MOVED_AHEAD_MIN_M) { best = i to p; bestGap = gap }
+            along += if (i == checkpoint.edge) e.b.distance(from) else e.meters
+        }
+        val (edge, at) = best ?: return null
+        return advance(checkpoint, edges, edge, at, now)
+    }
+
     // ───── After a recharge ─────
 
     /**

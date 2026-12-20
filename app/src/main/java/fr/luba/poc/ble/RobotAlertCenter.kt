@@ -31,6 +31,7 @@ import fr.luba.poc.mowing.*
 import fr.luba.poc.obstacles.*
 import fr.luba.poc.planning.RoutePlanning
 import fr.luba.poc.protocol.*
+import fr.luba.poc.map.GateSide
 import fr.luba.poc.simulation.*
 import fr.luba.poc.weather.MowingRainCheck
 import fr.luba.poc.weather.WeatherService
@@ -183,10 +184,15 @@ internal class RobotAlertCenter(private val host: RobotBle) {
         if (parts[0] == RESOLVED) {
             val kinds = parts.getOrElse(1) { "" }.split(',').mapNotNull { runCatching { AlertKind.valueOf(it) }.getOrNull() }
             if (kinds.isNotEmpty()) notifications.resolve(alertRobotId(), kinds.toSet())
+            if (kinds.any { it == AlertKind.GATE_OUT || it == AlertKind.GATE_IN }) update { it.copy(gateWaiting = null) }
             return
         }
         val kind = runCatching { AlertKind.valueOf(parts[0]) }.getOrNull() ?: return
         val severity = runCatching { Severity.valueOf(parts.getOrElse(1) { "" }) }.getOrNull() ?: return
+        // The gateway waits at the gate: the "Gate open" dialog here too, its answer sent to the gateway
+        // ([RobotBle.gateOpened]).
+        if (kind == AlertKind.GATE_OUT || kind == AlertKind.GATE_IN)
+            update { it.copy(gateWaiting = if (kind == AlertKind.GATE_OUT) GateSide.INSIDE else GateSide.OUTSIDE) }
         post(kind, severity, parts.getOrElse(2) { kind.title }, null)
     }
 

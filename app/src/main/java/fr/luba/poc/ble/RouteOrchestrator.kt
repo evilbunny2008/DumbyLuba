@@ -881,7 +881,16 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             }
             // "Resume further on": point chosen on the map, further along the remaining stripes, without overlap.
             if (saved != null && skipTo != null) check(saved.linear) { tr("Resume further on unavailable: the remainder was reordered (smart resume)", "Reprendre plus loin indisponible : le reste a été réordonné (reprise intelligente)") }
-            val savedResume = saved?.let { MissionProgress.skipped(it, engine.edges, skipTo) }
+            val savedResume = saved?.let { MissionProgress.skipped(it, engine.edges, skipTo) }?.let { held ->
+                // Robot moved by hand further along a blades-off stretch (through a gate it waited at): goes on from there.
+                val live = state.value.telemetry
+                val here = live.x?.let { x -> live.y?.let { y -> Point(x, y) } }
+                if (skipTo != null || here == null || live.chargeState in setOf(1,2)) held
+                else SmartResume.movedAhead(engine.edges, held, here, Clock.now())?.also { moved ->
+                    event("mission_resume_moved_ahead", tr("Robot moved along the route since the stop: resumes from where it stands", "Robot avancé le long du trajet depuis l'arrêt : reprise là où il se trouve"),
+                        mapOf("fromEdge" to held.edge, "toEdge" to moved.edge, "x" to here.x, "y" to here.y))
+                } ?: held
+            }
             val skippedNow = if (saved != null && savedResume != null) savedResume.skippedMeters - saved.skippedMeters else 0.0
             if (savedResume != null) check(!SmartResume.mowingDone(engine.edges, savedResume)) { tr("Mowing already finished: use return to base", "Tonte déjà terminée : utiliser le retour à la base") }
             state.value.cutHeights.requireHeight(heightMm)
@@ -2417,6 +2426,17 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     mapOf("edge" to pause.index,"x" to latched.x,"y" to latched.y,"heading" to latched.heading))
                 error(tr("Robot outside its task area (self-check 25) against a no-go zone: take it out with the joystick, blades stopped, then resume",
                     "Robot hors de sa zone de travail (self-check 25) contre une zone interdite : le sortir au joystick, lames arrêtées, puis reprendre"))
+            }
+            // 25 without a contact code, bumper clear, beyond the mapped zones: the robot drove off its path over the edge,
+            // nothing was hit. Recovered as a trajectory exit (back inside, then back onto the route), never as a contact.
+            // 2026-12-20: taken for a border contact, then "handled as an obstacle" when the way back was over 2 m: an
+            // obstacle presumed there and the rest of the route repaired round it, skipping parts of the areas.
+            if (CollisionLatch.latched(latched.selfCheck) && latched.x!=null && latched.y!=null && OffMapLatch.ignored(latched.selfCheck,
+                    host.guardSensors(latched.sensorStatus),PointPlanner.beyondMapped(state.value.robotMap,Point(requireNotNull(latched.x),requireNotNull(latched.y))))) {
+                event("route_offmap_drift",tr("Self-check 25 beyond the mapped zones without a contact: off the path, recovered without an obstacle",
+                    "Self-check 25 hors des zones cartographiées sans contact : hors du trajet, reprise sans obstacle"),
+                    mapOf("edge" to pause.index,"x" to latched.x,"y" to latched.y,"heading" to latched.heading))
+                return recoverDrift(RouteDrift(pause.index,tr("Robot off its path beyond the mapped zones (self-check 25)", "Robot hors de son trajet au-delà des zones cartographiées (self-check 25)")),protection=true)
             }
             if (CollisionLatch.latched(latched.selfCheck) && latched.x!=null && latched.y!=null && latched.heading!=null) {
                 val heading=routeReckoning.heading(requireNotNull(latched.heading))

@@ -4482,3 +4482,18 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.49.59: Pilot: the "robot connected" foreground notification shows only while this phone itself runs something that must
     go on in the background (a route, a move, a map sync, its own mowing, an automatic resume it waits for). It
     stayed up whenever the pilot was connected, the robot docked and the gateway running the mowings.
+- 1.50.0: Mowing run by the gateway, 2026-12-20 13:05–13:08:
+  - Self-check 25 with no contact and the bumper clear, the robot beyond the mapped zones: it drove off its path over
+    the edge. Recovered as a trajectory exit (back inside, then back onto the route), never as a border contact. It was
+    taken for one, then "handled as an obstacle" once the way back passed 2 m: an obstacle presumed there and the rest
+    of the route repaired round it, skipping parts of the areas.
+  - STOP from the watching pilot hands the robot back at once: the gateway kept the stopped mowing for 2 minutes, the
+    pilot still only watching and dropping every joystick command without a word. The joystick used while watching
+    now asks the gateway to stop and says so.
+  - Gate with the gateway running the mowing: "Gate open" on the watching pilot (notification button or dialog)
+    goes to the gateway, and the dialog shows there too. It did nothing, so STOP was the only way on.
+  - A resume after the robot was moved by hand along a blades-off stretch (through the gate it waited at) goes on
+    from where it stands, instead of turning round to drive back to where it stopped. No mowing is ever skipped.
+  - Short sideways steps (up to 35 cm, turning 60° or more in and back out) in blades-off stretches are folded into
+    the edge before, when that stays on the drivable surface: the route through the front gate had a 22 cm step
+    costing two pivots of about 90° on every crossing.

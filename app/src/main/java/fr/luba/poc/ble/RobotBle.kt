@@ -552,12 +552,18 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             else tr("Outside the gate: open it to let the robot back in, then tap Gate open", "Devant le portail : l'ouvrir pour laisser rentrer le robot, puis appuyer sur Portail ouvert"))
         val began = Clock.elapsed()
         try { state.first { it.gateWaiting == null } }
-        finally { if (state.value.gateWaiting != null) update { it.copy(gateWaiting = null) } }
+        finally {
+            if (state.value.gateWaiting != null) update { it.copy(gateWaiting = null) }
+            // Its notification goes, here and on the watching pilots (their gate dialog closes with it).
+            alerts.resolve(if (inside) AlertKind.GATE_OUT else AlertKind.GATE_IN)
+        }
         event("gate_opened", tr("Gate open: the robot goes on", "Portail ouvert : le robot repart"), mapOf("side" to side.key, "waitedMs" to Clock.elapsed() - began))
     }
 
     /** The user opened the gate the mission is waiting at ([awaitGateOpen]); nothing when none is waited for. */
     fun gateOpened() {
+        // Watching a mowing run by the gateway: the gateway is the one waiting at the gate.
+        if (handover.watching) handover.control(fr.luba.poc.gateway.MissionControl.GATE_OPEN)
         if (state.value.gateWaiting != null) update { it.copy(gateWaiting = null) }
     }
 

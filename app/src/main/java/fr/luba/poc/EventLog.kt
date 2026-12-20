@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import fr.luba.poc.diagnostics.LogRetention
+import fr.luba.poc.diagnostics.LogStorageSetting
 import fr.luba.poc.diagnostics.LogSanitizer
 import fr.luba.poc.history.TaskExport
 import fr.luba.poc.i18n.tr
@@ -54,18 +55,23 @@ class EventLog(private val context: Context, private val channel: String = "", p
     private var partBytes = 0L
     private var mirrorStream: FileOutputStream? = null
     private var spaceCheckedAt = -SPACE_CHECK_BYTES
+    /** Space the logs may take ([LogStorageSetting]), read once per launch. */
+    private val limits = LogStorageSetting.limits(runCatching { LogStorageSetting.budgetMb(context) }.getOrDefault(LogStorageSetting.STANDARD), context.filesDir)
     init {
         submit {
             directory.mkdirs(); run.mkdirs()
             try {
                 mirror?.let { dir ->
-                    // Keep the last 5 non-empty launches of this channel; the current folder is created on the first write.
-                    dir.parentFile?.listFiles().orEmpty().filter { it.isDirectory && it != dir && channelOf(it.name) == channel }
+                    // Keep the last 5 non-empty launches of this channel, or as many as the chosen space holds
+                    // ([LogStorageSetting]); the current folder is created on the first write.
+                    val runs = dir.parentFile?.listFiles().orEmpty().filter { it.isDirectory && it != dir && channelOf(it.name) == channel }
                         .also { all -> all.filter { (it.listFiles()?.isEmpty()) != false }.forEach { it.deleteRecursively() } }
-                        .filter { it.exists() }.sortedByDescending { it.lastModified() }.drop(KEPT_MIRRORED_RUNS).forEach { it.deleteRecursively() }
+                        .filter { it.exists() }.sortedByDescending { it.lastModified() }
+                        .map { it to it.walkTopDown().filter { f -> f.isFile }.sumOf { f -> f.length() } }
+                    LogStorageSetting.prunable(runs, limits.mirroredRunsBytes, KEPT_MIRRORED_RUNS).forEach { it.deleteRecursively() }
                 }
             } catch (_: Exception) { /* pruning old runs is best effort: the log keeps working */ }
-            LogRetention.pruneOtherRuns(directory, run, OTHER_RUNS_MAX_BYTES)
+            LogRetention.pruneOtherRuns(directory, run, limits.otherRunsBytes)
             val legacy = File(directory, "legacy")
             context.filesDir.listFiles().orEmpty().filter { it.name.startsWith("m1-") && it.extension == "jsonl" }.forEach {
                 legacy.mkdirs(); check(it.renameTo(File(legacy, it.name))) { tr("Old log migration failed", "Migration ancien journal impossible") }
@@ -122,8 +128,8 @@ class EventLog(private val context: Context, private val channel: String = "", p
      */
     private fun nextPart() {
         closeStreams(); part++
-        LogRetention.trimRun(run, RUN_MAX_BYTES)
-        if (mirror != null && !mirrorFailed) LogRetention.trimRun(mirror, MIRROR_MAX_BYTES)
+        LogRetention.trimRun(run, limits.runBytes)
+        if (mirror != null && !mirrorFailed) LogRetention.trimRun(mirror, limits.mirrorRunBytes)
     }
     // usableSpace on purpose: a cheap, conservative guard (cache that Android could clear is not counted as free).
     /** Frees the logs of the other launches, then the old parts of this one, before failing for lack of disk space. */
@@ -245,9 +251,6 @@ class EventLog(private val context: Context, private val channel: String = "", p
     companion object {
         private val processRunId = UUID.randomUUID().toString()
         // Per launch: the internal log, its external copy (`adb pull`), and the logs of the previous launches together.
-        private const val RUN_MAX_BYTES = 256L * 1024 * 1024
-        private const val MIRROR_MAX_BYTES = 96L * 1024 * 1024
-        private const val OTHER_RUNS_MAX_BYTES = 256L * 1024 * 1024
         private const val KEPT_MIRRORED_RUNS = 5
         private const val UUID_LENGTH = 36
         /** Channel of a launch folder: what precedes its UUID (empty for the robot log). */
