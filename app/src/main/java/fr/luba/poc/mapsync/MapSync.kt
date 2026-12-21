@@ -172,6 +172,8 @@ object MapSyncPlanner {
     const val TRACE_ANGULAR = 100
     /** Change of a Mammotion outline below this area: computation noise, nothing to send. */
     const val MIN_CHANGE_M2 = 0.05
+    /** A robot passage moved by less than this on the phone is not recorded again (m). */
+    const val MIN_PASSAGE_MOVE_M = 0.02
     /**
      * Longest outline one recording can drive: its time limit grows with its length (1.43.5,
      * [fr.luba.poc.diagnostics.NavConfig.recordingDurationMs]) up to [fr.luba.poc.diagnostics.NavConfig.MAX_RECORDING_DURATION_MS]
@@ -247,7 +249,8 @@ object MapSyncPlanner {
                 driven = drivenZone, obstacles = zoneObstacles, exact = id in exact).let { if (restoredZone && !it.exact) it.copy(drivenEdge = true) else it }
             else {
                 val before = original[id] ?: return@mapNotNull null
-                if (kind == SyncKind.PASSAGE || changedArea(before.points, shape.points) < MIN_CHANGE_M2) null
+                // A robot passage whose points were moved on the phone ([fr.luba.poc.map.EditedPassage]): recorded again.
+                if (if (kind == SyncKind.PASSAGE) !passageMoved(before.points, shape.points) else changedArea(before.points, shape.points) < MIN_CHANGE_M2) null
                 else item("replace:$id", SyncAction.REPLACE, kind, shape, before, ids, robot, station, zoneCheck, stationClearanceM, obstacles = zoneObstacles, exact = id in exact)
             }
         }
@@ -395,7 +398,7 @@ object MapSyncPlanner {
         val size = if (kind.closed) MapCorrections.squareMeters(MapCorrections.polygonArea(shape.points)) else "${MapCorrections.meters(length(shape.points))} m"
         val detail = when (action) {
             SyncAction.CREATE -> tr("Missing from the Mammotion map · $size", "Absente de la carte Mammotion · $size")
-            SyncAction.REPLACE -> {
+            SyncAction.REPLACE -> if (kind == SyncKind.PASSAGE) tr("Points moved on the phone · now $size", "Points déplacés sur le téléphone · désormais $size") else {
                 // A replacement always carries the Mammotion element it replaces ([previous]).
                 val (added, removed) = previous?.let { balance(it.points, shape.points) } ?: (0.0 to 0.0)
                 tr("Corrected on the phone · +${MapCorrections.squareMeters(added)} / −${MapCorrections.squareMeters(removed)} · now $size",
@@ -1154,6 +1157,10 @@ object MapSyncPlanner {
         val a = valid(polygon(before)); val b = valid(polygon(after))
         OverlayNGRobust.overlay(b, a, OverlayNG.DIFFERENCE).area to OverlayNGRobust.overlay(a, b, OverlayNG.DIFFERENCE).area
     } catch (_: RuntimeException) { 0.0 to 0.0 }
+
+    /** True if a passage line moved by more than [MIN_PASSAGE_MOVE_M] anywhere, or changed its number of points. */
+    internal fun passageMoved(before: List<Point>, after: List<Point>): Boolean =
+        before.size != after.size || before.zip(after).any { (a, b) -> a.distance(b) > MIN_PASSAGE_MOVE_M }
 
     private fun changedArea(before: List<Point>, after: List<Point>): Double =
         if (before.size < 3 || after.size < 3) Double.MAX_VALUE else balance(before, after).let { it.first + it.second }

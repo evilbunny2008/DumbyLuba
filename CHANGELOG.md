@@ -4511,3 +4511,6 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.50.2: Mowing passes keep inside the outlines as drawn on the map, edits not yet synced included. 2026-12-22: an
   area enlarged on the phone after its sync was planned on the enlarged outline, then its passes were cut back to the
   points of the last sync, so the added corner and strip were never mowed.
+- 1.51.0: A passage already in the robot can be changed on the correction map: tap near it, drag, add or delete its
+  points, then Sync records it again on the new points and deletes the robot's old copy. Only passages drawn on the
+  phone and not yet synced could be selected before.

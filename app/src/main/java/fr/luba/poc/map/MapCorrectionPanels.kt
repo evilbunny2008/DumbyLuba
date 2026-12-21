@@ -191,6 +191,7 @@ internal fun CreatePanel(
     creating: Creating, reopened: Boolean, draft: List<Point>?, primitive: PrimitiveShape?, obstacleKind: ObstacleKind, preview: EditorPreview?,
     selectedVertex: Int?, onKind: (PrimitiveKind) -> Unit, onObstacle: (ObstacleKind) -> Unit, onRadius: (Double) -> Unit,
     onUndo: () -> Unit, onDeleteVertex: (Int) -> Unit, canUndo: Boolean, onCancel: () -> Unit, onValidate: (MapCorrection) -> Unit,
+    robotPassage: Boolean = false,
 ) {
     when (creating) {
         Creating.PATH -> {
@@ -216,7 +217,9 @@ internal fun CreatePanel(
             ValidateRow(preview, onCancel, onValidate, onUndo, (draft?.size ?: 0) > 0)
         }
         Creating.PASSAGE -> if (reopened) {
-            Text(tr("Edit the drawn passage", "Modifier le passage tracé"), style = MaterialTheme.typography.titleSmall)
+            Text(if (robotPassage) tr("Edit the passage", "Modifier le passage") else tr("Edit the drawn passage", "Modifier le passage tracé"), style = MaterialTheme.typography.titleSmall)
+            if (robotPassage) Hint(tr("Already in the robot: Sync records it again with these points, then deletes its old copy.",
+                "Déjà dans le robot : la synchronisation l'enregistre à nouveau sur ces points, puis supprime son ancienne copie."))
             Hint(tr("Drag a point to move it; \"+\" adds one between two; tap a point, then Delete. Keep it clear of saved obstacles: the robot drives it blades off between the two areas.",
                 "Glissez un point pour le déplacer ; « + » en ajoute un entre deux ; touchez un point, puis Supprimer. Gardez-le à l'écart des obstacles enregistrés : le robot le parcourt lames arrêtées entre les deux zones."))
             if (selectedVertex != null) SecondaryPillButton(tr("Delete this point", "Supprimer ce point"), { onDeleteVertex(selectedVertex) }, Modifier.fillMaxWidth(),

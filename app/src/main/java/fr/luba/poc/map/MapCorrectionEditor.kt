@@ -187,6 +187,8 @@ fun MapCorrectionEditor(
     var mergeWith by remember { mutableStateOf<Long?>(null) }
     var obstacleKind by remember { mutableStateOf(ObstacleKind.TREE) }
     var listOpen by remember { mutableStateOf(false) }
+    // Passage of the robot map whose points are being moved ([EditedPassage]); null for a passage drawn on the phone.
+    var passageTarget by remember { mutableStateOf<Long?>(null) }
     var showOriginal by remember { mutableStateOf(false) }
     var undoList by remember { mutableStateOf<List<MapCorrection>?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -216,7 +218,7 @@ fun MapCorrectionEditor(
         selectedId = null; tool = EditTool.POINTS; creating = null; editingId = null
         draft = null; draftBase = null; history = emptyList(); usedPoints = false; usedEdge = false
         edgeLine = emptyList(); otherSide = false; selectedVertex = null; primitive = null; removing = false; offset = 0f
-        mergeWith = null
+        mergeWith = null; passageTarget = null
     }
 
     fun commit(list: List<MapCorrection>, message: String, undoable: Boolean = false) {
@@ -271,6 +273,7 @@ fun MapCorrectionEditor(
             // Drawn passage not yet in the robot: its points dragged, added ("+") or removed like when it was drawn
             // (2026-12-17, user: a passage drawn on the correction screen could not be changed by touching it).
             is AddedPassage -> { creating = Creating.PASSAGE; draft = c.points; draftBase = c.points }
+            is EditedPassage -> { creating = Creating.PASSAGE; passageTarget = c.target; draft = c.points; draftBase = c.points }
             is AddedZone -> Unit
         }
     }
@@ -280,9 +283,9 @@ fun MapCorrectionEditor(
     val mergePartner: MapShape? = mergeWith?.let { id -> corrected.map.shapes.firstOrNull { it.id == id }
         ?: (editing as? MergedZones)?.takeIf { it.absorbed == id }?.let { MapShape(id, 0, it.absorbedPoints, it.absorbedName) } }
     val previewKey = listOf<Any?>(corrections, raw, selectedId, tool, creating, editingId, draft, draftBase, primitive, removing, offset, obstacleKind, mergeWith,
-        edgeLine.takeIf { tool == EditTool.SPLIT })
+        edgeLine.takeIf { tool == EditTool.SPLIT }, passageTarget)
     val preview by produceState<EditorPreview?>(null, corrections, raw, selectedId, tool, creating, editingId, draft, draftBase,
-        primitive, removing, offset, obstacleKind, dragging, mergeWith, edgeLine) {
+        primitive, removing, offset, obstacleKind, dragging, mergeWith, edgeLine, passageTarget) {
         if (dragging) return@produceState
         val key = previewKey
         delay(40.milliseconds)
@@ -295,7 +298,7 @@ fun MapCorrectionEditor(
                 val candidate = if (refusal != null) null else candidate(corrections, raw, target, editing, editingId, tool, creating, draft, draftBase,
                     usedPoints, usedEdge, primitive, removing, offset.toDouble(), obstacleKind, mergePartner,
                     if (tool == EditTool.MERGE) BorderTypeRepository.wallLines(corrected.map) + BorderTypeRepository.dangerLines(corrected.map) else emptyList(),
-                    edgeLine)
+                    edgeLine, passageTarget)
                 val list = when {
                     candidate == null -> corrections
                     editingId != null -> corrections.map { if (it.id == candidate.id) candidate else it }
@@ -442,7 +445,7 @@ fun MapCorrectionEditor(
         notice = null
         when {
             // A tap on a point already placed chooses it for the arrow buttons; elsewhere it adds the next point.
-            creating?.drawn == true && !(creating == Creating.PASSAGE && editingId != null) -> {
+            creating?.drawn == true && !(creating == Creating.PASSAGE && (editingId != null || passageTarget != null)) -> {
                 val g = hit(o)
                 if (g is Grab.Vertex) selectedVertex = g.index
                 else { pushHistory(); draft = (draft ?: emptyList()) + m; selectedVertex = null }
@@ -450,7 +453,7 @@ fun MapCorrectionEditor(
             creating == Creating.SHAPE || creating == Creating.OBSTACLE -> primitive = primitive?.copy(center = m)
             target != null && (tool == EditTool.EDGE || tool == EditTool.SPLIT) -> edgeLine = edgeLine + m
             target != null && tool == EditTool.SHAPE -> primitive = primitive?.copy(center = m)
-            creating == Creating.PATH || (creating == Creating.PASSAGE && editingId != null) || target != null && tool == EditTool.POINTS -> {
+            creating == Creating.PATH || (creating == Creating.PASSAGE && (editingId != null || passageTarget != null)) || target != null && tool == EditTool.POINTS -> {
                 val g = hit(o)
                 selectedVertex = when (g) {
                     is Grab.Vertex -> g.index
@@ -470,6 +473,17 @@ fun MapCorrectionEditor(
                     .map { p -> p to p.points.zipWithNext().minOf { (a, b) -> Geometry.distance(m, a, b) } }
                     .filter { (_, d) -> d <= reachM }.minByOrNull { it.second }?.first
                     ?.let { p -> reopen(p); return }
+                // A passage of the robot map under the finger: its points moved the same way, kept as an [EditedPassage]
+                // (reopened if it has one) that the sync records in place of the robot's copy.
+                corrected.map.shapes.filter { it.kind == ShapeKind.PASSAGE && it.points.size >= 2 && !MapCorrections.isAdded(it.id) }
+                    .map { p -> p to p.points.zipWithNext().minOf { (a, b) -> Geometry.distance(m, a, b) } }
+                    .filter { (_, d) -> d <= reachM }.minByOrNull { it.second }?.first
+                    ?.let { p ->
+                        corrections.filterIsInstance<EditedPassage>().lastOrNull { it.enabled && it.target == p.id }?.let { e -> reopen(e); return }
+                        resetEdit(); listOpen = false
+                        creating = Creating.PASSAGE; passageTarget = p.id; draft = p.points; draftBase = p.points; history = emptyList()
+                        return
+                    }
                 // Selection: a (smaller) no-go zone before the zone containing it.
                 val shapes = corrected.map.shapes
                 val pick = shapes.filter { it.kind == ShapeKind.NO_GO && it.points.size >= 3 && Geometry.inside(m, it.points) }
@@ -641,17 +655,18 @@ fun MapCorrectionEditor(
                         commit(MapCorrections.remove(corrections, c.id), if (n > 1) tr("Correction and ${n - 1} linked edit(s) deleted", "Correction et ${n - 1} retouche(s) liée(s) supprimées") else tr("Correction deleted", "Correction supprimée"), undoable = true)
                         listOpen = true
                     }, onResetAll = { confirmReset = true }, onRename = { z -> renaming = z; newName = z.name })
-                    pendingCreation != null -> CreatePanel(pendingCreation, editing != null, draft, primitive, obstacleKind, freshPreview, selectedVertex,
+                    pendingCreation != null -> CreatePanel(pendingCreation, editing != null || passageTarget != null, draft, primitive, obstacleKind, freshPreview, selectedVertex,
                         onKind = { k -> primitive = primitive?.let { PrimitiveShape(k, it.center, it.widthM, it.heightM, it.rotationDeg) } },
                         onObstacle = { k -> obstacleKind = k; primitive = primitive?.let { it.copy(widthM = k.defaultRadiusM * 2 + 0.2, heightM = k.defaultRadiusM * 2 + 0.2) } },
                         onRadius = { r -> primitive = primitive?.copy(widthM = r * 2, heightM = r * 2) },
                         onUndo = { selectedVertex = null; history.lastOrNull()?.let { draft = it; history = history.dropLast(1) }
-                            ?: run { if (pendingCreation != Creating.PATH && editingId == null) draft = draft?.dropLast(1) } },
+                            ?: run { if (pendingCreation != Creating.PATH && editingId == null && passageTarget == null) draft = draft?.dropLast(1) } },
                         onDeleteVertex = { i -> draft?.takeIf { it.size > 2 }?.let { pushHistory(); draft = it.filterIndexed { j, _ -> j != i }; selectedVertex = null } },
                         canUndo = history.isNotEmpty(),
                         onCancel = { resetEdit() },
                         onValidate = { c -> commit(if (editingId != null) corrections.map { if (it.id == c.id) c else it } else corrections + c,
-                            tr("Correction saved: ${c.label}", "Correction enregistrée : ${c.label}") + stationWarning(raw, c)) })
+                            tr("Correction saved: ${c.label}", "Correction enregistrée : ${c.label}") + stationWarning(raw, c)) },
+                        robotPassage = passageTarget != null)
                     target != null -> ShapePanel(target, tool, editing != null, draft, draftBase, edgeLine, otherSide, selectedVertex, primitive,
                         removing, offset, freshPreview, history.isNotEmpty(),
                         mergeable = if (target.kind == ShapeKind.ZONE) MapCorrections.mergeable(corrected.map, target) else emptyList(),
@@ -761,7 +776,7 @@ private fun candidate(
     corrections: List<MapCorrection>, raw: RobotMap, target: MapShape?, editing: MapCorrection?, editingId: Long?,
     tool: EditTool, creating: Creating?, draft: List<Point>?, draftBase: List<Point>?, usedPoints: Boolean, usedEdge: Boolean,
     primitive: PrimitiveShape?, removing: Boolean, offset: Double, obstacleKind: ObstacleKind, mergePartner: MapShape? = null,
-    walls: List<List<Point>> = emptyList(), splitLine: List<Point> = emptyList(),
+    walls: List<List<Point>> = emptyList(), splitLine: List<Point> = emptyList(), passageTarget: Long? = null,
 ): MapCorrection? {
     val id = editingId ?: MapCorrections.nextId(corrections)
     val created = editing?.createdAtMs ?: Clock.now()
@@ -777,7 +792,9 @@ private fun candidate(
         }
         Creating.PASSAGE -> draft?.takeIf { it.size >= 2 && it != draftBase && MapCorrections.checkPath(it) is ShapeResult.Ok }?.let {
             val length = MapCorrections.meters(it.zipWithNext().sumOf { (a, b) -> a.distance(b) })
-            AddedPassage(id, created, tr("Drawn passage · $length m", "Passage tracé · $length m"), it, enabled)
+            if (passageTarget != null) EditedPassage(id, created, tr("Passage · points moved · $length m", "Passage · points déplacés · $length m"), passageTarget,
+                (editing as? EditedPassage)?.baseFingerprint ?: raw.shapes.firstOrNull { it.id == passageTarget }?.let(MapCorrections::fingerprint), it, enabled)
+            else AddedPassage(id, created, tr("Drawn passage · $length m", "Passage tracé · $length m"), it, enabled)
         }
         Creating.SHAPE -> primitive?.let { AddedNoGo(id, created, tr("${it.kind.label} no-go · ${it.sizeText()}", "No-go ${it.kind.label.lowercase()} · ${it.sizeText()}"), it.polygon(), NoGoOrigin.SHAPE, it, enabled) }
         Creating.OBSTACLE -> primitive?.let { AddedNoGo(id, created, "${obstacleKind.label} · ${it.sizeText()}", it.polygon(), NoGoOrigin.OBSTACLE, it, enabled) }

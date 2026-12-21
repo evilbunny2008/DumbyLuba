@@ -60,6 +60,10 @@ object MapCorrectionJson {
                 if (c.restored) it.put("restored", true)
             }
             is AddedPassage -> o.put("type", "passage").put("points", points(c.points))
+            is EditedPassage -> {
+                o.put("type", "passage-edit").put("target", c.target.toString()).put("points", points(c.points))
+                c.baseFingerprint?.let { o.put("baseFingerprint", it) }
+            }
             is AddedMowPath -> o.put("type", "mowpath").put("name", c.name).put("points", points(c.points))
             is MergedZones -> o.put("type", "merge").put("target", c.target.toString()).put("absorbed", c.absorbed.toString())
                 .put("absorbedName", c.absorbedName).put("points", points(c.absorbedPoints))
@@ -90,6 +94,8 @@ object MapCorrectionJson {
                 o.optBoolean("restored", label.startsWith("Restored: ") || label.startsWith("Restauré : ")))
                 .also { require(it.points.size >= 3) }
             "passage" -> AddedPassage(id, created, label, points(o.getJSONArray("points")), enabled).also { require(it.points.size >= 2) }
+            "passage-edit" -> EditedPassage(id, created, label, o.getString("target").toLong(), fingerprint, points(o.getJSONArray("points")), enabled)
+                .also { require(it.points.size >= 2) }
             "mowpath" -> AddedMowPath(id, created, label, o.optString("name", label), points(o.getJSONArray("points")), enabled)
                 .also { require(it.points.size >= 2) }
             "merge" -> MergedZones(id, created, label, o.getString("target").toLong(), o.getString("absorbed").toLong(),

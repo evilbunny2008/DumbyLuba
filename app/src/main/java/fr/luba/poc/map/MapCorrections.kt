@@ -223,6 +223,23 @@ data class AddedPassage(
 }
 
 /**
+ * Passage of the robot map ([target]) with its points moved on the phone ([points], the whole new line). The sync records
+ * it again and deletes the robot's copy. 2026-12-22, user: a passage already in the robot could not be selected on the
+ * correction map, so its points could not be changed.
+ */
+data class EditedPassage(
+    override val id: Long,
+    override val createdAtMs: Long,
+    override val label: String,
+    val target: Long,
+    val baseFingerprint: Long?,
+    val points: List<Point>,
+    override val enabled: Boolean = true,
+) : MapCorrection {
+    override fun withEnabled(on: Boolean) = copy(enabled = on)
+}
+
+/**
  * Mowing path that only exists on this phone: the points the robot published while it was driven through a tight place
  * (a gutter, a culvert) that it may only enter along one line. Not a shape of the robot map: never avoided, never
  * crossed by other routes, no corridor around it. The robot drives it from the first point to the last, blades on,
@@ -331,6 +348,20 @@ object MapCorrections {
                         is ShapeResult.Refused -> { status[c.id] = CorrectionStatus.REFUSED; reasons[c.id] = result.reason }
                     }
                 }
+                is EditedPassage -> {
+                    val target = shapes[c.target]
+                    if (target == null || target.kind != ShapeKind.PASSAGE) { status[c.id] = CorrectionStatus.MISSING; continue }
+                    when (val r = checkPath(c.points)) {
+                        is ShapeResult.Ok -> {
+                            shapes[c.target] = target.copy(points = r.points)
+                            val base = original[c.target]
+                            status[c.id] = if (c.baseFingerprint != null && base != null && fingerprint(base) != c.baseFingerprint)
+                                CorrectionStatus.CHANGED else CorrectionStatus.APPLIED
+                            edited.getOrPut(c.target) { mutableListOf() }.add(c.id)
+                        }
+                        is ShapeResult.Refused -> { status[c.id] = CorrectionStatus.REFUSED; reasons[c.id] = r.reason }
+                    }
+                }
                 // Kept beside the map, never one of its shapes: only checked.
                 is AddedMowPath -> when (val r = checkPath(c.points)) {
                     is ShapeResult.Ok -> status[c.id] = CorrectionStatus.APPLIED
@@ -386,6 +417,7 @@ object MapCorrections {
         is ShapePatch -> c.target
         is ShapeOffset -> c.target
         is MergedZones -> c.target
+        is EditedPassage -> c.target
         is AddedNoGo, is AddedZone, is AddedPassage, is AddedMowPath -> null
     }
 
@@ -394,7 +426,7 @@ object MapCorrections {
         is AddedNoGo -> c.shapeId
         is AddedZone -> c.shapeId
         is AddedPassage -> c.shapeId
-        is ShapePatch, is ShapeOffset, is AddedMowPath, is MergedZones -> null
+        is ShapePatch, is ShapeOffset, is AddedMowPath, is MergedZones, is EditedPassage -> null
     }
 
     /** Shape created or targeted by [c]. */
