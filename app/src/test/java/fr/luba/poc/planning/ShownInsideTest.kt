@@ -37,4 +37,21 @@ class ShownInsideTest {
         assertSame(map, ShownInside.map(map, emptyMap(), 0.05))
         assertSame(map, ShownInside.map(map, placed, 0.10))
     }
+    /** 2026-12-22: an area enlarged on the phone after its sync; its added corner was left out of the passes. */
+    @Test fun `edits not yet synced widen the shown outline the passes keep inside`() {
+        // Zone 1 drawn 1 m taller than its placed points (a correction not synced); the planning outline has it too.
+        val drawn = RobotMap(listOf(MapShape(1, 0, rect(0.0, 0.0, 5.0, 5.0)), MapShape(2, 0, rect(5.04, 0.0, 10.0, 4.0))), true, "BLE")
+        val planning = RobotMap(listOf(MapShape(1, 0, rect(-0.2, -0.2, 5.1, 5.2)), MapShape(2, 0, rect(4.95, -0.2, 10.2, 4.2))), true, "BLE")
+        val shown = ShownInside.edited(placed, drawn)
+        assertEquals(drawn.shapes.first { it.id == 1L }.points, shown[1L])
+        val cut = poly(ShownInside.map(planning, shown, outerOffsetM = 0.05).shapes.first { it.id == 1L }.points)
+        assertEquals(4.95, cut.envelopeInternal.maxY, 0.01)
+        // With the placed points alone the added metre is cut off again.
+        val old = poly(ShownInside.map(planning, placed, outerOffsetM = 0.05).shapes.first { it.id == 1L }.points)
+        assertEquals(3.95, old.envelopeInternal.maxY, 0.01)
+    }
+
+    @Test fun `a zone missing from the drawn map keeps its placed points`() {
+        assertEquals(placed, ShownInside.edited(placed, RobotMap(emptyList(), true, "BLE")))
+    }
 }

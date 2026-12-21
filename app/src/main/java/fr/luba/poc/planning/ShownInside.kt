@@ -51,6 +51,17 @@ internal object ShownInside {
         return if (changed) map.copy(shapes = shapes) else map
     }
 
+    /**
+     * Shown outlines for [map]: each zone with [placed] points takes its outline from [shown] (the map as drawn, the
+     * placed points with the phone's corrections not yet synced), the placed points where [shown] lacks it. 2026-12-22:
+     * an area enlarged on the phone after its sync was planned on the enlarged outline, then the passes were cut back
+     * to the placed points of the sync: the added corner and strip were never mowed.
+     */
+    fun edited(placed: Map<Long, List<Point>>, shown: RobotMap): Map<Long, List<Point>> {
+        val drawn = shown.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }.associate { it.id to it.points }
+        return placed.mapValues { (id, points) -> drawn[id] ?: points }
+    }
+
     private fun cut(zone: MapShape, shown: JtsGeometry): MapShape? = runCatching {
         val own = polygon(zone.points).buffer(0.0)
         val piece = parts(own.intersection(shown)).filterIsInstance<Polygon>().maxByOrNull { it.area } ?: return@runCatching null

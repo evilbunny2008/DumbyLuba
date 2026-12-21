@@ -430,6 +430,8 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
         if (form.mode.isSurvey) form.initialProgress = 0f
         val calculationInputs=planningInputs
         val calculationMap=planningMap
+        // Passes kept inside the outlines as drawn, edits not yet synced included ([ShownInside.edited]).
+        val calculationShown=if (shownMap !== map) fr.luba.poc.planning.ShownInside.edited(PlacedOutlines.current, shownMap) else null
         val calculationObstacles=localObstacles
         val calculationNavigation=PlanningNavigation(accesses.map { it.toList() },mapBase)
         val zones = frame.selected.mapNotNull { id -> calculationMap.shapes.firstOrNull { it.kind == ShapeKind.ZONE && it.id == id } }
@@ -509,7 +511,8 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
                     // Mission ends at the base: the order does not come back towards the robot's start position.
                     val planned=RoutePlanning.coverage(PlanningRequest(calculationMap,zones.map { it.id },start,config=requestConfig,
                         obstacles=DockClearance.planning(calculationObstacles,planMapBase),
-                        navigation=calculationNavigation,end=planBase?.takeIf { it!=start },orientationMemory=planOrientationMemory),
+                        navigation=calculationNavigation,end=planBase?.takeIf { it!=start },orientationMemory=planOrientationMemory,
+                        shownOutlines=calculationShown),
                         planMode,checkpoint={ coroutine.ensureActive() },
                         progress={ done,total,name -> scope.launch { prep.progress=Triple(done,total,name) } })
                     withContext(Dispatchers.Main) {

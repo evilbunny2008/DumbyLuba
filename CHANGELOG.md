@@ -4508,3 +4508,6 @@ Version 1.44.5: a re-synced area keeps its app name.
   Wheel-path overlay on the camera: green nearest the mower, then amber, then red further out. Its curve while
   turning follows the robot's real turn when driving forward (about 0.6 of the pivot rate: full left/right at full
   speed drove a 1.7 m radius, drawn as 1.0 m), and no longer logs the calibration on every joystick move.
+- 1.50.2: Mowing passes keep inside the outlines as drawn on the map, edits not yet synced included. 2026-12-22: an
+  area enlarged on the phone after its sync was planned on the enlarged outline, then its passes were cut back to the
+  points of the last sync, so the added corner and strip were never mowed.
