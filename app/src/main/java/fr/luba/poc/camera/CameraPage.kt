@@ -105,6 +105,7 @@ fun CameraPage(robot: RobotBle, state: RobotUi, cloud: CloudViewModel, cloudStat
             "Lecture vidéo seule : aucune commande de mouvement ni de lame. Le flux passe par le cloud Mammotion et Agora : " +
             "le robot doit être en ligne (Wi-Fi ou 4G) et le compte Mammotion connecté (onglet Moi). En 4G, le temps de vidéo est décompté du quota Mammotion."))
         if (!cloudState.connected) SafetyNotice(tr("Mammotion account not connected: connect it in Me → Mammotion account to get the video token.", "Compte Mammotion non connecté : connectez-le dans Moi → Compte Mammotion pour obtenir le jeton vidéo."))
+        PhoneCameraSetup(robot)
         var calibrating by rememberSaveable { mutableStateOf(false) }
         val marks = remember { mutableStateListOf<CameraGeometry.Companion.Mark>() }
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black, MaterialTheme.shapes.medium)) {

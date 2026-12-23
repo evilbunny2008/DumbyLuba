@@ -2,6 +2,7 @@
 package fr.luba.poc.ble
 
 import fr.luba.poc.quietly
+import fr.luba.poc.vision.PhoneCamera
 import fr.luba.poc.vision.CameraCheck
 import fr.luba.poc.map.PlacedOutlines
 import fr.luba.poc.weather.WeatherService
@@ -243,6 +244,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 "$n correction(s) de carte enregistrée(s) illisible(s), ignorée(s) (une copie du fichier est dans map-cache-history)"), mapOf("dropped" to n))
         }
         CameraGeometry.load(getApplication())
+        PhoneCamera.load(getApplication())
         viewModelScope.launch {
             state.map { mowingUnderWay(it) }.distinctUntilChanged().collect { if (!it) mowingEndedAt = SystemClock.elapsedRealtime() }
         }
@@ -412,6 +414,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     private var visionAreasMap: RobotMap? = null
     /** Route ahead of a drive the pilot tracks itself, for the gateway camera ([fr.luba.poc.vision.PathAhead.pilotRoute]). */
     internal fun visionRoute(route: List<Point>) { (gatt as? GatewayLink)?.visionRoute(route) }
+    /** Sends the gateway phone camera's settings and preview request now; false without a gateway that can take them. */
+    internal fun pushPhoneCamera(): Boolean = (gatt as? GatewayLink)?.takeIf { it.supportsVision }?.let { it.pushPhoneCamera(); true } ?: false
     /** Outline of the zone being recorded, for the gateway camera ([fr.luba.poc.vision.PathAhead.outline]). */
     internal fun visionOutline(outline: List<Point>) { (gatt as? GatewayLink)?.visionOutline = outline }
     /** Headlamp on for the automatic drives in the dark ([DriveLamp]). */

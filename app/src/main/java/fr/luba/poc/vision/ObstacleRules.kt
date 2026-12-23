@@ -59,12 +59,19 @@ object ObstacleRules {
     /** Height above the horizon a [TALL] box needs, as a fraction of its depth below it. */
     const val UPRIGHT = 0.3f
 
-    fun blocking(detection: Detection): Boolean = detection.label in LABELS && detection.score >= MIN_SCORE &&
-        detection.right > AHEAD_LEFT && detection.left < AHEAD_RIGHT && detection.bottom >= NEAR_BOTTOM && upright(detection)
+    /**
+     * Where the rules look in the frame: horizon, near row and the band ahead. The robot camera's are the fixed fractions
+     * above ([ROBOT_FRAME]); the gateway phone's camera through its prism has them from its geometry ([PhoneCamera.rules]).
+     */
+    data class FrameRules(val horizon: Float, val nearBottom: Float, val aheadLeft: Float, val aheadRight: Float)
+    val ROBOT_FRAME = FrameRules(HORIZON, NEAR_BOTTOM, AHEAD_LEFT, AHEAD_RIGHT)
+
+    fun blocking(detection: Detection, frame: FrameRules = PhoneCamera.frameRules()): Boolean = detection.label in LABELS && detection.score >= MIN_SCORE &&
+        detection.right > frame.aheadLeft && detection.left < frame.aheadRight && detection.bottom >= frame.nearBottom && upright(detection, frame)
 
     /** False for a [TALL] kind whose box lies flat on the ground: a pattern of the ground, not an object standing on it. */
-    fun upright(detection: Detection): Boolean = detection.label !in TALL ||
-        HORIZON - detection.top >= UPRIGHT * (detection.bottom - HORIZON)
+    fun upright(detection: Detection, frame: FrameRules = PhoneCamera.frameRules()): Boolean = detection.label !in TALL ||
+        frame.horizon - detection.top >= UPRIGHT * (detection.bottom - frame.horizon)
 
     /** Nearest blocking detection of a frame (lowest bottom edge first, then the best score), or null. */
     fun nearest(detections: List<Detection>): Detection? =

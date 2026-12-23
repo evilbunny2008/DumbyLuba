@@ -48,13 +48,17 @@ data class CameraGeometry(
         /** Geometry in use: the pilot loads it ([load]), the gateway receives it with the camera watch frame. */
         @Volatile var current: CameraGeometry = DEFAULT
 
-        fun decode(text: String): CameraGeometry? {
+        /** Robot camera lens at most this far behind the bumper; the gateway phone sits further back ([PhoneCamera.MAX_BEHIND_M]). */
+        const val MAX_BEHIND_M = 0.6
+
+        fun decode(text: String, maxBehindM: Double = MAX_BEHIND_M): CameraGeometry? {
             val v = text.trim().split(',').map { it.trim().toDoubleOrNull() ?: return null }
             if (v.size < 5 || v.take(5).any { !it.isFinite() }) return null
-            return CameraGeometry(v[0], v[1], v[2], v[3], v[4], v.getOrNull(5) == 1.0).takeIf { it.sane() }
+            return CameraGeometry(v[0], v[1], v[2], v[3], v[4], v.getOrNull(5) == 1.0).takeIf { it.sane(maxBehindM) }
         }
 
-        private fun CameraGeometry.sane() = horizon in 0.1..0.8 && heightFy in 0.02..1.0 && behindM in 0.0..0.6 && fx in 0.15..2.0 && centerX in 0.2..0.8
+        private fun CameraGeometry.sane(maxBehindM: Double = MAX_BEHIND_M) = horizon in 0.1..0.8 && heightFy in 0.02..1.0 &&
+            behindM in 0.0..maxBehindM && fx in 0.15..2.0 && centerX in 0.2..0.8
 
         private const val PREFS = "camera_geometry"
         private const val KEY = "geometry"
@@ -76,7 +80,7 @@ data class CameraGeometry(
          * `heightFy` and how far the lens is behind the bumper, and one or more to the side, which give `fx`. Returns the
          * geometry or the reason it cannot be fitted.
          */
-        fun fit(marks: List<Mark>): Pair<CameraGeometry?, String?> {
+        fun fit(marks: List<Mark>, maxBehindM: Double = MAX_BEHIND_M): Pair<CameraGeometry?, String?> {
             val ahead = marks.filter { it.rightM == 0.0 }
             val side = marks.filter { it.rightM != 0.0 }
             if (ahead.map { it.aheadM }.distinct().size < 3) return null to tr("Three marks straight ahead at different distances are needed", "Il faut trois repères droit devant à des distances différentes")
@@ -84,7 +88,7 @@ data class CameraGeometry(
             // y = h + K·u with u = 1/(ahead + behind): least squares on (h, K) for each behind, the best kept.
             var best: Triple<Double, Double, Double>? = null; var bestErr = Double.MAX_VALUE
             var behind = 0.0
-            while (behind <= 0.6 + 1e-9) {
+            while (behind <= maxBehindM + 1e-9) {
                 val u = ahead.map { 1.0 / (it.aheadM + behind) }; val y = ahead.map { it.y }
                 val n = u.size; val mu = u.average(); val my = y.average()
                 val sxx = u.sumOf { (it - mu) * (it - mu) }
@@ -102,7 +106,7 @@ data class CameraGeometry(
             val fx = fxs.average()
             if (fxs.any { it <= 0 }) return null to tr("The side mark is on the wrong side of the frame: check left and right", "Le repère latéral est du mauvais côté de l'image : vérifiez gauche et droite")
             val g = CameraGeometry(h, k, b, fx, centerX, calibrated = true)
-            if (!g.sane()) return null to tr("Measured values out of range (horizon %.2f, lens %.2f m behind, fx %.2f): check the distances and tap again".format(Locale.ROOT, h, b, fx),
+            if (!g.sane(maxBehindM)) return null to tr("Measured values out of range (horizon %.2f, lens %.2f m behind, fx %.2f): check the distances and tap again".format(Locale.ROOT, h, b, fx),
                 "Valeurs mesurées hors plage (horizon %.2f, objectif à %.2f m derrière, fx %.2f) : vérifiez les distances et recommencez".format(Locale.ROOT, h, b, fx))
             if (abs(centerX - 0.5) > 0.25) return null to tr("The marks straight ahead are far from the middle of the frame", "Les repères droit devant sont loin du milieu de l'image")
             return g to null

@@ -98,7 +98,7 @@ object WeedScan {
      * Weed of [blob] seen from a robot at [robot] heading [headingDeg] (map convention), its front bumper [bumperM]
      * ahead of the reference point; null when its foot is above the horizon or further than [MAX_DISTANCE_M].
      */
-    fun locate(blob: Blob, robot: Point, headingDeg: Double, bumperM: Double, geometry: CameraGeometry = CameraGeometry.current): Weed? {
+    fun locate(blob: Blob, robot: Point, headingDeg: Double, bumperM: Double, geometry: CameraGeometry = PhoneCamera.watchGeometry()): Weed? {
         val ahead = geometry.distance(blob.bottom.toDouble())?.takeIf { it <= MAX_DISTANCE_M } ?: return null
         val right = geometry.right((blob.left + blob.right) / 2.0, ahead)
         val radius = ((blob.right - blob.left) / 2.0 * ahead / geometry.fx).coerceIn(MIN_RADIUS_M, MAX_RADIUS_M)

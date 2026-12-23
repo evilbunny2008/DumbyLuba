@@ -1,0 +1,231 @@
+package fr.luba.poc.vision
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import fr.luba.poc.Clock
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * How the gateway phone's own camera is used by the obstacle watch: through a right-angle prism on the phone lying in
+ * its box on the mower, instead of the robot's video stream (2026-12-23: that stream kept dropping out and stopping
+ * the mowing). The prism mirrors the picture and the mount turns and tilts it, so each frame is turned by
+ * [quarterTurns], flipped ([mirror]), levelled by [rollDeg] and cropped ([cropLeft]…) before the detector sees it.
+ * [geometry] is how that processed frame sees the ground ([CameraGeometry], measured with marks like the robot camera).
+ *
+ * Set on the pilot, sent to the gateway in the camera watch frame; the newest [changedAt] wins, so the gateway's own
+ * headless pilot (same settings file) never overwrites what the user chose.
+ */
+data class PhoneCameraSettings(
+    val usePhone: Boolean = false,
+    val quarterTurns: Int = 0,
+    val mirror: Boolean = true,
+    val rollDeg: Double = 0.0,
+    val cropLeft: Double = 0.0,
+    val cropRight: Double = 0.0,
+    val cropTop: Double = 0.0,
+    val cropBottom: Double = 0.0,
+    val geometry: CameraGeometry = PhoneCamera.DEFAULT_GEOMETRY,
+    val changedAt: Long = 0L,
+) {
+    /** Values brought back into range (a crop never leaves less than a fifth of the picture). */
+    fun sane(): PhoneCameraSettings {
+        fun crop(v: Double) = if (v.isFinite()) v.coerceIn(0.0, MAX_CROP) else 0.0
+        var l = crop(cropLeft); var r = crop(cropRight); var t = crop(cropTop); var b = crop(cropBottom)
+        if (l + r > MAX_CROP_PAIR) { val k = MAX_CROP_PAIR / (l + r); l *= k; r *= k }
+        if (t + b > MAX_CROP_PAIR) { val k = MAX_CROP_PAIR / (t + b); t *= k; b *= k }
+        return copy(quarterTurns = Math.floorMod(quarterTurns, 4), rollDeg = if (rollDeg.isFinite()) rollDeg.coerceIn(-MAX_ROLL, MAX_ROLL) else 0.0,
+            cropLeft = l, cropRight = r, cropTop = t, cropBottom = b)
+    }
+
+    /** Same picture layout (turn, flip, level, crop): a calibration made on one layout is only valid for it. */
+    fun sameLayout(other: PhoneCameraSettings) = quarterTurns == other.quarterTurns && mirror == other.mirror && rollDeg == other.rollDeg &&
+        cropLeft == other.cropLeft && cropRight == other.cropRight && cropTop == other.cropTop && cropBottom == other.cropBottom
+
+    fun encode(): String = listOf(VERSION, if (usePhone) "P" else "R", quarterTurns.toString(), if (mirror) "1" else "0",
+        f(rollDeg), f(cropLeft), f(cropRight), f(cropTop), f(cropBottom), changedAt.toString(), geometry.encode()).joinToString(";")
+
+    companion object {
+        private const val VERSION = "1"
+        const val MAX_CROP = 0.45
+        const val MAX_CROP_PAIR = 0.8
+        const val MAX_ROLL = 45.0
+        private fun f(v: Double) = String.format(Locale.ROOT, "%.4f", v)
+
+        /** Settings from [encode], or null for a text it cannot read (missing field, unknown version). */
+        fun decode(text: String): PhoneCameraSettings? {
+            val p = text.trim().split(';')
+            if (p.size < 11 || p[0] != VERSION) return null
+            val turns = p[2].toIntOrNull() ?: return null
+            // Level, then the crops left, right, top and bottom.
+            val n = (4..8).map { p[it].toDoubleOrNull() ?: return null }
+            val geometry = CameraGeometry.decode(p[10], PhoneCamera.MAX_BEHIND_M) ?: return null
+            return PhoneCameraSettings(p[1] == "P", turns, p[3] == "1", n[0], n[1], n[2], n[3], n[4], geometry,
+                p[9].toLongOrNull() ?: return null).sane()
+        }
+    }
+}
+
+/**
+ * Part of the camera picture kept, in pixels of the picture once turned by [PhoneCameraSettings.quarterTurns], origin at
+ * its centre: the largest upright rectangle of the same shape inside the picture levelled by `rollDeg`, then cropped.
+ */
+data class PhoneCameraWindow(val width: Double, val height: Double, val centerX: Double, val centerY: Double)
+
+object PhoneCamera {
+    /** Estimates until the camera is measured: phone about 0.35 m up and 0.45 m behind the bumper, horizon high in the crop. */
+    val DEFAULT_GEOMETRY = CameraGeometry(0.35, 0.35, 0.45, 0.8)
+    /** The phone sits further back on the mower than the robot's camera. */
+    const val MAX_BEHIND_M = 1.0
+    /**
+     * Ground distance ahead of the bumper where an object counts as close: the robot camera's [ObstacleRules.NEAR_BOTTOM]
+     * (60 % of its height) is 0.65 m ahead of the bumper with its default geometry.
+     */
+    const val NEAR_AHEAD_M = 0.65
+    /** Half width of the band ahead ([ObstacleRules.AHEAD_LEFT]..[ObstacleRules.AHEAD_RIGHT] around the middle). */
+    const val AHEAD_HALF = 0.3f
+    /** Name stem of a preview still sent to the pilot on the stop photo channel ([VisionPhotoWire]). */
+    const val PREVIEW_STEM = "preview"
+    /** Frames processed at most this often (the watch analyses one every 200 ms at best). */
+    const val FRAME_GAP_MS = 150L
+    /** Exposure settling after the camera opens, before a preview still is taken. */
+    const val PREVIEW_SETTLE_MS = 1_500L
+    /** The camera stays open this long after a preview request, so the next ones come quickly. */
+    const val PREVIEW_LINGER_MS = 60_000L
+    /** Longest side of a processed frame, pixels (the detector works on 320 × 320). */
+    const val MAX_SIDE = 640
+
+    private const val PREFS = "phone_camera"
+    private const val KEY = "settings"
+    @Volatile private var prefs: SharedPreferences? = null
+    private val mutable = MutableStateFlow(PhoneCameraSettings())
+    val settings: StateFlow<PhoneCameraSettings> = mutable.asStateFlow()
+
+    fun load(context: Context) {
+        val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs = p
+        p.getString(KEY, null)?.let(PhoneCameraSettings::decode)?.let { mutable.value = it }
+    }
+
+    /** Pilot: the user changed the settings; saved with the time of the change so the gateway takes them. */
+    fun update(changed: PhoneCameraSettings, now: Long = Clock.now()) {
+        store(changed.sane().copy(changedAt = maxOf(now, mutable.value.changedAt + 1)))
+    }
+
+    /** Gateway: settings from a pilot's camera watch frame, kept if newer than the ones held. True if taken. */
+    fun offer(received: PhoneCameraSettings): Boolean {
+        if (received.changedAt <= mutable.value.changedAt) return false
+        store(received.sane())
+        return true
+    }
+
+    /** Tests: back to the defaults, nothing saved. */
+    internal fun reset() { mutable.value = PhoneCameraSettings() }
+
+    private fun store(s: PhoneCameraSettings) {
+        mutable.value = s
+        prefs?.edit { putString(KEY, s.encode()) }
+    }
+
+    /** Geometry of the camera the obstacle watch uses: this phone's through the prism, or the robot's front camera. */
+    fun watchGeometry(): CameraGeometry = mutable.value.takeIf { it.usePhone }?.geometry ?: CameraGeometry.current
+
+    @Volatile private var rulesFor: CameraGeometry? = null
+    @Volatile private var rulesCache: ObstacleRules.FrameRules = ObstacleRules.ROBOT_FRAME
+
+    /** Where the obstacle rules look in the frame: fixed fractions for the robot camera, from [geometry] for the phone. */
+    fun frameRules(): ObstacleRules.FrameRules {
+        val s = mutable.value
+        if (!s.usePhone) return ObstacleRules.ROBOT_FRAME
+        if (rulesFor !== s.geometry) { rulesCache = rules(s.geometry); rulesFor = s.geometry }
+        return rulesCache
+    }
+
+    /** Frame rules of a camera seen through [g]: horizon, the row [NEAR_AHEAD_M] ahead of the bumper, band round straight ahead. */
+    fun rules(g: CameraGeometry): ObstacleRules.FrameRules {
+        val near = (g.horizon + g.heightFy / (NEAR_AHEAD_M + g.behindM)).coerceIn(g.horizon + 0.05, 0.98)
+        val left = (g.centerX.toFloat() - AHEAD_HALF).coerceAtLeast(0f)
+        val right = (g.centerX.toFloat() + AHEAD_HALF).coerceAtMost(1f)
+        return ObstacleRules.FrameRules(g.horizon.toFloat(), near.toFloat(), left, right)
+    }
+
+    /** Part of a [srcWidth] × [srcHeight] camera picture kept with [s] ([PhoneCameraWindow]). */
+    fun window(srcWidth: Int, srcHeight: Int, s: PhoneCameraSettings): PhoneCameraWindow {
+        val turned = Math.floorMod(s.quarterTurns, 2) == 1
+        val w = (if (turned) srcHeight else srcWidth).toDouble()
+        val h = (if (turned) srcWidth else srcHeight).toDouble()
+        val t = Math.toRadians(abs(s.rollDeg)); val c = cos(t); val sn = sin(t)
+        val k = min(w / (w * c + h * sn), h / (w * sn + h * c))
+        val iw = w * k; val ih = h * k
+        val left = -iw / 2 + s.cropLeft * iw; val right = iw / 2 - s.cropRight * iw
+        val top = -ih / 2 + s.cropTop * ih; val bottom = ih / 2 - s.cropBottom * ih
+        return PhoneCameraWindow(right - left, bottom - top, (left + right) / 2, (top + bottom) / 2)
+    }
+
+    // ---- Gateway: frames of this phone's camera ----
+
+    class Frame(val jpeg: ByteArray, val at: Long)
+
+    @Volatile var latest: Frame? = null
+        private set
+    private val previewOpen = MutableStateFlow(false)
+    /** A pilot asked for a preview: the camera is open for it even without a drive. */
+    val previewing: StateFlow<Boolean> = previewOpen.asStateFlow()
+    @Volatile private var previewAskedAt = 0L
+    @Volatile private var previewUntil = 0L
+    @Volatile private var lastPreviewId = 0
+    @Volatile private var openedAt = 0L
+    private val failure = MutableStateFlow<String?>(null)
+    /** Why the camera could not be used (no permission, no camera…), null while it works. */
+    val problem: StateFlow<String?> = failure.asStateFlow()
+
+    /** Gateway: preview request [id] from a pilot's camera watch frame (0: none; a repeated id is the same request). */
+    fun previewAsked(id: Int, now: Long = Clock.now()) {
+        if (id == 0 || id == lastPreviewId) return
+        lastPreviewId = id
+        previewAskedAt = now; previewUntil = now + PREVIEW_LINGER_MS
+        previewOpen.value = true
+    }
+
+    /** Periodic: closes the preview once its time is over. */
+    fun tick(now: Long = Clock.now()) {
+        if (previewOpen.value && now > previewUntil) previewOpen.value = false
+    }
+
+    fun opened(now: Long = Clock.now()) { openedAt = now; failure.value = null }
+    fun closed() { latest = null }
+    fun failed(reason: String) { failure.value = reason }
+
+    /** A processed frame ([jpeg], taken at [at]); the still for a pending preview once the exposure has settled. */
+    fun frame(jpeg: ByteArray, at: Long, send: ((Long, String, ByteArray) -> Unit)?) {
+        latest = Frame(jpeg, at)
+        failure.value = null
+        val asked = previewAskedAt
+        if (asked != 0L && at - maxOf(asked, openedAt) >= PREVIEW_SETTLE_MS) {
+            previewAskedAt = 0L
+            send?.invoke(at, PREVIEW_STEM, jpeg)
+        }
+    }
+
+    // ---- Pilot: preview stills received from the gateway ----
+
+    class Preview(val jpeg: ByteArray, val at: Long, val settings: PhoneCameraSettings)
+
+    private val previewMutable = MutableStateFlow<Preview?>(null)
+    val preview: StateFlow<Preview?> = previewMutable.asStateFlow()
+    @Volatile var previewRequest = 0
+        private set
+
+    /** Pilot: next preview request id, sent with the camera watch frame. */
+    fun requestPreview(): Int { previewRequest = (previewRequest % 1_000_000) + 1; return previewRequest }
+
+    /** Pilot: a preview still arrived; it shows the picture as laid out by the settings held when it came. */
+    fun previewReceived(jpeg: ByteArray, at: Long) { previewMutable.value = Preview(jpeg, at, mutable.value) }
+}

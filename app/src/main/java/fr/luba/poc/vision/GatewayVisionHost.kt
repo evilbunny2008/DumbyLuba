@@ -1,6 +1,13 @@
 package fr.luba.poc.vision
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.compose.runtime.mutableStateOf
+import fr.luba.poc.ui.components.SecondaryPillButton
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.PowerManager
@@ -19,6 +26,7 @@ import fr.luba.poc.auth.CloudUi
 import fr.luba.poc.auth.CloudViewModel
 import fr.luba.poc.ble.RobotBle
 import fr.luba.poc.camera.CameraController
+import fr.luba.poc.camera.CameraSnapshot
 import fr.luba.poc.camera.stopCamera
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.quietly
@@ -54,24 +62,32 @@ fun GatewayVisionHost(robot: RobotBle, cloud: CloudViewModel, cloudState: CloudU
     val vision by GatewayVision.status.collectAsStateWithLifecycle()
     val camera = cloudState.camera
     val playing = camera.credentials != null
+    // This phone's own camera through its prism ([PhoneCamera]) in place of the robot's stream, when chosen.
+    val phone by PhoneCamera.settings.collectAsStateWithLifecycle()
+    val previewing by PhoneCamera.previewing.collectAsStateWithLifecycle()
+    val usePhone = phone.usePhone
+    val phoneActive = previewing || (usePhone && vision.wanted)
+    PhoneCameraFeed(phoneActive)
     var lastRequest by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         GatewayVision.load(context)
-        while (true) { GatewayVision.tick(); delay(250.milliseconds) }
+        PhoneCamera.load(context)
+        while (true) { GatewayVision.tick(); PhoneCamera.tick(); delay(250.milliseconds) }
     }
-    LaunchedEffect(vision.wanted, cloudState.connected, playing, camera.busy) {
-        if (vision.wanted && cloudState.connected && !playing && !camera.busy) {
+    LaunchedEffect(vision.wanted, cloudState.connected, playing, camera.busy, usePhone) {
+        if (vision.wanted && !usePhone && cloudState.connected && !playing && !camera.busy) {
             val wait = lastRequest + REQUEST_GAP_MS - Clock.now()
             if (wait > 0) delay(wait.milliseconds)
             lastRequest = Clock.now()
             CameraController.select(FRONT_CAMERA)
             cloud.requestCamera()
-        } else if (!vision.wanted && (playing || camera.busy) && !CameraController.pageVisible) {
+        } else if ((!vision.wanted || usePhone) && (playing || camera.busy) && !CameraController.pageVisible) {
             stopCamera(robot, cloud, cloud.state.value)
         }
     }
-    LaunchedEffect(vision.wanted, playing) {
-        if (!vision.wanted || !playing) { GatewayVision.streamLost(); return@LaunchedEffect }
+    val feeding = if (usePhone) phoneActive else playing
+    LaunchedEffect(vision.wanted, feeding, usePhone) {
+        if (!vision.wanted || !feeding) { GatewayVision.streamLost(); return@LaunchedEffect }
         val detector = withContext(Dispatchers.Default) { runCatching { ObstacleDetector.create(context) } }.getOrElse {
             GatewayVision.failed(tr("Detector not loaded: ${it.message ?: it.javaClass.simpleName}", "Détecteur non chargé : ${it.message ?: it.javaClass.simpleName}"))
             return@LaunchedEffect
@@ -81,10 +97,19 @@ fun GatewayVisionHost(robot: RobotBle, cloud: CloudViewModel, cloudState: CloudU
         // Any failure of the analysis ends the watch with its reason: it must never take the gateway app (and with it
         // the robot's Bluetooth link) down, as on 2026-12-02 19:26 and 19:30.
         try {
+            var lastPhoneAt = 0L
             while (true) {
                 delay(GatewayVision.intervalMs(thermal(context)).milliseconds)
-                if (CameraController.firstFrameAt == null) continue
-                val shot = CameraController.snapshot() ?: continue
+                val shot = if (usePhone) {
+                    // A frame not yet analysed: none new (camera closed, app in the background) leaves the watch's
+                    // lost-image rule to stop a drive.
+                    val frame = PhoneCamera.latest?.takeIf { it.at > lastPhoneAt } ?: continue
+                    lastPhoneAt = frame.at
+                    CameraSnapshot(frame.jpeg, frame.at, 0L)
+                } else {
+                    if (CameraController.firstFrameAt == null) continue
+                    CameraController.snapshot() ?: continue
+                }
                 if (shot.jpeg.isEmpty()) continue
                 withContext(Dispatchers.Default) {
                     val bitmap = BitmapFactory.decodeByteArray(shot.jpeg, 0, shot.jpeg.size) ?: return@withContext
@@ -102,7 +127,7 @@ fun GatewayVisionHost(robot: RobotBle, cloud: CloudViewModel, cloudState: CloudU
                         luma = GatewayVision.meanLuma(pixels.first, step = 7))
                     // "Seek weeds" mowing: green plants on the gravel, placed and sent to the pilot ([WeedScan]).
                     if (PathAhead.seekWeeds) GatewayVision.weeds(WeedScan.blobs(pixels.first, pixels.second, pixels.first.size / pixels.second,
-                        CameraGeometry.current.horizon))
+                        PhoneCamera.watchGeometry().horizon))
                 }
             }
         } catch (cancel: CancellationException) {
@@ -125,10 +150,21 @@ private fun pixels(bitmap: Bitmap): Pair<IntArray, Int> {
 fun GatewayVisionCard(cloudConnected: Boolean) {
     val context = LocalContext.current
     val vision by GatewayVision.status.collectAsStateWithLifecycle()
+    val phone by PhoneCamera.settings.collectAsStateWithLifecycle()
+    val phoneProblem by PhoneCamera.problem.collectAsStateWithLifecycle()
+    var permitted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permitted = it }
     SettingsGroup(title = tr("Camera obstacle watch", "Surveillance d'obstacles par caméra")) {
         LubaCheckRow(title = tr("Avoid obstacles the camera sees", "Éviter les obstacles vus par la caméra"),
             checked = vision.enabled, onCheckedChange = { GatewayVision.setEnabled(context, it) })
-        if (vision.enabled && !cloudConnected) StatusNote(tr("Sign in to the Mammotion account on this phone (Me tab): the camera stream comes through it.",
+        KeyValueRow(tr("Camera", "Caméra"), if (phone.usePhone) tr("This phone, through the prism (set on the pilot)", "Ce téléphone, par le prisme (réglé sur le pilote)")
+            else tr("Robot's front camera", "Caméra avant du robot"))
+        if (phone.usePhone && !permitted) {
+            StatusNote(tr("This phone's camera needs the camera permission.", "La caméra de ce téléphone a besoin de l'autorisation caméra."), tone = NoteTone.WARNING)
+            SecondaryPillButton(tr("Allow the camera", "Autoriser la caméra"), { askPermission.launch(Manifest.permission.CAMERA) }, Modifier.fillMaxWidth())
+        }
+        phoneProblem?.let { StatusNote(it, tone = NoteTone.WARNING) }
+        if (vision.enabled && !phone.usePhone && !cloudConnected) StatusNote(tr("Sign in to the Mammotion account on this phone (Me tab): the camera stream comes through it.",
             "Connectez le compte Mammotion sur ce téléphone (onglet Moi) : le flux caméra passe par lui."), tone = NoteTone.WARNING)
         if (vision.enabled) {
             KeyValueRow(tr("State", "État"), vision.text)

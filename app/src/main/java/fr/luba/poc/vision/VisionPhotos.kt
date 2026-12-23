@@ -71,6 +71,8 @@ class VisionPhotoStore(val directory: File) {
         if (slots.any { it == null }) return null
         parts.remove(chunk.at); val stem = stems.remove(chunk.at) ?: return null
         val jpeg = slots.fold(ByteArray(0)) { acc, b -> acc + b!! }
+        // A preview of the gateway phone's camera, asked for on the pilot ([PhoneCamera]): shown, not kept.
+        if (stem == PhoneCamera.PREVIEW_STEM) { PhoneCamera.previewReceived(jpeg, chunk.at); return null }
         return save(chunk.at, stem, jpeg)
     }
 

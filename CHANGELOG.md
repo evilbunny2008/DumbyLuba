@@ -4514,3 +4514,14 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.51.0: A passage already in the robot can be changed on the correction map: tap near it, drag, add or delete its
   points, then Sync records it again on the new points and deletes the robot's old copy. Only passages drawn on the
   phone and not yet synced could be selected before.
+- 1.51.1: A pilot that starts while the gateway runs a mowing finds the robot through the gateway and watches the
+  mowing again. 2026-12-23: after a Wi-Fi drop the pilot restarted and searched before connecting; the gateway refused
+  the search, so the pilot reported the robot as not advertising every 15 s and never reconnected (cloud position
+  updates only, no route).
+- 1.51.2: The obstacle question (ignore it or go round?) rings with a sound of its own, a rising three-note chime,
+  instead of the phone's alarm sound; still on the alarm volume with its own vibration.
+- 1.52.0: The obstacle watch can use the gateway phone's own camera, looking ahead through a right-angle prism, instead
+  of the mower's video stream (Camera page → Obstacle camera). The pilot sets how the picture is turned, mirrored,
+  levelled and cropped, checking each change on a still the gateway sends back, then calibrates distances with marks on
+  the ground as for the mower's camera. The watch's horizon, close range and band ahead follow that calibration. No
+  Mammotion cloud stream is needed; the gateway asks for the camera permission on its home screen.

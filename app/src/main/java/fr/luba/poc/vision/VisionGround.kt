@@ -34,7 +34,7 @@ object VisionGround {
     data class Spot(val center: Point, val radiusM: Double, val distanceM: Double)
 
     /** Ground distance from the camera to the near (bottom) edge of [detection], or null when too close to the horizon. */
-    fun groundDistance(detection: Detection, geometry: CameraGeometry = CameraGeometry.current): Double? =
+    fun groundDistance(detection: Detection, geometry: CameraGeometry = PhoneCamera.watchGeometry()): Double? =
         geometry.distance(detection.bottom.toDouble())?.coerceIn(MIN_DISTANCE_M, MAX_DISTANCE_M)
 
     /**
@@ -42,7 +42,7 @@ object VisionGround {
      * from +x), its front bumper [bumperM] ahead of the reference point. Null when the box does not reach below the
      * horizon enough to place it.
      */
-    fun locate(detection: Detection, robot: Point, headingDeg: Double, bumperM: Double, geometry: CameraGeometry = CameraGeometry.current): Spot? {
+    fun locate(detection: Detection, robot: Point, headingDeg: Double, bumperM: Double, geometry: CameraGeometry = PhoneCamera.watchGeometry()): Spot? {
         val ahead = groundDistance(detection, geometry) ?: return null
         // Lateral offsets measured on the ground at that distance ([CameraGeometry]); image right is the robot's right.
         val right = geometry.right((detection.left + detection.right) / 2.0, ahead)

@@ -142,7 +142,7 @@ object PathAhead {
 
     /** Ground quadrilateral of [detection] on the map: its box's width, from its near edge to [DEPTH_M] beyond. */
     fun ground(detection: Detection, robot: Point, headingDeg: Double, frontM: Double): List<Point>? {
-        val geometry = CameraGeometry.current
+        val geometry = PhoneCamera.watchGeometry()
         val near = VisionGround.groundDistance(detection, geometry) ?: return null
         val far = near + DEPTH_M
         val offset = (frontM - geometry.behindM).coerceAtLeast(0.0)

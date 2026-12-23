@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit
 import fr.luba.poc.map.Point
 import fr.luba.poc.vision.CameraCheck
 import fr.luba.poc.vision.PathAhead
+import fr.luba.poc.vision.PhoneCamera
 import fr.luba.poc.vision.VisionPhotoStore
 import fr.luba.poc.vision.VisionPhotos
 
@@ -167,8 +168,13 @@ class GatewayLink private constructor(private val host: String, private val port
             // Then the route ahead and the outline being recorded ([fr.luba.poc.vision.PathAhead], 1.34.27 on).
             byteArrayOf(if (visionArmed) 1 else 0) + (KnownDiscs.encode(visionDiscs) + "#" + CameraGeometry.current.encode() + "#" +
                 PathAhead.encode(routeAhead) + "#" + PathAhead.encode(visionOutline) +
-                "#" + (if (visionThroughPlants) "P" else "") + "#" + (if (visionSeekWeeds) "W" else "") + "#" + PathAhead.encodeAreas(visionAreas) + "#" + CameraCheck.encode(visionIgnored)).toByteArray(Charsets.UTF_8)))
+                "#" + (if (visionThroughPlants) "P" else "") + "#" + (if (visionSeekWeeds) "W" else "") + "#" + PathAhead.encodeAreas(visionAreas) + "#" + CameraCheck.encode(visionIgnored) +
+                // Gateway phone camera settings and the last preview request ([PhoneCamera], 1.52.0 on).
+                "#" + PhoneCamera.settings.value.encode() + "#" + PhoneCamera.previewRequest).toByteArray(Charsets.UTF_8)))
     }
+
+    /** Sends the phone camera settings and preview request now ([PhoneCamera]), armed or not. */
+    fun pushPhoneCamera() = pushVision()
 
     /** Sends the pilot settings; no effect if the gateway does not know them (no unknown frame sent). */
     fun pushConfig() {

@@ -5,7 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.media.AudioAttributes
-import android.media.RingtoneManager
+import android.net.Uri
 import android.graphics.drawable.Icon
 import android.content.Context
 import android.content.Intent
@@ -63,13 +63,15 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
                 Severity.CRITICAL -> NotificationManager.IMPORTANCE_HIGH
             }).apply { description = tr("DumbyLuba local alerts · ${it.name}", "Alertes locales DumbyLuba · ${it.name}") })
         }
-        // Questions (camera stop: ignore it or go round?) ring with the alarm sound on the alarm volume, with their own
-        // vibration, apart from every other alert. 2026-12-17, user: lost in the noise of the other notifications.
+        // Questions (camera stop: ignore it or go round?) ring on the alarm volume, with their own vibration, apart from
+        // every other alert. 2026-12-17, user: lost in the noise of the other notifications. 2026-12-23, user: a sound of
+        // their own (res/raw/obstacle_question), not the phone's alarm sound; a channel keeps its first sound, so a new one.
+        quietly { manager.deleteNotificationChannel(OLD_QUESTION_CHANNEL) }
         quietly {
             manager.createNotificationChannel(NotificationChannel(QUESTION_CHANNEL, tr("Robot · questions (obstacles)", "Robot · questions (obstacles)"),
                 NotificationManager.IMPORTANCE_HIGH).apply {
                 description = tr("The robot is waiting for an answer: an obstacle seen by the camera", "Le robot attend une réponse : un obstacle vu par la caméra")
-                val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                val sound = Uri.parse("android.resource://${context.packageName}/${R.raw.obstacle_question}")
                 setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                 enableVibration(true); vibrationPattern = QUESTION_VIBRATION
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -220,7 +222,9 @@ class LocalNotifications(private val context: Context, scope: CoroutineScope, di
         /** Android channel of a level, opened from the panel settings. */
         fun channelId(level: Severity) = "robot_local_${level.name.lowercase()}_v1"
         /** Channel of the questions ([AlertKind.QUESTIONS]): alarm sound and volume, its own vibration. */
-        const val QUESTION_CHANNEL = "robot_local_question_v1"
+        const val QUESTION_CHANNEL = "robot_local_question_v2"
+        /** Former question channel, with the phone's alarm sound: deleted at start. */
+        const val OLD_QUESTION_CHANNEL = "robot_local_question_v1"
         val QUESTION_VIBRATION = longArrayOf(0, 600, 200, 600, 200, 600)
         /** The same question posted again within this time (its photo arriving) does not ring again. */
         const val QUESTION_REPEAT_MS = 30_000L

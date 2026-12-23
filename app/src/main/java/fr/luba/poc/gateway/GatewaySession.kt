@@ -1,6 +1,8 @@
 package fr.luba.poc.gateway
 
 import fr.luba.poc.quietly
+import fr.luba.poc.vision.PhoneCamera
+import fr.luba.poc.vision.PhoneCameraSettings
 import fr.luba.poc.vision.CameraGeometry
 import fr.luba.poc.Clock
 import fr.luba.poc.autonomy.LegFrames
@@ -114,14 +116,31 @@ class GatewaySession(
                 pilot.event(GatewayProtocol.ROLE_EVENT, GatewayProtocol.ROLE_CONTROLLER)
                 report(tr("The gateway's own pilot runs the mowing", "Le pilote propre de la passerelle mène la tonte"))
             } else refuseCommand()
+            // Search: the robot the gateway holds, then the end of the search, never a Bluetooth search. 2026-12-23: a pilot
+            // restarted away from home searched before connecting; refused, it waited out every search with no robot ("does
+            // not advertise") and never connected, so it never became a watcher of the mowing.
+            GatewayProtocol.SCAN -> {
+                robot.connected()?.let { (name, address, rssi) -> send(GatewayProtocol.SCAN_RESULT, GatewayProtocol.scanResult(name, address, rssi)) }
+                send(GatewayProtocol.SCAN_END)
+            }
             // A write gets its answer (the pilot waits for it), refused; so does a signal reading (no robot link of its own).
             GatewayProtocol.WRITE -> pilot.written(-1)
             GatewayProtocol.RSSI -> pilot.rssi(0, -1)
-            // Watching changes nothing on this phone's camera watch, which follows the controller.
-            GatewayProtocol.VISION, LegFrames.LEG_HELLO -> Unit
+            // Watching changes nothing on this phone's camera watch, which follows the controller; the phone camera's
+            // settings and preview requests are taken from a watcher too (the gateway may be hosting the mowing).
+            GatewayProtocol.VISION -> phoneCamera(frame.payload)
+            LegFrames.LEG_HELLO -> Unit
             else -> refuseCommand()
         }
         return true
+    }
+
+    /** Phone camera settings and preview request at the end of a VISION frame ([PhoneCamera], 1.52.0 on). */
+    private fun phoneCamera(payload: ByteArray) {
+        if (payload.size <= 1) return
+        val parts = payload.copyOfRange(1, payload.size).toString(Charsets.UTF_8).split('#')
+        parts.getOrNull(8)?.let(PhoneCameraSettings::decode)?.let(PhoneCamera::offer)
+        parts.getOrNull(9)?.toIntOrNull()?.let { PhoneCamera.previewAsked(it) }
     }
 
     // An event, not FAILURE: a FAILURE ends the pilot's link.
@@ -210,6 +229,7 @@ class GatewaySession(
                         PathAhead.areas = parts.getOrNull(6)?.takeIf { it.isNotBlank() }?.let(PathAhead::decodeAreas).orEmpty()
                         // Detections the user said to ignore, for the current task (1.45.12 on).
                         PathAhead.ignored = parts.getOrNull(7)?.takeIf { it.isNotBlank() }?.let(CameraCheck::decode).orEmpty()
+                        phoneCamera(frame.payload)
                         GatewayVision.pilotArmed(visionArmed)
                     }
                     else -> {

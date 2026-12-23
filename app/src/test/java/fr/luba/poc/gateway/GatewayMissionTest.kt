@@ -130,9 +130,25 @@ class GatewayMissionTest {
         val written = pilot.next(GatewayProtocol.WRITTEN) ?: error("no WRITTEN")
         assertEquals(-1, written.int(0))
         // Other robot commands: refused by an event, the watcher's link stays open.
-        pilot.send(GatewayProtocol.SCAN)
+        pilot.send(GatewayProtocol.RELINK)
         assertEquals(MissionControl.WATCH_ONLY, pilot.event(GatewayProtocol.REFUSED_EVENT))
         host.close(); pilot.close()
+    }
+
+    /** 2026-12-23: a pilot restarted during the mowing searches before connecting; it must find the robot the gateway holds. */
+    @Test fun aWatchersSearchReportsTheRobotTheGatewayHolds() {
+        val (pilot, _) = pilotWithRobot()
+        val host = hostTakesOver()
+        host.send(GatewayProtocol.OPEN, "AA:BB:CC:DD:EE:FF".toByteArray())
+        host.next(GatewayProtocol.READY) ?: error("controller: no READY")
+        pilot.close()
+        val watcher = open()
+        assertEquals(GatewayProtocol.ROLE_WATCHER, watcher.role)
+        watcher.send(GatewayProtocol.SCAN)
+        val found = watcher.next(GatewayProtocol.SCAN_RESULT) ?: error("no SCAN_RESULT")
+        assertEquals("AA:BB:CC:DD:EE:FF", GatewayProtocol.parseScanResult(found).second)
+        assertTrue(watcher.next(GatewayProtocol.SCAN_END) != null)
+        watcher.close(); host.close()
     }
 
     @Test fun anotherPhoneWatchesWhileTheControllerRunsTheMowingAndGetsTheRobotMessages() {
