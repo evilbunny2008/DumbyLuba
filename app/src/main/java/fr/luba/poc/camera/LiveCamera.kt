@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Size
@@ -99,6 +100,8 @@ object LiveCamera {
     var reconnects = 0; internal set
     /** Manual control page open. */
     var manualPage by mutableStateOf(false)
+    /** Live picture from the gateway phone's camera ([GatewayLiveFeed]), chosen as the photo camera, instead of the cloud stream. */
+    var gatewaySource by mutableStateOf(false); internal set
     /** Stream requested automatically by the live view (not by the Camera page or an obstacle photo). */
     var owned by mutableStateOf(false); internal set
     /** Stream open (token received) and readable stream state. */
@@ -213,6 +216,13 @@ object LiveCamera {
     /** View content: player, animated loading (until the first frame) or stream impossible. */
     enum class Phase { PLAYER, LOADING, UNAVAILABLE }
 
+    /** Gateway phone source: its picture while recent ones arrive, loading meanwhile; none without the gateway. */
+    fun gatewayPhase(eligible: Boolean, fresh: Boolean): Phase = when {
+        !eligible -> Phase.UNAVAILABLE
+        fresh -> Phase.PLAYER
+        else -> Phase.LOADING
+    }
+
     fun phase(eligible: Boolean, streaming: Boolean, pageVisible: Boolean, firstFrame: Boolean, status: String): Phase = when {
         !eligible -> Phase.UNAVAILABLE
         streaming && !pageVisible && firstFrame -> Phase.PLAYER
@@ -241,8 +251,8 @@ object LiveCamera {
 /** Camera button at the top right of the map, always visible: shows or hides the live view. */
 @Composable
 fun LiveCameraButton(modifier: Modifier = Modifier, enabled: Boolean = true) {
-    // Local mode: the video only goes through the Mammotion cloud, no button.
-    if (AccountMode.observe()) return
+    // Local mode: the robot's video only goes through the Mammotion cloud, no button (the gateway phone's needs none).
+    if (AccountMode.observe() && !LiveCamera.gatewaySource) return
     val context = LocalContext.current
     LaunchedEffect(Unit) { LiveCamera.load(context) }
     val shown = LiveCamera.shown
@@ -285,7 +295,7 @@ fun BoxScope.LiveCameraWindow(modifier: Modifier = Modifier, width: Dp = 168.dp,
 /** View to show? Otherwise, a button to show it if [button]. Counts the screen as a host of the view. */
 @Composable
 private fun liveCameraShown(button: Boolean, large: Boolean, modifier: Modifier): Boolean {
-    if (AccountMode.observe()) return false
+    if (AccountMode.observe() && !LiveCamera.gatewaySource) return false
     val context = LocalContext.current
     LaunchedEffect(Unit) { LiveCamera.load(context) }
     DisposableEffect(Unit) { LiveCamera.hostEnter(); onDispose { LiveCamera.hostLeave() } }
@@ -307,20 +317,24 @@ private fun LiveCameraContent(modifier: Modifier, large: Boolean) {
     // View shown: the CameraHost fallback thumbnail disappears, even before the stream arrives.
     DisposableEffect(Unit) { live.attach(); onDispose { live.detach() } }
     val shape = RoundedCornerShape(if (large) 14.dp else 10.dp)
-    val phase = LiveCamera.phase(live.eligible, live.streaming, controller.pageVisible, controller.firstFrameAt != null, live.status)
-    Box(modifier.aspectRatio(16f / 9f)
+    val gateway = live.gatewaySource
+    val fresh = gateway && gatewayLiveFresh()
+    val phase = if (gateway) LiveCamera.gatewayPhase(live.eligible, fresh)
+        else LiveCamera.phase(live.eligible, live.streaming, controller.pageVisible, controller.firstFrameAt != null, live.status)
+    Box(modifier.aspectRatio(if (gateway) gatewayLiveAspect() else 16f / 9f)
         .clip(shape).background(Color.Black).border(1.dp, Color.White.copy(alpha = 0.25f), shape)) {
         // The Camera page already shows the player: an Android view can only have one parent. The player is inserted
         // as soon as the stream opens (it must be displayed to decode), the loading covers it until the first frame.
-        if (live.streaming && !controller.pageVisible) CameraPlayerView(Modifier.fillMaxSize())
+        if (gateway) GatewayLiveImage(Modifier.fillMaxSize(), ContentScale.Crop)
+        else if (live.streaming && !controller.pageVisible) CameraPlayerView(Modifier.fillMaxSize())
         AnimatedVisibility(phase != LiveCamera.Phase.PLAYER, Modifier.matchParentSize(), enter = fadeIn(), exit = fadeOut(tween(450))) {
             // Stream failure (account connected, robot not on 4G): tapping the view starts a new request.
             if (phase == LiveCamera.Phase.UNAVAILABLE) CameraUnavailable(live.blocked.ifBlank { tr("Video unavailable · tap to retry", "Vidéo indisponible · toucher pour relancer") }, large,
                 onRetry = if (live.eligible) ({ live.retry() }) else null)
             else CameraLoading(large)
         }
-        WheelPathOverlay(phase == LiveCamera.Phase.PLAYER && controller.target == 1)
-        if (phase == LiveCamera.Phase.PLAYER) Text(ObstaclePhotoUi.cameraLabel(controller.target).replaceFirstChar { it.uppercase() },
+        WheelPathOverlay(!gateway && phase == LiveCamera.Phase.PLAYER && controller.target == 1)
+        if (phase == LiveCamera.Phase.PLAYER) Text(ObstaclePhotoUi.cameraLabel(if (gateway) ObstaclePhotoUi.CAMERA_GATEWAY else controller.target).replaceFirstChar { it.uppercase() },
             Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
                 .padding(horizontal = 6.dp, vertical = 1.dp),
             style = MaterialTheme.typography.labelSmall, color = Color.White)

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
@@ -101,6 +102,18 @@ object PhoneCamera {
     const val PREVIEW_SETTLE_MS = 1_500L
     /** The camera stays open this long after a preview request, so the next ones come quickly. */
     const val PREVIEW_LINGER_MS = 60_000L
+    /** Name stem of a live picture sent to the pilot ([VisionPhotoWire]); shown, never kept. */
+    const val LIVE_STEM = "live"
+    /** Live picture: one still sent this often (about 2 a second, light on the gateway link). */
+    const val LIVE_GAP_MS = 500L
+    /** Live picture held this long after the last request: a pilot gone silent stops it. */
+    const val LIVE_HOLD_MS = 45_000L
+    /** The pilot repeats its live request this often while it shows the picture. */
+    const val LIVE_KEEPALIVE_MS = 20_000L
+    /** Rows tried by [clearWindow]: a step of 1 % of the window's height. */
+    private const val CLEAR_ROWS = 100
+    /** A live picture older than this is no longer shown as live. */
+    const val LIVE_STALE_MS = 4_000L
     /** Longest side of a processed frame, pixels (the detector works on 320 × 320). */
     const val MAX_SIDE = 640
 
@@ -171,6 +184,48 @@ object PhoneCamera {
         return PhoneCameraWindow(right - left, bottom - top, (left + right) / 2, (top + bottom) / 2)
     }
 
+    /**
+     * The part of [window] the camera really sees: the largest upright rectangle inside the window that holds no point
+     * outside the levelled picture (a negative crop or the level leave black corners there). The live picture is cut to
+     * it, so it shows no black; the watch keeps the whole window. Same coordinates as [window].
+     *
+     * The window and the levelled picture are both convex, so each row has one clear span and a band between two rows
+     * is clear over the overlap of its edge rows' spans: every pair of [CLEAR_ROWS] + 1 rows is tried, the largest wins.
+     */
+    fun clearWindow(srcWidth: Int, srcHeight: Int, s: PhoneCameraSettings): PhoneCameraWindow {
+        val win = window(srcWidth, srcHeight, s)
+        val turned = Math.floorMod(s.quarterTurns, 2) == 1
+        val hw = (if (turned) srcHeight else srcWidth) / 2.0; val hh = (if (turned) srcWidth else srcHeight) / 2.0
+        val t = Math.toRadians(s.rollDeg); val c = cos(t); val sn = sin(t)
+        val left = win.centerX - win.width / 2; val right = win.centerX + win.width / 2
+        val top = win.centerY - win.height / 2
+        // Clear span of row y: x where the point turned back by the level falls inside the camera's frame, in the window.
+        fun row(y: Double): DoubleArray? {
+            var lo = left; var hi = right
+            for ((a, b, h) in listOf(Triple(c, y * sn, hw), Triple(-sn, y * c, hh))) {
+                if (abs(a) < 1e-9) { if (abs(b) > h) return null; continue }
+                val p = (-h - b) / a; val q = (h - b) / a
+                lo = maxOf(lo, minOf(p, q)); hi = minOf(hi, maxOf(p, q))
+            }
+            return if (lo < hi) doubleArrayOf(lo, hi) else null
+        }
+        val ys = DoubleArray(CLEAR_ROWS + 1) { top + win.height * it / CLEAR_ROWS }
+        val rows = ys.map(::row)
+        var best: PhoneCameraWindow? = null; var area = 0.0
+        for (i in rows.indices) {
+            val a = rows[i] ?: continue
+            for (j in i + 1 until rows.size) {
+                val b = rows[j] ?: continue
+                val lo = maxOf(a[0], b[0]); val hi = minOf(a[1], b[1]); val h = ys[j] - ys[i]
+                if (hi > lo && (hi - lo) * h > area) {
+                    area = (hi - lo) * h
+                    best = PhoneCameraWindow(hi - lo, h, (lo + hi) / 2, (ys[i] + ys[j]) / 2)
+                }
+            }
+        }
+        return best?.takeIf { it.width >= win.width * 0.1 && it.height >= win.height * 0.1 } ?: win
+    }
+
     // ---- Gateway: frames of this phone's camera ----
 
     class Frame(val jpeg: ByteArray, val at: Long)
@@ -184,6 +239,11 @@ object PhoneCamera {
     @Volatile private var previewUntil = 0L
     @Volatile private var lastPreviewId = 0
     @Volatile private var openedAt = 0L
+    @Volatile private var liveUntil = 0L
+    @Volatile private var lastLiveSent = 0L
+    private val liveOpen = MutableStateFlow(false)
+    /** A pilot asked for the live picture: the camera is open and sends a still every [LIVE_GAP_MS]. */
+    val streaming: StateFlow<Boolean> = liveOpen.asStateFlow()
     private val failure = MutableStateFlow<String?>(null)
     /** Why the camera could not be used (no permission, no camera…), null while it works. */
     val problem: StateFlow<String?> = failure.asStateFlow()
@@ -196,23 +256,38 @@ object PhoneCamera {
         previewOpen.value = true
     }
 
-    /** Periodic: closes the preview once its time is over. */
+    /** Gateway: live picture asked ([on]) or no longer wanted, from a pilot's camera watch frame; held [LIVE_HOLD_MS]. */
+    fun liveAsked(on: Boolean, now: Long = Clock.now()) {
+        // Newly asked: the next frame goes at once.
+        if (on && !liveOpen.value) lastLiveSent = Long.MIN_VALUE / 2
+        liveUntil = if (on) now + LIVE_HOLD_MS else 0L
+        liveOpen.value = on
+    }
+
+    /** Periodic: closes the preview and the live picture once their time is over (a pilot gone silent). */
     fun tick(now: Long = Clock.now()) {
         if (previewOpen.value && now > previewUntil) previewOpen.value = false
+        if (liveOpen.value && now > liveUntil) liveOpen.value = false
     }
 
     fun opened(now: Long = Clock.now()) { openedAt = now; failure.value = null }
     fun closed() { latest = null }
     fun failed(reason: String) { failure.value = reason }
 
-    /** A processed frame ([jpeg], taken at [at]); the still for a pending preview once the exposure has settled. */
-    fun frame(jpeg: ByteArray, at: Long, send: ((Long, String, ByteArray) -> Unit)?) {
+    /**
+     * A processed frame ([jpeg], taken at [at]); the still for a pending preview once the exposure has settled, and
+     * the live picture, cut by [live] to what the camera really sees ([clearWindow]), while a pilot asks for it.
+     */
+    fun frame(jpeg: ByteArray, at: Long, send: ((Long, String, ByteArray) -> Unit)?, live: (() -> ByteArray)? = null) {
         latest = Frame(jpeg, at)
         failure.value = null
         val asked = previewAskedAt
         if (asked != 0L && at - maxOf(asked, openedAt) >= PREVIEW_SETTLE_MS) {
             previewAskedAt = 0L
             send?.invoke(at, PREVIEW_STEM, jpeg)
+        } else if (liveOpen.value && at - lastLiveSent >= LIVE_GAP_MS) {
+            lastLiveSent = at
+            if (send != null) send(at, LIVE_STEM, live?.invoke() ?: jpeg)
         }
     }
 
@@ -223,7 +298,7 @@ object PhoneCamera {
     private val previewMutable = MutableStateFlow<Preview?>(null)
     val preview: StateFlow<Preview?> = previewMutable.asStateFlow()
     /** Starts from the clock, so a restarted pilot's first request is not taken by the gateway for its last one. */
-    @Volatile var previewRequest = (System.currentTimeMillis() % 1_000_000).toInt()
+    @Volatile var previewRequest = (Clock.now() % 1_000_000).toInt()
         private set
 
     /** Pilot: next preview request id, sent with the camera watch frame. */
@@ -231,4 +306,37 @@ object PhoneCamera {
 
     /** Pilot: a preview still arrived; it shows the picture as laid out by the settings held when it came. */
     fun previewReceived(jpeg: ByteArray, at: Long) { previewMutable.value = Preview(jpeg, at, mutable.value) }
+
+    /** A live picture from the gateway, [receivedAt] on this phone's clock, [width] × [height] pixels. */
+    class Live(val jpeg: ByteArray, val receivedAt: Long, val width: Int = 0, val height: Int = 0)
+
+    private val liveMutable = MutableStateFlow<Live?>(null)
+    val live: StateFlow<Live?> = liveMutable.asStateFlow()
+    private val liveHolders = AtomicInteger()
+    /** Pilot: some screen shows the live picture; sent with the camera watch frame. */
+    val liveWanted: Boolean get() = liveHolders.get() > 0
+
+    /** Pilot: a screen starts ([on]) or stops showing the live picture. */
+    fun holdLive(on: Boolean) { if (on) liveHolders.incrementAndGet() else liveHolders.updateAndGet { (it - 1).coerceAtLeast(0) } }
+
+    fun liveReceived(jpeg: ByteArray, now: Long = Clock.now(), width: Int = 0, height: Int = 0) { liveMutable.value = Live(jpeg, now, width, height) }
+
+    /** Width and height of a JPEG, read from its frame header; null if none is found. */
+    fun jpegSize(jpeg: ByteArray): Pair<Int, Int>? {
+        fun u8(i: Int) = jpeg[i].toInt() and 0xFF
+        var i = 2
+        while (i + 8 < jpeg.size) {
+            if (u8(i) != 0xFF) return null
+            val marker = u8(i + 1)
+            if (marker in 0xC0..0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC)
+                return (u8(i + 7) shl 8 or u8(i + 8)) to (u8(i + 5) shl 8 or u8(i + 6))
+            i += 2 + (u8(i + 2) shl 8 or u8(i + 3))
+        }
+        return null
+    }
+
+    /** The last live picture, if recent enough to show as live. */
+    fun freshLive(now: Long = Clock.now()): Live? = live.value?.takeIf { now - it.receivedAt <= LIVE_STALE_MS }
+
+    internal fun resetLive() { liveHolders.set(0); liveMutable.value = null; liveAsked(false) }
 }

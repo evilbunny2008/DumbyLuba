@@ -65,8 +65,9 @@ fun GatewayVisionHost(robot: RobotBle, cloud: CloudViewModel, cloudState: CloudU
     // This phone's own camera through its prism ([PhoneCamera]) in place of the robot's stream, when chosen.
     val phone by PhoneCamera.settings.collectAsStateWithLifecycle()
     val previewing by PhoneCamera.previewing.collectAsStateWithLifecycle()
+    val streaming by PhoneCamera.streaming.collectAsStateWithLifecycle()
     val usePhone = phone.usePhone
-    val phoneActive = previewing || (usePhone && vision.wanted)
+    val phoneActive = previewing || streaming || (usePhone && vision.wanted)
     PhoneCameraFeed(phoneActive)
     var lastRequest by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {

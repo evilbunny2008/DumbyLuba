@@ -169,8 +169,8 @@ class GatewayLink private constructor(private val host: String, private val port
             byteArrayOf(if (visionArmed) 1 else 0) + (KnownDiscs.encode(visionDiscs) + "#" + CameraGeometry.current.encode() + "#" +
                 PathAhead.encode(routeAhead) + "#" + PathAhead.encode(visionOutline) +
                 "#" + (if (visionThroughPlants) "P" else "") + "#" + (if (visionSeekWeeds) "W" else "") + "#" + PathAhead.encodeAreas(visionAreas) + "#" + CameraCheck.encode(visionIgnored) +
-                // Gateway phone camera settings and the last preview request ([PhoneCamera], 1.52.0 on).
-                "#" + PhoneCamera.settings.value.encode() + "#" + PhoneCamera.previewRequest).toByteArray(Charsets.UTF_8)))
+                // Gateway phone camera settings and the last preview request ([PhoneCamera], 1.52.0 on), live picture wanted (1.52.3 on).
+                "#" + PhoneCamera.settings.value.encode() + "#" + PhoneCamera.previewRequest + "#" + (if (PhoneCamera.liveWanted) "L" else "")).toByteArray(Charsets.UTF_8)))
     }
 
     /** Sends the phone camera settings and preview request now ([PhoneCamera]), armed or not. */

@@ -141,6 +141,8 @@ class GatewaySession(
         val parts = payload.copyOfRange(1, payload.size).toString(Charsets.UTF_8).split('#')
         parts.getOrNull(8)?.let(PhoneCameraSettings::decode)?.let(PhoneCamera::offer)
         parts.getOrNull(9)?.toIntOrNull()?.let { PhoneCamera.previewAsked(it) }
+        // Older pilots send no live field: the live picture is left as it is.
+        parts.getOrNull(10)?.let { PhoneCamera.liveAsked(it == "L") }
     }
 
     // An event, not FAILURE: a FAILURE ends the pilot's link.

@@ -55,24 +55,30 @@ object VisionPhotoWire {
 
 /** Pilot side: assembles the chunks and keeps the last [MAX_PHOTOS] photos in [directory]. */
 class VisionPhotoStore(val directory: File) {
-    private val parts = HashMap<Long, Array<ByteArray?>>()
-    private val stems = HashMap<Long, String>()
+    // Photos being assembled, by time and name: live pictures from the gateway phone can interleave with a stop photo.
+    private val parts = LinkedHashMap<Pair<Long, String>, Array<ByteArray?>>()
     private val mutableCount = MutableStateFlow(list().size)
     val count: StateFlow<Int> = mutableCount.asStateFlow()
 
     /** One chunk received; the saved photo once its last chunk arrives. */
     @Synchronized fun receive(payload: ByteArray): VisionStopPhoto? {
         val chunk = VisionPhotoWire.decode(payload) ?: return null
-        // Another photo started: an unfinished one is dropped (chunks arrive in order on the link).
-        parts.keys.filter { it != chunk.at }.forEach { parts.remove(it); stems.remove(it) }
-        val slots = parts.getOrPut(chunk.at) { arrayOfNulls(chunk.count) }
-        if (slots.size != chunk.count) { parts.remove(chunk.at); return null }
-        slots[chunk.index] = chunk.bytes; stems[chunk.at] = chunk.stem
+        val key = chunk.at to chunk.stem
+        // Unfinished photos beyond the last few are dropped (a chunk lost with the link).
+        while (parts.size >= MAX_PENDING && key !in parts) parts.remove(parts.keys.first())
+        val slots = parts.getOrPut(key) { arrayOfNulls(chunk.count) }
+        if (slots.size != chunk.count) { parts.remove(key); return null }
+        slots[chunk.index] = chunk.bytes
         if (slots.any { it == null }) return null
-        parts.remove(chunk.at); val stem = stems.remove(chunk.at) ?: return null
+        parts.remove(key); val stem = chunk.stem
         val jpeg = slots.fold(ByteArray(0)) { acc, b -> acc + b!! }
         // A preview of the gateway phone's camera, asked for on the pilot ([PhoneCamera]): shown, not kept.
         if (stem == PhoneCamera.PREVIEW_STEM) { PhoneCamera.previewReceived(jpeg, chunk.at); return null }
+        if (stem == PhoneCamera.LIVE_STEM) {
+            // Only the size is read here, for the view's shape; the picture is decoded where it is shown.
+            val (width, height) = PhoneCamera.jpegSize(jpeg) ?: (0 to 0)
+            PhoneCamera.liveReceived(jpeg, width = width, height = height); return null
+        }
         return save(chunk.at, stem, jpeg)
     }
 
@@ -96,6 +102,8 @@ class VisionPhotoStore(val directory: File) {
 
     companion object {
         const val MAX_PHOTOS = 200
+        /** Photos assembled at once (a stop photo with live pictures interleaved). */
+        const val MAX_PENDING = 4
         fun parse(file: File): VisionStopPhoto? {
             if (file.extension != "jpg") return null
             val p = file.nameWithoutExtension.split('_')

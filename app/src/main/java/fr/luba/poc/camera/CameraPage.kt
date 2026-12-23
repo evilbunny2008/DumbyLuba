@@ -44,8 +44,8 @@ fun ObstaclePhotoCameraChoice(robot: RobotBle, state: RobotUi) {
         ChoiceTile(Icons.Rounded.Videocam, tr("Right", "Droite"), camera == ObstaclePhotoUi.CAMERA_RIGHT,
             { robot.setObstaclePhotoCamera(ObstaclePhotoUi.CAMERA_RIGHT) }, Modifier.weight(1f), enabled = enabled)
     }
-    Text(if (camera == ObstaclePhotoUi.CAMERA_GATEWAY) tr("The gateway phone takes the photo with its own camera, through the prism, laid out as set on the Camera page; no Mammotion account or cloud stream needed.",
-            "Le téléphone passerelle prend la photo avec sa propre caméra, par le prisme, cadrée comme réglé sur la page Caméra ; ni compte ni flux cloud Mammotion nécessaires.")
+    Text(if (camera == ObstaclePhotoUi.CAMERA_GATEWAY) tr("The gateway phone takes the photo with its own camera, through the prism, laid out as set on the Camera page; the live view on the map and in manual control shows it too (about 2 pictures a second, over the gateway link). No Mammotion account or cloud stream needed.",
+            "Le téléphone passerelle prend la photo avec sa propre caméra, par le prisme, cadrée comme réglé sur la page Caméra ; la vue en direct sur la carte et en pilotage manuel la montre aussi (environ 2 images par seconde, par la passerelle). Ni compte ni flux cloud Mammotion nécessaires.")
         else if (camera == ObstaclePhotoUi.CAMERA_RIGHT) tr("The right camera is requested together with the front camera; without an image from it, the front camera is the fallback at the end of the wait.", "La caméra droite est demandée avec la caméra avant ; sans image d'elle, la caméra avant sert de secours en fin d'attente.")
         else tr("Front camera, like the Mammotion app.", "Caméra avant, comme l'app Mammotion."), style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
 }

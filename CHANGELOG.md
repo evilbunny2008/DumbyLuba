@@ -4532,3 +4532,15 @@ Version 1.44.5: a re-synced area keeps its app name.
   choice): a still asked over the gateway link once the robot is still, framed as set on the Camera page, with no
   Mammotion account or cloud stream, so it also works in local mode. A restarted pilot's first picture request is no
   longer mistaken by the gateway for its previous one.
+- 1.52.3: live picture from the gateway phone's own camera instead of the Mammotion cloud stream. With "Gateway phone"
+  as the photo camera, the live view on the map, in manual control and in map sync shows the gateway's camera (about 2
+  stills a second over the gateway link, framed as set up), also in local mode; the Camera page's gateway camera setup
+  gains a "Live picture" switch. The pilot repeats its request every 20 s and the gateway stops 45 s after the last one.
+  The pilot now assembles a few gateway photos at once, so live pictures never cost a stop photo.
+- 1.52.4: the gateway phone's live picture is cut to what its camera really sees (the largest rectangle of the crop
+  with no black corner left by a negative crop or the level), and the live view takes that picture's shape (between
+  square and 2.4:1) so it fills the view without black bands. The watch still analyses the whole crop.
+- 1.52.5: the gateway live picture no longer turns into a thin strip with a strong level and widened crops: the clear
+  part is now found by trying every pair of rows of the crop (the largest black-free rectangle), instead of moving the
+  corners in one at a time. On the Camera page the live picture keeps a box between 3:4 and 2.4:1, the picture fitted
+  in it, so a tall clear part no longer runs off the screen.

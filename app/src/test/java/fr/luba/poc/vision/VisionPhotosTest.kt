@@ -26,10 +26,21 @@ class VisionPhotosTest {
         assertEquals(1, store.count.value)
     }
 
-    @Test fun anUnfinishedPhotoIsDroppedWhenTheNextStarts() {
+    @Test fun aStopPhotoSurvivesLivePicturesInterleaved() {
         val store = VisionPhotoStore(Files.createTempDirectory("vp").toFile())
         val first = VisionPhotoWire.chunks(1L, VisionPhotoWire.stem("dog", 0.6f, null, null), jpeg(20_000))
         store.receive(first[0])
+        repeat(3) { i -> VisionPhotoWire.chunks(10L + i, PhoneCamera.LIVE_STEM, jpeg(30_000)).forEach { assertNull(store.receive(it)) } }
+        assertNotNull(store.receive(first[1]))
+        assertEquals(listOf("dog"), store.list().map { it.label })
+        assertNotNull(PhoneCamera.live.value)
+    }
+
+    @Test fun unfinishedPhotosBeyondTheLastFewAreDropped() {
+        val store = VisionPhotoStore(Files.createTempDirectory("vp").toFile())
+        val first = VisionPhotoWire.chunks(1L, VisionPhotoWire.stem("dog", 0.6f, null, null), jpeg(20_000))
+        store.receive(first[0])
+        repeat(VisionPhotoStore.MAX_PENDING) { i -> store.receive(VisionPhotoWire.chunks(10L + i, VisionPhotoWire.stem("cat", 0.5f, null, null), jpeg(20_000))[0]) }
         VisionPhotoWire.chunks(2L, VisionPhotoWire.stem("traffic light", 0.7f, null, null), jpeg(100)).forEach { store.receive(it) }
         assertNull(store.receive(first[1]))
         assertEquals(listOf("traffic light"), store.list().map { it.label })

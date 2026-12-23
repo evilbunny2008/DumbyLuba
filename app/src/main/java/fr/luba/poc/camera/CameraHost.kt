@@ -272,15 +272,23 @@ private fun LiveCameraEffects(robot: RobotBle, state: RobotUi, cloud: CloudViewM
     // movement or as soon as the view is hidden.
     LaunchedEffect(Unit) { LiveCamera.load(context) }
     val moving = state.robotRoute.running || state.navTest.running || state.manualActive || state.mowing.running || state.teach.running
-    val eligible = cloudState.connected && !state.camera.mobileStream
+    // Gateway phone chosen as the photo camera: the live view is its picture, over the gateway link, no cloud stream.
+    val gatewaySource = state.obstaclePhoto.camera == ObstaclePhotoUi.CAMERA_GATEWAY
+    val eligible = if (gatewaySource) state.viaGateway else cloudState.connected && !state.camera.mobileStream
     SideEffect {
+        LiveCamera.gatewaySource = gatewaySource
         LiveCamera.relevant = eligible && (moving || LiveCamera.manualPage)
         LiveCamera.eligible = eligible
-        LiveCamera.blocked = LiveCamera.blockedReason(cloudState.connected, state.camera.mobileStream)
+        LiveCamera.blocked = if (gatewaySource) (if (state.viaGateway) "" else tr("Gateway not connected", "Passerelle non connectée"))
+            else LiveCamera.blockedReason(cloudState.connected, state.camera.mobileStream)
         LiveCamera.streaming = playing
         LiveCamera.status = camera.status
     }
-    val liveWanted = LiveCamera.wanted(LiveCamera.visible, moving, LiveCamera.manualPage, eligible, LiveCamera.onDemand)
+    val viewWanted = LiveCamera.wanted(LiveCamera.visible, moving, LiveCamera.manualPage, eligible, LiveCamera.onDemand)
+    // The cloud stream is only for the robot's cameras; the gateway phone's picture stops with the app in the background.
+    val liveWanted = viewWanted && !gatewaySource
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    GatewayLiveFeed(robot, viewWanted && gatewaySource && lifecycleState.isAtLeast(Lifecycle.State.STARTED))
     SideEffect { LiveCamera.wantedNow = liveWanted }
     LaunchedEffect(playing, camera.busy) { if (!playing && !camera.busy) LiveCamera.owned = false }
     // Supervisor: while the view is wanted, a missing stream is requested and an already open stream is kept, whatever

@@ -109,14 +109,80 @@ class PhoneCameraTest {
         val sent = mutableListOf<String>()
         PhoneCamera.opened(now = 0)
         PhoneCamera.previewAsked(7, now = 1_000)
-        PhoneCamera.frame(byteArrayOf(1), 1_500) { _, stem, _ -> sent += stem }
+        PhoneCamera.frame(byteArrayOf(1), 1_500, send = { _, stem, _ -> sent += stem })
         assertTrue(sent.isEmpty())
-        PhoneCamera.frame(byteArrayOf(2), 2_600) { _, stem, _ -> sent += stem }
-        PhoneCamera.frame(byteArrayOf(3), 2_800) { _, stem, _ -> sent += stem }
+        PhoneCamera.frame(byteArrayOf(2), 2_600, send = { _, stem, _ -> sent += stem })
+        PhoneCamera.frame(byteArrayOf(3), 2_800, send = { _, stem, _ -> sent += stem })
         assertEquals(listOf(PhoneCamera.PREVIEW_STEM), sent)
         // The same request again (frame re-sent with the same id) asks nothing new.
         PhoneCamera.previewAsked(7, now = 3_000)
-        PhoneCamera.frame(byteArrayOf(4), 6_000) { _, stem, _ -> sent += stem }
+        PhoneCamera.frame(byteArrayOf(4), 6_000, send = { _, stem, _ -> sent += stem })
         assertEquals(1, sent.size)
+    }
+
+    @Test fun livePicturesGoAtTheirPaceUntilTheHoldEnds() {
+        PhoneCamera.resetLive()
+        val sent = mutableListOf<Long>()
+        PhoneCamera.liveAsked(true, now = 0)
+        listOf(100L, 300L, 600L, 900L, 1_200L).forEach { at -> PhoneCamera.frame(byteArrayOf(1), at, send = { t, stem, _ -> if (stem == PhoneCamera.LIVE_STEM) sent += t }) }
+        assertEquals(listOf(100L, 600L, 1_200L), sent)
+        PhoneCamera.tick(now = PhoneCamera.LIVE_HOLD_MS + 1)
+        assertFalse(PhoneCamera.streaming.value)
+        PhoneCamera.frame(byteArrayOf(1), PhoneCamera.LIVE_HOLD_MS + 2_000, send = { t, _, _ -> sent += t })
+        assertEquals(3, sent.size)
+    }
+
+    @Test fun theLiveRequestFollowsTheScreensShowingIt() {
+        PhoneCamera.resetLive()
+        assertFalse(PhoneCamera.liveWanted)
+        PhoneCamera.holdLive(true); PhoneCamera.holdLive(true); PhoneCamera.holdLive(false)
+        assertTrue(PhoneCamera.liveWanted)
+        PhoneCamera.holdLive(false); PhoneCamera.holdLive(false)
+        assertFalse(PhoneCamera.liveWanted)
+        PhoneCamera.liveReceived(byteArrayOf(9), now = 1_000)
+        assertNotNull(PhoneCamera.freshLive(now = 1_000 + PhoneCamera.LIVE_STALE_MS))
+        assertNull(PhoneCamera.freshLive(now = 1_001 + PhoneCamera.LIVE_STALE_MS))
+        PhoneCamera.resetLive()
+    }
+
+    private fun cornersInside(w: Int, h: Int, s: PhoneCameraSettings, win: PhoneCameraWindow): Boolean {
+        val t = Math.toRadians(s.rollDeg); val c = Math.cos(t); val sn = Math.sin(t)
+        return listOf(-1, 1).all { i -> listOf(-1, 1).all { j ->
+            val x = win.centerX + i * win.width / 2; val y = win.centerY + j * win.height / 2
+            Math.abs(x * c + y * sn) <= w / 2.0 + 1e-3 && Math.abs(-x * sn + y * c) <= h / 2.0 + 1e-3 } }
+    }
+
+    @Test fun theClearWindowIsTheWholeCropWhenNothingIsBlack() {
+        val s = PhoneCameraSettings(rollDeg = 27.0, cropLeft = 0.1, cropTop = 0.05).sane()
+        val win = PhoneCamera.window(960, 720, s); val clear = PhoneCamera.clearWindow(960, 720, s)
+        assertEquals(win.width, clear.width, 1e-6); assertEquals(win.height, clear.height, 1e-6)
+    }
+
+    @Test fun theClearWindowLeavesOutTheBlackCorners() {
+        val s = PhoneCameraSettings(rollDeg = -27.0, cropTop = -0.3, cropBottom = 0.1, cropLeft = -0.2, cropRight = -0.2).sane()
+        val win = PhoneCamera.window(960, 720, s); val clear = PhoneCamera.clearWindow(960, 720, s)
+        assertFalse(cornersInside(960, 720, s, win))
+        assertTrue(cornersInside(960, 720, s, clear))
+        assertTrue(clear.width <= win.width + 1e-6 && clear.height <= win.height + 1e-6)
+        // Still a good part of the levelled picture's inscribed rectangle.
+        val inscribed = PhoneCamera.window(960, 720, PhoneCameraSettings(rollDeg = -27.0))
+        assertTrue(clear.width * clear.height >= 0.8 * inscribed.width * inscribed.height)
+    }
+
+    @Test fun theClearWindowIsNoThinStripOnATurnedWidenedPicture() {
+        // A turned picture, levelled a lot and widened on every side: the clear part kept was a thin strip (about a
+        // third of the window's width) before the search over row pairs.
+        val s = PhoneCameraSettings(quarterTurns = 1, rollDeg = 29.0, cropLeft = -0.3, cropRight = -0.3, cropTop = -0.3, cropBottom = -0.3).sane()
+        val win = PhoneCamera.window(640, 480, s); val clear = PhoneCamera.clearWindow(640, 480, s)
+        assertTrue(cornersInside(480, 640, s, clear)) // turned: the frame is 480 wide
+        assertTrue(clear.width >= 0.5 * win.width)
+        assertTrue(clear.height >= 0.7 * win.height)
+    }
+
+    @Test fun aJpegSizeIsReadFromItsHeader() {
+        val header = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0, 4, 0, 0,
+            0xFF.toByte(), 0xC0.toByte(), 0, 11, 8, 0x01, 0xE0.toByte(), 0x02, 0x80.toByte(), 3, 0, 0, 0, 0)
+        assertEquals(640 to 480, PhoneCamera.jpegSize(header))
+        assertNull(PhoneCamera.jpegSize(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3, 4, 5, 6, 7, 8, 9)))
     }
 }

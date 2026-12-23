@@ -47,6 +47,20 @@ object PhoneFrameProcessor {
         return out
     }
 
+    /** [out] (a [process]ed frame) cut to the part the camera really sees ([PhoneCamera.clearWindow]), as a JPEG. */
+    fun clearJpeg(out: Bitmap, srcWidth: Int, srcHeight: Int, s: PhoneCameraSettings): ByteArray {
+        val win = PhoneCamera.window(srcWidth, srcHeight, s)
+        val clear = PhoneCamera.clearWindow(srcWidth, srcHeight, s)
+        val k = out.width / win.width
+        val x = ((clear.centerX - clear.width / 2 - (win.centerX - win.width / 2)) * k).roundToInt().coerceIn(0, out.width - 1)
+        val y = ((clear.centerY - clear.height / 2 - (win.centerY - win.height / 2)) * k).roundToInt().coerceIn(0, out.height - 1)
+        val w = (clear.width * k).roundToInt().coerceIn(1, out.width - x)
+        val h = (clear.height * k).roundToInt().coerceIn(1, out.height - y)
+        if (x == 0 && y == 0 && w == out.width && h == out.height) return jpeg(out)
+        val part = Bitmap.createBitmap(out, x, y, w, h)
+        return try { jpeg(part) } finally { if (part !== out) part.recycle() }
+    }
+
     fun jpeg(bitmap: Bitmap, quality: Int = 85): ByteArray =
         ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
 }
@@ -83,9 +97,14 @@ fun PhoneCameraFeed(active: Boolean) {
                 if (now - lastAt < PhoneCamera.FRAME_GAP_MS) return@setAnalyzer
                 lastAt = now
                 val raw = image.toBitmap()
-                val out = try { PhoneFrameProcessor.process(raw, PhoneCamera.settings.value) } finally { raw.recycle() }
-                val jpeg = try { PhoneFrameProcessor.jpeg(out) } finally { out.recycle() }
-                PhoneCamera.frame(jpeg, now, GatewayVision.photoSender)
+                val settings = PhoneCamera.settings.value
+                val rawWidth = raw.width; val rawHeight = raw.height
+                val out = try { PhoneFrameProcessor.process(raw, settings) } finally { raw.recycle() }
+                try {
+                    PhoneCamera.frame(PhoneFrameProcessor.jpeg(out), now, GatewayVision.photoSender) {
+                        PhoneFrameProcessor.clearJpeg(out, rawWidth, rawHeight, settings)
+                    }
+                } finally { out.recycle() }
             } catch (error: Throwable) {
                 // A bad frame must never take the gateway app (and the robot link) down.
                 PhoneCamera.failed(tr("Camera frame failed: ${error.message ?: error.javaClass.simpleName}",

@@ -71,6 +71,10 @@ fun PhoneCameraSetup(robot: RobotBle) {
     var pending by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableIntStateOf(0) }
     var calibrating by remember { mutableStateOf(false) }
+    // Live picture while setting up (not while calibrating: the marks are tapped on a still).
+    var liveOn by remember { mutableStateOf(false) }
+    val liveFrame by PhoneCamera.live.collectAsStateWithLifecycle()
+    GatewayLiveFeed(robot, liveOn && !calibrating)
     val marks = remember { mutableStateListOf<CameraGeometry.Companion.Mark>() }
 
     fun ask() {
@@ -109,16 +113,25 @@ fun PhoneCameraSetup(robot: RobotBle) {
 
     SettingsGroup(title = tr("Gateway phone camera", "Caméra du téléphone passerelle")) {
         val current = preview
-        val bitmap = remember(current) { current?.let { BitmapFactory.decodeByteArray(it.jpeg, 0, it.jpeg.size) } }
-        val upToDate = current != null && current.settings.sameLayout(s)
+        val live = liveFrame?.takeIf { liveOn && !calibrating }
+        val bitmap = remember(current, live) { (live?.jpeg ?: current?.jpeg)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }
+        // The live picture is cut to what the camera really sees, so the lines (drawn on the whole crop) go on stills only.
+        val upToDate = live == null && current != null && current.settings.sameLayout(s)
         if (bitmap != null) {
-            Box(Modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height).background(Color.Black, MaterialTheme.shapes.medium)) {
-                Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
+            // A live picture of an odd shape (a tall clear part) stays in a box of a sane shape, the picture fitted in it.
+            val ratio = bitmap.width.toFloat() / bitmap.height
+            Box(Modifier.fillMaxWidth().aspectRatio(if (live != null) ratio.coerceIn(0.75f, 2.4f) else ratio).background(Color.Black, MaterialTheme.shapes.medium)) {
+                Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = if (live != null) ContentScale.Fit else ContentScale.FillBounds,
+                    modifier = Modifier.matchParentSize())
                 if (upToDate) PreviewOverlay(s, if (calibrating) marks else null)
             }
-            if (!upToDate) Text(tr("Picture taken before the last change: refresh it.", "Image prise avant le dernier réglage : rafraîchissez-la."),
+            if (live != null) Text(tr("Live picture, without the black edges the crop or the level may leave; the lines show on a refreshed still.",
+                "Image en direct, sans les bords noirs que le rognage ou le niveau peuvent laisser ; les lignes s'affichent sur une image rafraîchie."),
+                style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
+            else if (!upToDate) Text(tr("Picture taken before the last change: refresh it.", "Image prise avant le dernier réglage : rafraîchissez-la."),
                 style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
         } else Text(tr("No picture yet.", "Pas encore d'image."), style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
+        LubaCheckRow(title = tr("Live picture (about 2 a second)", "Image en direct (environ 2 par seconde)"), checked = liveOn, onCheckedChange = { liveOn = it })
         PrimaryPillButton(if (pending) tr("Waiting for the gateway…", "En attente de la passerelle…") else tr("Refresh the picture", "Rafraîchir l'image"),
             { ask() }, Modifier.fillMaxWidth(), enabled = !pending)
         message?.let { StatusNote(it, tone = NoteTone.WARNING) }
