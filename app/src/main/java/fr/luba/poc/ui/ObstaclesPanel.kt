@@ -508,13 +508,13 @@ private fun ObstaclePhotosGroup(robot: RobotBle, state: RobotUi) {
     var shown by remember { mutableStateOf<ObstaclePhoto?>(null) }
     SettingsGroup(title = tr("Photos after contact (${photo.photos.size})", "Photos après contact (${photo.photos.size})")) {
         // Local mode: no photo (the video only goes through the Mammotion cloud), the robot does not wait.
-        val localOnly = AccountMode.observe()
+        val localOnly = AccountMode.observe() && ObstaclePhotoUi.needsCloud(photo.camera)
         ToggleRow(tr("Photograph the obstacle after the back-off", "Photographier l'obstacle après le recul"), photo.enabled && !localOnly, robot::setObstaclePhotoEnabled,
             enabled = !localOnly,
             subtitle = if (localOnly) AccountMode.message else tr("After a contact, the robot backs off then waits stationary, blades stopped, up to " +
-                "${ObstaclePhotoUi.HOLD_MS / 1000} s for the photo from its camera. Requires a signed-in Mammotion account and the screen on.",
+                "${ObstaclePhotoUi.HOLD_MS / 1000} s for the photo. The robot's cameras need a signed-in Mammotion account and the screen on; the gateway phone's camera needs the gateway connected.",
                 "Après un contact, le robot recule puis attend immobile, lames arrêtées, jusqu'à " +
-                "${ObstaclePhotoUi.HOLD_MS / 1000} s la photo de sa caméra. Compte Mammotion connecté et écran allumé nécessaires."))
+                "${ObstaclePhotoUi.HOLD_MS / 1000} s la photo. Les caméras du robot demandent un compte Mammotion connecté et l'écran allumé ; celle du téléphone passerelle, la passerelle connectée."))
         ObstaclePhotoCameraChoice(robot, state)
         if (photo.status.isNotBlank()) KeyValueRow(tr("Last photo", "Dernière photo"), photo.status)
         if (photo.photos.isEmpty()) InfoNote(tr("No photo yet.", "Aucune photo pour l'instant."))

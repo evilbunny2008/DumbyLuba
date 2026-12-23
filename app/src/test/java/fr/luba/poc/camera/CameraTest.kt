@@ -20,6 +20,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CameraTest {
+    @Test fun `gateway phone photo camera is kept and needs no cloud`() {
+        assertEquals(ObstaclePhotoUi.CAMERA_GATEWAY, ObstaclePhotoUi.cameraOf(ObstaclePhotoUi.CAMERA_GATEWAY))
+        assertEquals(ObstaclePhotoUi.CAMERA_RIGHT, ObstaclePhotoUi.cameraOf(ObstaclePhotoUi.CAMERA_RIGHT))
+        assertEquals(ObstaclePhotoUi.CAMERA_FRONT, ObstaclePhotoUi.cameraOf(7))
+        assertFalse(ObstaclePhotoUi.needsCloud(ObstaclePhotoUi.CAMERA_GATEWAY))
+        assertTrue(ObstaclePhotoUi.needsCloud(ObstaclePhotoUi.CAMERA_FRONT))
+    }
+
     @Test fun `video command matches PyMammotion device_agora_join_channel_with_position`() {
         val m = LubaMsg.parseFrom(Commands(1234).video(true))
         assertEquals(MsgCmdType.MSG_CMD_TYPE_MUL, m.msgtype)

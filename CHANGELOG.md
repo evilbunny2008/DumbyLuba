@@ -4528,3 +4528,7 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.52.1: the gateway phone camera's crops can go below 0 %, widening that side past the levelled picture (the part
   outside the camera's view stays black), so the view can be moved up or sideways instead of only cut down; a side can be cropped by up to 75 % (was
   45 %), keeping at least a tenth of the picture between opposite sides.
+- 1.52.2: the photo after a bumper contact can be taken with the gateway phone's own camera (new "Gateway phone"
+  choice): a still asked over the gateway link once the robot is still, framed as set on the Camera page, with no
+  Mammotion account or cloud stream, so it also works in local mode. A restarted pilot's first picture request is no
+  longer mistaken by the gateway for its previous one.

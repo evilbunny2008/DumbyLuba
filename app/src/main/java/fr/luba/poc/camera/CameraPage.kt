@@ -3,6 +3,7 @@ package fr.luba.poc.camera
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,12 +37,16 @@ fun ObstaclePhotoCameraChoice(robot: RobotBle, state: RobotUi) {
     val enabled = state.obstaclePhoto.enabled && !AccountMode.observe()
     Text(tr("Photo camera", "Caméra de la photo"), style = MaterialTheme.typography.bodyMedium)
     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
+        ChoiceTile(Icons.Rounded.PhoneAndroid, tr("Gateway phone", "Téléphone passerelle"), camera == ObstaclePhotoUi.CAMERA_GATEWAY,
+            { robot.setObstaclePhotoCamera(ObstaclePhotoUi.CAMERA_GATEWAY) }, Modifier.weight(1f), enabled = state.obstaclePhoto.enabled)
         ChoiceTile(Icons.Rounded.Videocam, tr("Front / left", "Avant / gauche"), camera == ObstaclePhotoUi.CAMERA_FRONT,
             { robot.setObstaclePhotoCamera(ObstaclePhotoUi.CAMERA_FRONT) }, Modifier.weight(1f), enabled = enabled)
         ChoiceTile(Icons.Rounded.Videocam, tr("Right", "Droite"), camera == ObstaclePhotoUi.CAMERA_RIGHT,
             { robot.setObstaclePhotoCamera(ObstaclePhotoUi.CAMERA_RIGHT) }, Modifier.weight(1f), enabled = enabled)
     }
-    Text(if (camera == ObstaclePhotoUi.CAMERA_RIGHT) tr("The right camera is requested together with the front camera; without an image from it, the front camera is the fallback at the end of the wait.", "La caméra droite est demandée avec la caméra avant ; sans image d'elle, la caméra avant sert de secours en fin d'attente.")
+    Text(if (camera == ObstaclePhotoUi.CAMERA_GATEWAY) tr("The gateway phone takes the photo with its own camera, through the prism, laid out as set on the Camera page; no Mammotion account or cloud stream needed.",
+            "Le téléphone passerelle prend la photo avec sa propre caméra, par le prisme, cadrée comme réglé sur la page Caméra ; ni compte ni flux cloud Mammotion nécessaires.")
+        else if (camera == ObstaclePhotoUi.CAMERA_RIGHT) tr("The right camera is requested together with the front camera; without an image from it, the front camera is the fallback at the end of the wait.", "La caméra droite est demandée avec la caméra avant ; sans image d'elle, la caméra avant sert de secours en fin d'attente.")
         else tr("Front camera, like the Mammotion app.", "Caméra avant, comme l'app Mammotion."), style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
 }
 

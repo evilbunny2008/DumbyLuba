@@ -105,7 +105,7 @@ internal class ObstaclePhotoRunner(private val host: RobotBle) {
         val t = state.value.telemetry
         val request = ObstaclePhotoRequest(id = now, contactAt = now, code = code, x = t.x, y = t.y, camera = photo.camera)
         // Local mode: no camera (Mammotion cloud), handled like a disabled photo, the robot does not wait.
-        val localOnly = AccountMode.localOnly
+        val localOnly = AccountMode.localOnly && ObstaclePhotoUi.needsCloud(photo.camera)
         if (!photo.enabled || localOnly) {
             // Photo disabled: the encounter is notified without an image (bounces of the same contact ignored).
             if (now - lastObstacleAlertAt >= ObstaclePhotoUi.HOLD_MS * 2) { lastObstacleAlertAt = now
@@ -125,7 +125,7 @@ internal class ObstaclePhotoRunner(private val host: RobotBle) {
      */
     internal suspend fun holdForObstaclePhoto(prefix: String, heightMm: Int) {
         val request = state.value.obstaclePhoto.request ?: return
-        if (!state.value.obstaclePhoto.enabled || AccountMode.localOnly) return
+        if (!state.value.obstaclePhoto.enabled || (AccountMode.localOnly && ObstaclePhotoUi.needsCloud(request.camera))) return
         val done = CompletableDeferred<Boolean>().also { photoDone = it }
         update { it.copy(obstaclePhoto = it.obstaclePhoto.copy(request = request.copy(readyAt = Clock.now()), status = tr("Obstacle photo · robot still", "Photo de l'obstacle · robot immobile"))) }
         val began = SystemClock.elapsedRealtime()

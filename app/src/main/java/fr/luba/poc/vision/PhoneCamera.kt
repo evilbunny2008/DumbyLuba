@@ -222,7 +222,8 @@ object PhoneCamera {
 
     private val previewMutable = MutableStateFlow<Preview?>(null)
     val preview: StateFlow<Preview?> = previewMutable.asStateFlow()
-    @Volatile var previewRequest = 0
+    /** Starts from the clock, so a restarted pilot's first request is not taken by the gateway for its last one. */
+    @Volatile var previewRequest = (System.currentTimeMillis() % 1_000_000).toInt()
         private set
 
     /** Pilot: next preview request id, sent with the camera watch frame. */

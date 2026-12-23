@@ -192,9 +192,10 @@ private fun ObstaclePhotoEffects(robot: RobotBle, state: RobotUi, cloud: CloudVi
     val request = state.obstaclePhoto.request
     val latestCloud by rememberUpdatedState(cloudState)
     val latestState by rememberUpdatedState(state)
+    GatewayObstaclePhoto(robot, request)
     // Obstacle photo, step 1 (contact): chosen camera displayed, stream requested (with the right camera if chosen).
     LaunchedEffect(request?.id) {
-        val r = request ?: return@LaunchedEffect
+        val r = request?.takeIf { it.camera != ObstaclePhotoUi.CAMERA_GATEWAY } ?: return@LaunchedEffect
         val camera = latestCloud.camera
         if (latestCloud.connected) controller.select(r.camera)
         when {
@@ -214,7 +215,7 @@ private fun ObstaclePhotoEffects(robot: RobotBle, state: RobotUi, cloud: CloudVi
     }
     // Step 2 (after the back-off): photo as soon as the robot is still and a recent frame is decoded.
     LaunchedEffect(request?.id, request?.readyAt) {
-        val r = request ?: return@LaunchedEffect
+        val r = request?.takeIf { it.camera != ObstaclePhotoUi.CAMERA_GATEWAY } ?: return@LaunchedEffect
         val readyAt = r.readyAt ?: return@LaunchedEffect
         val deadline = readyAt + ObstaclePhotoUi.HOLD_MS - 500
         while (Clock.now() < deadline) {

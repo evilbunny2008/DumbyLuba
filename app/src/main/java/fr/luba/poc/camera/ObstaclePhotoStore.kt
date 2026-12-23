@@ -73,7 +73,7 @@ data class ObstaclePhotoRequest(val id: Long, val contactAt: Long, val code: Int
 data class ObstaclePhotoUi(
     /** Photograph the obstacle after the back-off (the robot waits at most [HOLD_MS] still, blades stopped). */
     val enabled: Boolean = true,
-    /** Camera used for the photo: [CAMERA_FRONT] (front/left, default) or [CAMERA_RIGHT]. */
+    /** Camera used for the photo: [CAMERA_FRONT] (front/left, default), [CAMERA_RIGHT] or [CAMERA_GATEWAY] (the gateway phone's own camera). */
     val camera: Int = CAMERA_FRONT,
     val request: ObstaclePhotoRequest? = null,
     val status: String = "",
@@ -92,11 +92,19 @@ data class ObstaclePhotoUi(
         const val LAST_CHANCE_MS = 2_000L
         const val CAMERA_FRONT = 1
         const val CAMERA_RIGHT = 2
+        /** The gateway phone's own camera (through the prism): a still asked over the gateway link, no Mammotion cloud. */
+        const val CAMERA_GATEWAY = 3
         /** Last seconds of the wait: another camera already displayed is the fallback if the chosen one publishes nothing. */
         const val FALLBACK_MS = 4_000L
-        fun cameraLabel(uid: Int): String = if (uid == CAMERA_RIGHT) tr("right camera", "caméra droite") else tr("front camera", "caméra avant")
+        fun cameraLabel(uid: Int): String = when (uid) {
+            CAMERA_RIGHT -> tr("right camera", "caméra droite")
+            CAMERA_GATEWAY -> tr("gateway phone camera", "caméra du téléphone passerelle")
+            else -> tr("front camera", "caméra avant")
+        }
         /** Saved value read safely (any other value: front camera). */
-        fun cameraOf(stored: Int): Int = if (stored == CAMERA_RIGHT) CAMERA_RIGHT else CAMERA_FRONT
+        fun cameraOf(stored: Int): Int = if (stored == CAMERA_RIGHT || stored == CAMERA_GATEWAY) stored else CAMERA_FRONT
+        /** The photo needs the Mammotion cloud (robot cameras), so none in local mode. */
+        fun needsCloud(camera: Int): Boolean = camera != CAMERA_GATEWAY
 
         /** Stream delay used: Agora end-to-end delay plus a margin, otherwise [SETTLE_MS]. */
         fun streamDelay(delayMs: Long?): Long =
