@@ -57,6 +57,16 @@ class PhoneCameraTest {
         assertTrue(w.width > 600)
     }
 
+    @Test fun negativeCropsWidenTheWindowUpToTheLimit() {
+        val whole = PhoneCamera.window(1000, 1000, PhoneCameraSettings())
+        val s = PhoneCameraSettings(cropTop = -0.2, cropBottom = 0.1, cropLeft = -0.9).sane()
+        assertEquals(PhoneCameraSettings.MIN_CROP, s.cropLeft, 1e-9)
+        val w = PhoneCamera.window(1000, 1000, s)
+        assertEquals(whole.height * 1.1, w.height, 1e-6)
+        assertTrue("window moved up", w.centerY < 0)
+        assertEquals(whole.width * 1.5, w.width, 1e-6)
+    }
+
     @Test fun cropsMoveTheWindow() {
         val w = PhoneCamera.window(1000, 1000, PhoneCameraSettings(cropLeft = 0.2, cropBottom = 0.3))
         assertEquals(800.0, w.width, 1e-6); assertEquals(700.0, w.height, 1e-6)

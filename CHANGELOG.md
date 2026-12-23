@@ -4525,3 +4525,6 @@ Version 1.44.5: a re-synced area keeps its app name.
   levelled and cropped, checking each change on a still the gateway sends back, then calibrates distances with marks on
   the ground as for the mower's camera. The watch's horizon, close range and band ahead follow that calibration. No
   Mammotion cloud stream is needed; the gateway asks for the camera permission on its home screen.
+- 1.52.1: the gateway phone camera's crops can go below 0 %, widening that side past the levelled picture (the part
+  outside the camera's view stays black), so the view can be moved up or sideways instead of only cut down; a side can be cropped by up to 75 % (was
+  45 %), keeping at least a tenth of the picture between opposite sides.

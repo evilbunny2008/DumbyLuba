@@ -35,9 +35,10 @@ data class PhoneCameraSettings(
     val geometry: CameraGeometry = PhoneCamera.DEFAULT_GEOMETRY,
     val changedAt: Long = 0L,
 ) {
-    /** Values brought back into range (a crop never leaves less than a fifth of the picture). */
+    /** Values brought back into range (a crop never leaves less than a tenth of the picture; a negative crop widens
+     *  that side past the levelled picture, by at most [MIN_CROP], the part outside the camera's view staying black). */
     fun sane(): PhoneCameraSettings {
-        fun crop(v: Double) = if (v.isFinite()) v.coerceIn(0.0, MAX_CROP) else 0.0
+        fun crop(v: Double) = if (v.isFinite()) v.coerceIn(MIN_CROP, MAX_CROP) else 0.0
         var l = crop(cropLeft); var r = crop(cropRight); var t = crop(cropTop); var b = crop(cropBottom)
         if (l + r > MAX_CROP_PAIR) { val k = MAX_CROP_PAIR / (l + r); l *= k; r *= k }
         if (t + b > MAX_CROP_PAIR) { val k = MAX_CROP_PAIR / (t + b); t *= k; b *= k }
@@ -54,8 +55,9 @@ data class PhoneCameraSettings(
 
     companion object {
         private const val VERSION = "1"
-        const val MAX_CROP = 0.45
-        const val MAX_CROP_PAIR = 0.8
+        const val MAX_CROP = 0.75
+        const val MIN_CROP = -0.5
+        const val MAX_CROP_PAIR = 0.9
         const val MAX_ROLL = 45.0
         private fun f(v: Double) = String.format(Locale.ROOT, "%.4f", v)
 

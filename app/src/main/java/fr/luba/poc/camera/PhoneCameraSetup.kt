@@ -124,8 +124,8 @@ fun PhoneCameraSetup(robot: RobotBle) {
         message?.let { StatusNote(it, tone = NoteTone.WARNING) }
 
         if (!calibrating) {
-            Text(tr("Make the picture upright, the right way round and level, then crop off the mirrored edges and anything that is not the view ahead. Yellow: horizon; red: %.2f m ahead of the bumper; blue: the band ahead.".format(Locale.ROOT, PhoneCamera.NEAR_AHEAD_M),
-                "Mettez l'image droite, à l'endroit et de niveau, puis rognez les bords en miroir et ce qui n'est pas la vue devant. Jaune : horizon ; rouge : %.2f m devant le pare-chocs ; bleu : la bande devant.".format(Locale.ROOT, PhoneCamera.NEAR_AHEAD_M)),
+            Text(tr("Make the picture upright, the right way round and level, then crop off the mirrored edges and anything that is not the view ahead (a crop below 0 %% widens that side). Yellow: horizon; red: %.2f m ahead of the bumper; blue: the band ahead.".format(Locale.ROOT, PhoneCamera.NEAR_AHEAD_M),
+                "Mettez l'image droite, à l'endroit et de niveau, puis rognez les bords en miroir et ce qui n'est pas la vue devant (un rognage sous 0 %% élargit ce côté). Jaune : horizon ; rouge : %.2f m devant le pare-chocs ; bleu : la bande devant.".format(Locale.ROOT, PhoneCamera.NEAR_AHEAD_M)),
                 style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
                 SecondaryPillButton(tr("Turn 90°", "Tourner de 90°"), { change(s.copy(quarterTurns = s.quarterTurns + 1)) }, Modifier.weight(1f))
