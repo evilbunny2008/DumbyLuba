@@ -4548,9 +4548,9 @@ Version 1.44.5: a re-synced area keeps its app name.
   the part with no black corner, which the live view on the map, in manual control and in map sync shows. The gateway
   now sends the whole crop with that part's position, and the pilot cuts it out for the live views (a gateway on an
   older version still sends the cut picture, shown whole).
-- 1.52.7: no more build warnings: the obstacle photo wait reads the finished result with a plain await instead of an
-  experimental coroutine call; the help, compare and list icons are the auto-mirrored ones; the account password uses
-  the secure Material field (characters hidden, no copy); the task replay slider uses the state form; the old Bluetooth
-  notification callback, still needed on Android 12 and earlier, is marked as intended. Release builds skip R8's
-  optimisation passes (-dontoptimize; shrinking stays): R8 takes about 46 s instead of 77 s, for an APK of 44.5 MB
-  instead of 42.8 MB.
+- 1.52.7: two build warnings gone: the obstacle photo wait reads the finished result with a plain await instead of
+  an experimental coroutine call, and the Obstacles panel uses the auto-mirrored help icon. Release builds skip R8's optimisation passes
+  (-dontoptimize; shrinking stays): R8 takes about 46 s instead of 77 s, for an APK of 44.5 MB instead of 42.8 MB.
+- 1.52.8: the last build warnings gone: the compare and list icons are the auto-mirrored ones; the account password
+  uses the secure Material field (characters hidden, no copy); the task replay slider uses the state form; the old
+  Bluetooth notification callback, still needed on Android 12 and earlier, is marked as intended.
