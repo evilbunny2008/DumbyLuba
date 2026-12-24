@@ -15,6 +15,7 @@ import fr.luba.poc.protocol.CollisionLatch
 import fr.luba.poc.protocol.Commands
 import fr.luba.poc.protocol.OffMapLatch
 import fr.luba.poc.protocol.SelfCheck
+import fr.luba.poc.protocol.Telemetry
 import fr.luba.poc.simulation.AdaptiveSpeed
 import fr.luba.poc.simulation.BladeSpinUp
 import fr.luba.poc.simulation.DeadReckoning
@@ -408,12 +409,10 @@ class LegRunner(
         // back onto the route stopped on that same 25 before its first move, the mowing ended there and the user had to
         // drive it forward by hand. Carried through until 25 clears or for [INHERITED_OFF_MAP_M] at most; a new 25 after
         // it cleared, a contact code or a bumper or lift bit stop as usual.
-        val startTelemetry = env.view().telemetry
-        val inheritedFrom = startTelemetry.x?.let { x -> startTelemetry.y?.let { y -> Point(x, y) } }
-        var inheritedOffMap = !blades && inheritedFrom != null && OffMapLatch.offPath(startTelemetry.selfCheck, startTelemetry.sensorStatus)
-        if (inheritedOffMap) env.event("route_inherited_off_map", tr("Range started outside the task area (self-check 25, sensors clear): driven back in",
+        val inherited = InheritedOffMap.at(env.view().telemetry, blades)
+        inherited?.let { env.event("route_inherited_off_map", tr("Range started outside the task area (self-check 25, sensors clear): driven back in",
             "Tronçon commencé hors de la zone de travail (self-check 25, capteurs libres) : retour dans la zone"),
-            mapOf("edge" to from, "x" to inheritedFrom?.x, "y" to inheritedFrom?.y, "maxM" to INHERITED_OFF_MAP_M))
+            mapOf("edge" to from, "x" to it.from.x, "y" to it.from.y, "maxM" to INHERITED_OFF_MAP_M)) }
         // Bumper contact on the main edges: bypass rather than stopping the mission.
         env.armBypass(spec.shown)
         try {
@@ -458,14 +457,9 @@ class LegRunner(
                 // blades on or off (a mowing leg in an area drawn on the phone only); for a blade-OFF move to a point
                 // ([LegSpec.latchFree]), nowhere as long as the bumper and lift are clear. A real contact still stops it
                 // through the bumper bits and the contact code.
-                if (inheritedOffMap) {
-                    val here = live.x?.let { x -> live.y?.let { y -> Point(x, y) } }
-                    if (!OffMapLatch.offPath(live.selfCheck, live.sensorStatus) || here == null ||
-                        here.distance(requireNotNull(inheritedFrom)) > INHERITED_OFF_MAP_M) inheritedOffMap = false
-                }
                 val offMapLatch = (spec.offMapSections.isNotEmpty() && OffMapLatch.ignored(live.selfCheck, live.sensorStatus,
                     OffMapLatch.onSections(live.x?.let { x -> live.y?.let { y -> Point(x, y) } }, spec.offMapSections))) ||
-                    (!blades && spec.latchFree && OffMapLatch.joystickIgnored(live.selfCheck, live.sensorStatus)) || inheritedOffMap
+                    (!blades && spec.latchFree && OffMapLatch.joystickIgnored(live.selfCheck, live.sensorStatus)) || inherited?.holds(live) == true
                 val protectionUp = !(live.robotState in (if (spec.departure) listOf(11, 15, 20, 39) else listOfNotNull(11, 20, spec.drawState)) && (SelfCheck.nominal(live.selfCheck) || offMapLatch))
                 // Protection waiting for the contact code: cleared, or delay elapsed without contact → stop on the protection.
                 latch?.let { (since, reason) -> if (!protectionUp || now - since >= CollisionLatch.CONTACT_GRACE_MS) error(reason) }
@@ -708,5 +702,29 @@ class LegRunner(
         const val TRAIL_POINTS = 400
         /** Event for a measured pivot slide (fields x, y, vx, vy, seconds, atMs), relayed to the pilot. */
         const val PIVOT_SLIDE_EVENT = "pivot_slide"
+    }
+}
+
+/**
+ * A blades-OFF range that started under 25 with the sensors clear ([OffMapLatch.offPath]), at [from]: that 25 is
+ * carried through while it lasts, within [LegRunner.INHERITED_OFF_MAP_M] of [from]; once it clears or the robot gets
+ * further, it is over for the range.
+ */
+internal class InheritedOffMap private constructor(val from: Point) {
+    private var active = true
+
+    fun holds(t: Telemetry): Boolean {
+        if (!active) return false
+        val here = t.x?.let { x -> t.y?.let { y -> Point(x, y) } }
+        if (!OffMapLatch.offPath(t.selfCheck, t.sensorStatus) || here == null || here.distance(from) > LegRunner.INHERITED_OFF_MAP_M) active = false
+        return active
+    }
+
+    companion object {
+        fun at(t: Telemetry, blades: Boolean): InheritedOffMap? {
+            if (blades || !OffMapLatch.offPath(t.selfCheck, t.sensorStatus)) return null
+            val x = t.x ?: return null; val y = t.y ?: return null
+            return InheritedOffMap(Point(x, y))
+        }
     }
 }

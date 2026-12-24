@@ -4575,3 +4575,7 @@ Version 1.44.5: a re-synced area keeps its app name.
   handling.
   Pausing a mowing from the map keeps the live camera view open (it closed with the end of the movement); the camera
   button still hides it.
+- 1.52.13: a blades-off stretch of the route that starts while the robot still reports self-check 25 (outside the
+  task area) with the bumper and lift clear, such as the link back onto the route after a back-off at an area's
+  edge, drives on under that 25 until it clears or for 1.5 m at most, instead of stopping before its first move and
+  ending the mowing until the robot was driven in by hand. A new 25, a contact or a bumper or lift bit stop as before.
