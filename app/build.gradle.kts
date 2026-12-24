@@ -54,7 +54,7 @@ android {
             // stay the guard rails against a D8/ART regression.
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         // Same application and signature, without the ART debugging constraints.
         // No check removal and no minification in this variant.

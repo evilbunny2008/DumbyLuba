@@ -13,3 +13,7 @@
 -renamesourcefileattribute SourceFile
 
 # @JavascriptInterface methods of the camera bridge are kept by the default Android rules (proguard-android-optimize).
+
+# Release builds skip R8's optimisation passes (shrinking stays) to build faster. AGP 9 refuses the old
+# proguard-android.txt, which did the same; AGP calls this a temporary measure, so a later version may warn about it.
+-dontoptimize
