@@ -29,7 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.FormatListBulleted
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -411,7 +411,7 @@ private fun BorderEditorHeader(count: Int, onBack: () -> Unit, onList: () -> Uni
             }
             IconButton(onClick = onList) {
                 Box {
-                    Icon(Icons.Rounded.FormatListBulleted, contentDescription = tr("Portions", "Portions"))
+                    Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, contentDescription = tr("Portions", "Portions"))
                     if (count > 0) Surface(shape = CircleShape, color = colors.Green, modifier = Modifier.align(Alignment.TopEnd).size(16.dp)) {
                         Box(contentAlignment = Alignment.Center) { Text("$count", style = MaterialTheme.typography.labelSmall, color = Color.White) }
                     }

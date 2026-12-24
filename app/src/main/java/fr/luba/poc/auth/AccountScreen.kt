@@ -14,7 +14,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.ui.components.*
@@ -53,8 +52,7 @@ fun AccountScreen(model: CloudViewModel, state: CloudUi, onOpenMap: () -> Unit =
             SettingsGroup(title = tr("Sign in", "Connexion")) {
                 LubaTextField(email, { email = it }, tr("Email", "E-mail"), enabled = !state.busy,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-                LubaTextField(password, { password = it }, tr("Password", "Mot de passe"), enabled = !state.busy,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation())
+                LubaPasswordField(password, { password = it }, tr("Password", "Mot de passe"), enabled = !state.busy)
                 LubaCheckRow(tr("Remember my credentials", "Mémoriser mes identifiants"), rememberAccount, { rememberAccount = it }, enabled = !state.busy,
                     subtitle = tr("Encrypted on this phone (Android Keystore)", "Chiffrés sur ce téléphone (Android Keystore)"))
                 PrimaryPillButton(tr("Sign in", "Se connecter"), { model.login(email.trim(), password, rememberAccount); password = "" }, Modifier.fillMaxWidth(),

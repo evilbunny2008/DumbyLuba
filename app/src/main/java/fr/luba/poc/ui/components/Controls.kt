@@ -18,6 +18,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
@@ -27,6 +29,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RangeSlider
@@ -37,7 +40,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +56,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import fr.luba.poc.ui.theme.Dimens
 import fr.luba.poc.ui.theme.MammotionColors
@@ -188,14 +194,42 @@ fun LubaTextField(
     placeholder: String? = null,
     singleLine: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
     trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     val colors = MammotionColors
     OutlinedTextField(
         value = value, onValueChange = onValueChange, enabled = enabled, singleLine = singleLine,
         label = { Text(label) }, placeholder = placeholder?.let { { Text(it) } },
-        keyboardOptions = keyboardOptions, visualTransformation = visualTransformation, trailingIcon = trailingIcon,
+        keyboardOptions = keyboardOptions, trailingIcon = trailingIcon,
+        shape = MaterialTheme.shapes.small, modifier = modifier.fillMaxWidth(),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = colors.Ink, unfocusedBorderColor = colors.Outline,
+            focusedLabelColor = colors.TextPrimary, unfocusedLabelColor = colors.TextSecondary,
+            cursorColor = colors.Green, focusedContainerColor = colors.Surface, unfocusedContainerColor = colors.Surface,
+            disabledContainerColor = colors.SurfaceMuted, disabledBorderColor = colors.Outline,
+        ),
+    )
+}
+
+/**
+ * Password field in the app colours: the secure Material field (characters hidden, no copy, password keyboard).
+ * It keeps its own text state; [value] stays the caller's, mirrored both ways, so clearing it clears the field.
+ */
+@Composable
+fun LubaPasswordField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val colors = MammotionColors
+    val state = rememberTextFieldState(value)
+    val latest by rememberUpdatedState(onValueChange)
+    LaunchedEffect(state) { snapshotFlow { state.text.toString() }.collect { latest(it) } }
+    LaunchedEffect(value) { if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value) }
+    OutlinedSecureTextField(
+        state = state, enabled = enabled, label = { Text(label) },
         shape = MaterialTheme.shapes.small, modifier = modifier.fillMaxWidth(),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = colors.Ink, unfocusedBorderColor = colors.Outline,

@@ -104,6 +104,8 @@ class GattLink private constructor(private val listener: RobotLink.Listener) : R
         override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) = guarded {
             if (characteristic.uuid == RobotLink.NOTIFY) listener.onNotification(this@GattLink, value.copyOf())
         }
+        // Android 12 and earlier only call this deprecated form; Android 13+ calls the one with the value above.
+        @Suppress("OVERRIDE_DEPRECATION")
         override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic) = guarded {
             if (Build.VERSION.SDK_INT < 33 && characteristic.uuid == RobotLink.NOTIFY) listener.onNotification(this@GattLink, characteristic.value.copyOf())
         }

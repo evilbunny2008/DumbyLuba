@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -313,7 +313,7 @@ fun MowingHistoryPage(history: List<MowingRecord>, current: MowingRecord?, robot
         }
         CalibrationGroup(calibration)
         if (loadTrack != null && mowings.size >= 2) SettingsGroup {
-            if (!picking) NavRow(tr("Compare two mowings", "Comparer deux tontes"), icon = Icons.Rounded.CompareArrows,
+            if (!picking) NavRow(tr("Compare two mowings", "Comparer deux tontes"), icon = Icons.AutoMirrored.Rounded.CompareArrows,
                 subtitle = tr("Score, coverage, duration and recharges side by side", "Score, couverture, durée et recharges côte à côte")) { picking = true; picked = emptyList() }
             else {
                 StatusNote(if (picked.isEmpty()) tr("Choose the first mowing", "Choisir la première tonte") else tr("Choose the second mowing", "Choisir la deuxième tonte"))

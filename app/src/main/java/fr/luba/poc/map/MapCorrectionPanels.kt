@@ -22,7 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.FormatListBulleted
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -77,7 +77,7 @@ internal fun EditorHeader(active: Int, onBack: () -> Unit, onOriginal: (Boolean)
             Spacer(Modifier.width(4.dp))
             IconButton(onClick = onList) {
                 Box {
-                    Icon(Icons.Rounded.FormatListBulleted, contentDescription = "Corrections")
+                    Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, contentDescription = "Corrections")
                     if (active > 0) Surface(shape = CircleShape, color = colors.Green, modifier = Modifier.align(Alignment.TopEnd).size(16.dp)) {
                         Box(contentAlignment = Alignment.Center) { Text("$active", style = MaterialTheme.typography.labelSmall, color = Color.White) }
                     }

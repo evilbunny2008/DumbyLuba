@@ -35,9 +35,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -301,8 +303,10 @@ private fun TaskReplay(record: MowingRecord, track: TaskTrack?, loading: Boolean
                             style = MaterialTheme.typography.labelMedium, color = colors.TextSecondary)
                     }
                 }
-                Slider(value = if (end > start) ((cursor - start).toFloat() / (end - start)).coerceIn(0f, 1f) else 1f,
-                    onValueChange = { playing = false; cursor = start + ((end - start) * it).toLong() })
+                val position = if (end > start) ((cursor - start).toFloat() / (end - start)).coerceIn(0f, 1f) else 1f
+                val sliderState = remember { SliderState(position) }
+                SideEffect { if (sliderState.value != position) sliderState.value = position }
+                Slider(sliderState, onValueChange = { playing = false; cursor = start + ((end - start) * it).toLong() })
                 Segmented(listOf(10 to "×10", 60 to "×60", 300 to "×300", 1000 to "×1000"), speed, { speed = it })
                 if (incidents.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                     val previous = incidents.lastOrNull { it.atMs < cursor - 500 }
