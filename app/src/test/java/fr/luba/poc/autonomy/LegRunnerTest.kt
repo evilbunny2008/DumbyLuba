@@ -256,6 +256,26 @@ class LegRunnerTest {
             env.elapsedMs - latchedAt in fr.luba.poc.protocol.CollisionLatch.CONTACT_GRACE_MS..fr.luba.poc.protocol.CollisionLatch.CONTACT_GRACE_MS + 1500)
     }
 
+    /** 2026-12-24: a blades-OFF range starting under 25 (outside the task area, sensors clear) drives back in. */
+    @Test fun rangeStartingOutsideTheTaskAreaDrivesBackIn() {
+        val start = robotAtStart().position
+        val env = robotAtStart().also { it.selfCheck = 25L }
+        env.onTick = { if (it.selfCheck == 25L && it.position.distance(start) > 0.8) it.selfCheck = 0L }
+        val result = run(env, spec(cutting = false))
+        assertEquals(result.text, LegOutcome.DONE, result.outcome)
+        assertTrue(env.events.contains("route_inherited_off_map"))
+        assertTrue(env.sent.none { it == "ROUTE_LATCH_STOP" })
+        // Still outside after the allowed distance: stops on the protection as before.
+        val stuck = robotAtStart().also { it.selfCheck = 25L }
+        assertEquals(LegOutcome.FAILED, run(stuck, spec(cutting = false)).outcome)
+        assertTrue("stopped near the limit: ${stuck.position.distance(start)} m",
+            stuck.position.distance(start) < LegRunner.INHERITED_OFF_MAP_M + 0.6)
+        // Bumper pressed at the start: no carrying through.
+        val pressed = robotAtStart().also { it.selfCheck = 25L; it.bumperBits = 1 }
+        assertEquals(LegOutcome.FAILED, run(pressed, spec(cutting = false)).outcome)
+        assertTrue(pressed.events.none { it == "route_inherited_off_map" })
+    }
+
     /** 2026-10-20: move to a point beyond the map, 25 published on the section beyond the map: not a contact. */
     @Test fun collisionLatchOnTheSectionBeyondTheMapIsIgnoredForAMoveBladesOff() {
         val env = robotAtStart()

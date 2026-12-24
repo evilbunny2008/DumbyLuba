@@ -403,6 +403,17 @@ class LegRunner(
         var heightReady = !blades || spec.fixedHeight
         /** Protection raised while waiting for the contact code: time and stop reason if no contact follows. */
         var latch: Pair<Long, String>? = null
+        // Blades-OFF range starting under 25 with the bumper and lift clear ([OffMapLatch.offPath]): the robot is still
+        // outside its task area after a recovery and this range is the way back in. 2026-12-24 18:43:46: the 1 m link
+        // back onto the route stopped on that same 25 before its first move, the mowing ended there and the user had to
+        // drive it forward by hand. Carried through until 25 clears or for [INHERITED_OFF_MAP_M] at most; a new 25 after
+        // it cleared, a contact code or a bumper or lift bit stop as usual.
+        val startTelemetry = env.view().telemetry
+        val inheritedFrom = startTelemetry.x?.let { x -> startTelemetry.y?.let { y -> Point(x, y) } }
+        var inheritedOffMap = !blades && inheritedFrom != null && OffMapLatch.offPath(startTelemetry.selfCheck, startTelemetry.sensorStatus)
+        if (inheritedOffMap) env.event("route_inherited_off_map", tr("Range started outside the task area (self-check 25, sensors clear): driven back in",
+            "Tronçon commencé hors de la zone de travail (self-check 25, capteurs libres) : retour dans la zone"),
+            mapOf("edge" to from, "x" to inheritedFrom?.x, "y" to inheritedFrom?.y, "maxM" to INHERITED_OFF_MAP_M))
         // Bumper contact on the main edges: bypass rather than stopping the mission.
         env.armBypass(spec.shown)
         try {
@@ -447,9 +458,14 @@ class LegRunner(
                 // blades on or off (a mowing leg in an area drawn on the phone only); for a blade-OFF move to a point
                 // ([LegSpec.latchFree]), nowhere as long as the bumper and lift are clear. A real contact still stops it
                 // through the bumper bits and the contact code.
+                if (inheritedOffMap) {
+                    val here = live.x?.let { x -> live.y?.let { y -> Point(x, y) } }
+                    if (!OffMapLatch.offPath(live.selfCheck, live.sensorStatus) || here == null ||
+                        here.distance(requireNotNull(inheritedFrom)) > INHERITED_OFF_MAP_M) inheritedOffMap = false
+                }
                 val offMapLatch = (spec.offMapSections.isNotEmpty() && OffMapLatch.ignored(live.selfCheck, live.sensorStatus,
                     OffMapLatch.onSections(live.x?.let { x -> live.y?.let { y -> Point(x, y) } }, spec.offMapSections))) ||
-                    (!blades && spec.latchFree && OffMapLatch.joystickIgnored(live.selfCheck, live.sensorStatus))
+                    (!blades && spec.latchFree && OffMapLatch.joystickIgnored(live.selfCheck, live.sensorStatus)) || inheritedOffMap
                 val protectionUp = !(live.robotState in (if (spec.departure) listOf(11, 15, 20, 39) else listOfNotNull(11, 20, spec.drawState)) && (SelfCheck.nominal(live.selfCheck) || offMapLatch))
                 // Protection waiting for the contact code: cleared, or delay elapsed without contact → stop on the protection.
                 latch?.let { (since, reason) -> if (!protectionUp || now - since >= CollisionLatch.CONTACT_GRACE_MS) error(reason) }
@@ -683,6 +699,8 @@ class LegRunner(
     }
 
     companion object {
+        /** Distance a blades-OFF range that starts outside the task area may drive under that 25 to get back in. */
+        const val INHERITED_OFF_MAP_M = 1.5
         /** Longest delay of a keepalive or error query behind a write backlog: keepalives at most 1.1 s apart, queries 1.1 s. */
         const val LINK_BACKLOG_LATE_MS = 600L
         /** Largest turn of the projected arc of the envelope check (the steering's own turn over the projection). */
