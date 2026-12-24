@@ -39,8 +39,12 @@ object CollisionLatch {
 
     /**
      * State allowed during a straight back-off with blades OFF: ready or manual, nominal self-check; or, right after a
-     * contact ([afterContact]), the collision lock (25).
+     * contact ([afterContact]), the collision lock (25); or, on a back-off into the area ([recovering]), 25 with the
+     * bumper and lift [sensors] known and clear ([OffMapLatch.joystickIgnored]). 2026-12-24: the robot drifted out of
+     * its task area on RTK float and raised 25; each resume planned a 10 cm back-off into the area and this check
+     * stopped it at once on that same 25, so the mowing could only go on after driving it in by hand.
      */
-    fun reverseAllowed(robotState: Int?, selfCheck: Long?, afterContact: Boolean): Boolean =
-        robotState in setOf(11, 20) && (SelfCheck.nominal(selfCheck) || (afterContact && latched(selfCheck)))
+    fun reverseAllowed(robotState: Int?, selfCheck: Long?, afterContact: Boolean, recovering: Boolean = false, sensors: Int? = null): Boolean =
+        robotState in setOf(11, 20) && (SelfCheck.nominal(selfCheck) || (afterContact && latched(selfCheck)) ||
+            (recovering && OffMapLatch.joystickIgnored(selfCheck, sensors)))
 }

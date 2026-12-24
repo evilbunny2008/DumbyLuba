@@ -41,7 +41,7 @@ import kotlin.math.abs
  * tested on the JVM ([CameraWindowTest]).
  *
  * The window keeps its original anchor (top-right corner on the map, bottom-left elsewhere): the saved position is an
- * offset from that anchor, the size a width (fixed 16/9 ratio). The anchor corner stays fixed during a resize; the
+ * offset from that anchor, the size a width (height from the content's shape, 16/9 until it is measured). The anchor corner stays fixed during a resize; the
  * handle is at the opposite corner.
  */
 object CameraWindowGeometry {
@@ -50,9 +50,10 @@ object CameraWindowGeometry {
     /** Margin kept between the window and the edges of the screen hosting it. */
     val MARGIN = 4.dp
 
-    /** Maximum width: the window fits in the screen (width and height, 16/9 ratio), margins included. */
-    fun maxWidth(parentWidth: Float, parentHeight: Float, margin: Float = MARGIN.value, minWidth: Float = MIN_WIDTH.value): Float =
-        minOf(parentWidth - 2 * margin, (parentHeight - 2 * margin) * ASPECT).coerceAtLeast(minWidth)
+    /** Maximum width: the window fits in the screen (width and height, [heightRatio] = height / width), margins included. */
+    fun maxWidth(parentWidth: Float, parentHeight: Float, margin: Float = MARGIN.value, minWidth: Float = MIN_WIDTH.value,
+                 heightRatio: Float = 1f / ASPECT): Float =
+        minOf(parentWidth - 2 * margin, (parentHeight - 2 * margin) / heightRatio.coerceAtLeast(0.01f)).coerceAtLeast(minWidth)
 
     fun clampWidth(width: Float, maxWidth: Float, minWidth: Float = MIN_WIDTH.value): Float = width.coerceIn(minWidth, maxOf(minWidth, maxWidth))
 
@@ -72,11 +73,11 @@ object CameraWindowGeometry {
 
     /**
      * New width when the handle (corner opposite the anchor) is pulled by ([dx], [dy]). [growX] / [growY]: direction
-     * that enlarges (−1: towards the left / the top). The dominant gesture decides (width directly, or height × 16/9).
+     * that enlarges (−1: towards the left / the top). The dominant gesture decides (width directly, or height / [heightRatio]).
      */
-    fun resize(width: Float, dx: Float, dy: Float, growX: Int, growY: Int): Float {
+    fun resize(width: Float, dx: Float, dy: Float, growX: Int, growY: Int, heightRatio: Float = 1f / ASPECT): Float {
         val byWidth = dx * growX
-        val byHeight = dy * growY * ASPECT
+        val byHeight = dy * growY / heightRatio.coerceAtLeast(0.01f)
         return width + if (abs(byWidth) >= abs(byHeight)) byWidth else byHeight
     }
 
@@ -163,7 +164,7 @@ fun BoxScope.CameraWindow(state: CameraWindowState, anchor: Alignment, modifier:
     var placement by remember { mutableStateOf<CameraWindowPlacement?>(null) }
     val handleDp = 32f
 
-    fun maxWidth(): Float = placement?.let { CameraWindowGeometry.maxWidth(it.parentWidth, it.parentHeight) } ?: Float.MAX_VALUE
+    fun maxWidth(): Float = placement?.let { CameraWindowGeometry.maxWidth(it.parentWidth, it.parentHeight, heightRatio = it.heightRatio) } ?: Float.MAX_VALUE
     /** Bounded offset for a given width (fixed anchor corner: the position without offset depends on the size). */
     fun clamped(width: Float): Pair<Float, Float> {
         val p = placement ?: return state.dx to state.dy
@@ -238,7 +239,7 @@ fun BoxScope.CameraWindow(state: CameraWindowState, anchor: Alignment, modifier:
                     val stepX = stepPx.x.toDp().value
                     val stepY = stepPx.y.toDp().value
                     if (resizing) {
-                        state.width = CameraWindowGeometry.clampWidth(CameraWindowGeometry.resize(state.width, stepX, stepY, growX, growY), maxWidth())
+                        state.width = CameraWindowGeometry.clampWidth(CameraWindowGeometry.resize(state.width, stepX, stepY, growX, growY, placement?.heightRatio ?: (1f / CameraWindowGeometry.ASPECT)), maxWidth())
                     } else {
                         // Offset bounded at each step: the window does not "stick" to the edge when the finger comes back.
                         state.dx += stepX; state.dy += stepY

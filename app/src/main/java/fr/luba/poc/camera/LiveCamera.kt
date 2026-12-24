@@ -321,11 +321,14 @@ private fun LiveCameraContent(modifier: Modifier, large: Boolean) {
     val fresh = gateway && gatewayLiveFresh()
     val phase = if (gateway) LiveCamera.gatewayPhase(live.eligible, fresh)
         else LiveCamera.phase(live.eligible, live.streaming, controller.pageVisible, controller.firstFrameAt != null, live.status)
-    Box(modifier.aspectRatio(if (gateway) gatewayLiveAspect() else 16f / 9f)
+    // Large views are full width: a portrait crop is kept to [LARGE_MAX_HEIGHT] tall, narrower instead.
+    Box(modifier.then(if (large) Modifier.heightIn(max = LARGE_MAX_HEIGHT) else Modifier)
+        .aspectRatio(if (gateway) gatewayLiveAspect(ahead = !large) else 16f / 9f)
         .clip(shape).background(Color.Black).border(1.dp, Color.White.copy(alpha = 0.25f), shape)) {
         // The Camera page already shows the player: an Android view can only have one parent. The player is inserted
         // as soon as the stream opens (it must be displayed to decode), the loading covers it until the first frame.
-        if (gateway) GatewayLiveImage(Modifier.fillMaxSize(), ContentScale.Crop)
+        // The map window shows the camera setup's box (horizon, near row, band ahead); the large views the clear part.
+        if (gateway) GatewayLiveImage(Modifier.fillMaxSize(), ContentScale.Crop, ahead = !large)
         else if (live.streaming && !controller.pageVisible) CameraPlayerView(Modifier.fillMaxSize())
         AnimatedVisibility(phase != LiveCamera.Phase.PLAYER, Modifier.matchParentSize(), enter = fadeIn(), exit = fadeOut(tween(450))) {
             // Stream failure (account connected, robot not on 4G): tapping the view starts a new request.
@@ -345,6 +348,8 @@ private fun LiveCameraContent(modifier: Modifier, large: Boolean) {
         }
     }
 }
+
+private val LARGE_MAX_HEIGHT = 420.dp
 
 /** Loading: a green arc spinning and stretching around a breathing camera, over a background swept by a reflection. */
 @Composable

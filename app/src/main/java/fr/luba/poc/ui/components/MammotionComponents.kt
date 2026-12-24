@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.SatelliteAlt
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.StopCircle
+import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -56,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fr.luba.poc.gateway.GatewayHealthStore
+import fr.luba.poc.alerts.GatewayAlertPolicy
+import fr.luba.poc.alerts.Severity
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.ui.theme.Dimens
 import fr.luba.poc.ui.theme.EyebrowStyle
@@ -147,7 +150,7 @@ fun DeviceStatusPill(
                 }
             }
             // Gateway: separated by a hairline, phone icon and secondary figures (the robot stays the main value).
-            gatewayBattery?.let { (percent, plugged) ->
+            gatewayBattery?.let { (percent, plugged, deciC, severity) ->
                 Box(Modifier.width(1.dp).height(18.dp).background(colors.Hairline))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     Icon(Icons.Rounded.Smartphone, contentDescription = tr("Gateway battery", "Batterie de la passerelle"), modifier = Modifier.size(15.dp),
@@ -156,20 +159,33 @@ fun DeviceStatusPill(
                         color = if (!plugged && percent <= 20) colors.Danger else colors.TextSecondary)
                     if (plugged) Icon(Icons.Rounded.Bolt, contentDescription = tr("Gateway charging", "Passerelle en charge"), modifier = Modifier.size(12.dp), tint = colors.Green)
                 }
+                // Gateway battery temperature: orange from the warning threshold, red from the critical one ([GatewayAlertPolicy]).
+                if (deciC != GatewayAlertPolicy.TEMPERATURE_UNKNOWN) {
+                    val tone = when (severity) { Severity.CRITICAL -> colors.Danger; Severity.WARNING -> colors.Warning; else -> colors.TextSecondary }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Icon(Icons.Rounded.Thermostat, contentDescription = tr("Gateway temperature", "Température de la passerelle"), modifier = Modifier.size(15.dp), tint = tone)
+                        Text("${Math.round(deciC / 10.0)} °C", style = MaterialTheme.typography.labelMedium, color = tone)
+                    }
+                }
             }
             trailing()
         }
     }
 }
 
-/** Gateway phone battery (percentage, charging) while its last HEALTH frame is recent; null otherwise. */
+/** Gateway phone battery for the status pill: level, charging, battery temperature (1/10 °C) and its alert level. */
+data class GatewayPillBattery(val percent: Int, val plugged: Boolean, val tempDeciC: Int, val tempSeverity: Severity?)
+
+/** Gateway phone battery ([GatewayPillBattery]) while its last HEALTH frame is recent; null otherwise. */
 @Composable
-fun rememberGatewayBattery(): Pair<Int, Boolean>? {
+fun rememberGatewayBattery(): GatewayPillBattery? {
     val latest by GatewayHealthStore.latest.collectAsState()
     // Stale frame with no new reception: re-evaluated every 10 s (compared with the current time, never with the last tick's,
     // older than the frame that just arrived).
     val tick by produceState(0) { while (true) { delay(10_000.milliseconds); value = value + 1 } }
-    return latest?.takeIf { tick >= 0 && it.fresh() && it.health.batteryPercent in 0..100 }?.let { it.health.batteryPercent to it.health.charging }
+    return latest?.takeIf { tick >= 0 && it.fresh() && it.health.batteryPercent in 0..100 }?.health?.let { h ->
+        GatewayPillBattery(h.batteryPercent, h.charging, h.batteryTempDeciC, GatewayAlertPolicy.temperature(h.batteryTempDeciC, h.thermalStatus, null))
+    }
 }
 
 fun batteryIcon(battery: Int?, charging: Boolean = false): ImageVector = when {

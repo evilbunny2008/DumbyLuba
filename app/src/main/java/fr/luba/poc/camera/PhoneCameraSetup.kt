@@ -125,8 +125,8 @@ fun PhoneCameraSetup(robot: RobotBle) {
                 if (upToDate || live != null) PreviewOverlay(s, if (calibrating) marks else null)
                 if (live != null) ClearFrame(live.clear)
             }
-            if (live != null) Text(tr("Live picture of the whole crop. The white frame is the part with no black corner, shown by the live view on the map, in manual control and in map sync.",
-                "Image en direct de tout le rognage. Le cadre blanc est la partie sans coin noir, montrée par la vue en direct sur la carte, en conduite manuelle et dans la synchro de la carte."),
+            if (live != null) Text(tr("Live picture of the whole crop. The live view on the map shows the box of the yellow, red and blue lines; the white frame is the part with no black corner, shown in manual control and in map sync.",
+                "Image en direct de tout le rognage. La vue en direct sur la carte montre le cadre des lignes jaune, rouge et bleues ; le cadre blanc est la partie sans coin noir, montrée en conduite manuelle et dans la synchro de la carte."),
                 style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
             else if (!upToDate) Text(tr("Picture taken before the last change: refresh it.", "Image prise avant le dernier réglage : rafraîchissez-la."),
                 style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)

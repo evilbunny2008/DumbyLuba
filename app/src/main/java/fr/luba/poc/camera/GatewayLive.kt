@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luba.poc.ble.RobotBle
+import fr.luba.poc.vision.CameraGeometry
 import fr.luba.poc.vision.PhoneCamera
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
@@ -39,19 +40,34 @@ fun GatewayLiveFeed(robot: RobotBle, wanted: Boolean) {
 }
 
 /**
- * The last live picture from the gateway phone, cut to its part with no black corner ([PhoneCamera.Live.clear]) and
- * fitted in [modifier]; nothing while there is none.
+ * The last live picture from the gateway phone, fitted in [modifier]: when [ahead] (the map window), cut to the box the
+ * camera setup draws ([aheadFraction]: horizon, near row and the band ahead), otherwise to its part with no black corner
+ * ([PhoneCamera.Live.clear]); nothing while there is none.
  */
 @Composable
-fun GatewayLiveImage(modifier: Modifier, scale: ContentScale = ContentScale.Fit) {
+fun GatewayLiveImage(modifier: Modifier, scale: ContentScale = ContentScale.Fit, ahead: Boolean = false) {
     val live by PhoneCamera.live.collectAsStateWithLifecycle()
-    val bitmap = remember(live) { live?.let(::clearBitmap)?.asImageBitmap() }
+    val settings by PhoneCamera.settings.collectAsStateWithLifecycle()
+    val bitmap = remember(live, ahead, settings.geometry) {
+        live?.let { partBitmap(it, if (ahead) aheadFraction(settings.geometry) else it.clear) }?.asImageBitmap()
+    }
     if (bitmap != null) Image(bitmap, contentDescription = null, contentScale = scale, modifier = modifier)
 }
 
-private fun clearBitmap(live: PhoneCamera.Live): Bitmap? {
+/**
+ * The box of the camera setup's lines, as left, top, width and height fractions of the whole crop: from the horizon
+ * (yellow) down to the row [PhoneCamera.NEAR_AHEAD_M] ahead of the bumper (red), between the band's sides (blue).
+ */
+internal fun aheadFraction(geometry: CameraGeometry): FloatArray {
+    val r = PhoneCamera.rules(geometry)
+    val top = r.horizon.coerceIn(0f, 0.95f); val bottom = r.nearBottom.coerceIn(top + 0.05f, 1f)
+    val left = r.aheadLeft.coerceIn(0f, 0.95f); val right = r.aheadRight.coerceIn(left + 0.05f, 1f)
+    return floatArrayOf(left, top, right - left, bottom - top)
+}
+
+private fun partBitmap(live: PhoneCamera.Live, part: FloatArray): Bitmap? {
     val whole = BitmapFactory.decodeByteArray(live.jpeg, 0, live.jpeg.size) ?: return null
-    val (x, y, w, h) = clearPixels(whole.width, whole.height, live.clear)
+    val (x, y, w, h) = clearPixels(whole.width, whole.height, part)
     if (x == 0 && y == 0 && w == whole.width && h == whole.height) return whole
     return Bitmap.createBitmap(whole, x, y, w, h).also { if (it !== whole) whole.recycle() }
 }
@@ -74,15 +90,21 @@ fun gatewayLiveFresh(): Boolean {
 
 /**
  * Shape for the live view from the gateway phone: its picture's own, so it fills the view without black bands,
- * kept between square and [MAX_LIVE_ASPECT] (the rest is cut by [ContentScale.Crop]); 16:9 until a picture comes.
+ * kept between [MIN_LIVE_ASPECT] (portrait) and [MAX_LIVE_ASPECT] (the rest is cut by [ContentScale.Crop]); 16:9 until a
+ * picture comes. [ahead]: the shape of the setup's box ([aheadFraction], the map window), otherwise of the clear part.
  */
 @Composable
-fun gatewayLiveAspect(): Float {
+fun gatewayLiveAspect(ahead: Boolean = false): Float {
     val live by PhoneCamera.live.collectAsStateWithLifecycle()
-    return liveAspect(live?.clearWidth?.roundToInt() ?: 0, live?.clearHeight?.roundToInt() ?: 0)
+    val settings by PhoneCamera.settings.collectAsStateWithLifecycle()
+    val l = live ?: return liveAspect(0, 0)
+    val part = if (ahead) aheadFraction(settings.geometry) else l.clear
+    return liveAspect((l.width * part[2]).roundToInt(), (l.height * part[3]).roundToInt())
 }
 
 internal fun liveAspect(width: Int, height: Int): Float =
-    if (width <= 0 || height <= 0) 16f / 9f else (width.toFloat() / height).coerceIn(1f, MAX_LIVE_ASPECT)
+    if (width <= 0 || height <= 0) 16f / 9f else (width.toFloat() / height).coerceIn(MIN_LIVE_ASPECT, MAX_LIVE_ASPECT)
 
+/** A crop taller than wide keeps its shape (it was forced square before), down to 9:16. */
+internal const val MIN_LIVE_ASPECT = 9f / 16f
 private const val MAX_LIVE_ASPECT = 2.4f

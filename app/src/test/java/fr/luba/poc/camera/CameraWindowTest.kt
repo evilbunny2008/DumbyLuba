@@ -40,6 +40,13 @@ class CameraWindowTest {
         assertEquals(g.MIN_WIDTH.value, g.clampWidth(200f, g.maxWidth(80f, 60f)), 0.01f)
     }
 
+    @Test fun portraitWindowIsLimitedByTheScreenHeight() {
+        // 9:16 content on a 400 × 500 screen: the height (500 − 8) is the limit, not the width.
+        assertEquals((500f - 8f) * 9f / 16f, g.maxWidth(parentWidth = 400f, parentHeight = 500f, margin = 4f, heightRatio = 16f / 9f), 0.01f)
+        // Pulling the handle down 32 dp on a 9:16 window widens it by 18 dp.
+        assertEquals(118f, g.resize(100f, dx = 0f, dy = 32f, growX = -1, growY = 1, heightRatio = 16f / 9f), 0.01f)
+    }
+
     @Test fun resizeHandleIsOppositeToTheAnchor() {
         // Map: anchored at the top right, handle at the bottom left, pulling left or down enlarges.
         assertEquals(-1 to 1, g.growDirection(Alignment.TopEnd))

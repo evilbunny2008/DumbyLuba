@@ -4554,3 +4554,15 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.52.8: the last build warnings gone: the compare and list icons are the auto-mirrored ones; the account password
   uses the secure Material field (characters hidden, no copy); the task replay slider uses the state form; the old
   Bluetooth notification callback, still needed on Android 12 and earlier, is marked as intended.
+  The map's live window shows the gateway's whole crop, in the crop's own shape (it showed only the part with no
+  black corner, which came out square). Live views also keep a crop taller than wide (it was
+  forced square), down to 9:16; the map window fits its height to the screen, and the full-width views (manual
+  control, map sync) stay at most 420 dp tall.
+  A resume after the robot has drifted out of its task area (self-check 25, for example on RTK float) no longer
+  needs driving back by hand: the short back-off into the area that starts it now runs under 25 when the bumper and
+  lift sensors are clear, instead of stopping at once on it.
+- 1.52.9: the map's live window shows the box the camera setup draws over the gateway's picture, from the horizon
+  (yellow) down to the near row (red), between the sides of the band ahead (blue), in that box's shape, instead of
+  the whole crop.
+- 1.52.10: the status pill at the top of the map and mowing screens shows the gateway phone's battery temperature
+  next to its battery level, orange from 45 °C (or 5 °C and below), red from 50 °C (or 0 °C), as the gateway alerts.
