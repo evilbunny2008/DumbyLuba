@@ -28,6 +28,12 @@ class OffMapLatchTest {
         assertFalse("sensors unknown", OffMapLatch.joystickIgnored(25L, null))
         assertFalse("STOP lock", OffMapLatch.joystickIgnored(11L, 0))
         assertFalse(OffMapLatch.movable(25L, 0, beyond = false))
+        // Mowing: 25 with no contact code and clear sensors is leaving the path, inside the zones too (2026-12-24).
+        assertTrue(OffMapLatch.offPath(25L, 0))
+        assertFalse("bumper pressed", OffMapLatch.offPath(25L, 1))
+        assertFalse("lift", OffMapLatch.offPath(25L, 4))
+        assertFalse("sensors unknown", OffMapLatch.offPath(25L, null))
+        assertFalse("other protection", OffMapLatch.offPath(41L, 0))
     }
 
     @Test fun anAreaAddedOnThePhoneIsBeyondTheRobotMap() {

@@ -43,6 +43,12 @@ object OffMapLatch {
      */
     fun joystickIgnored(selfCheck: Long?, sensors: Int?): Boolean = ignored(selfCheck, sensors, beyond = true)
 
+    /**
+     * 25 during a mowing with no contact code after the grace and the bumper and lift sensors known and clear: the robot
+     * left its task area, nothing was hit. Recovered as a trajectory exit, wherever it stands, with no obstacle recorded.
+     */
+    fun offPath(selfCheck: Long?, sensors: Int?): Boolean = ignored(selfCheck, sensors, beyond = true)
+
     /** Self-check allowing a blade-OFF move: nominal, or 25 [ignored] beyond the map. */
     fun movable(selfCheck: Long?, sensors: Int?, beyond: Boolean): Boolean =
         SelfCheck.nominal(selfCheck) || ignored(selfCheck, sensors, beyond)

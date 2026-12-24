@@ -81,7 +81,9 @@ internal fun MapHeader(
     val charge = if (demo) null else rememberChargeStatus(apiPosition, telemetry.takeIf { state.ready })
     Row(modifier.fillMaxWidth().padding(Dimens.Md), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) MapSideButton(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back", "Retour"), onBack)
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        // The pill uses the whole width right of the back button: the side buttons start below the header (72 dp), and a
+        // spacer balancing the back button squeezed the gateway temperature onto several lines (2026-12-24).
+        Box(Modifier.weight(1f).padding(start = if (onBack != null) Dimens.Sm else 0.dp), contentAlignment = Alignment.Center) {
             DeviceStatusPill(bluetooth = state.ready && !demo, battery = if (demo) null else charge?.percent ?: shownTelemetry.battery ?: (if (cloud) apiKnown?.battery else known?.battery),
                 position = positionQuality(shownTelemetry.rtkStatus), cloud = cloud,
                 charging = charge != null, gateway = !demo && !cloud, viaGateway = state.viaGateway && !demo && !cloud,
@@ -93,7 +95,6 @@ internal fun MapHeader(
                 WeatherPillSegment(state.mowing.running || state.robotRoute.running, telemetry)
             }
         }
-        if (onBack != null) Spacer(Modifier.size(44.dp))
     }
 }
 

@@ -2427,15 +2427,20 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 error(tr("Robot outside its task area (self-check 25) against a no-go zone: take it out with the joystick, blades stopped, then resume",
                     "Robot hors de sa zone de travail (self-check 25) contre une zone interdite : le sortir au joystick, lames arrêtées, puis reprendre"))
             }
-            // 25 without a contact code, bumper clear, beyond the mapped zones: the robot drove off its path over the edge,
-            // nothing was hit. Recovered as a trajectory exit (back inside, then back onto the route), never as a contact.
+            // 25 without a contact code, bumper and lift clear: the robot left its task area, nothing was hit. Recovered as
+            // a trajectory exit (back inside, then back onto the route), never as a contact.
             // 2026-12-20: taken for a border contact, then "handled as an obstacle" when the way back was over 2 m: an
             // obstacle presumed there and the rest of the route repaired round it, skipping parts of the areas.
-            if (CollisionLatch.latched(latched.selfCheck) && latched.x!=null && latched.y!=null && OffMapLatch.ignored(latched.selfCheck,
-                    host.guardSensors(latched.sensorStatus),PointPlanner.beyondMapped(state.value.robotMap,Point(requireNotNull(latched.x),requireNotNull(latched.y))))) {
-                event("route_offmap_drift",tr("Self-check 25 beyond the mapped zones without a contact: off the path, recovered without an obstacle",
-                    "Self-check 25 hors des zones cartographiées sans contact : hors du trajet, reprise sans obstacle"),
-                    mapOf("edge" to pause.index,"x" to latched.x,"y" to latched.y,"heading" to latched.heading))
+            // 2026-12-24: twice on a transit to the front, inside the mapped zones but at their edge (17:37:40, 17:38:18),
+            // the robot reported 25 "outside the task area" with the sensors clear and no contact code within the grace:
+            // each was handled as a contact, so a contact and a blockage were recorded where nothing was. The mapped
+            // zones' outline is not the robot's task area, so where it stands no longer decides it.
+            if (CollisionLatch.latched(latched.selfCheck) && latched.x!=null && latched.y!=null &&
+                    OffMapLatch.offPath(latched.selfCheck,host.guardSensors(latched.sensorStatus))) {
+                event("route_offmap_drift",tr("Self-check 25 without a contact, sensors clear: off the path, recovered without an obstacle",
+                    "Self-check 25 sans contact, capteurs libres : hors du trajet, reprise sans obstacle"),
+                    mapOf("edge" to pause.index,"x" to latched.x,"y" to latched.y,"heading" to latched.heading,
+                        "beyondMapped" to PointPlanner.beyondMapped(state.value.robotMap,Point(requireNotNull(latched.x),requireNotNull(latched.y)))))
                 return recoverDrift(RouteDrift(pause.index,tr("Robot off its path beyond the mapped zones (self-check 25)", "Robot hors de son trajet au-delà des zones cartographiées (self-check 25)")),protection=true)
             }
             if (CollisionLatch.latched(latched.selfCheck) && latched.x!=null && latched.y!=null && latched.heading!=null) {

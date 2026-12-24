@@ -4566,3 +4566,12 @@ Version 1.44.5: a re-synced area keeps its app name.
   the whole crop.
 - 1.52.10: the status pill at the top of the map and mowing screens shows the gateway phone's battery temperature
   next to its battery level, orange from 45 °C (or 5 °C and below), red from 50 °C (or 0 °C), as the gateway alerts.
+- 1.52.11: the map's status pill uses the whole width right of the back button, so the gateway temperature stays on
+  one line instead of being squeezed down the pill's edge.
+- 1.52.12: during a mowing, the robot reporting self-check 25 (outside the task area) with no contact code and the
+  bumper and lift sensors clear is recovered as leaving the path (back inside, then back onto the route) wherever it
+  stands, instead of as a contact when it stood inside the mapped zones: no false contact, blockage or bypass round
+  an obstacle that is not there. A contact code or a pressed bumper or lift sensor still goes through the contact
+  handling.
+  Pausing a mowing from the map keeps the live camera view open (it closed with the end of the movement); the camera
+  button still hides it.

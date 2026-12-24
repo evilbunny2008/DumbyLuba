@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luba.poc.Clock
 import fr.luba.poc.auth.CloudReturnUi
 import fr.luba.poc.ble.RobotUi
+import fr.luba.poc.camera.LiveCamera
 import fr.luba.poc.camera.LiveCameraButton
 import fr.luba.poc.camera.LiveCameraWindow
 import fr.luba.poc.history.MowingCalibration
@@ -644,7 +645,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
                     layersShown = signals.displayedSignalSamples.isNotEmpty(),
                     headlampOn = state.camera.headlampOn, headlampEnabled = headlampEnabled(state, mapView.demo), onHeadlamp = args.onHeadlamp,
                     stopEnabled = !mapView.demo && (state.ready || args.cloudReturn?.cancellable == true), onStop = args.onStop,
-                    pauseShown = !mapView.demo && state.robotRoute.running, onPause = args.onPause)
+                    pauseShown = !mapView.demo && state.robotRoute.running, onPause = { LiveCamera.keepThroughPause(); args.onPause() })
             }, panels = {
                 // Robot STOP button, collision, forbidden time range or beyond the mapped zones ([RobotProtectionPanel]).
                 val protection = RobotProtection(state, mapView.demo, args.cloud)

@@ -152,6 +152,12 @@ object LiveCamera {
         else { onDemand = false; setVisible(context, false) }
     }
 
+    /**
+     * Mowing paused from the map: a view on screen stays open, held on demand as if asked for by hand, instead of
+     * closing with the end of the movement (2026-12-24, user). The camera button still hides it.
+     */
+    fun keepThroughPause() { if (shown) onDemand = true }
+
     /** Allows a new stream request (after a failure, a frozen frame or a return to the screen). */
     fun retry() { retryRequested = true; reconnects = 0 }
 

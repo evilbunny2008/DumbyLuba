@@ -164,7 +164,7 @@ fun DeviceStatusPill(
                     val tone = when (severity) { Severity.CRITICAL -> colors.Danger; Severity.WARNING -> colors.Warning; else -> colors.TextSecondary }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                         Icon(Icons.Rounded.Thermostat, contentDescription = tr("Gateway temperature", "Température de la passerelle"), modifier = Modifier.size(15.dp), tint = tone)
-                        Text("${Math.round(deciC / 10.0)} °C", style = MaterialTheme.typography.labelMedium, color = tone)
+                        Text("${Math.round(deciC / 10.0)} °C", style = MaterialTheme.typography.labelMedium, color = tone, maxLines = 1, softWrap = false)
                     }
                 }
             }
