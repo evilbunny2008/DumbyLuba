@@ -144,7 +144,7 @@ internal class ObstaclePhotoRunner(private val host: RobotBle) {
                 delay(100.milliseconds)
             }
         } finally { if (photoDone === done) photoDone = null }
-        val taken = done.isCompleted && done.getCompleted()
+        val taken = done.isCompleted && done.await()
         if (!taken) {
             val reason = state.value.obstaclePhoto.status.takeIf { it.startsWith(tr("Photo failed", "Photo impossible")) || it.startsWith(tr("Photo not saved", "Photo non enregistrée")) }
                 ?: tr("Photo not taken within ${ObstaclePhotoUi.HOLD_MS / 1000} s", "Photo non prise en ${ObstaclePhotoUi.HOLD_MS / 1000} s")

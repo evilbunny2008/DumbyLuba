@@ -4548,3 +4548,5 @@ Version 1.44.5: a re-synced area keeps its app name.
   the part with no black corner, which the live view on the map, in manual control and in map sync shows. The gateway
   now sends the whole crop with that part's position, and the pilot cuts it out for the live views (a gateway on an
   older version still sends the cut picture, shown whole).
+- 1.52.7: two build warnings gone: the obstacle photo wait reads the finished result with a plain await instead of
+  an experimental coroutine call, and the Obstacles panel uses the auto-mirrored help icon.

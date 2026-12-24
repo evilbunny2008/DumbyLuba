@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -159,7 +160,7 @@ private fun ObstacleLiveStatus(state: RobotUi) {
                 if (alert == 0 || resting) MammotionColors.GreenDeep else MammotionColors.Warning)
             StatTile(Icons.Rounded.Sensors, bumperCodeLabel(state.lastBumperCode), tr("Event", "Événement"), Modifier.weight(1f),
                 if (state.lastBumperCode == null) MammotionColors.TextSecondary else MammotionColors.Danger)
-            StatTile(if (state.teach.contactValidated) Icons.Rounded.CheckCircle else Icons.Rounded.HelpOutline,
+            StatTile(if (state.teach.contactValidated) Icons.Rounded.CheckCircle else Icons.AutoMirrored.Rounded.HelpOutline,
                 if (state.teach.contactValidated) tr("validated", "validée") else tr("to test", "à tester"), tr("Detection", "Détection"), Modifier.weight(1f),
                 if (state.teach.contactValidated) MammotionColors.GreenDeep else MammotionColors.Warning)
         }
