@@ -36,6 +36,14 @@ class VisionPhotosTest {
         assertNotNull(PhoneCamera.live.value)
     }
 
+    @Test fun aLivePictureWithItsClearPartIsShownNotSaved() {
+        val store = VisionPhotoStore(Files.createTempDirectory("vp").toFile())
+        val clear = floatArrayOf(0.2f, 0.1f, 0.5f, 0.8f)
+        VisionPhotoWire.chunks(5L, PhoneCamera.liveStem(clear), jpeg(1_000)).forEach { assertNull(store.receive(it)) }
+        assertArrayEquals(clear, PhoneCamera.live.value?.clear, 1e-6f)
+        assertEquals(0, store.list().size)
+    }
+
     @Test fun unfinishedPhotosBeyondTheLastFewAreDropped() {
         val store = VisionPhotoStore(Files.createTempDirectory("vp").toFile())
         val first = VisionPhotoWire.chunks(1L, VisionPhotoWire.stem("dog", 0.6f, null, null), jpeg(20_000))

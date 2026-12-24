@@ -4544,3 +4544,7 @@ Version 1.44.5: a re-synced area keeps its app name.
   part is now found by trying every pair of rows of the crop (the largest black-free rectangle), instead of moving the
   corners in one at a time. On the Camera page the live picture keeps a box between 3:4 and 2.4:1, the picture fitted
   in it, so a tall clear part no longer runs off the screen.
+- 1.52.6: the Camera page's live picture shows the whole crop with its lines, like a still, and a white frame around
+  the part with no black corner, which the live view on the map, in manual control and in map sync shows. The gateway
+  now sends the whole crop with that part's position, and the pilot cuts it out for the live views (a gateway on an
+  older version still sends the cut picture, shown whole).

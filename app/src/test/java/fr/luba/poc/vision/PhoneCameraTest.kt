@@ -1,6 +1,7 @@
 package fr.luba.poc.vision
 
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -177,6 +178,31 @@ class PhoneCameraTest {
         assertTrue(cornersInside(480, 640, s, clear)) // turned: the frame is 480 wide
         assertTrue(clear.width >= 0.5 * win.width)
         assertTrue(clear.height >= 0.7 * win.height)
+    }
+
+    @Test fun aLiveStemCarriesTheClearPart() {
+        val clear = floatArrayOf(0.1f, 0.25f, 0.6f, 0.5f)
+        val stem = PhoneCamera.liveStem(clear)
+        assertEquals("live:0.1000,0.2500,0.6000,0.5000", stem)
+        assertArrayEquals(clear, PhoneCamera.liveClear(stem), 1e-6f)
+        // An older gateway sends a bare stem with the clear part alone: shown whole.
+        assertArrayEquals(PhoneCamera.WHOLE, PhoneCamera.liveClear(PhoneCamera.LIVE_STEM), 0f)
+        assertArrayEquals(PhoneCamera.WHOLE, PhoneCamera.liveClear("live:x,1,2"), 0f)
+        // Out of range values stay inside the picture.
+        assertArrayEquals(floatArrayOf(0.5f, 0f, 0.5f, 1f), PhoneCamera.liveClear("live:0.5,-1,0.9,3"), 1e-6f)
+        assertNull(PhoneCamera.liveClear(VisionPhotoWire.stem("person", 0.8f, null, null)))
+        assertNull(PhoneCamera.liveClear(PhoneCamera.PREVIEW_STEM))
+    }
+
+    @Test fun theClearFractionIsTheClearWindowInTheCrop() {
+        val plain = PhoneCameraSettings(rollDeg = 27.0, cropLeft = 0.1, cropTop = 0.05).sane()
+        assertArrayEquals(PhoneCamera.WHOLE, PhoneCamera.clearFraction(960, 720, plain), 1e-4f)
+        val s = PhoneCameraSettings(rollDeg = -27.0, cropTop = -0.3, cropBottom = 0.1, cropLeft = -0.2, cropRight = -0.2).sane()
+        val f = PhoneCamera.clearFraction(960, 720, s)
+        val win = PhoneCamera.window(960, 720, s); val clear = PhoneCamera.clearWindow(960, 720, s)
+        assertEquals(clear.width / win.width, f[2].toDouble(), 1e-4)
+        assertEquals(clear.height / win.height, f[3].toDouble(), 1e-4)
+        assertTrue(f[0] >= 0f && f[1] >= 0f && f[0] + f[2] <= 1.0001f && f[1] + f[3] <= 1.0001f)
     }
 
     @Test fun aJpegSizeIsReadFromItsHeader() {

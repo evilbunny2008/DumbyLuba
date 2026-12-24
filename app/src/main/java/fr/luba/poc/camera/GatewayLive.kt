@@ -1,5 +1,6 @@
 package fr.luba.poc.camera
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
@@ -13,6 +14,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.luba.poc.ble.RobotBle
 import fr.luba.poc.vision.PhoneCamera
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
@@ -36,12 +38,29 @@ fun GatewayLiveFeed(robot: RobotBle, wanted: Boolean) {
     }
 }
 
-/** The last live picture from the gateway phone, fitted in [modifier]; nothing while there is none. */
+/**
+ * The last live picture from the gateway phone, cut to its part with no black corner ([PhoneCamera.Live.clear]) and
+ * fitted in [modifier]; nothing while there is none.
+ */
 @Composable
 fun GatewayLiveImage(modifier: Modifier, scale: ContentScale = ContentScale.Fit) {
     val live by PhoneCamera.live.collectAsStateWithLifecycle()
-    val bitmap = remember(live) { live?.let { BitmapFactory.decodeByteArray(it.jpeg, 0, it.jpeg.size)?.asImageBitmap() } }
+    val bitmap = remember(live) { live?.let(::clearBitmap)?.asImageBitmap() }
     if (bitmap != null) Image(bitmap, contentDescription = null, contentScale = scale, modifier = modifier)
+}
+
+private fun clearBitmap(live: PhoneCamera.Live): Bitmap? {
+    val whole = BitmapFactory.decodeByteArray(live.jpeg, 0, live.jpeg.size) ?: return null
+    val (x, y, w, h) = clearPixels(whole.width, whole.height, live.clear)
+    if (x == 0 && y == 0 && w == whole.width && h == whole.height) return whole
+    return Bitmap.createBitmap(whole, x, y, w, h).also { if (it !== whole) whole.recycle() }
+}
+
+/** [clear] fractions as pixels of a [width] × [height] picture: x, y, width, height, always inside it. */
+internal fun clearPixels(width: Int, height: Int, clear: FloatArray): List<Int> {
+    val x = (clear[0] * width).roundToInt().coerceIn(0, width - 1)
+    val y = (clear[1] * height).roundToInt().coerceIn(0, height - 1)
+    return listOf(x, y, (clear[2] * width).roundToInt().coerceIn(1, width - x), (clear[3] * height).roundToInt().coerceIn(1, height - y))
 }
 
 /** A recent live picture from the gateway phone is at hand (checked twice a second). */
@@ -60,7 +79,7 @@ fun gatewayLiveFresh(): Boolean {
 @Composable
 fun gatewayLiveAspect(): Float {
     val live by PhoneCamera.live.collectAsStateWithLifecycle()
-    return liveAspect(live?.width ?: 0, live?.height ?: 0)
+    return liveAspect(live?.clearWidth?.roundToInt() ?: 0, live?.clearHeight?.roundToInt() ?: 0)
 }
 
 internal fun liveAspect(width: Int, height: Int): Float =

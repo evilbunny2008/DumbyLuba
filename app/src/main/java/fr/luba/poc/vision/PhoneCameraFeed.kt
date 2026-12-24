@@ -47,20 +47,6 @@ object PhoneFrameProcessor {
         return out
     }
 
-    /** [out] (a [process]ed frame) cut to the part the camera really sees ([PhoneCamera.clearWindow]), as a JPEG. */
-    fun clearJpeg(out: Bitmap, srcWidth: Int, srcHeight: Int, s: PhoneCameraSettings): ByteArray {
-        val win = PhoneCamera.window(srcWidth, srcHeight, s)
-        val clear = PhoneCamera.clearWindow(srcWidth, srcHeight, s)
-        val k = out.width / win.width
-        val x = ((clear.centerX - clear.width / 2 - (win.centerX - win.width / 2)) * k).roundToInt().coerceIn(0, out.width - 1)
-        val y = ((clear.centerY - clear.height / 2 - (win.centerY - win.height / 2)) * k).roundToInt().coerceIn(0, out.height - 1)
-        val w = (clear.width * k).roundToInt().coerceIn(1, out.width - x)
-        val h = (clear.height * k).roundToInt().coerceIn(1, out.height - y)
-        if (x == 0 && y == 0 && w == out.width && h == out.height) return jpeg(out)
-        val part = Bitmap.createBitmap(out, x, y, w, h)
-        return try { jpeg(part) } finally { if (part !== out) part.recycle() }
-    }
-
     fun jpeg(bitmap: Bitmap, quality: Int = 85): ByteArray =
         ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
 }
@@ -101,8 +87,9 @@ fun PhoneCameraFeed(active: Boolean) {
                 val rawWidth = raw.width; val rawHeight = raw.height
                 val out = try { PhoneFrameProcessor.process(raw, settings) } finally { raw.recycle() }
                 try {
+                    // The live picture is the whole crop; its stem says which part has no black corner.
                     PhoneCamera.frame(PhoneFrameProcessor.jpeg(out), now, GatewayVision.photoSender) {
-                        PhoneFrameProcessor.clearJpeg(out, rawWidth, rawHeight, settings)
+                        PhoneCamera.liveStem(PhoneCamera.clearFraction(rawWidth, rawHeight, settings))
                     }
                 } finally { out.recycle() }
             } catch (error: Throwable) {

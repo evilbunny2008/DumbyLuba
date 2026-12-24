@@ -278,7 +278,7 @@ object PhoneCamera {
      * A processed frame ([jpeg], taken at [at]); the still for a pending preview once the exposure has settled, and
      * the live picture, cut by [live] to what the camera really sees ([clearWindow]), while a pilot asks for it.
      */
-    fun frame(jpeg: ByteArray, at: Long, send: ((Long, String, ByteArray) -> Unit)?, live: (() -> ByteArray)? = null) {
+    fun frame(jpeg: ByteArray, at: Long, send: ((Long, String, ByteArray) -> Unit)?, liveStem: () -> String = { LIVE_STEM }) {
         latest = Frame(jpeg, at)
         failure.value = null
         val asked = previewAskedAt
@@ -287,7 +287,7 @@ object PhoneCamera {
             send?.invoke(at, PREVIEW_STEM, jpeg)
         } else if (liveOpen.value && at - lastLiveSent >= LIVE_GAP_MS) {
             lastLiveSent = at
-            if (send != null) send(at, LIVE_STEM, live?.invoke() ?: jpeg)
+            if (send != null) send(at, liveStem(), jpeg)
         }
     }
 
@@ -308,7 +308,14 @@ object PhoneCamera {
     fun previewReceived(jpeg: ByteArray, at: Long) { previewMutable.value = Preview(jpeg, at, mutable.value) }
 
     /** A live picture from the gateway, [receivedAt] on this phone's clock, [width] × [height] pixels. */
-    class Live(val jpeg: ByteArray, val receivedAt: Long, val width: Int = 0, val height: Int = 0)
+    /**
+     * A live picture: the whole crop ([width] × [height]) and [clear], the part of it with no black corner
+     * ([clearWindow]) as left, top, width and height fractions, which the live views show.
+     */
+    class Live(val jpeg: ByteArray, val receivedAt: Long, val width: Int = 0, val height: Int = 0, val clear: FloatArray = WHOLE) {
+        val clearWidth: Float get() = width * clear[2]
+        val clearHeight: Float get() = height * clear[3]
+    }
 
     private val liveMutable = MutableStateFlow<Live?>(null)
     val live: StateFlow<Live?> = liveMutable.asStateFlow()
@@ -319,7 +326,38 @@ object PhoneCamera {
     /** Pilot: a screen starts ([on]) or stops showing the live picture. */
     fun holdLive(on: Boolean) { if (on) liveHolders.incrementAndGet() else liveHolders.updateAndGet { (it - 1).coerceAtLeast(0) } }
 
-    fun liveReceived(jpeg: ByteArray, now: Long = Clock.now(), width: Int = 0, height: Int = 0) { liveMutable.value = Live(jpeg, now, width, height) }
+    fun liveReceived(jpeg: ByteArray, now: Long = Clock.now(), width: Int = 0, height: Int = 0, clear: FloatArray = WHOLE) {
+        liveMutable.value = Live(jpeg, now, width, height, clear)
+    }
+
+    /** Whole picture, as a clear part. */
+    val WHOLE = floatArrayOf(0f, 0f, 1f, 1f)
+
+    /** [clearWindow] as fractions of [window]: left, top, width, height. */
+    fun clearFraction(srcWidth: Int, srcHeight: Int, s: PhoneCameraSettings): FloatArray {
+        val win = window(srcWidth, srcHeight, s); val clear = clearWindow(srcWidth, srcHeight, s)
+        if (win.width <= 0 || win.height <= 0) return WHOLE
+        val l = (clear.centerX - clear.width / 2 - (win.centerX - win.width / 2)) / win.width
+        val t = (clear.centerY - clear.height / 2 - (win.centerY - win.height / 2)) / win.height
+        return floatArrayOf(l.toFloat(), t.toFloat(), (clear.width / win.width).toFloat(), (clear.height / win.height).toFloat())
+    }
+
+    /** Stem of a live picture carrying its clear part: `live:<left>,<top>,<width>,<height>`. */
+    fun liveStem(clear: FloatArray): String = LIVE_STEM + ":" + clear.joinToString(",") { String.format(Locale.ROOT, "%.4f", it) }
+
+    /**
+     * The clear part of a live picture's [stem]: [WHOLE] for a bare `live` (a gateway before 1.52.6, which sent the
+     * clear part alone) or an unreadable one, null when the stem is not a live picture's.
+     */
+    fun liveClear(stem: String): FloatArray? {
+        if (stem == LIVE_STEM) return WHOLE
+        if (!stem.startsWith("$LIVE_STEM:")) return null
+        val v = stem.substringAfter(':').split(',').mapNotNull { it.toFloatOrNull() }
+        if (v.size != 4 || v.any { !it.isFinite() }) return WHOLE
+        val l = v[0].coerceIn(0f, 1f); val t = v[1].coerceIn(0f, 1f)
+        val w = v[2].coerceIn(0f, 1f - l); val h = v[3].coerceIn(0f, 1f - t)
+        return if (w < 0.05f || h < 0.05f) WHOLE else floatArrayOf(l, t, w, h)
+    }
 
     /** Width and height of a JPEG, read from its frame header; null if none is found. */
     fun jpegSize(jpeg: ByteArray): Pair<Int, Int>? {

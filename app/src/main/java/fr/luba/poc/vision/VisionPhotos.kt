@@ -74,10 +74,10 @@ class VisionPhotoStore(val directory: File) {
         val jpeg = slots.fold(ByteArray(0)) { acc, b -> acc + b!! }
         // A preview of the gateway phone's camera, asked for on the pilot ([PhoneCamera]): shown, not kept.
         if (stem == PhoneCamera.PREVIEW_STEM) { PhoneCamera.previewReceived(jpeg, chunk.at); return null }
-        if (stem == PhoneCamera.LIVE_STEM) {
+        PhoneCamera.liveClear(stem)?.let { clear ->
             // Only the size is read here, for the view's shape; the picture is decoded where it is shown.
             val (width, height) = PhoneCamera.jpegSize(jpeg) ?: (0 to 0)
-            PhoneCamera.liveReceived(jpeg, width = width, height = height); return null
+            PhoneCamera.liveReceived(jpeg, width = width, height = height, clear = clear); return null
         }
         return save(chunk.at, stem, jpeg)
     }

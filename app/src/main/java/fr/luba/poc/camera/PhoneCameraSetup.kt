@@ -28,8 +28,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -115,18 +117,16 @@ fun PhoneCameraSetup(robot: RobotBle) {
         val current = preview
         val live = liveFrame?.takeIf { liveOn && !calibrating }
         val bitmap = remember(current, live) { (live?.jpeg ?: current?.jpeg)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }
-        // The live picture is cut to what the camera really sees, so the lines (drawn on the whole crop) go on stills only.
+        // The live picture is the whole crop as the gateway frames it now, so the lines go on it as on an up-to-date still.
         val upToDate = live == null && current != null && current.settings.sameLayout(s)
         if (bitmap != null) {
-            // A live picture of an odd shape (a tall clear part) stays in a box of a sane shape, the picture fitted in it.
-            val ratio = bitmap.width.toFloat() / bitmap.height
-            Box(Modifier.fillMaxWidth().aspectRatio(if (live != null) ratio.coerceIn(0.75f, 2.4f) else ratio).background(Color.Black, MaterialTheme.shapes.medium)) {
-                Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = if (live != null) ContentScale.Fit else ContentScale.FillBounds,
-                    modifier = Modifier.matchParentSize())
-                if (upToDate) PreviewOverlay(s, if (calibrating) marks else null)
+            Box(Modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height).background(Color.Black, MaterialTheme.shapes.medium)) {
+                Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
+                if (upToDate || live != null) PreviewOverlay(s, if (calibrating) marks else null)
+                if (live != null) ClearFrame(live.clear)
             }
-            if (live != null) Text(tr("Live picture, without the black edges the crop or the level may leave; the lines show on a refreshed still.",
-                "Image en direct, sans les bords noirs que le rognage ou le niveau peuvent laisser ; les lignes s'affichent sur une image rafraîchie."),
+            if (live != null) Text(tr("Live picture of the whole crop. The white frame is the part with no black corner, shown by the live view on the map, in manual control and in map sync.",
+                "Image en direct de tout le rognage. Le cadre blanc est la partie sans coin noir, montrée par la vue en direct sur la carte, en conduite manuelle et dans la synchro de la carte."),
                 style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
             else if (!upToDate) Text(tr("Picture taken before the last change: refresh it.", "Image prise avant le dernier réglage : rafraîchissez-la."),
                 style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
@@ -209,8 +209,19 @@ private fun Stepper(label: String, value: String, steps: List<Double>, onStep: (
 /** Step label: crop steps (fractions up to 5 %) in percent, level steps in degrees. */
 private fun fmt(step: Double): String = if (abs(step) <= 0.05) "%+.0f".format(Locale.ROOT, step * 100) else "%+.1f".format(Locale.ROOT, step)
 
+/** The part of a live picture shown by the live views ([PhoneCamera.Live.clear]), framed in white. */
+@Composable
+private fun BoxScope.ClearFrame(clear: FloatArray) {
+    Canvas(Modifier.matchParentSize()) {
+        val at = Offset(clear[0] * size.width, clear[1] * size.height)
+        val box = Size(clear[2] * size.width, clear[3] * size.height)
+        drawRect(Color.Black.copy(alpha = 0.6f), at, box, style = Stroke(6f))
+        drawRect(Color.White, at, box, style = Stroke(3f))
+    }
+}
+
 /**
- * Lines over an up-to-date still: horizon, the near row and the band ahead ([PhoneCamera.rules]); during the calibration,
+ * Lines over an up-to-date still or the live picture: horizon, the near row and the band ahead ([PhoneCamera.rules]); during the calibration,
  * taps add [marks] (fractions of the picture) for the next spot.
  */
 @Composable

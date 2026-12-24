@@ -20,6 +20,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CameraTest {
+    @Test fun aLivePicturesClearPartIsCutInsideIt() {
+        assertEquals(listOf(0, 0, 640, 480), clearPixels(640, 480, floatArrayOf(0f, 0f, 1f, 1f)))
+        assertEquals(listOf(64, 48, 320, 384), clearPixels(640, 480, floatArrayOf(0.1f, 0.1f, 0.5f, 0.8f)))
+        // Never past the picture's edge, never empty.
+        assertEquals(listOf(639, 0, 1, 480), clearPixels(640, 480, floatArrayOf(1f, 0f, 0.5f, 1f)))
+    }
+
     @Test fun `gateway phone photo camera is kept and needs no cloud`() {
         assertEquals(ObstaclePhotoUi.CAMERA_GATEWAY, ObstaclePhotoUi.cameraOf(ObstaclePhotoUi.CAMERA_GATEWAY))
         assertEquals(ObstaclePhotoUi.CAMERA_RIGHT, ObstaclePhotoUi.cameraOf(ObstaclePhotoUi.CAMERA_RIGHT))
