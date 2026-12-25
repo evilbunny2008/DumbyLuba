@@ -680,10 +680,11 @@ class MapSyncRunnerTest {
      * 2026-12-08, user: rather the zone deleted first than a drive right across it. Made smaller except for a bump at its
      * far corner: the only start outside the old zone lies 19 m from the robot, 1 m from the nearest start. The zone is
      * deleted first and the outline started near the robot; with the robot next to the bump, started there, nothing deleted.
+     * 2026-12-25: the bump made larger (a new part under 5 m² outside the old zone now deletes it first anyway).
      */
     @Test fun aFarStartOutsideTheFormerZoneDeletesItFirst() {
         val patch = ShapePatch(5, 0L, "Lawn edited", 101L, MapCorrections.fingerprint(lawn),
-            add = "POLYGON ((19 10, 21 10, 21 12, 19 12, 19 10))", cut = "POLYGON ((-1 -1, 1 -1, 1 13, -1 13, -1 -1))", tool = CorrectionTool.POINTS)
+            add = "POLYGON ((19 7, 23 7, 23 12, 19 12, 19 7))", cut = "POLYGON ((-1 -1, 1 -1, 1 13, -1 13, -1 -1))", tool = CorrectionTool.POINTS)
         val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(patch)).apply { position = Point(2.0, 6.0) }
         val run = runToEnd(robot)
         assertEquals(run.message, SyncPhase.DONE, run.phase)
@@ -733,6 +734,27 @@ class MapSyncRunnerTest {
         assertTrue(MapSyncPlanner.splitUnlessDeleted(RobotMap(listOf(lawn, west, east), true, "BLE"), trace, 101L))
         assertFalse(MapSyncPlanner.splitUnlessDeleted(RobotMap(listOf(lawn), true, "BLE"), trace, 101L))
         assertFalse(MapSyncPlanner.splitUnlessDeleted(RobotMap(listOf(lawn, west), true, "BLE"), trace, 101L))
+    }
+
+    /**
+     * 2026-12-25: a corrected zone driven in full was not saved: outside its current copy and its neighbours only about
+     * 3.7 m² was new, under the robot's smallest zone. The current copy is deleted first; with enough new area outside it,
+     * it is replaced as before.
+     */
+    @Test fun aFormerZoneLeavingTooLittleNewAreaIsDeletedFirst() {
+        val bump = ShapePatch(5, 0L, "Lawn bump", 101L, MapCorrections.fingerprint(lawn),
+            add = "POLYGON ((8 11, 10 11, 10 14, 8 14, 8 11))", cut = "", tool = CorrectionTool.POINTS)
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(bump))
+        val item = runBlocking { robot.differences() }.single { it.previous?.id == 101L }
+        assertTrue(item.warnings.toString(), item.deletesFirst)
+        assertTrue(MapSyncPlanner.tooSmallUnlessDeleted(RobotMap(listOf(lawn), true, "BLE"), item.trace, 101L))
+        val run = runToEnd(robot)
+        assertEquals(run.message, SyncPhase.DONE, run.phase)
+        assertTrue(robot.calls.toString(), robot.calls.indexOf("delete:101") in 0 until robot.calls.indexOf("start:0"))
+        val grown = ShapeOffset(4, 0L, "Lawn +1 m", 101L, MapCorrections.fingerprint(lawn), 1.0)
+        val wide = runBlocking { FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(grown)).differences() }.single { it.previous?.id == 101L }
+        assertFalse(MapSyncPlanner.tooSmallUnlessDeleted(RobotMap(listOf(lawn), true, "BLE"), wide.trace, 101L))
+        assertFalse(wide.deletesFirst)
     }
 
     /**

@@ -277,6 +277,10 @@ object MapSyncPlanner {
                 item.copy(deletesFirst = true, warnings = item.warnings + tr(
                     "The current zone would split the new outline into separate pieces, which the robot refuses to save: the current zone is deleted from the robot first, with the passages and no-go zones inside it, then recorded again. If the recording fails, the corrected outline stays on the phone as a zone to create.",
                     "La zone actuelle couperait le nouveau contour en plusieurs morceaux, ce que le robot refuse d'enregistrer : la zone actuelle est d'abord supprimée du robot, avec les passages et zones interdites qu'elle contient, puis enregistrée de nouveau. Si l'enregistrement échoue, le contour corrigé reste sur le téléphone comme zone à créer."))
+            else if (item.action == SyncAction.REPLACE && item.kind == SyncKind.ZONE && item.previous != null && tooSmallUnlessDeleted(raw, item.trace, item.previous.id))
+                item.copy(deletesFirst = true, warnings = item.warnings + tr(
+                    "The robot keeps only the part of a new zone outside its current zones, here under ${MapCorrections.squareMeters(MIN_ZONE_M2)}, which it does not save: the current zone is deleted from the robot first, with the passages and no-go zones inside it, then recorded again. If the recording fails, the corrected outline stays on the phone as a zone to create.",
+                    "Le robot ne garde que la partie d'une nouvelle zone hors de ses zones actuelles, ici moins de ${MapCorrections.squareMeters(MIN_ZONE_M2)}, qu'il n'enregistre pas : la zone actuelle est d'abord supprimée du robot, avec les passages et zones interdites qu'elle contient, puis enregistrée de nouveau. Si l'enregistrement échoue, le contour corrigé reste sur le téléphone comme zone à créer."))
             else item })
     }
 
@@ -289,6 +293,26 @@ object MapSyncPlanner {
      */
     fun splitUnlessDeleted(map: RobotMap, trace: List<Point>, deleted: Long): Boolean =
         outsidePieces(map, trace, null) > 1 && outsidePieces(map, trace, deleted) == 1
+
+    /**
+     * True when the part of [trace] outside the robot's zones is under [MIN_ZONE_M2], which the robot drops, but not once
+     * the zone [deleted] is gone. 2026-12-25: a corrected zone (+3.7 m² outside its current copy and its neighbours) was
+     * driven in full, 44 m; the robot ended the recording without an error and saved nothing. Deleting the current copy
+     * first leaves the whole new outline to save.
+     */
+    fun tooSmallUnlessDeleted(map: RobotMap, trace: List<Point>, deleted: Long): Boolean {
+        val now = outsideArea(map, trace, null) ?: return false
+        val after = outsideArea(map, trace, deleted) ?: return false
+        return now < MIN_ZONE_M2 && after >= MIN_ZONE_M2
+    }
+
+    /** Area of the [trace] outline outside the robot's zones, [left] out; null if it cannot be worked out. */
+    internal fun outsideArea(map: RobotMap, trace: List<Point>, left: Long?): Double? = runCatching {
+        if (trace.size < 3) return null
+        val wanted = valid(polygon(trace))
+        val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 && it.id != left }.map { valid(polygon(it.points)) }
+        if (zones.isEmpty()) wanted.area else OverlayNGRobust.overlay(wanted, OverlayNGRobust.union(factory.buildGeometry(zones)), OverlayNG.DIFFERENCE).area
+    }.getOrNull()
 
     /** Pieces of [SPLIT_PIECE_M2] or more of the [trace] outline outside the robot's zones, [left] out. */
     internal fun outsidePieces(map: RobotMap, trace: List<Point>, left: Long?): Int = runCatching {

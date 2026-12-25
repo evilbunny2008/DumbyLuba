@@ -720,7 +720,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         // Also when the older version would split the new outline into pieces the robot refuses to save (-1130,
         // [MapSyncPlanner.splitUnlessDeleted]).
         val older = if (item.action == SyncAction.CREATE && item.previous == null && item.kind == SyncKind.ZONE)
-            MapSyncPlanner.olderVersion(before, item.outline)?.takeIf { inside(trace.first()) || MapSyncPlanner.splitUnlessDeleted(before, item.trace, it.id) }
+            MapSyncPlanner.olderVersion(before, item.outline)?.takeIf { MapSyncPlanner.tooSmallUnlessDeleted(before, item.trace, it.id) || inside(trace.first()) || MapSyncPlanner.splitUnlessDeleted(before, item.trace, it.id) }
         else null
         var deletedFirst: DeletedFirst? = null
         if (older != null) {
@@ -747,6 +747,13 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             // neighbours, the new outline fell into two pieces. The current copy is deleted first.
             if (MapSyncPlanner.splitUnlessDeleted(before, item.trace, previous.id)) {
                 port.log("map_sync_delete_first_split", tr("The current zone would split the new outline: deleted first", "La zone actuelle couperait le nouveau contour : supprimée d'abord"),
+                    mapOf("key" to item.key, "previous" to previous.id))
+                deletedFirst = deleteFirst(item, previous, before) ?: return null
+            } else if (MapSyncPlanner.tooSmallUnlessDeleted(before, item.trace, previous.id)) {
+                // 2026-12-25: the part outside the current copy and its neighbours was under the robot's smallest zone;
+                // driven in full, the zone was not saved. The current copy is deleted first.
+                port.log("map_sync_delete_first_small", tr("Outside the current zone the new outline is too small for the robot: current zone deleted first",
+                    "Hors de la zone actuelle le nouveau contour est trop petit pour le robot : zone actuelle supprimée d'abord"),
                     mapOf("key" to item.key, "previous" to previous.id))
                 deletedFirst = deleteFirst(item, previous, before) ?: return null
             } else if (insideAll(trace.first())) {
