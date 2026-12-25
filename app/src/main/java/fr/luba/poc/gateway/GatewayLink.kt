@@ -214,7 +214,8 @@ class GatewayLink private constructor(private val host: String, private val port
                 listener.onEvent(this, "gateway_watching", tr("Gateway running a mowing: this phone watches it", "Passerelle qui mène une tonte : ce téléphone la suit"))
                 listener.onReady(this, WATCH_MTU)
             } else outbox.offer(Frame(GatewayProtocol.OPEN, GatewayProtocol.open(address, name)))
-            if (visionArmed) pushVision()
+            // Always, armed or not: the gateway takes this phone's camera settings (crop, layout) as soon as it connects.
+            pushVision()
             listener.onEvent(this, "gateway_open", tr("Gateway authenticated; robot Bluetooth connection requested",
                 "Passerelle authentifiée ; connexion Bluetooth du robot demandée"))
             var resumed = false

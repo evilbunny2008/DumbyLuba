@@ -164,10 +164,22 @@ object PhoneCamera {
         store(changed.sane().copy(changedAt = maxOf(now, mutable.value.changedAt + 1)))
     }
 
-    /** Gateway: settings from a pilot's camera watch frame, kept if newer than the ones held. True if taken. */
-    fun offer(received: PhoneCameraSettings): Boolean {
-        if (received.changedAt <= mutable.value.changedAt) return false
-        store(received.sane())
+    /**
+     * Gateway: settings from a camera watch frame. A remote pilot's ([fromPilot]) are taken whenever they differ from the
+     * ones held, whatever their time: the pilot is where the camera is set up. 2026-12-25, user: the Cold pack crop set
+     * on the pilot was not the one streamed, the gateway keeping settings it held as newer. Otherwise (the gateway's own
+     * controller) kept only if newer. True if taken.
+     */
+    fun offer(received: PhoneCameraSettings, fromPilot: Boolean = false): Boolean {
+        val held = mutable.value
+        val sane = received.sane()
+        if (fromPilot) {
+            if (sane.copy(changedAt = 0L) == held.copy(changedAt = 0L)) return false
+            store(sane.copy(changedAt = maxOf(sane.changedAt, held.changedAt + 1)))
+            return true
+        }
+        if (received.changedAt <= held.changedAt) return false
+        store(sane)
         return true
     }
 

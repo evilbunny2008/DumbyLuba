@@ -4615,3 +4615,6 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.52.25: a corrected zone whose new part outside its current copy and its neighbours is under the robot's smallest
   zone (5 m²) has its current copy deleted from the robot first. The robot keeps only that outside part, and driven in
   full the zone was ended without an error and not saved.
+- 1.52.26: the gateway takes the camera settings set on the pilot (crop, Normal or Cold pack layout) whenever they
+  differ from its own, instead of only when stamped later; the pilot also sends them each time it connects, obstacle
+  watch armed or not.

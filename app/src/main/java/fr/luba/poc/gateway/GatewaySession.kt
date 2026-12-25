@@ -139,7 +139,7 @@ class GatewaySession(
     private fun phoneCamera(payload: ByteArray) {
         if (payload.size <= 1) return
         val parts = payload.copyOfRange(1, payload.size).toString(Charsets.UTF_8).split('#')
-        parts.getOrNull(8)?.let(PhoneCameraSettings::decode)?.let(PhoneCamera::offer)
+        parts.getOrNull(8)?.let(PhoneCameraSettings::decode)?.let { PhoneCamera.offer(it, fromPilot = !loopback) }
         parts.getOrNull(9)?.toIntOrNull()?.let { PhoneCamera.previewAsked(it) }
         // Older pilots send no live field: the live picture is left as it is. The gateway's own mowing controller
         // (loopback) never shows it and says so in every camera frame it sends as the route ahead changes:

@@ -100,6 +100,17 @@ class PhoneCameraTest {
         assertTrue(PhoneCamera.settings.value.usePhone)
     }
 
+    /** 2026-12-25, user: the gateway takes the crop set on the pilot, even when it holds settings stamped later. */
+    @Test fun aRemotePilotsSettingsAreTakenWhateverTheirTime() {
+        PhoneCamera.offer(PhoneCameraSettings(usePhone = true, cropTop = 0.1, changedAt = 9_000))
+        assertTrue(PhoneCamera.offer(PhoneCameraSettings(usePhone = true, cropTop = 0.3, changedAt = 1_000), fromPilot = true))
+        assertEquals(0.3, PhoneCamera.settings.value.cropTop, 1e-9)
+        assertTrue(PhoneCamera.settings.value.changedAt > 9_000)
+        // The same settings again change nothing; the gateway's own frames still need to be newer.
+        assertFalse(PhoneCamera.offer(PhoneCameraSettings(usePhone = true, cropTop = 0.3, changedAt = 2_000), fromPilot = true))
+        assertFalse(PhoneCamera.offer(PhoneCameraSettings(usePhone = true, cropTop = 0.1, changedAt = 1_000)))
+    }
+
     @Test fun aChangeOnThePilotIsAlwaysNewer() {
         PhoneCamera.offer(PhoneCameraSettings(changedAt = 5_000))
         PhoneCamera.update(PhoneCameraSettings(usePhone = true), now = 1_000)
