@@ -4618,3 +4618,18 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.52.26: the gateway takes the camera settings set on the pilot (crop, Normal or Cold pack layout) whenever they
   differ from its own, instead of only when stamped later; the pilot also sends them each time it connects, obstacle
   watch armed or not.
+- 1.52.27: when the robot ends a recording without saving the element (it sends no error), the sync failure says why
+  when the app can tell: the robot's own error if one arrived during the sync, otherwise the robot rule the outline
+  broke (too little area outside its existing zones, split into pieces, started inside a zone, passage end outside).  The robot's errors are shown on every pilot screen: a banner with the code, the time it happened, the meaning
+  and the advice, until dismissed or 30 min old. Errors in the first error history after the app connects, dated in
+  the last 30 min, are shown (never acted on) instead of being taken as old; a robot error dated during a failed
+  map sync is added to its failure message when it arrives later.
+- 1.52.28: the checks that follow the robot's own rules (passage ends 25 cm inside an area, the red ends in the
+  correction editor, a zone started inside another, the new area outside existing zones) measure on the robot's own
+  outlines, not the placed points kept on the phone: a passage end 30 cm inside the placed outline was 8 cm inside the
+  robot's, and the robot silently refused to start recording it after the mower had driven there.  When the robot does not start a recording, the failure gives the likely reason (where the mower stood against
+  the robot's own areas) and any robot error received during the sync.
+- 1.52.29: a failed sync cancels a recording the robot kept open after ignoring its end (it stayed in its recording
+  state until the app restarted). An unsaved passage says how deep inside the robot's own area the mower stopped.  Passage ends are measured along the passage: at least 40 cm of it inside the robot's area up to the end, and the
+  end at least 15 cm from the area's side, so an end in a narrow lobe syncs; the robot had ignored ends 13 and 22 cm
+  into wide areas.

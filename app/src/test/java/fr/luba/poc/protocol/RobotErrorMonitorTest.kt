@@ -6,6 +6,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RobotErrorMonitorTest {
+    private fun errorHistory(count: Long, vararg pairs: Long): LubaMsg = LubaMsg.newBuilder().setSys(MctlSys.newBuilder()
+        .setSystemUpdateBuf(systemUpdateBuf_msg.newBuilder().addAllUpdateBufData(listOf(2L, (3 + pairs.size).toLong(), count) + pairs.toList()))).build()
+
+    /** 2026-12-25: a -1130 of 16:53:16 first read in the history at 17:03, after the app restarted: shown, not acted on. */
+    @Test fun recentErrorsOfTheFirstHistoryAreShownNotActedOn() {
+        val now = 1798178596_000L
+        val monitor = RobotErrorMonitor { now }
+        val first = monitor.accept(errorHistory(189, -1130, 1798177996, -1004, 1798151640))
+        assertTrue(first.isEmpty())
+        assertEquals(listOf(RobotError(-1130, "systemUpdateBuf", 1798177996)), monitor.takeEarlier())
+        assertTrue(monitor.takeEarlier().isEmpty())
+        // A new error after that is current as before.
+        assertEquals(listOf(-1100), monitor.accept(errorHistory(190, -1100, 1798178590, -1130, 1798177996, -1004, 1798151640)).map { it.code })
+        assertTrue(monitor.takeEarlier().isEmpty())
+    }
+
     /** 2026-10-25: contact of 14:53:13 (learning trial) read at 14:54:16 while driving by hand, logged 1 m away. */
     @Test fun contactReadLongAfterItHappenedIsNotPlacedAtTheCurrentPosition() {
         val at = 1792936393L

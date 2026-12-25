@@ -811,6 +811,10 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     internal fun reportPeriodMs(): Int = if (state.value.robotRoute.running || state.value.teach.running || state.value.navTest.running ||
         state.value.silenceTest.running || state.value.driven?.paused == false) 200 else 1000
 
+    /** A robot error reached the pilot: a failed map sync it explains says it ([MapSyncRunner.robotErrorArrived]). */
+    internal fun robotErrorShown(summary: String, robotTime: Long?) {
+        mapSync.robotErrorArrived(summary, robotTime?.takeIf { it >= 1_000_000_000L }?.let { it * 1000 })
+    }
     internal fun status(text: String) { update { it.copy(status = text) }; event("status", text) }
     fun setTimeout(seconds: Int) {
         if (gatt == null) update { it.copy(timeoutSeconds = seconds.coerceIn(5, 30)) }
@@ -1290,6 +1294,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             return@dispatch
         }
         robotErrors.accept(message).filter(alerts::triageRobotError).forEach(::onRobotError)
+        robotErrors.takeEarlier().forEach(alerts::earlierRobotError)
         if (message.hasNav()) mapSyncReply(message.nav)
         onMapAndStation(message)
         onPerception(message)
@@ -2907,6 +2912,9 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
          */
         override fun knownObjects(): List<fr.luba.poc.mapsync.SeenObject> =
             state.value.obstacles.map { fr.luba.poc.mapsync.SeenObject("obstacle-${it.id}", it.label.ifBlank { it.kind.name.lowercase() }, Point(it.x, it.y), it.radiusM) }
+
+        override fun robotErrorSince(sinceMs: Long): String? = state.value.lastRobotError?.takeIf { it.happenedAt >= sinceMs }
+            ?.let { "${it.info.code} · ${it.info.label}" }
 
         override fun keepPassage(hash: Long, points: List<Point>, replaced: Collection<Long>) {
             val ok = PlacedOutlines.keep(hash, points, replaced)

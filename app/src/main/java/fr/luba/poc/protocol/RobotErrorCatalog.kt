@@ -75,7 +75,10 @@ data class RobotErrorInfo(
 }
 
 /** Last error received from the robot, kept for display. */
-data class RobotErrorReport(val info: RobotErrorInfo, val source: String, val robotTime: Long?, val receivedAt: Long)
+data class RobotErrorReport(val info: RobotErrorInfo, val source: String, val robotTime: Long?, val receivedAt: Long, val earlier: Boolean = false) {
+    /** When it happened: the robot's date (Unix s) when it gives one, otherwise when it was received. */
+    val happenedAt: Long get() = robotTime?.takeIf { it >= 1_000_000_000L }?.let { it * 1000 } ?: receivedAt
+}
 
 /**
  * Table of every Mammotion error code (PyMammotion, English and French labels and advice) and response policy.

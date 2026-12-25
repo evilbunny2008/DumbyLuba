@@ -11,12 +11,20 @@ data class RobotError(val code: Int, val source: String, val timestamp: Long? = 
  * error (2026-10-14 at 14:28: contact -1014 published with the internal clock 137498, then 5 s later with the time
  * 1791980897, counter 868 both times; taken for a second contact, it stopped the mowing during the bypass back-off).
  */
-class RobotErrorMonitor {
+class RobotErrorMonitor(private val nowMs: () -> Long = { fr.luba.poc.Clock.now() }) {
     private var baseline = false
     private var activeDirectCode = 0
     private var historyCount: Long? = null
     private val seen = mutableSetOf<Pair<Int,Long>>()
-    fun reset() { baseline = false; activeDirectCode = 0; historyCount = null; seen.clear() }
+    private val earlier = mutableListOf<RobotError>()
+    fun reset() { baseline = false; activeDirectCode = 0; historyCount = null; seen.clear(); earlier.clear() }
+
+    /**
+     * Errors of the first history (the baseline) dated by the robot within [RECENT_S] of now: to show, never to act on
+     * (they happened before this link). 2026-12-25: the robot's -1130 refusing a recorded zone came in its history only
+     * 10 minutes later, after the app had restarted, and was taken as old: the user never saw it. Drained once.
+     */
+    fun takeEarlier(): List<RobotError> = earlier.toList().also { earlier.clear() }
     fun accept(message: LubaMsg): List<RobotError> {
         if (!message.hasSys()) return emptyList()
         val sys = message.sys
@@ -44,8 +52,17 @@ class RobotErrorMonitor {
             previous != null && count > previous -> unseen.take((count - previous).coerceAtMost(unseen.size.toLong()).toInt())
             else -> unseen
         }
+        if (!baseline) {
+            val nowS = nowMs() / 1000
+            earlier += pairs.filter { (_, at) -> at >= 1_000_000_000L && nowS - at in -60L..RECENT_S }.map { (code, at) -> RobotError(code, "systemUpdateBuf", at) }
+        }
         baseline = true; historyCount = count; seen.addAll(pairs)
         return fresh.map { [code,time] -> RobotError(code,"systemUpdateBuf",time) }
+    }
+
+    companion object {
+        /** Age (s) under which an error of the first history is still shown ([takeEarlier]). */
+        const val RECENT_S = 30 * 60L
     }
 }
 

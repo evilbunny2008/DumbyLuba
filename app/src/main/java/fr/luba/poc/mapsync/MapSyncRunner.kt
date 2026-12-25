@@ -38,6 +38,8 @@ interface MapSyncPort {
     fun robotPosition(): Point?
     /** Robot heading (map convention, degrees), or null when unknown. */
     fun robotHeading(): Double? = null
+    /** The robot's last error received at or after [sinceMs] (code and meaning), for a failure message; null if none. */
+    fun robotErrorSince(sinceMs: Long): String? = null
     /** Current differences between the robot map and the corrected map, with their traces checked. */
     suspend fun differences(): List<SyncItem>
     /** Element removed by the robot with a replaced zone, as a sync item (traces checked on the current map). */
@@ -173,6 +175,20 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                     private val liftWaitMs: Long = LIFT_WAIT_MS, private val mapReadWaitMs: Long = MAP_READ_WAIT_MS,
                     private val savePollMs: Long = SAVE_POLL_MS) {
     private val mutable = MutableStateFlow(MapSyncRun())
+
+    /**
+     * A robot error dated [atMs] (robot clock) that came after the run ended: added to the failure it explains. The robot
+     * puts its refusal of a recorded element (-1130, -1122) in its error history, read minutes later (2026-12-25).
+     */
+    fun robotErrorArrived(text: String, atMs: Long?) {
+        val run = mutable.value
+        val started = run.startedAtMs ?: return
+        val finished = run.finishedAtMs ?: return
+        if (run.phase != SyncPhase.FAILED || atMs == null || atMs < started - 5_000 || atMs > finished + 5_000) return
+        if (run.message?.contains(text) == true) return
+        port.log("map_sync_robot_error", tr("Robot error received for the failed sync: $text", "Erreur robot reçue pour la synchro en échec : $text"), mapOf("error" to text))
+        mutable.value = run.copy(message = (run.message?.let { "$it · " } ?: "") + tr("robot error: $text", "erreur robot : $text"))
+    }
     val state: StateFlow<MapSyncRun> = mutable.asStateFlow()
     private var job: Job? = null
     @Volatile private var recording = false
@@ -871,7 +887,14 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         recording = true
         port.startRecording(item.kind)?.let { reason ->
             // [fail] stops then cancels the recording (the STOP purges the queue: a cancel sent before it is lost).
-            fail(item.key, tr("The robot did not start recording: $reason", "Le robot n'a pas démarré l'enregistrement : $reason")); return null
+            // The robot refuses without an error: say the likely reason when the app can tell (2026-12-25, user).
+            val likely = MapSyncPlanner.unstartedReason(before, item.kind, port.robotPosition())
+            val robotError = port.robotErrorSince(state.value.startedAtMs ?: 0L)
+            port.log("map_sync_unstarted", tr("Recording not started by the robot", "Enregistrement non démarré par le robot"),
+                mapOf("key" to item.key, "reason" to reason, "likely" to likely, "robotError" to robotError))
+            fail(item.key, tr("The robot did not start recording: $reason", "Le robot n'a pas démarré l'enregistrement : $reason") +
+                (robotError?.let { tr(" · robot error: $it", " · erreur robot : $it") } ?: "") +
+                (likely?.let { tr(" · likely because $it", " · probablement parce que $it") } ?: "")); return null
         }
         phase(SyncPhase.RECORDING, item.key)
         mutable.update { it.copy(progress = 0.0) }
@@ -906,8 +929,20 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
             created = MapSyncPlanner.created(before, read, item.kind, item.outline) ?: awaitCreated(before, item)?.also { read = it.first }?.second
         }
         if (created == null) {
-            fail(item.key, (ended?.let { "$it · " } ?: "") + tr("the new element is not in the robot map: nothing was changed on the phone",
-                "le nouvel élément n'est pas dans la carte du robot : rien n'a été modifié sur le téléphone"))
+            // Say why when the app can tell (2026-12-25, user): the robot's own error if one came, otherwise the rule of
+            // the robot's that the recording broke; the robot ends such a recording silently.
+            val robotError = port.robotErrorSince(state.value.startedAtMs ?: 0L)
+            val reason = MapSyncPlanner.unsavedReason(before, item) ?: MapSyncPlanner.unstartedReason(before, item.kind, port.robotPosition())
+                ?.takeIf { item.kind == SyncKind.PASSAGE }?.let { tr("at the end $it", "à la fin, $it") }
+            port.log("map_sync_unsaved", tr("Recorded element not saved by the robot", "Élément enregistré non sauvegardé par le robot"),
+                mapOf("key" to item.key, "robotError" to robotError, "reason" to reason))
+            val why = when {
+                robotError != null -> tr("robot error: $robotError", "erreur robot : $robotError") + (reason?.let { tr("; likely because $it", " ; probablement parce que $it") } ?: "")
+                reason != null -> tr("the robot gave no error; likely because $reason", "le robot n'a donné aucune erreur ; probablement parce que $reason")
+                else -> tr("the robot gave no error or reason", "le robot n'a donné ni erreur ni raison")
+            }
+            fail(item.key, (ended?.let { "$it · " } ?: "") + tr("the robot did not save the new element ($why): nothing was changed on the phone",
+                "le robot n'a pas enregistré le nouvel élément ($why) : rien n'a été modifié sur le téléphone"))
             return null
         }
         port.log("map_sync_recorded", tr("Element recorded by the robot", "Élément enregistré par le robot"), mapOf("key" to item.key, "hash" to created.id, "points" to created.points.size))
@@ -1105,7 +1140,9 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         // STOP first, then the cancel, as in [halt]: the STOP purges the BLE queue, which dropped a cancel queued before
         // it (2026-12-02 10:41:18, robot left in its recording state 31 after "Outline interrupted").
         port.stopMotion(reason)
-        if (recording) { recording = false; port.cancelRecording() }
+        // Also a recording the robot kept open after its end was asked (2026-12-25: a passage end it ignored left it in
+        // state 34 after the failure, until the app was restarted).
+        if (recording || port.recordingLeftOver()) { recording = false; port.cancelRecording() }
         if (key != null) mark(key, ItemStatus.FAILED, reason)
         finish(SyncPhase.FAILED, reason)
     }

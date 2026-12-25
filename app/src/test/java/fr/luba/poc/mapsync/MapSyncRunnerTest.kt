@@ -1,5 +1,6 @@
 package fr.luba.poc.mapsync
 
+import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.AddedZone
 import fr.luba.poc.map.MapCorrection
 import fr.luba.poc.map.MapCorrections
@@ -17,6 +18,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -211,7 +213,7 @@ class MapSyncRunnerTest {
             calls += "end:${kind.type}"
             val outline = recordedOutline ?: stored(lastTrace, kind)
             val element = MapShape(nextId++, kind.type, outline)
-            if (saveNeeded) unsaved = element else if (readsBeforeShown > 0) late = element else map = map.copy(shapes = map.shapes + element)
+            if (neverSaves) { if (stuckAfterEnd) leftOver = true } else if (saveNeeded) unsaved = element else if (readsBeforeShown > 0) late = element else map = map.copy(shapes = map.shapes + element)
             recordingType = null
             return null
         }
@@ -220,6 +222,12 @@ class MapSyncRunnerTest {
         override fun recordingLeftOver(): Boolean = leftOver.also { leftOver = false }
         /** Element kept by the robot only after the explicit save (firmware that needs it). */
         var saveNeeded = false
+        /** The robot ends the recording without an error and saves nothing; [robotError]: an error it sent meanwhile. */
+        var neverSaves = false
+        /** With [neverSaves]: the robot stays in its recording state after the end ([recordingLeftOver]). */
+        var stuckAfterEnd = false
+        var robotError: String? = null
+        override fun robotErrorSince(sinceMs: Long): String? = robotError
         private var unsaved: MapShape? = null
         override suspend fun saveRecording(): String? { calls += "save-map"; unsaved?.let { map = map.copy(shapes = map.shapes + it) }; unsaved = null; return null }
         override suspend fun deleteElement(kind: SyncKind, hash: Long): String? {
@@ -741,6 +749,46 @@ class MapSyncRunnerTest {
      * 3.7 m² was new, under the robot's smallest zone. The current copy is deleted first; with enough new area outside it,
      * it is replaced as before.
      */
+    /**
+     * 2026-12-25, user: the mower's errors shown better, like the sync failure. The robot ends an unsaved recording
+     * without an error: the failure says which of its rules the outline broke, or the error it sent.
+     */
+    @Test fun anUnsavedElementSaysWhy() {
+        val shed = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(shed)).apply { neverSaves = true }
+        val run = runToEnd(robot)
+        assertEquals(SyncPhase.FAILED, run.phase)
+        assertTrue(run.message, run.message!!.contains(tr("gave no error or reason", "ni erreur ni raison")))
+        assertTrue(robot.logged.contains("map_sync_unsaved"))
+        // Left in its recording state after the end it ignored: the failure cancels the recording.
+        val stuck = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(shed)).apply { neverSaves = true; stuckAfterEnd = true }
+        assertEquals(SyncPhase.FAILED, runToEnd(stuck).phase)
+        assertTrue(stuck.calls.toString(), stuck.calls.lastIndexOf("cancel") > stuck.calls.indexOf("end:0"))
+        val withError = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(shed)).apply { neverSaves = true; robotError = "-1130 · divided into sections" }
+        assertTrue(runToEnd(withError).message!!.contains("-1130 · divided into sections"))
+        // The robot's refusal read later from its history, dated during the sync: added to the failure.
+        val late = runBlocking {
+            val r = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(shed)).apply { neverSaves = true }
+            val runner = MapSyncRunner(r, this, turnRetryWaitMs = 10, cameraRetryWaitMs = 10, mapReadWaitMs = 10, savePollMs = 1)
+            runner.start(r.differences().map { it.key }.toSet())
+            withTimeout(5000) { while (runner.state.value.running) delay(5) }
+            val finished = runner.state.value.finishedAtMs!!
+            runner.robotErrorArrived("-1130 · split", finished - 1000)
+            runner.robotErrorArrived("-1130 · split", finished - 1000)
+            runner.robotErrorArrived("-2801 · lifted", finished + 3_600_000)
+            runner.state.value.message!!
+        }
+        assertEquals(late, 1, Regex("-1130 · split").findAll(late).count())
+        assertFalse(late, late.contains("-2801"))
+        // Too little new area outside the robot's zones: said as the likely reason.
+        val bump = ShapePatch(5, 0L, "Lawn bump", 101L, MapCorrections.fingerprint(lawn),
+            add = "POLYGON ((8 11, 10 11, 10 14, 8 14, 8 11))", cut = "", tool = CorrectionTool.POINTS)
+        val item = runBlocking { FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(bump)).differences() }.single()
+        val reason = MapSyncPlanner.unsavedReason(RobotMap(listOf(lawn), true, "BLE"), item)
+        assertTrue(reason, reason!!.contains(tr("saves no zone under", "aucune zone de moins de")))
+        assertNull(MapSyncPlanner.unsavedReason(RobotMap(emptyList(), true, "BLE"), item))
+    }
+
     @Test fun aFormerZoneLeavingTooLittleNewAreaIsDeletedFirst() {
         val bump = ShapePatch(5, 0L, "Lawn bump", 101L, MapCorrections.fingerprint(lawn),
             add = "POLYGON ((8 11, 10 11, 10 14, 8 14, 8 11))", cut = "", tool = CorrectionTool.POINTS)

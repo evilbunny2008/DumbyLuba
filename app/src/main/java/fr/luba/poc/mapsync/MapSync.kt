@@ -306,11 +306,55 @@ object MapSyncPlanner {
         return now < MIN_ZONE_M2 && after >= MIN_ZONE_M2
     }
 
+    /**
+     * Why the robot most likely did not save [item] recorded on [map] (the robot's map when the recording started), from
+     * what the app knows of its rules: the robot ends such a recording without an error (2026-12-25, user: show the
+     * mower's errors better, like the sync failure). Null when none of them explains it.
+     */
+    fun unsavedReason(map: RobotMap, item: SyncItem): String? = when (item.kind) {
+        SyncKind.ZONE -> {
+            val trace = item.trace
+            val outside = outsideArea(map, trace, null)
+            val pieces = outsidePieces(map, trace, null)
+            when {
+                outside != null && outside < MIN_ZONE_M2 -> tr(
+                    "only ${MapCorrections.squareMeters(outside)} of it lies outside the zones the robot already holds (its current copy included); the robot keeps only that part and saves no zone under ${MapCorrections.squareMeters(MIN_ZONE_M2)}",
+                    "seuls ${MapCorrections.squareMeters(outside)} sont hors des zones que le robot a déjà (sa copie actuelle comprise) ; le robot ne garde que cette partie et n'enregistre aucune zone de moins de ${MapCorrections.squareMeters(MIN_ZONE_M2)}")
+                pieces > 1 -> tr("outside the zones the robot already holds it falls into $pieces separate pieces, which the robot refuses",
+                    "hors des zones que le robot a déjà, elle tombe en $pieces morceaux séparés, ce que le robot refuse")
+                else -> null
+            }
+        }
+        SyncKind.PASSAGE -> if (item.trace.size >= 2 && listOf(item.trace.first(), item.trace.last()).any { zoneDepth(map, it) < 0.0 })
+            tr("an end of the passage stopped outside every zone the robot holds", "une extrémité du passage s'est arrêtée hors de toutes les zones du robot") else null
+        else -> null
+    }
+
+    /**
+     * Why the robot most likely refused to start recording a [kind] where it stands ([at]), on [map] (its own outlines
+     * count): a passage starts inside one of its zones, [PASSAGE_END_DEPTH_M] deep; a zone outside all of them.
+     */
+    fun unstartedReason(map: RobotMap, kind: SyncKind, at: Point?): String? {
+        if (at == null) return null
+        val depth = zoneDepth(map, at)
+        return when (kind) {
+            SyncKind.PASSAGE -> when {
+                depth < 0.0 -> tr("the mower stood outside every area the robot holds", "le robot était hors de toutes les zones qu'il a")
+                depth < PASSAGE_END_DEPTH_M -> tr("the mower stood only ${Math.round(depth * 100)} cm inside the robot's own outline of the area",
+                    "le robot n'était qu'à ${Math.round(depth * 100)} cm à l'intérieur de son propre contour de la zone")
+                else -> null
+            }
+            SyncKind.ZONE -> if (insideTaskArea(map, kind)(at)) tr("the mower stood inside or next to an area the robot holds, where it refuses to start a new one",
+                "le robot était dans ou contre une zone qu'il a, où il refuse d'en démarrer une nouvelle") else null
+            else -> null
+        }
+    }
+
     /** Area of the [trace] outline outside the robot's zones, [left] out; null if it cannot be worked out. */
     internal fun outsideArea(map: RobotMap, trace: List<Point>, left: Long?): Double? = runCatching {
         if (trace.size < 3) return null
         val wanted = valid(polygon(trace))
-        val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 && it.id != left }.map { valid(polygon(it.points)) }
+        val zones = map.originalShapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 && it.id != left }.map { valid(polygon(it.points)) }
         if (zones.isEmpty()) wanted.area else OverlayNGRobust.overlay(wanted, OverlayNGRobust.union(factory.buildGeometry(zones)), OverlayNG.DIFFERENCE).area
     }.getOrNull()
 
@@ -318,7 +362,7 @@ object MapSyncPlanner {
     internal fun outsidePieces(map: RobotMap, trace: List<Point>, left: Long?): Int = runCatching {
         if (trace.size < 3) return 0
         val wanted = valid(polygon(trace))
-        val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 && it.id != left }.map { valid(polygon(it.points)) }
+        val zones = map.originalShapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 && it.id != left }.map { valid(polygon(it.points)) }
         val rest = if (zones.isEmpty()) wanted else OverlayNGRobust.overlay(wanted, OverlayNGRobust.union(factory.buildGeometry(zones)), OverlayNG.DIFFERENCE)
         (0 until rest.numGeometries).count { rest.getGeometryN(it).area >= SPLIT_PIECE_M2 }
     }.getOrDefault(0)
@@ -334,7 +378,10 @@ object MapSyncPlanner {
      */
     fun zoneDepth(map: RobotMap, p: Point): Double {
         val at = GeometryFactory().createPoint(Coordinate(p.x, p.y))
-        return map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
+        // The robot's own outlines (not the placed points kept on the phone, [PlacedOutlines]): it judges by them.
+        // 2026-12-25: a passage end 30 cm inside the placed outline was 8 cm inside the robot's; the robot ignored the
+        // start of the recording (no error) and the sync failed after driving there.
+        return map.originalShapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
             .mapNotNull { z -> runCatching { valid(polygon(z.points)) }.getOrNull() }
             .filter { it.covers(at) }.maxOfOrNull { it.boundary.distance(at) } ?: -1.0
     }
@@ -348,7 +395,7 @@ object MapSyncPlanner {
                            robot: RobotEnvelope = RobotEnvelope.active): Set<Int> {
         if (points.size < 2) return emptySet()
         val risky = mutableSetOf<Int>()
-        if (map.complete) listOf(0, points.lastIndex).filter { zoneDepth(map, points[it]) < PASSAGE_END_DEPTH_M }.forEach { risky += it }
+        if (map.complete) listOf(0, points.lastIndex).filter { !endDeepEnough(map, points, atStart = it == 0) }.forEach { risky += it }
         points.zipWithNext().forEachIndexed { i, (a, b) ->
             if (obstacles.any { o -> offLine(listOf(a, b), Point(o.x, o.y)) < robot.halfWidthM + o.radiusM + o.marginM }) { risky += i; risky += i + 1 }
         }
@@ -357,19 +404,46 @@ object MapSyncPlanner {
 
     fun passageEndsOutside(map: RobotMap, trace: List<Point>): String? {
         if (trace.size < 2) return null
-        val shallow = listOf(trace.first(), trace.last()).filter { zoneDepth(map, it) < PASSAGE_END_DEPTH_M }
+        val shallow = listOf(true, false).filter { !endDeepEnough(map, trace, it) }.map { if (it) trace.first() else trace.last() }
         if (shallow.isEmpty()) return null
         val at = shallow.joinToString(tr(" and ", " et ")) { "(${"%.1f".format(java.util.Locale.ROOT, it.x)}, ${"%.1f".format(java.util.Locale.ROOT, it.y)})" }
-        val cm = Math.round(PASSAGE_END_DEPTH_M * 100)
-        return tr("The passage end at $at is not at least $cm cm inside an area the robot holds (an area only drawn on the phone does not count): as driven it can stop just outside, and the robot then does not save it. Move the end further into a synced area, or sync the area it ends in first (in the same run is fine).",
-            "L'extrémité du passage en $at n'est pas à au moins $cm cm à l'intérieur d'une zone du robot (une zone seulement tracée sur le téléphone ne compte pas) : en roulant elle peut s'arrêter juste à l'extérieur, et le robot ne l'enregistre alors pas. Déplacez l'extrémité plus loin dans une zone synchronisée, ou synchronisez d'abord la zone où elle se termine (dans la même synchronisation, c'est possible).")
+        val cm = Math.round(PASSAGE_END_DEPTH_M * 100); val side = Math.round(PASSAGE_SIDE_M * 100)
+        return tr("The passage end at $at does not reach $cm cm into an area the robot holds along the passage, or is less than $side cm from its side (an area only drawn on the phone does not count): the robot then ignores the start or the end of the recording. Move the end further into a synced area, or sync the area it ends in first (in the same run is fine).",
+            "L'extrémité du passage en $at n'entre pas de $cm cm dans une zone du robot le long du passage, ou est à moins de $side cm de son bord (une zone seulement tracée sur le téléphone ne compte pas) : le robot ignore alors le début ou la fin de l'enregistrement. Déplacez l'extrémité plus loin dans une zone synchronisée, ou synchronisez d'abord la zone où elle se termine (dans la même synchronisation, c'est possible).")
     }
 
     /**
-     * Smallest depth of a passage end inside a robot zone ([passageEndsOutside]): RTK and stopping error. The robot
-     * only needs the end inside its zone; this is the app's margin. 2026-12-25, user: 40 cm lowered to 25 cm.
+     * The first ([atStart]) or last end of [line] reaches far enough into a robot zone (its own outline): at least
+     * [PASSAGE_END_DEPTH_M] of the line inside that zone up to the end, and the end at least [PASSAGE_SIDE_M] from the
+     * zone's edge. 2026-12-25: the robot ignored a passage start 13 cm and an end 22 cm into an area along the passage
+     * (both in areas 3.5 m wide there) and took one 47 cm in. User: measured along the passage, so that an end in a
+     * narrow lobe of an area, closer than 40 cm to its sides, still syncs.
      */
-    const val PASSAGE_END_DEPTH_M = 0.25
+    fun endDeepEnough(map: RobotMap, line: List<Point>, atStart: Boolean): Boolean = alongDepth(map, line, atStart) >= PASSAGE_END_DEPTH_M &&
+        zoneDepth(map, if (atStart) line.first() else line.last()) >= PASSAGE_SIDE_M
+
+    /** Length of [line] inside the robot zone holding its first ([atStart]) or last point, up to it; 0 outside every zone. */
+    fun alongDepth(map: RobotMap, line: List<Point>, atStart: Boolean): Double = runCatching {
+        if (line.size < 2) return 0.0
+        val pts = if (atStart) line.reversed() else line
+        val end = factory.createPoint(Coordinate(pts.last().x, pts.last().y))
+        val path = factory.createLineString(pts.map { Coordinate(it.x, it.y) }.toTypedArray())
+        map.originalShapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
+            .mapNotNull { z -> runCatching { valid(polygon(z.points)) }.getOrNull() }
+            .filter { it.covers(end) }
+            .maxOfOrNull { zone ->
+                val inside = path.intersection(zone)
+                (0 until inside.numGeometries).map { inside.getGeometryN(it) }.filter { it.distance(end) < 1e-6 }.sumOf { it.length }
+            } ?: 0.0
+    }.getOrDefault(0.0)
+
+    /**
+     * Smallest length of a passage inside a robot zone up to its end ([endDeepEnough]). 2026-12-25: 40 cm lowered to
+     * 25 cm (user), then back to 40 cm measured along the passage: the robot ignored ends 13 and 22 cm in.
+     */
+    const val PASSAGE_END_DEPTH_M = 0.4
+    /** Smallest distance from a passage end to the side of its zone (RTK and steering error). */
+    const val PASSAGE_SIDE_M = 0.15
 
     /** Smallest piece of a new zone outside the others counted as a separate section ([outsidePieces]). */
     const val SPLIT_PIECE_M2 = 0.01
@@ -1068,7 +1142,7 @@ object MapSyncPlanner {
      */
     fun insideTaskArea(map: RobotMap, kind: SyncKind, replaced: Long? = null): (Point) -> Boolean {
         if (kind != SyncKind.ZONE) return { false }
-        val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 && it.id != replaced }.map { valid(polygon(it.points)) }
+        val zones = map.originalShapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 && it.id != replaced }.map { valid(polygon(it.points)) }
         if (zones.isEmpty()) return { false }
         val factory = GeometryFactory()
         val area = OverlayNGRobust.union(factory.buildGeometry(zones)).buffer(START_OUTSIDE_M)

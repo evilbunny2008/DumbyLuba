@@ -278,8 +278,21 @@ internal class RobotAlertCenter(private val host: RobotBle) {
      * Triage of each robot error code according to [RobotErrorCatalog]: label, log, alert and stop.
      * Returns true for lift / bumper codes, which keep their dedicated safety handling.
      */
+    /**
+     * Error from the robot's history dated before this link, read with its first history ([RobotErrorMonitor.takeEarlier]):
+     * shown and logged, never acted on (no stop, no lift handling: it is over).
+     */
+    internal fun earlierRobotError(error: RobotError) {
+        val info = RobotErrorCatalog.describe(error.code)
+        update { it.copy(lastRobotError = RobotErrorReport(info, error.source, error.timestamp, Clock.now(), earlier = true)) }
+        event("robot_error_earlier", tr("Earlier robot error ${info.summary}", "Erreur robot antérieure ${info.summary}"), mapOf("code" to error.code,
+            "source" to error.source, "robotErrorTime" to error.timestamp, "category" to info.category.name, "known" to info.known))
+        host.robotErrorShown(info.summary, error.timestamp)
+    }
+
     internal fun triageRobotError(error: RobotError): Boolean {
         val info = RobotErrorCatalog.describe(error.code)
+        host.robotErrorShown(info.summary, error.timestamp)
         update { it.copy(lastRobotError = RobotErrorReport(info, error.source, error.timestamp, Clock.now())) }
         DifficultyClassifier.fromErrorCode(error.code)?.let { difficulties.recordDifficulty(it, tr("Robot error ${info.summary}", "Erreur robot ${info.summary}"), code = error.code) }
         if (info.response == RobotErrorResponse.SAFETY) return true

@@ -1,5 +1,7 @@
 package fr.luba.poc
 
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import fr.luba.poc.ui.components.DialogSystemBars
 import fr.luba.poc.vision.GatewayVisionCard
 import fr.luba.poc.vision.GatewayVisionHost
@@ -314,6 +316,8 @@ private fun BoxScope.RobotOverlays(
 ) {
     // Shared video player: Camera page and obstacle photo after a bumper contact.
     CameraHost(robot, state, cloud, cloudState)
+    // The robot's last error, over every screen (2026-12-25, user: errors were not shown on the pilot).
+    fr.luba.poc.ui.RobotErrorBanner(state.lastRobotError, Modifier.align(Alignment.TopCenter))
     // Camera stop of a mowing or a sync: ignore it or go round it, with the frame ([fr.luba.poc.vision.CameraCheck]).
     fr.luba.poc.vision.CameraCheckDialog(onAnswer = { answer, id -> robot.answerCameraCheck(answer, id) })
     // End-of-mowing report (or opened from the history), over the current screen.
