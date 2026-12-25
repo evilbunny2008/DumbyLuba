@@ -1040,8 +1040,8 @@ class MapSyncRunnerTest {
         assertEquals(robot.calls.toString(), SyncPhase.DONE, run.phase)
         assertTrue(robot.calls.toString(), robot.calls.indexOf("delete:301") in 0 until robot.calls.indexOf("start:2"))
         assertTrue(robot.map.shapes.none { it.id == 301L })
-        assertTrue(robot.map.shapes.any { it.kind == fr.luba.poc.map.ShapeKind.PASSAGE })
-        assertTrue(robot.corrections.toString(), robot.corrections.none { it is AddedPassage || it is fr.luba.poc.map.EditedPassage })
+        assertTrue(robot.map.shapes.any { it.type == 2 })
+        assertTrue(robot.corrections.toString(), robot.corrections.none { it is fr.luba.poc.map.AddedPassage || it is fr.luba.poc.map.EditedPassage })
     }
 
     @Test fun theConfirmationListsWhatLiesInsideAZone() {
