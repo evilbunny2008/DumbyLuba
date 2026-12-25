@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.MaterialTheme
@@ -104,16 +106,34 @@ fun PhoneCameraSetup(robot: RobotBle) {
 
     SettingsGroup(title = tr("Obstacle camera", "Caméra des obstacles")) {
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
-            ChoiceTile(Icons.Rounded.Videocam, tr("Mower's camera", "Caméra du robot"), !s.usePhone, { change(s.copy(usePhone = false)) }, Modifier.weight(1f))
-            ChoiceTile(Icons.Rounded.PhoneAndroid, tr("Gateway phone", "Téléphone passerelle"), s.usePhone, { change(s.copy(usePhone = true)) }, Modifier.weight(1f))
+            ChoiceTile(Icons.Rounded.Videocam, tr("Mower's camera", "Caméra du robot"), !s.usePhone, { CameraSource.choose(robot, false, robot.state.value.obstaclePhoto.camera) }, Modifier.weight(1f))
+            ChoiceTile(Icons.Rounded.PhoneAndroid, tr("Gateway phone", "Téléphone passerelle"), s.usePhone, { CameraSource.choose(robot, true) }, Modifier.weight(1f))
         }
         Text(if (s.usePhone) tr("The gateway watches with its own camera through the prism: no video stream from the mower or the Mammotion cloud. The gateway app must stay on screen.",
                 "La passerelle surveille avec sa propre caméra par le prisme : aucun flux vidéo du robot ni du cloud Mammotion. L'app de la passerelle doit rester à l'écran.")
             else tr("The gateway watches the mower's front camera stream, through the Mammotion cloud.", "La passerelle surveille le flux de la caméra avant du robot, par le cloud Mammotion."),
             style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
+        Text(tr("The same choice sets the live view, and the switch on the live view sets both.", "Le même choix règle la vue en direct, et le bouton de la vue en direct règle les deux."),
+            style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
     }
 
     SettingsGroup(title = tr("Gateway phone camera", "Caméra du téléphone passerelle")) {
+        // Two layouts (the case bends with a cold pack inside, which moves the picture): each keeps its own turn,
+        // levelling, crop and calibration; the changes below go to the one in use.
+        val layout by PhoneCamera.layout.collectAsStateWithLifecycle()
+        fun useLayout(slot: Int) {
+            if (!PhoneCamera.useLayout(slot)) return
+            robot.pushPhoneCamera(); calibrating = false; marks.clear(); refreshKey++
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
+            ChoiceTile(Icons.Rounded.Crop, tr("Normal", "Normal"), layout == PhoneCamera.LAYOUT_NORMAL,
+                { useLayout(PhoneCamera.LAYOUT_NORMAL) }, Modifier.weight(1f))
+            ChoiceTile(Icons.Rounded.AcUnit, tr("Cold pack in", "Pain de glace"), layout == PhoneCamera.LAYOUT_COLD_PACK,
+                { useLayout(PhoneCamera.LAYOUT_COLD_PACK) }, Modifier.weight(1f))
+        }
+        Text(tr("Two crops: the case bends with a cold pack inside and moves the picture. Each keeps its own turn, levelling, crop and calibration; the settings below change the one selected.",
+            "Deux rognages : le boîtier se déforme avec un pain de glace et déplace l'image. Chacun garde sa rotation, son niveau, son rognage et son étalonnage ; les réglages ci-dessous changent celui choisi."),
+            style = MaterialTheme.typography.bodySmall, color = MammotionColors.TextSecondary)
         val current = preview
         val live = liveFrame?.takeIf { liveOn && !calibrating }
         val bitmap = remember(current, live) { (live?.jpeg ?: current?.jpeg)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }

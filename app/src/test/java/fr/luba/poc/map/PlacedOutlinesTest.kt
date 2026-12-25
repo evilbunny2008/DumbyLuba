@@ -23,6 +23,21 @@ class PlacedOutlinesTest {
         assertEquals(map, PlacedOutlines.robotOwn(shown))
     }
 
+    /** 2026-12-25, user: a passage keeps its drawn points like an area; the robot's copy ends on the areas' edges. */
+    @Test fun aKeptPassageIsShownWithItsDrawnEnds() {
+        val robotCopy = MapShape(301L, 2, listOf(Point(10.0, 3.0), Point(20.0, 3.0)))
+        val drawn = listOf(Point(9.0, 3.0), Point(15.0, 3.2), Point(21.0, 3.0))
+        val withPassage = RobotMap(listOf(zone, robotCopy), true, "BLE")
+        val shown = PlacedOutlines.over(withPassage, mapOf(301L to drawn))
+        assertEquals(drawn, shown.shapes.single { it.id == 301L }.points)
+        assertEquals(withPassage.shapes, shown.originalShapes)
+        // Routes keep planning on the robot's own passage.
+        assertEquals(robotCopy, PlacedOutlines.planning(withPassage, mapOf(301L to drawn)).shapes.single { it.id == 301L })
+        // A zone needs three kept points; a passage two.
+        assertEquals(zone, PlacedOutlines.over(withPassage, mapOf(101L to drawn.take(2), 301L to drawn.take(2))).shapes.single { it.id == 101L })
+        assertEquals(drawn.take(2), PlacedOutlines.over(withPassage, mapOf(301L to drawn.take(2))).shapes.single { it.id == 301L }.points)
+    }
+
     @Test fun aMapWithoutKeptZonesIsUnchanged() {
         assertSame(map, PlacedOutlines.over(map, emptyMap()))
         assertSame(map, PlacedOutlines.over(map, mapOf(999L to placed)))

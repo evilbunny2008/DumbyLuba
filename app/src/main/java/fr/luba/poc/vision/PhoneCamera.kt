@@ -119,14 +119,44 @@ object PhoneCamera {
 
     private const val PREFS = "phone_camera"
     private const val KEY = "settings"
+    private const val SPARE_KEY = "spare_layout"
+    private const val SLOT_KEY = "layout_slot"
+    /** Layouts kept on the pilot: [LAYOUT_NORMAL] and [LAYOUT_COLD_PACK] (the case bends with a cold pack inside). */
+    const val LAYOUT_NORMAL = 0
+    const val LAYOUT_COLD_PACK = 1
     @Volatile private var prefs: SharedPreferences? = null
     private val mutable = MutableStateFlow(PhoneCameraSettings())
     val settings: StateFlow<PhoneCameraSettings> = mutable.asStateFlow()
+    /** The other layout, not in use; null until the first switch (it then starts as a copy of the current one). */
+    private var spare: PhoneCameraSettings? = null
+    private val slotMutable = MutableStateFlow(LAYOUT_NORMAL)
+    /** Layout in use ([settings] holds it), [LAYOUT_NORMAL] or [LAYOUT_COLD_PACK]. */
+    val layout: StateFlow<Int> = slotMutable.asStateFlow()
 
     fun load(context: Context) {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs = p
         p.getString(KEY, null)?.let(PhoneCameraSettings::decode)?.let { mutable.value = it }
+        spare = p.getString(SPARE_KEY, null)?.let(PhoneCameraSettings::decode)
+        slotMutable.value = p.getInt(SLOT_KEY, LAYOUT_NORMAL)
+    }
+
+    /**
+     * The layout in use after a switch from [active] to the one kept in [spare] (a copy of [active] the first time):
+     * its turn, levelling, crop and calibration, with [active]'s choice of camera. Second: what is kept as the spare.
+     */
+    fun swapped(active: PhoneCameraSettings, spare: PhoneCameraSettings?): Pair<PhoneCameraSettings, PhoneCameraSettings> =
+        (spare ?: active).copy(usePhone = active.usePhone) to active
+
+    /** Pilot: switches to layout [slot]; the gateway gets it as a change like any other. False when already in use. */
+    fun useLayout(slot: Int, now: Long = Clock.now()): Boolean {
+        if (slot == slotMutable.value || slot !in LAYOUT_NORMAL..LAYOUT_COLD_PACK) return false
+        val (next, kept) = swapped(mutable.value, spare)
+        spare = kept
+        slotMutable.value = slot
+        prefs?.edit { putString(SPARE_KEY, kept.encode()); putInt(SLOT_KEY, slot) }
+        update(next, now)
+        return true
     }
 
     /** Pilot: the user changed the settings; saved with the time of the change so the gateway takes them. */
@@ -142,7 +172,7 @@ object PhoneCamera {
     }
 
     /** Tests: back to the defaults, nothing saved. */
-    internal fun reset() { mutable.value = PhoneCameraSettings() }
+    internal fun reset() { mutable.value = PhoneCameraSettings(); spare = null; slotMutable.value = LAYOUT_NORMAL }
 
     private fun store(s: PhoneCameraSettings) {
         mutable.value = s
@@ -257,6 +287,12 @@ object PhoneCamera {
     }
 
     /** Gateway: live picture asked ([on]) or no longer wanted, from a pilot's camera watch frame; held [LIVE_HOLD_MS]. */
+    /**
+     * The live field of a camera frame received by the gateway: on, off, or null to leave the live picture as it is
+     * (an older pilot without the field, or a frame from this phone's own app, which never shows the live picture).
+     */
+    fun liveRequest(field: String?, fromThisPhone: Boolean): Boolean? = if (fromThisPhone) null else field?.let { it == "L" }
+
     fun liveAsked(on: Boolean, now: Long = Clock.now()) {
         // Newly asked: the next frame goes at once.
         if (on && !liveOpen.value) lastLiveSent = Long.MIN_VALUE / 2

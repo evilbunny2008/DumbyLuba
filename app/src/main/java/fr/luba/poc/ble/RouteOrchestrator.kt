@@ -1666,6 +1666,21 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             if (requirePosition) NavSafety.automaticPositionFailure(now-positionPrevious,live.x,live.y)?.let { error(it) }
             return live
         }
+        /** [freshState] with the robot already stopped: a short gap in its reports is waited out ([StoppedDataGap]). */
+        suspend fun stoppedState(requirePosition: Boolean = true, charging: Boolean = false, contactLatch: Boolean = false): Telemetry {
+            val began=SystemClock.elapsedRealtime()
+            var announced=false
+            while (true) {
+                val attempt=runCatching { freshState(requirePosition,charging,contactLatch) }
+                attempt.getOrNull()?.let { return it }
+                val now=SystemClock.elapsedRealtime()
+                if (!StoppedDataGap.keepWaiting(now-devicePrevious,if (requirePosition) now-positionPrevious else null,now-began)) throw attempt.exceptionOrNull()!!
+                if (!announced) { announced=true
+                    event("route_data_gap_wait",tr("Robot reports missing, robot stopped: waiting for them to come back", "Rapports du robot absents, robot arrêté : attente de leur retour"),
+                        mapOf("stateAgeMs" to now-devicePrevious,"positionAgeMs" to now-positionPrevious,"maxMs" to StoppedDataGap.MAX_WAIT_MS)) }
+                delay(200.milliseconds)
+            }
+        }
         /** [contactLatch]: right after a contact, the collision lock (25) is accepted ([CollisionLatch]); it only
          * clears once the robot has moved away from the object, through the back-off that follows this stop. */
         suspend fun bladesOff(contactLatch: Boolean = false) {
@@ -1688,7 +1703,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             if (state.value.telemetry.chargeState !in setOf(1,2)) {
                 val stopped = StopConfirmation(stopAt)
                 while (true) {
-                    val live = freshState(contactLatch=contactLatch)
+                    val live = stoppedState(contactLatch=contactLatch)
                     val result = stopped.observe(SystemClock.elapsedRealtime(),positionPrevious,Point(requireNotNull(live.x),requireNotNull(live.y)))
                     if (result == true) break
                     check(result == null) { tr("Physical stop not confirmed (%.0f cm between two positions after the STOP)", "Arrêt physique non confirmé (%.0f cm entre deux positions après le STOP)").format(stopped.lastMoveM*100) }
@@ -1711,8 +1726,9 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 while (true) {
                     val attempt=runCatching { freshState() }
                     attempt.getOrNull()?.let { return it }
-                    val waited=SystemClock.elapsedRealtime()-began
-                    check(waited<4000 || (gatewayOutageSince!=0L && waited<60_000)) { attempt.exceptionOrNull()?.message ?: tr("Robot state stale", "État robot périmé") }
+                    val now=SystemClock.elapsedRealtime(); val waited=now-began
+                    check(waited<4000 || StoppedDataGap.keepWaiting(now-devicePrevious,now-positionPrevious,waited) ||
+                        (gatewayOutageSince!=0L && waited<60_000)) { attempt.exceptionOrNull()?.message ?: tr("Robot state stale", "État robot périmé") }
                     delay(200.milliseconds)
                 }
             }

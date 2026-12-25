@@ -143,4 +143,13 @@ class MapSyncExactTest {
         val exact = MapSyncPlanner.differences(raw, corrected, corrections, check = withObstacles, exact = setOf(id), exactCheck = withoutObstacles).single()
         assertTrue(exact.refusal ?: "", exact.possible)
     }
+
+    /** 2026-12-25: a reused phone zone id must not inherit the inset choice of a zone deleted long ago. */
+    @Test fun choicesOfGonePhoneZonesAreDropped() {
+        val gone = fr.luba.poc.map.MapCorrections.shapeId(5)
+        val alive = fr.luba.poc.map.MapCorrections.shapeId(6)
+        val robotZone = 5535507945947914954L
+        val pruned = MapSyncExact.prunedSet(setOf(gone, alive, robotZone)) { it == alive }
+        org.junit.Assert.assertEquals(setOf(alive, robotZone), pruned)
+    }
 }

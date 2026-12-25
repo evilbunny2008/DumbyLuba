@@ -32,7 +32,9 @@ object PlacedOutlines {
      */
     @Synchronized
     fun keep(hash: Long, points: List<Point>, replaced: Collection<Long> = emptyList()): Boolean {
-        if (points.size < 3) return false
+        // Passages too (2 points at least): 2026-12-25, user: a passage should keep its drawn points like an area; the
+        // robot's copy ends on the edge of the areas, so a later edit or sync from it started with both ends refused.
+        if (points.size < 2) return false
         val next = current - replaced.toSet() + (hash to points)
         return write(next)
     }
@@ -43,10 +45,17 @@ object PlacedOutlines {
     /** [map] with each kept zone drawn from its kept points; the robot's own shapes kept in [RobotMap.mammotionShapes]. */
     fun over(map: RobotMap, kept: Map<Long, List<Point>> = current): RobotMap {
         val own = map.originalShapes
-        if (own.none { it.kind == ShapeKind.ZONE && kept[it.id] != null }) return robotOwn(map)
-        return map.copy(shapes = own.map { s -> kept[s.id]?.takeIf { s.kind == ShapeKind.ZONE && it.size >= 3 }?.let { s.copy(points = it) } ?: s },
+        if (own.none { usable(it, kept[it.id]) }) return robotOwn(map)
+        return map.copy(shapes = own.map { s -> kept[s.id]?.takeIf { usable(s, it) }?.let { s.copy(points = it) } ?: s },
             mammotionShapes = own)
     }
+
+    /**
+     * Kept points shown for [shape]: a zone's (3 points at least) or a passage's (2 at least). Routes still plan on the
+     * robot's own passage ([planning]): it is the corridor the robot holds, and its placed ends lie deeper in the areas.
+     */
+    private fun usable(shape: MapShape, points: List<Point>?): Boolean = points != null &&
+        ((shape.kind == ShapeKind.ZONE && points.size >= 3) || (shape.kind == ShapeKind.PASSAGE && points.size >= 2))
 
     /**
      * [map] (the robot's own outlines) for route planning, each kept zone replaced by its placed points widened by half

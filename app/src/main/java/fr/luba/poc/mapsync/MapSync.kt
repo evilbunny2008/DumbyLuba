@@ -341,8 +341,11 @@ object MapSyncPlanner {
             "L'extrémité du passage en $at n'est pas à au moins $cm cm à l'intérieur d'une zone du robot (une zone seulement tracée sur le téléphone ne compte pas) : en roulant elle peut s'arrêter juste à l'extérieur, et le robot ne l'enregistre alors pas. Déplacez l'extrémité plus loin dans une zone synchronisée, ou synchronisez d'abord la zone où elle se termine (dans la même synchronisation, c'est possible).")
     }
 
-    /** Smallest depth of a passage end inside a robot zone ([passageEndsOutside]): RTK and stopping error. */
-    const val PASSAGE_END_DEPTH_M = 0.4
+    /**
+     * Smallest depth of a passage end inside a robot zone ([passageEndsOutside]): RTK and stopping error. The robot
+     * only needs the end inside its zone; this is the app's margin. 2026-12-25, user: 40 cm lowered to 25 cm.
+     */
+    const val PASSAGE_END_DEPTH_M = 0.25
 
     /** Smallest piece of a new zone outside the others counted as a separate section ([outsidePieces]). */
     const val SPLIT_PIECE_M2 = 0.01

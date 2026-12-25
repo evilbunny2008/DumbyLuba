@@ -4579,3 +4579,36 @@ Version 1.44.5: a re-synced area keeps its app name.
   task area) with the bumper and lift clear, such as the link back onto the route after a back-off at an area's
   edge, drives on under that 25 until it clears or for 1.5 m at most, instead of stopping before its first move and
   ending the mowing until the robot was driven in by hand. A new 25, a contact or a bumper or lift bit stop as before.
+- 1.52.14: with the robot already stopped between two parts of a route (the stop confirmation and the checks
+  before docking), a gap of up to 10 s in the robot's reports is waited out instead of ending the run. The reports
+  to the gateway had stopped for about 5 s in front of the base while the gateway phone's Wi-Fi was weak, and the
+  mowing ended there without docking. Any other refusal still stops at once.
+- 1.52.15: the live picture from the gateway's camera stays open for a pilot watching a mowing run by the gateway.
+  The gateway's own mowing controller sent "no live picture" with every camera frame as the route ahead changed,
+  closing the picture the pilot had asked for until its next request 20 s later; its frames no longer touch it.
+- 1.52.16: one camera choice for the pilot's picture and the gateway's obstacle watch. With the gateway connected,
+  the camera label on the live view is a switch: a tap moves both between the gateway phone's camera and the mower's
+  camera (Mammotion stream), even while the picture is still loading. The photo camera tiles and the camera setup's
+  obstacle camera tiles now set both too, so the pilot no longer shows one picture while the gateway watches another.
+- 1.52.17: map sync retry after a zone was deleted first from the robot and its recording failed: the zone, kept on
+  the phone as a zone to create under a new id, is now part of the retry. Before, only the old key was retried, so
+  the zone was left out and a passage ending in it was tried alone and refused for ending outside the robot's areas.
+- 1.52.18: a zone kept on the phone after its robot copy was deleted first takes the old zone's trace choice (along
+  the mower's path or inset); the choices of zones drawn on the phone that no longer exist are dropped, since their
+  ids are reused and the next zone inherited them, tracing it inside its line instead of along the mower's path.
+- 1.52.19: two crops for the gateway phone camera, Normal and Cold pack in (the case bends with a cold pack inside
+  and moves the picture), chosen on the camera setup. Each keeps its own turn, levelling, crop and calibration; the
+  settings change the one selected, and switching sends it to the gateway like any other change.
+- 1.52.20: correction map, editing a passage already in the robot: Validate stayed grey ("no change") once the
+  passage had fewer than four points, for example cut down to its two ends. The preview's area sums, meant for
+  closed outlines, failed on the line and emptied the whole preview; passages now skip them.
+- 1.52.21: a synced passage keeps its drawn points on the phone, like an area: the robot's copy ends on the edge of
+  the areas, so editing or syncing it again started with both ends refused as not inside an area. The drawn points
+  are shown and are the base of later edits and syncs; routes still plan on the robot's own passage.
+- 1.52.22: the correction editor shows a Delete button when an area, passage or no-go zone is selected. A shape
+  drawn on the phone is removed at once (undoable from the message); an element of the robot's map is deleted from
+  the robot after a confirmation, the same deletion as on the sync page.
+- 1.52.23: a passage end now needs to be 25 cm inside an area the robot holds, down from 40 cm. The robot only
+  requires the end inside its area; the margin covers stopping and RTK error.
+- 1.52.24: the large live views from the gateway phone (manual control, driven recording, map sync) show the
+  cropped box of the camera setup, like the window on the mowing map, instead of the whole picture.

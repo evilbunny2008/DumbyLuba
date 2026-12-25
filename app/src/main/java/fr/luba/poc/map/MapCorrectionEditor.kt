@@ -163,6 +163,9 @@ fun MapCorrectionEditor(
     driveControls: (@Composable () -> Unit)? = null,
     // Saved obstacles, drawn as on the main map (2026-12-18, user: a pot refusing a passage did not show here).
     obstacles: List<fr.luba.poc.obstacles.LocalObstacle> = emptyList(),
+    // 2026-12-25, user: a selected zone, passage or no-go offers Delete here. A robot element is deleted from the robot
+    // (sync runner, after a confirmation); null when there is no robot link.
+    onDeleteFromRobot: ((MapShape) -> Boolean)? = null,
 ) {
     val colors = MammotionColors
     val density = LocalDensity.current
@@ -180,6 +183,7 @@ fun MapCorrectionEditor(
     var edgeLine by remember { mutableStateOf(listOf<Point>()) }
     var otherSide by remember { mutableStateOf(false) }
     var selectedVertex by remember { mutableStateOf<Int?>(null) }
+    var deletingShape by remember { mutableStateOf<MapShape?>(null) }
     var nudgeTarget by remember { mutableStateOf(NudgeTarget.POINT) }
     var primitive by remember { mutableStateOf<PrimitiveShape?>(null) }
     var removing by remember { mutableStateOf(false) }
@@ -309,9 +313,13 @@ fun MapCorrectionEditor(
                 val after = shapeId?.let { id -> result.map.shapes.firstOrNull { it.id == id } }
                 val original = shapeId?.let { id -> raw.shapes.firstOrNull { it.id == id } }
                 val before = shapeId?.let { id -> corrected.map.shapes.firstOrNull { it.id == id } }
-                val (add, cut) = if (after != null && original != null) MapCorrections.diff(original.points, after.points) else "" to ""
+                // Areas gained and lost: closed outlines only. 2026-12-25: a robot passage cut down to its two ends threw
+                // here (a line is no polygon), the whole preview came out empty ("no change") and Validate stayed grey.
+                val closed = after != null && after.kind != ShapeKind.PASSAGE
+                val (add, cut) = if (closed && original != null) runCatching { MapCorrections.diff(original.points, requireNotNull(after).points) }
+                    .getOrDefault("" to "") else "" to ""
                 EditorPreview(candidate, result, MapCorrections.rings(add), MapCorrections.rings(cut),
-                    before?.points?.let(MapCorrections::polygonArea), after?.points?.let(MapCorrections::polygonArea),
+                    before?.points?.takeIf { closed }?.let(MapCorrections::polygonArea), after?.points?.takeIf { closed }?.let(MapCorrections::polygonArea),
                     if (after != null && original != null && after.kind == ShapeKind.ZONE) MapCorrections.outside(after.points, original.points) else 0.0,
                     refusal, key)
             }.getOrNull()
@@ -664,6 +672,17 @@ fun MapCorrectionEditor(
                         onDeleteVertex = { i -> draft?.takeIf { it.size > 2 }?.let { pushHistory(); draft = it.filterIndexed { j, _ -> j != i }; selectedVertex = null } },
                         canUndo = history.isNotEmpty(),
                         onCancel = { resetEdit() },
+                        onDelete = run {
+                            // A reopened drawn zone, passage or no-go: its correction goes. A robot passage (edited or
+                            // not): deleted from the robot after the confirmation.
+                            val drawn = editing?.takeIf { MapCorrections.added(it) != null }
+                            val robotPassage = (passageTarget ?: (editing as? EditedPassage)?.target)?.let { id -> corrected.map.shapes.firstOrNull { it.id == id } }
+                            when {
+                                drawn != null -> { { resetEdit(); commit(MapCorrections.remove(corrections, drawn.id), tr("${drawn.label} deleted", "${drawn.label} supprimé"), undoable = true) } }
+                                robotPassage != null -> deleteAction(robotPassage, corrections, raw, onDeleteFromRobot, onPhone = {}, onRobot = { deletingShape = it })
+                                else -> null
+                            }
+                        },
                         onValidate = { c -> commit(if (editingId != null) corrections.map { if (it.id == c.id) c else it } else corrections + c,
                             tr("Correction saved: ${c.label}", "Correction enregistrée : ${c.label}") + stationWarning(raw, c)) },
                         robotPassage = passageTarget != null)
@@ -685,6 +704,10 @@ fun MapCorrectionEditor(
                         onRemoving = { removing = it },
                         onOffset = { offset = it },
                         onCancel = { resetEdit() },
+                            onDelete = deleteAction(target, corrections, raw, onDeleteFromRobot,
+                            onPhone = { c -> resetEdit(); commit(MapCorrections.remove(corrections, c.id),
+                                tr("${MapCorrections.shapeName(target)} deleted", "${MapCorrections.shapeName(target)} supprimé"), undoable = true) },
+                            onRobot = { deletingShape = it }),
                         onValidate = { c ->
                             // Split: the larger part stays this zone (the patch), the other one becomes a new zone.
                             val part = if (tool == EditTool.SPLIT) draftBase?.let { splitPart(corrections + c, target, it, edgeLine) } else null
@@ -704,6 +727,31 @@ fun MapCorrectionEditor(
                 }
             }
         }
+    }
+
+    deletingShape?.let { shape ->
+        val title = fr.luba.poc.mapsync.MapSyncPlanner.title(shape)
+        val inside = if (shape.kind == ShapeKind.ZONE) fr.luba.poc.mapsync.MapSyncPlanner.inside(raw, shape) else emptyList()
+        LubaDialog(onDismissRequest = { deletingShape = null }, title = tr("Delete $title from the robot?", "Supprimer $title du robot ?"), content = {
+            Text(tr("It is removed from the map stored in the robot. The robot does not move.",
+                "L'élément est retiré de la carte enregistrée dans le robot. Le robot ne bouge pas."), style = MaterialTheme.typography.bodyMedium)
+            if (inside.isNotEmpty()) Text(tr("Inside it, which the robot may delete with it: ", "À l'intérieur, que le robot peut supprimer avec : ") +
+                inside.joinToString(", ") { fr.luba.poc.mapsync.MapSyncPlanner.title(it) }, style = MaterialTheme.typography.bodyMedium, color = colors.Danger)
+            Text(tr("This cannot be undone from here: back up the map in the Mammotion app first. Mammotion schedules using it stop working, and the phone corrections made on it are removed.",
+                "Impossible à annuler d'ici : sauvegardez d'abord la carte dans l'app Mammotion. Les plannings Mammotion qui l'utilisent ne fonctionnent plus, et les corrections du téléphone faites dessus sont retirées."),
+                style = MaterialTheme.typography.bodySmall, color = colors.TextSecondary)
+        }, footer = {
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
+                SecondaryPillButton(tr("Keep", "Garder"), { deletingShape = null }, Modifier.weight(1f))
+                fr.luba.poc.ui.components.DangerPillButton(tr("Delete", "Supprimer"), {
+                    deletingShape = null; resetEdit()
+                    val started = onDeleteFromRobot?.invoke(shape) == true
+                    notice = if (started) tr("Deleting $title from the robot: the map updates once the robot confirms (progress on the sync page)",
+                        "Suppression de $title du robot : la carte se met à jour quand le robot confirme (avancement sur la page de synchro)")
+                    else tr("$title not deleted: the robot is busy (route or sync running) or not connected", "$title non supprimé : le robot est occupé (trajet ou synchro en cours) ou non connecté")
+                }, Modifier.weight(1f))
+            }
+        })
     }
 
     if (confirmReset) LubaDialog(onDismissRequest = { confirmReset = false }, title = tr("Restore everything?", "Tout rétablir ?"), content = {
@@ -772,6 +820,19 @@ private fun drawnName(corrections: List<MapCorrection>): String {
 }
 
 /** Builds the correction described by the editor state; null as long as nothing has changed. */
+/**
+ * Delete action of the selected [target]: a shape drawn on the phone removes its correction ([onPhone]); a zone, no-go
+ * zone or passage of the robot asks to delete it from the robot ([onRobot], its robot copy); null when neither applies.
+ */
+internal fun deleteAction(target: MapShape, corrections: List<MapCorrection>, raw: RobotMap, onDeleteFromRobot: ((MapShape) -> Boolean)?,
+                          onPhone: (MapCorrection) -> Unit, onRobot: (MapShape) -> Unit): (() -> Unit)? {
+    corrections.firstOrNull { MapCorrections.added(it) == target.id }?.let { c -> return { onPhone(c) } }
+    if (onDeleteFromRobot == null || MapCorrections.isAdded(target.id)) return null
+    val own = raw.originalShapes.firstOrNull { it.id == target.id } ?: raw.shapes.firstOrNull { it.id == target.id } ?: return null
+    if (fr.luba.poc.mapsync.SyncKind.of(own) == null) return null
+    return { onRobot(own) }
+}
+
 private fun candidate(
     corrections: List<MapCorrection>, raw: RobotMap, target: MapShape?, editing: MapCorrection?, editingId: Long?,
     tool: EditTool, creating: Creating?, draft: List<Point>?, draftBase: List<Point>?, usedPoints: Boolean, usedEdge: Boolean,

@@ -275,8 +275,11 @@ private fun LiveCameraEffects(robot: RobotBle, state: RobotUi, cloud: CloudViewM
     // Gateway phone chosen as the photo camera: the live view is its picture, over the gateway link, no cloud stream.
     val gatewaySource = state.obstaclePhoto.camera == ObstaclePhotoUi.CAMERA_GATEWAY
     val eligible = if (gatewaySource) state.viaGateway else cloudState.connected && !state.camera.mobileStream
+    val observing = AccountMode.observe()
     SideEffect {
         LiveCamera.gatewaySource = gatewaySource
+        LiveCamera.switchable = state.viaGateway && !observing
+        LiveCamera.switchSource = { CameraSource.choose(robot, !gatewaySource) }
         LiveCamera.relevant = eligible && (moving || LiveCamera.manualPage)
         LiveCamera.eligible = eligible
         LiveCamera.blocked = if (gatewaySource) (if (state.viaGateway) "" else tr("Gateway not connected", "Passerelle non connectée"))

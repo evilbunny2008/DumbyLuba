@@ -211,4 +211,26 @@ class PhoneCameraTest {
         assertEquals(640 to 480, PhoneCamera.jpegSize(header))
         assertNull(PhoneCamera.jpegSize(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3, 4, 5, 6, 7, 8, 9)))
     }
+
+    /** 2026-12-25: the gateway's own controller must not close the live picture a watching pilot asked for. */
+    @Test fun onlyAPilotOpensOrClosesTheLivePicture() {
+        assertEquals(true, PhoneCamera.liveRequest("L", fromThisPhone = false))
+        assertEquals(false, PhoneCamera.liveRequest("", fromThisPhone = false))
+        assertNull("older pilot: left as it is", PhoneCamera.liveRequest(null, fromThisPhone = false))
+        assertNull(PhoneCamera.liveRequest("", fromThisPhone = true))
+        assertNull(PhoneCamera.liveRequest("L", fromThisPhone = true))
+    }
+
+    /** 2026-12-25: two layouts, the case bends with a cold pack inside; each keeps its own crop and calibration. */
+    @Test fun twoLayoutsKeepTheirOwnCrop() {
+        val normal = PhoneCameraSettings(usePhone = true, cropTop = 0.1, changedAt = 5)
+        val (first, kept) = PhoneCamera.swapped(normal, null)
+        assertTrue("first switch starts from a copy", first.sameLayout(normal))
+        assertSame(normal, kept)
+        val cold = first.copy(cropTop = 0.25)
+        val (back, keptCold) = PhoneCamera.swapped(cold.copy(usePhone = false), kept)
+        assertEquals(0.1, back.cropTop, 1e-9)
+        assertFalse("camera choice follows the one in use", back.usePhone)
+        assertEquals(0.25, keptCold.cropTop, 1e-9)
+    }
 }

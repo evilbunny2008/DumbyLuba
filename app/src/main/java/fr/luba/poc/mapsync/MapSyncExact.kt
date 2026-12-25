@@ -2,6 +2,7 @@ package fr.luba.poc.mapsync
 
 import android.content.Context
 import androidx.core.content.edit
+import fr.luba.poc.map.MapCorrections
 import fr.luba.poc.map.RobotMap
 
 /**
@@ -23,6 +24,22 @@ object MapSyncExact {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putStringSet(INSET_KEY, next.map { it.toString() }.toSet()) }
         return next
     }
+
+    /**
+     * Drops the inset choices of zones drawn on the phone that no longer exist ([stillThere] false). Their ids are reused
+     * by the next zone added on the phone, which then inherited the old choice: 2026-12-25 a zone kept on the phone after
+     * its robot copy was deleted got a reused id and was traced inside its line instead of along the mower's path.
+     */
+    fun prune(context: Context, stillThere: (Long) -> Boolean): Set<Long> {
+        val current = loadInset(context)
+        val next = prunedSet(current, stillThere)
+        if (next != current) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putStringSet(INSET_KEY, next.map { it.toString() }.toSet()) }
+        return next
+    }
+
+    /** [inset] without the zones drawn on the phone ([MapCorrections.isAdded]) that are gone; robot zones are kept. */
+    fun prunedSet(inset: Set<Long>, stillThere: (Long) -> Boolean): Set<Long> =
+        inset.filterTo(mutableSetOf()) { !MapCorrections.isAdded(it) || stillThere(it) }
 
     /** Zones of [map] driven exactly: all of them but the [inset] ones. */
     fun exactIds(map: RobotMap, inset: Set<Long>): Set<Long> =

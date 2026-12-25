@@ -313,6 +313,27 @@ class MapSyncRunnerTest {
         assertFalse(runner.retry())
     }
 
+    /**
+     * 2026-12-25: a zone deleted first whose recording then failed is kept on the phone under a new id; the retry must
+     * bring that kept zone, not only the old key (the passage ending in it was tried alone and refused).
+     */
+    @Test fun retryAfterADeleteFirstFailureRecordsTheKeptZone() = runBlocking {
+        val shrunk = ShapeOffset(4, 0L, "Lawn -0.5 m", 101L, MapCorrections.fingerprint(lawn), -0.5)
+        val robot = FakeRobot(RobotMap(listOf(lawn), true, "BLE"), listOf(shrunk)).apply { failTrace = "Bumper" }
+        val runner = MapSyncRunner(robot, this, turnRetryWaitMs = 10, cameraRetryWaitMs = 10, mapReadWaitMs = 10, savePollMs = 1)
+        runner.start(robot.differences().map { it.key }.toSet())
+        withTimeout(5000) { while (runner.state.value.running) delay(5) }
+        assertEquals(SyncPhase.FAILED, runner.state.value.phase)
+        assertFalse("old zone deleted", robot.map.shapes.any { it.id == 101L })
+        val kept = robot.corrections.filterIsInstance<AddedZone>().single()
+        assertTrue(runner.retryKeys().toString(), "shape:${kept.shapeId}" in runner.retryKeys())
+        robot.failTrace = null
+        assertTrue(runner.retry())
+        withTimeout(5000) { while (runner.state.value.running) delay(5) }
+        assertEquals(runner.state.value.message, SyncPhase.DONE, runner.state.value.phase)
+        assertTrue(robot.map.shapes.any { it.id == 900L })
+    }
+
     /** 2026-12-05: Pause stops the robot mid-outline with the recording kept; Resume drives the rest, recorded once. */
     @Test fun aPausedOutlineResumesFromWhereTheRobotStopped() = runBlocking {
         val zone = AddedZone(1, 0L, "DL zone", "Shed", rect(18.0, 2.0, 8.0, 6.0))

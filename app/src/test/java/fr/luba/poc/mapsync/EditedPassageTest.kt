@@ -29,6 +29,16 @@ class EditedPassageTest {
         assertEquals(301L, MapCorrections.shapeOf(edit))
     }
 
+    /** 2026-12-25: a robot passage cut down to its two ends applies; only the editor's area sums cannot take a line. */
+    @Test fun `a passage cut down to its two ends applies`() {
+        val ends = listOf(Point(19.5, 4.0), Point(30.5, 4.0))
+        val corrected = MapCorrections.apply(raw, listOf(edit.copy(points = ends)))
+        assertEquals(CorrectionStatus.APPLIED, corrected.status[1L])
+        assertEquals(ends, corrected.map.shapes.single { it.id == 301L }.points)
+        assertTrue("a line has no area diff", runCatching { MapCorrections.diff(link.points, ends) }.isFailure ||
+            MapCorrections.diff(link.points, ends) == ("" to ""))
+    }
+
     @Test fun `an edit of a missing passage or of a zone is not applied`() {
         assertEquals(CorrectionStatus.MISSING, MapCorrections.apply(raw, listOf(edit.copy(target = 999L))).status[1L])
         assertEquals(CorrectionStatus.MISSING, MapCorrections.apply(raw, listOf(edit.copy(target = 101L))).status[1L])

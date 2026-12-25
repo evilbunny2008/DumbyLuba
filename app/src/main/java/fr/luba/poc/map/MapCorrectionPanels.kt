@@ -1,5 +1,7 @@
 package fr.luba.poc.map
 
+import fr.luba.poc.ui.components.DangerPillButton
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -192,6 +194,22 @@ internal fun CreatePanel(
     selectedVertex: Int?, onKind: (PrimitiveKind) -> Unit, onObstacle: (ObstacleKind) -> Unit, onRadius: (Double) -> Unit,
     onUndo: () -> Unit, onDeleteVertex: (Int) -> Unit, canUndo: Boolean, onCancel: () -> Unit, onValidate: (MapCorrection) -> Unit,
     robotPassage: Boolean = false,
+    onDelete: (() -> Unit)? = null,
+) {
+    CreatePanelBody(creating, reopened, draft, primitive, obstacleKind, preview, selectedVertex, onKind, onObstacle, onRadius, onUndo, onDeleteVertex,
+        canUndo, onCancel, onValidate, robotPassage)
+    // Delete the whole element (2026-12-25, user): a reopened drawn shape or a robot passage, while nothing is being edited.
+    if (onDelete != null && !canUndo) DangerPillButton(
+        when (creating) { Creating.PASSAGE -> tr("Delete this passage", "Supprimer ce passage"); Creating.ZONE -> tr("Delete this area", "Supprimer cette zone")
+            else -> tr("Delete this no-go zone", "Supprimer cette zone interdite") }, onDelete, Modifier.fillMaxWidth().testTag("shape-delete"))
+}
+
+@Composable
+private fun CreatePanelBody(
+    creating: Creating, reopened: Boolean, draft: List<Point>?, primitive: PrimitiveShape?, obstacleKind: ObstacleKind, preview: EditorPreview?,
+    selectedVertex: Int?, onKind: (PrimitiveKind) -> Unit, onObstacle: (ObstacleKind) -> Unit, onRadius: (Double) -> Unit,
+    onUndo: () -> Unit, onDeleteVertex: (Int) -> Unit, canUndo: Boolean, onCancel: () -> Unit, onValidate: (MapCorrection) -> Unit,
+    robotPassage: Boolean,
 ) {
     when (creating) {
         Creating.PATH -> {
@@ -262,7 +280,7 @@ internal fun ShapePanel(
     mergeable: List<MapShape>, mergeWith: Long?, mergeName: String?, onMerge: (Long) -> Unit,
     onTool: (EditTool) -> Unit, onEdgeApply: () -> Unit, onEdgeUndo: () -> Unit, onOtherSide: () -> Unit, onDeleteVertex: (Int) -> Unit,
     onUndo: () -> Unit, onKind: (PrimitiveKind) -> Unit, onRemoving: (Boolean) -> Unit, onOffset: (Float) -> Unit,
-    onCancel: () -> Unit, onValidate: (MapCorrection) -> Unit,
+    onCancel: () -> Unit, onDelete: (() -> Unit)? = null, onValidate: (MapCorrection) -> Unit,
 ) {
     val name = MapCorrections.shapeName(target)
     Text(if (target.kind == ShapeKind.NO_GO) "No-go · $name".takeIf { name != "No-go" } ?: "No-go" else name, style = MaterialTheme.typography.titleSmall)
@@ -322,6 +340,10 @@ internal fun ShapePanel(
             ValidateRow(preview, onCancel, onValidate)
         }
     }
+    // Delete the whole element (2026-12-25, user): offered while nothing is being edited.
+    if (onDelete != null && !reopened && !canUndo && draft == draftBase) DangerPillButton(
+        when (target.kind) { ShapeKind.PASSAGE -> tr("Delete this passage", "Supprimer ce passage"); ShapeKind.NO_GO -> tr("Delete this no-go zone", "Supprimer cette zone interdite")
+            else -> tr("Delete this area", "Supprimer cette zone") }, onDelete, Modifier.fillMaxWidth().testTag("shape-delete"))
 }
 
 @Composable

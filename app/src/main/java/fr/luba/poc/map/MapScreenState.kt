@@ -410,4 +410,6 @@ internal class MapScreenArgs(
     val correctionDrive: (@Composable () -> Unit)?,
     /** Charging station set again where the docked robot stands. */
     val onSetStation: () -> Unit = {},
+    /** Deletes a zone, no-go zone or passage from the robot's own map (sync runner); false when it could not start. */
+    val onDeleteFromRobot: ((MapShape) -> Boolean)? = null,
 )

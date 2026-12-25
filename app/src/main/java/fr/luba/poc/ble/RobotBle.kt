@@ -2236,6 +2236,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         return try {
             correctionStore.save(corrections)
             update { it.withMammotionMap(it.mammotionMap, corrections) }
+            val added = corrections.mapNotNull { MapCorrections.shapeOf(it) }.toSet()
+            mapSyncInset.value = MapSyncExact.prune(getApplication()) { it in added }
             followBorders(shownBefore, state.value.correctedMap.map)
             event("map_corrections_saved", tr("Local map corrections saved", "Corrections locales de la carte enregistrées"), mapOf("count" to corrections.size,
                 "active" to corrections.count { it.enabled }, "previous" to before.size))
@@ -2680,6 +2682,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
          * 2026-12-08: the drive check of a mower-placed edge left the saved obstacles out, but the drive along it still
          * planned round them and refused at once ("Route outside the safe surface"), with obstacles saved beside the edge.
          */
+        override fun inheritTrace(from: Long, to: Long) = setMapSyncExact(to, from !in mapSyncInset.value)
+
         override fun recordExactly(on: Boolean) {
             exactRecording = on
             if (on) event("map_sync_exact", tr("Edge placed with the mower recorded: saved obstacles left out, bumper and camera still stop",
@@ -2903,6 +2907,14 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
          */
         override fun knownObjects(): List<fr.luba.poc.mapsync.SeenObject> =
             state.value.obstacles.map { fr.luba.poc.mapsync.SeenObject("obstacle-${it.id}", it.label.ifBlank { it.kind.name.lowercase() }, Point(it.x, it.y), it.radiusM) }
+
+        override fun keepPassage(hash: Long, points: List<Point>, replaced: Collection<Long>) {
+            val ok = PlacedOutlines.keep(hash, points, replaced)
+            event("map_sync_passage_kept", if (ok) tr("Drawn points kept on the phone for the recorded passage", "Points tracés gardés sur le téléphone pour le passage enregistré")
+                else tr("Drawn points of the passage could not be kept on the phone", "Les points tracés du passage n'ont pas pu être gardés sur le téléphone"),
+                mapOf("hash" to hash, "points" to points.size, "replaced" to replaced.toList(), "ok" to ok))
+            if (ok) update { it.withMammotionMap(it.mammotionMap) }
+        }
 
         override fun keepOutline(hash: Long, points: List<Point>, replaced: Collection<Long>) {
             // The recorded zone takes the app name of the one it replaces, before that one is deleted (user, 2026-12-10).

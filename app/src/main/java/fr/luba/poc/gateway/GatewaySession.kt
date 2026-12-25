@@ -141,8 +141,10 @@ class GatewaySession(
         val parts = payload.copyOfRange(1, payload.size).toString(Charsets.UTF_8).split('#')
         parts.getOrNull(8)?.let(PhoneCameraSettings::decode)?.let(PhoneCamera::offer)
         parts.getOrNull(9)?.toIntOrNull()?.let { PhoneCamera.previewAsked(it) }
-        // Older pilots send no live field: the live picture is left as it is.
-        parts.getOrNull(10)?.let { PhoneCamera.liveAsked(it == "L") }
+        // Older pilots send no live field: the live picture is left as it is. The gateway's own mowing controller
+        // (loopback) never shows it and says so in every camera frame it sends as the route ahead changes:
+        // 2026-12-25 it closed the live picture a pilot watching the mowing had asked for, again and again.
+        PhoneCamera.liveRequest(parts.getOrNull(10), fromThisPhone = loopback)?.let { PhoneCamera.liveAsked(it) }
     }
 
     // An event, not FAILURE: a FAILURE ends the pilot's link.

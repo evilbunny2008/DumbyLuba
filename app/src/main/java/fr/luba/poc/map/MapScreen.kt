@@ -127,6 +127,8 @@ fun MapScreen(
     correctionDrive: (@Composable () -> Unit)? = null,
     /** Charging station set again where the docked robot stands ([fr.luba.poc.ble.RobotBle.resetChargingStation]). */
     onSetStation: () -> Unit = {},
+    /** Deletes a robot map element from the correction editor ([MapScreenArgs.onDeleteFromRobot]). */
+    onDeleteFromRobot: ((MapShape) -> Boolean)? = null,
 ) {
     // One parameter object for the body: see [MapScreenArgs] (Dalvik register limit).
     MapScreenContent(state, simulation, MapScreenArgs(
@@ -135,7 +137,7 @@ fun MapScreen(
         onBackOffBeforeResume, onStopBackOff, onDiscardMissionCheckpoint, onStopMammotionTask, cloudReturn,
         onCloudReturn, onCancelCloudReturn, cloudRobotName, onTrajectorySpeed, onStartPointNavigation,
         onStopPointNavigation, onDiscardPointResume, onUnlockRobot, onStop, onBack, onOpenManual, onOpenDrivenRecord,
-        onOpenTask, onOpenAllTasks, onSaveCorrections, startDemo, onHeadlamp, onPause, correctionDrive, onSetStation))
+        onOpenTask, onOpenAllTasks, onSaveCorrections, startDemo, onHeadlamp, onPause, correctionDrive, onSetStation, onDeleteFromRobot))
 }
 
 /** Map screen body: a single parameter object ([MapScreenArgs]) keeps its Dalvik registers low (see [MapScreenArgs]). */
@@ -718,7 +720,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
     MapSettingsDialogs(sheets, layers, state, map, mapSource, signals.signalView, signals.displayedSignalSamples, signals.surveyMatches, signals.simulatedSurvey,
         simulating = sim.engine != null, demo = mapView.demo, cloud = args.cloud, prep = prep,
         onToggleDemo = { mapView.demo = !mapView.demo; preview = null }, onFetchMap = { mapView.demo = false; args.onFetchMap() }, onOpenAccount = args.onOpenAccount,
-        onOpenDrivenRecord = args.onOpenDrivenRecord, onSaveCorrections = args.onSaveCorrections, correctionDrive = args.correctionDrive,
+        onOpenDrivenRecord = args.onOpenDrivenRecord, onSaveCorrections = args.onSaveCorrections, onDeleteFromRobot = args.onDeleteFromRobot, correctionDrive = args.correctionDrive,
         accessCount = accesses.size,
         onAccess = { preview = null; actions.draftAccess = emptyList(); actions.placingAccess = true }.takeIf { !mapView.demo && sim.engine == null && !state.robotRoute.running },
         onClearAccesses = { accesses = emptyList(); baseStore.saveAccesses(accesses) })

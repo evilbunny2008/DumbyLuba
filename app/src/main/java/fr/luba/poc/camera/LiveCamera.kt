@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -102,6 +103,10 @@ object LiveCamera {
     var manualPage by mutableStateOf(false)
     /** Live picture from the gateway phone's camera ([GatewayLiveFeed]), chosen as the photo camera, instead of the cloud stream. */
     var gatewaySource by mutableStateOf(false); internal set
+    /** The source can be switched from the view ([CameraSource]): the gateway is connected. */
+    var switchable by mutableStateOf(false); internal set
+    /** Switches the source between the gateway phone's camera and the mower's ([CameraHost] sets it). */
+    internal var switchSource: () -> Unit = {}
     /** Stream requested automatically by the live view (not by the Camera page or an obstacle photo). */
     var owned by mutableStateOf(false); internal set
     /** Stream open (token received) and readable stream state. */
@@ -329,12 +334,13 @@ private fun LiveCameraContent(modifier: Modifier, large: Boolean) {
         else LiveCamera.phase(live.eligible, live.streaming, controller.pageVisible, controller.firstFrameAt != null, live.status)
     // Large views are full width: a portrait crop is kept to [LARGE_MAX_HEIGHT] tall, narrower instead.
     Box(modifier.then(if (large) Modifier.heightIn(max = LARGE_MAX_HEIGHT) else Modifier)
-        .aspectRatio(if (gateway) gatewayLiveAspect(ahead = !large) else 16f / 9f)
+        .aspectRatio(if (gateway) gatewayLiveAspect(ahead = true) else 16f / 9f)
         .clip(shape).background(Color.Black).border(1.dp, Color.White.copy(alpha = 0.25f), shape)) {
         // The Camera page already shows the player: an Android view can only have one parent. The player is inserted
         // as soon as the stream opens (it must be displayed to decode), the loading covers it until the first frame.
-        // The map window shows the camera setup's box (horizon, near row, band ahead); the large views the clear part.
-        if (gateway) GatewayLiveImage(Modifier.fillMaxSize(), ContentScale.Crop, ahead = !large)
+        // Every view shows the camera setup's box (horizon, near row, band ahead). 2026-12-25, user: the large views
+        // (manual control, driven recording, sync) showed the whole clear part instead; they show the crop too.
+        if (gateway) GatewayLiveImage(Modifier.fillMaxSize(), ContentScale.Crop, ahead = true)
         else if (live.streaming && !controller.pageVisible) CameraPlayerView(Modifier.fillMaxSize())
         AnimatedVisibility(phase != LiveCamera.Phase.PLAYER, Modifier.matchParentSize(), enter = fadeIn(), exit = fadeOut(tween(450))) {
             // Stream failure (account connected, robot not on 4G): tapping the view starts a new request.
@@ -343,7 +349,19 @@ private fun LiveCameraContent(modifier: Modifier, large: Boolean) {
             else CameraLoading(large)
         }
         WheelPathOverlay(!gateway && phase == LiveCamera.Phase.PLAYER && controller.target == 1)
-        if (phase == LiveCamera.Phase.PLAYER) Text(ObstaclePhotoUi.cameraLabel(if (gateway) ObstaclePhotoUi.CAMERA_GATEWAY else controller.target).replaceFirstChar { it.uppercase() },
+        // Source label; with the gateway connected, a tap switches the picture and the gateway's obstacle watch between
+        // the gateway phone's camera and the mower's ([CameraSource]), even while it is still loading or failed.
+        val label = ObstaclePhotoUi.cameraLabel(if (gateway) ObstaclePhotoUi.CAMERA_GATEWAY else controller.target).replaceFirstChar { it.uppercase() }
+        if (live.switchable) Row(Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(8.dp))
+            .background(Color.Black.copy(alpha = 0.55f)).clickable(role = Role.Button) { live.switchSource() }
+            .semantics { contentDescription = if (gateway) tr("Switch to the mower's camera", "Passer à la caméra du robot")
+                else tr("Switch to the gateway phone's camera", "Passer à la caméra du téléphone passerelle") }
+            .padding(horizontal = 8.dp, vertical = if (large) 5.dp else 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = Color.White, modifier = Modifier.size(if (large) 18.dp else 14.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1)
+        }
+        else if (phase == LiveCamera.Phase.PLAYER) Text(label,
             Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
                 .padding(horizontal = 6.dp, vertical = 1.dp),
             style = MaterialTheme.typography.labelSmall, color = Color.White)

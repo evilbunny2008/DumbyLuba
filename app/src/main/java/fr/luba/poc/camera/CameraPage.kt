@@ -38,11 +38,11 @@ fun ObstaclePhotoCameraChoice(robot: RobotBle, state: RobotUi) {
     Text(tr("Photo camera", "Caméra de la photo"), style = MaterialTheme.typography.bodyMedium)
     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Sm)) {
         ChoiceTile(Icons.Rounded.PhoneAndroid, tr("Gateway phone", "Téléphone passerelle"), camera == ObstaclePhotoUi.CAMERA_GATEWAY,
-            { robot.setObstaclePhotoCamera(ObstaclePhotoUi.CAMERA_GATEWAY) }, Modifier.weight(1f), enabled = state.obstaclePhoto.enabled)
+            { CameraSource.choose(robot, true, ObstaclePhotoUi.CAMERA_GATEWAY) }, Modifier.weight(1f), enabled = state.obstaclePhoto.enabled)
         ChoiceTile(Icons.Rounded.Videocam, tr("Front / left", "Avant / gauche"), camera == ObstaclePhotoUi.CAMERA_FRONT,
-            { robot.setObstaclePhotoCamera(ObstaclePhotoUi.CAMERA_FRONT) }, Modifier.weight(1f), enabled = enabled)
+            { CameraSource.choose(robot, false, ObstaclePhotoUi.CAMERA_FRONT) }, Modifier.weight(1f), enabled = enabled)
         ChoiceTile(Icons.Rounded.Videocam, tr("Right", "Droite"), camera == ObstaclePhotoUi.CAMERA_RIGHT,
-            { robot.setObstaclePhotoCamera(ObstaclePhotoUi.CAMERA_RIGHT) }, Modifier.weight(1f), enabled = enabled)
+            { CameraSource.choose(robot, false, ObstaclePhotoUi.CAMERA_RIGHT) }, Modifier.weight(1f), enabled = enabled)
     }
     Text(if (camera == ObstaclePhotoUi.CAMERA_GATEWAY) tr("The gateway phone takes the photo with its own camera, through the prism, laid out as set on the Camera page; the live view on the map and in manual control shows it too (about 2 pictures a second, over the gateway link). No Mammotion account or cloud stream needed.",
             "Le téléphone passerelle prend la photo avec sa propre caméra, par le prisme, cadrée comme réglé sur la page Caméra ; la vue en direct sur la carte et en pilotage manuel la montre aussi (environ 2 images par seconde, par la passerelle). Ni compte ni flux cloud Mammotion nécessaires.")

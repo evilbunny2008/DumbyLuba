@@ -198,6 +198,7 @@ private fun DevicePages(
             onSurveyOpened = { nav.openSurvey = false },
             state = panels,
             onSaveCorrections = robot::saveMapCorrections,
+            onDeleteFromRobot = { robot.mapSync.delete(it) },
             correctionDrive = { CorrectionDrivePanel(robot, panels) },
             onFetchMap = { nav.useCloudMap = false; robot.fetchMap() },
             onOpenRobot = { nav.openService("Robot") },

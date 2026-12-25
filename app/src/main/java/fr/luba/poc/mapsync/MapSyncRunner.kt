@@ -69,6 +69,8 @@ interface MapSyncPort {
      * of its plan and of its tracking, as of its drive check ([MapSyncPlanner.differences]); false: off.
      */
     fun recordExactly(on: Boolean) {}
+    /** The zone [to], kept on the phone in place of [from], takes its trace choice (along the edge or inset). */
+    fun inheritTrace(from: Long, to: Long) {}
     /** Abandons the recording in progress, nothing saved. Never throws. */
     fun cancelRecording()
     /** Robot still in a recording state left by an earlier attempt (cancel lost, app restarted). */
@@ -101,6 +103,8 @@ interface MapSyncPort {
      * forgotten (PlacedOutlines, in the app).
      */
     fun keepOutline(hash: Long, points: List<Point>, replaced: Collection<Long>) {}
+    /** A recorded passage's drawn points, kept on the phone like a zone's ([keepOutline]), without any area name. */
+    fun keepPassage(hash: Long, points: List<Point>, replaced: Collection<Long>) {}
     /** A camera detection the user said to ignore ([fr.luba.poc.vision.CameraCheck]): its saved obstacle removed, the gateway told. */
     fun cameraIgnored(question: fr.luba.poc.vision.CameraCheck.Question) {}
     /** Objects known on the ground (saved obstacles, recent camera stops), checked against the outlines before any drive. */
@@ -301,6 +305,13 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
     /** Clears a finished sync (back to the list). */
     fun reset() { if (!state.value.running) mutable.value = MapSyncRun() }
 
+    /**
+     * Zones deleted first from the robot and kept on the phone as a zone to create under a new id ([deleteFirst]), by the
+     * key of the item that deleted them. 2026-12-25: the recording failed after the delete, and the retry only asked for
+     * the old key and shape: the kept zone was left out, the passage ending in it was tried alone and refused.
+     */
+    private val keptAs = mutableMapOf<String, Long>()
+
     /** Elements chosen at the last [start], for [retry] when that start was refused before any element was listed. */
     private var lastKeys: Set<String> = emptySet()
 
@@ -311,7 +322,8 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         if (run.items.isEmpty()) return lastKeys
         // With each element its phone shape: a replaced zone deleted first comes back as a zone to create, under another
         // key (2026-12-20: the retry then found nothing and said the robot already held it, the zone gone from the robot).
-        return run.items.filter { it.status != ItemStatus.DONE }.flatMap { listOfNotNull(it.item.key, it.item.shapeId?.let(::shapeKey)) }.toSet()
+        return run.items.filter { it.status != ItemStatus.DONE }
+            .flatMap { listOfNotNull(it.item.key, it.item.shapeId?.let(::shapeKey), keptAs[it.item.key]?.let(::shapeKey)) }.toSet()
     }
 
     /** Pseudo-key choosing whatever difference records the phone shape [id] ([retryKeys]). */
@@ -484,6 +496,7 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         }
         port.log("map_sync_delete_first", tr("Former zone deleted before recording: the robot refuses a start inside it", "Ancienne zone supprimée avant l'enregistrement : le robot refuse un départ à l'intérieur"),
             mapOf("key" to item.key, "previous" to previous.id, "keptZone" to id))
+        id?.let { keptAs[item.key] = MapCorrections.shapeId(it); port.inheritTrace(previous.id, MapCorrections.shapeId(it)) }
         phase(SyncPhase.DELETING, item.key)
         port.deleteElement(item.kind, previous.id)?.let { reason ->
             fail(item.key, tr("The former zone was not deleted ($reason): its corrected outline is kept on the phone as a zone to create", "L'ancienne zone n'a pas été supprimée ($reason) : son contour corrigé est gardé sur le téléphone comme zone à créer"))
@@ -901,6 +914,8 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         // Placed points kept even when short: the missing part shows hatched, and the sync page offers to split it off
         // as a new zone ([MapSyncPlanner.shortZones]).
         if (item.kind == SyncKind.ZONE) port.keepOutline(created.id, item.outline, listOfNotNull(previous?.id, older?.id) + item.absorbed)
+        // The passage too: the robot's copy ends on the edge of the areas; the drawn ends, deeper inside, stay the base.
+        if (item.kind == SyncKind.PASSAGE) port.keepPassage(created.id, item.outline, listOfNotNull(previous?.id, older?.id))
         val shortNote = short?.let { tr("the robot closed the zone early: about %.0f m² of it is missing from its map (hatched); split it off at the top of this page and sync it".format(it),
             "le robot a fermé la zone trop tôt : environ %.0f m² manquent dans sa carte (hachurés) ; séparez-les en haut de cette page et synchronisez-les".format(it)) }
         if (shortNote != null) port.failed(shortNote)
