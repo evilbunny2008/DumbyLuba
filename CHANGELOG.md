@@ -4636,3 +4636,5 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.52.30: a moved passage deletes the robot's current copy first, then records the new line (kept on the phone as a
   passage to create until recorded): the robot holds one passage between two areas and refused the new one (-1114
   "the channel already exists") after it had been driven in full.
+- 1.52.31: a mowing whose stripes are all done shows 100 % as soon as the robot heads home: it showed 99 % for the
+  whole return, the progress only being completed at the base's approach point.

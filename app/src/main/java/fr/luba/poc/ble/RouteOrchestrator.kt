@@ -676,11 +676,17 @@ internal class RouteOrchestrator(private val host: RobotBle) {
     private var routeTrailMission: Long? = null
     private var trailSavedAt = 0L
 
+    /**
+     * The stripes are finished and the robot is on its way home: the bar shows 100 % (2026-12-25: it showed 99 % for the
+     * whole return, the checkpoint only finished at the approach point, its cut metres a little under the plan's).
+     */
+    @Volatile private var stripesFinished = false
+
     /** Memory and disk; written at most every 5 s or every 2 m of cutting, unless [force]. */
     private fun persistCheckpoint(checkpoint: MissionCheckpoint, force: Boolean = false) {
         // Cutting progress of the mowing bar: only during this mission's route.
         update { it.copy(missionCheckpoint = checkpoint, robotRoute = if (it.robotRoute.running && routeCheckpoint != null)
-            it.robotRoute.copy(cutProgress = checkpoint.progress) else it.robotRoute) }
+            it.robotRoute.copy(cutProgress = if (stripesFinished) 1.0 else checkpoint.progress) else it.robotRoute) }
         val now = SystemClock.elapsedRealtime()
         if (!force && now - checkpointSavedAt < 5000 && abs(checkpoint.doneMeters - checkpointSavedMeters) < 2.0) return
         checkpointSavedAt = now; checkpointSavedMeters = checkpoint.doneMeters
@@ -1037,6 +1043,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                         "endEdge" to checkpoint.activeEnd?.edge, "skippedMeters" to checkpoint.skippedMeters, "totalMeters" to checkpoint.totalMeters)) }
                 if (cutting) update { it.copy(robotRoute = it.robotRoute.copy(outside = MissionOutside.of(engine.edges, SmartResume.spans(checkpoint)))) }
                 routeCheckpoint = checkpoint; routePlan = missionPlan; routeEngineEdges = engine.edges
+                stripesFinished = false
                 checkpointEngine = engine
                 routeTrailMission = checkpoint.startedAt
                 persistCheckpoint(checkpoint, force = true)
@@ -2034,6 +2041,10 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 return
             }
             val status=tr("Mowing finished · return to base · blades OFF", "Tonte terminée · retour à la base · lames OFF")
+            // Stripes done: 100 % on the bar and in the record for the way home (the checkpoint stays for a resume).
+            stripesFinished=true
+            taskHistory.historyMowingDone()
+            update { it.copy(robotRoute=it.robotRoute.copy(cutProgress=it.robotRoute.cutProgress?.let { 1.0 })) }
             routeStatus(RoutePhase.RETURNING,status)
             val home=withContext(Dispatchers.Default) { runCatching { RobotRoute.homeEdges(engine,routesNow,here,heading,returnLanes) }.getOrNull() }
             if (!home.isNullOrEmpty()) followStation(home,RoutePhase.RETURNING,status)
