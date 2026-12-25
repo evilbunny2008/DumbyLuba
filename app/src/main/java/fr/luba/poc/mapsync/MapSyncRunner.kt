@@ -504,7 +504,9 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
         val creating = item.action == SyncAction.CREATE
         val id = if (creating) null else MapCorrections.nextId(corrections)
         val name = MapCorrections.shapeName(previous)
-        val zone = id?.let { AddedZone(it, Clock.now(), tr("DumbyLuba zone $name (being replaced in the robot)", "Zone DumbyLuba $name (en cours de remplacement dans le robot)"),
+        val zone = id?.let { if (item.kind == SyncKind.PASSAGE)
+            AddedPassage(it, Clock.now(), tr("DumbyLuba passage $name (being replaced in the robot)", "Passage DumbyLuba $name (en cours de remplacement dans le robot)"), item.outline)
+            else AddedZone(it, Clock.now(), tr("DumbyLuba zone $name (being replaced in the robot)", "Zone DumbyLuba $name (en cours de remplacement dans le robot)"),
             name, item.outline, driven = false) }
         if (!creating && !port.saveCorrections(MapSyncPlanner.remaining(corrections, item) + listOfNotNull(zone))) {
             fail(item.key, tr("The corrected outline could not be kept on the phone: the former zone was not deleted", "Le contour corrigé n'a pas pu être gardé sur le téléphone : l'ancienne zone n'a pas été supprimée"))
@@ -785,6 +787,14 @@ class MapSyncRunner(private val port: MapSyncPort, private val scope: CoroutineS
                     deletedFirst = deleteFirst(item, previous, before) ?: return null
                 }
             }
+        }
+        // 2026-12-25: a moved passage recorded in full was not saved, -1114 "the channel already exists": the robot holds
+        // one passage between two areas, and its current copy still linked them. The current copy is deleted first,
+        // the new line kept on the phone as a passage to create until recorded.
+        if (previous != null && item.kind == SyncKind.PASSAGE && deletedFirst == null) {
+            port.log("map_sync_delete_first_passage", tr("Current passage deleted first: the robot refuses a second passage between the same areas",
+                "Passage actuel supprimé d'abord : le robot refuse un second passage entre les mêmes zones"), mapOf("key" to item.key, "previous" to previous.id))
+            deletedFirst = deleteFirst(item, previous, before) ?: return null
         }
         deletedFirst?.let { before = it.map }
         port.log("map_sync_item", item.title, mapOf("key" to item.key, "action" to item.action.name, "kind" to item.kind.name,

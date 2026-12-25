@@ -273,6 +273,10 @@ object MapSyncPlanner {
             if (needsDeleteFirst(raw, item)) item.copy(deletesFirst = true, warnings = item.warnings + tr(
             "Its whole new outline lies inside the current zone, where the robot refuses to start recording: the current zone is deleted from the robot first, with the passages and no-go zones inside it, then recorded again. If the recording fails, the corrected outline stays on the phone as a zone to create.",
             "Tout son nouveau contour est à l'intérieur de la zone actuelle, où le robot refuse de démarrer un enregistrement : la zone actuelle est d'abord supprimée du robot, avec les passages et zones interdites qu'elle contient, puis enregistrée de nouveau. Si l'enregistrement échoue, le contour corrigé reste sur le téléphone comme zone à créer."))
+            else if (item.action == SyncAction.REPLACE && item.kind == SyncKind.PASSAGE && item.previous != null)
+                item.copy(deletesFirst = true, warnings = item.warnings + tr(
+                    "The robot holds one passage between two areas: the current passage is deleted from the robot first, then the new line is recorded. If the recording fails, the new line stays on the phone as a passage to create.",
+                    "Le robot n'a qu'un passage entre deux zones : le passage actuel est d'abord supprimé du robot, puis la nouvelle ligne est enregistrée. Si l'enregistrement échoue, la nouvelle ligne reste sur le téléphone comme passage à créer."))
             else if (item.action == SyncAction.REPLACE && item.kind == SyncKind.ZONE && item.previous != null && splitUnlessDeleted(raw, item.trace, item.previous.id))
                 item.copy(deletesFirst = true, warnings = item.warnings + tr(
                     "The current zone would split the new outline into separate pieces, which the robot refuses to save: the current zone is deleted from the robot first, with the passages and no-go zones inside it, then recorded again. If the recording fails, the corrected outline stays on the phone as a zone to create.",

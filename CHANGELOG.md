@@ -4633,3 +4633,6 @@ Version 1.44.5: a re-synced area keeps its app name.
   state until the app restarted). An unsaved passage says how deep inside the robot's own area the mower stopped.  Passage ends are measured along the passage: at least 40 cm of it inside the robot's area up to the end, and the
   end at least 15 cm from the area's side, so an end in a narrow lobe syncs; the robot had ignored ends 13 and 22 cm
   into wide areas.
+- 1.52.30: a moved passage deletes the robot's current copy first, then records the new line (kept on the phone as a
+  passage to create until recorded): the robot holds one passage between two areas and refused the new one (-1114
+  "the channel already exists") after it had been driven in full.

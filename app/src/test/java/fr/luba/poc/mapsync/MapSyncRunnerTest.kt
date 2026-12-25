@@ -1030,6 +1030,20 @@ class MapSyncRunnerTest {
         assertTrue(robot.calls.isEmpty())
     }
 
+    /** 2026-12-25: a moved passage was refused (-1114 "the channel already exists") while its current copy linked the same areas. */
+    @Test fun aMovedPassageDeletesItsCurrentCopyFirst() {
+        val far = MapShape(102L, 0, rect(26.0, 0.0, 12.0, 12.0), "Far")
+        val path = MapShape(301L, 2, listOf(Point(18.0, 6.0), Point(28.0, 6.0)), "Path")
+        val moved = fr.luba.poc.map.EditedPassage(1, 0L, "moved", 301L, null, listOf(Point(18.0, 8.0), Point(28.0, 8.0)))
+        val robot = FakeRobot(RobotMap(listOf(lawn, far, path), true, "BLE"), listOf(moved))
+        val run = runToEnd(robot)
+        assertEquals(robot.calls.toString(), SyncPhase.DONE, run.phase)
+        assertTrue(robot.calls.toString(), robot.calls.indexOf("delete:301") in 0 until robot.calls.indexOf("start:2"))
+        assertTrue(robot.map.shapes.none { it.id == 301L })
+        assertTrue(robot.map.shapes.any { it.kind == fr.luba.poc.map.ShapeKind.PASSAGE })
+        assertTrue(robot.corrections.toString(), robot.corrections.none { it is AddedPassage || it is fr.luba.poc.map.EditedPassage })
+    }
+
     @Test fun theConfirmationListsWhatLiesInsideAZone() {
         val path = MapShape(301L, 2, listOf(Point(1.0, 1.0), Point(5.0, 1.0)), "Path")
         val outside = MapShape(202L, 1, rect(30.0, 0.0, 2.0, 2.0), "Far bed")
