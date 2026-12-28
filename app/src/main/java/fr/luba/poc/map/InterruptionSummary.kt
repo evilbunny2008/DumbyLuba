@@ -22,6 +22,10 @@ object InterruptionSummary {
         val label = when {
             Regex("""protection (40|41|42|99)\b""").containsMatchIn(detail) || has("Positionnement indisponible", "Positioning not available") ->
                 tr("Robot positioning lost (weak satellite or RTK signal)", "Positionnement du robot perdu (signal satellite ou RTK faible)")
+            // Self-check 25 beyond the mapped zones: the robot's "outside the task area", not a contact (2026-12-28 10:36,
+            // just past the front gate, 18 cm off the path, read as an obstacle).
+            has("self-check 25", "beyond the mapped zones", "au-delà des zones cartographiées", "outside its task area",
+                "hors de sa zone de travail") -> tr("Robot outside its mapped area", "Robot hors de sa zone cartographiée")
             has("Recul impossible", "Back-off impossible", "could not back off") -> tr("Obstacle contact: the robot could not back off", "Contact avec un obstacle : le robot n'a pas pu reculer")
             has("protection 25", "verrou de collision", "collision lock", "Contact bumper", "Contact pare-chocs", "Bumper contact",
                 "contournements déjà effectués", "bypasses already done", "bypasses already made") ->

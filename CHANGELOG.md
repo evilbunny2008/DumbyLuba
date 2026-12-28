@@ -4641,3 +4641,12 @@ Version 1.44.5: a re-synced area keeps its app name.
 - 1.52.32: pressing Mow while the mowing is handed over to the gateway shows "Starting the mowing" instead of the
   interrupted-mowing panel ("App closed or phone restarted during mowing" with Resume) until the gateway answers; and
   lift/tilt robot errors no longer show as a red error banner, since the lift handling resumes by itself.
+- 1.53.0: a gateway-run mowing rides out a stall of the robot's reports: the telemetry watchdog waits for the gateway
+  leg's own 12 s hold, a "valid telemetry timeout" is a passing fault resumed by itself, and the gateway keeps the
+  mowing while its loopback link reconnects. A pilot only watching the gateway's mowing no longer posts "Unexpected
+  stop" or "Return to base failed" when it loses the gateway. Transits are straightened where a straight line is safe
+  and comes no closer to the outline: through the front gate the link stepped sideways at the passage's approach point
+  (two pivots of about 90°). The caster drift detector no longer reads U-turn loops past 180° as turns against the
+  steering, self-check 25 beyond the mapped zones is labelled "Robot outside its mapped area", not an obstacle, and
+  a refused Bluetooth write on the gateway's link ("GATT write") is a passing fault: the mowing resumes by itself once
+  the link is back, where it used to end.

@@ -93,6 +93,12 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
         val CLOSER_CLEARANCES_M = listOf(0.45, 0.42)
         /** Weighted cost a clearance-weighted transit must save to be kept ([ClearanceRoutes.cost]). */
         const val CLEARANCE_GAIN_M = 0.5
+        /** Corners looked past per vertex, clearance given up and sampling step when a transit is straightened ([straightened]). */
+        const val STRAIGHTEN_SPAN = 8
+        const val STRAIGHTEN_TOLERANCE_M = 0.02
+        const val STRAIGHTEN_STEP_M = 0.1
+        const val STRAIGHTEN_SHARP_DEG = 60.0
+        const val STRAIGHTEN_DANGER_END_M = 0.3
         /** Robot taking wider transits ([CASTER_BORDER_CLEARANCE_M], walls kept away): front casters. */
         fun widerTransits(robot: RobotEnvelope): Boolean = robot == RobotEnvelope.YUKA_MINI
         /** Robot centre distance kept from a DANGER portion in transit: half a width plus [DANGER_TRANSIT_MARGIN_M]. */
@@ -989,8 +995,62 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
         // The caster transit only when it keeps no closer to the outlines than the usual one ([transitCost]): through
         // the narrow strips its bottleneck surface let it run along the outlines.
         val chosen = casterBetween(start,end,usual)?.takeIf { caster -> usual == null || transitCost(caster) <= transitCost(usual) } ?: usual
-        return clearerBetween(start,end,chosen) ?: chosen
+        return (clearerBetween(start,end,chosen) ?: chosen)?.let(::straightened)
     }
+    /**
+     * [path] without its sharp corners (a turn of [STRAIGHTEN_SHARP_DEG] or more) where a straight line can skip them:
+     * safe, clear of the WALL portions, never closer to the drawn outline than the skipped section came (less
+     * [STRAIGHTEN_TOLERANCE_M]), out of the DANGER band ([outOfDangerBand]) and never into a difficult area the section
+     * kept out of. 2026-12-28, front
+     * gate: entering from the gate's passage, whose approach point lies 0.48 m from the driveway edge, the link stepped
+     * sideways to the comfort surface first (-91°, then +90° 0.3 m on): the mower pivoted 92° and back on every pass. The
+     * straight line came no closer to the edge than that approach point; only the weighted cost ([transitCost]), for
+     * running near 0.5 m for longer, had refused it. Gentle corners are left as planned. Cheap: at most
+     * [STRAIGHTEN_SPAN] candidates per sharp vertex.
+     */
+    private fun straightened(path: List<Point>): List<Point> {
+        if (path.size < 3) return path
+        val out = arrayListOf(path.first())
+        var i = 0
+        while (i < path.size - 1) {
+            var next = i + 1
+            for (j in minOf(path.size - 1, i + STRAIGHTEN_SPAN) downTo i + 2) {
+                val line = listOf(path[i], path[j])
+                val section = path.subList(i, j + 1)
+                if (sharpestTurn(section) >= STRAIGHTEN_SHARP_DEG && safe(path[i], path[j]) && wallClear(line) &&
+                    sampledClearance(line, ::borderClearance) >= sampledClearance(section, ::borderClearance) - STRAIGHTEN_TOLERANCE_M &&
+                    outOfDangerBand(line) &&
+                    (!entersAvoidArea(line) || entersAvoidArea(section))) { next = j; break }
+            }
+            out += path[next]; i = next
+        }
+        return out.withoutAlignedVertices()
+    }
+    /** Largest heading change (degrees) at an inner vertex of [path]. */
+    private fun sharpestTurn(path: List<Point>): Double = (1 until path.size - 1).maxOfOrNull { k ->
+        val h1 = atan2(path[k].y - path[k - 1].y, path[k].x - path[k - 1].x)
+        val h2 = atan2(path[k + 1].y - path[k].y, path[k + 1].x - path[k].x)
+        abs(Math.toDegrees(atan2(sin(h2 - h1), cos(h2 - h1))))
+    } ?: 0.0
+    /** Points of [path] every [STRAIGHTEN_STEP_M]. */
+    private fun samples(path: List<Point>): Sequence<Point> = path.zipWithNext().asSequence().flatMap { (a, b) ->
+        val steps = maxOf(1, ceil(a.distance(b) / STRAIGHTEN_STEP_M).toInt())
+        (0..steps).asSequence().map { k -> val t = k.toDouble() / steps; Point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) }
+    }
+    /** Least [clearance] along [path] ([samples]). */
+    private fun sampledClearance(path: List<Point>, clearance: (Point) -> Double): Double = samples(path).minOf(clearance)
+    /**
+     * A straight [line] keeps out of the DANGER band ([dangerClearance] ≥ 0) except near its ends, within
+     * [dangerCenterDistance] + [STRAIGHTEN_DANGER_END_M]: a link may leave or reach a pass that runs inside the band.
+     */
+    private fun outOfDangerBand(line: List<Point>): Boolean {
+        if (dangerLines.isEmpty()) return true
+        val near = dangerCenterDistance(robot) + STRAIGHTEN_DANGER_END_M
+        return samples(line).all { p -> minOf(p.distance(line.first()), p.distance(line.last())) <= near || dangerClearance(p) >= 0.0 }
+    }
+    /** [path] passes through one of the difficult areas ([avoidAreas]). */
+    private fun entersAvoidArea(path: List<Point>): Boolean =
+        avoidAreas.isNotEmpty() && samples(path).any { p -> avoidAreas.any { Geometry.inside(p, it) } }
     /**
      * Front casters: the clearance-weighted route ([ClearanceRoutes]) when it keeps clearly further from the outlines
      * than [chosen] (or the shortest safe path) for at most [CLEARANCE_DETOUR_FACTOR] × its length +

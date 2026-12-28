@@ -27,6 +27,17 @@ class CasterDriftTest {
         assertEquals(80, episodes[0].angular)
     }
 
+    /** 2026-12-28: a U-turn loop turning 200° left was reported as a 160° turn to the right. */
+    @Test
+    fun aLoopPastHalfATurnFollowsItsSteering() {
+        val d = CasterDrift.Detector()
+        var heading = 300.0
+        for (t in 0L..10_000L step 200) {
+            assertNull(d.update(t, 80, 90, heading % 360))
+            heading += 4.0
+        }
+    }
+
     @Test
     fun aRobotFollowingItsSteeringIsFine() {
         val d = CasterDrift.Detector()

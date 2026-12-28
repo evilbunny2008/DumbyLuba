@@ -48,9 +48,15 @@ object TransientResume {
         "BLE interrupted", "BLE interrompu", "BLE link interrupted", "Liaison BLE interrompue",
         "gateway Wi-Fi", "Wi-Fi de la passerelle", "Gateway unreachable", "Passerelle injoignable",
         "GATT timeout", "timeout GATT",
+        // A write refused on the gateway's own link (2026-12-28 13:03: "GATT write: 1" during a lost-camera pause ended the
+        // gateway-run mowing for good; the link came back seconds later).
+        "GATT write", "Écriture GATT",
         // Robot report late (2026-12-20: a 2.9 s gap in the positions stopped a mowing until resumed by hand).
         "Robot state stale", "État robot périmé",
         "Position missing or stale", "Position absente ou périmée",
+        // No report at all for the watchdog's delay (2026-12-28 11:24: the gateway phone's radio stalled, Wi-Fi and
+        // Bluetooth together; the link came back but the gateway-run mowing had ended).
+        "valid telemetry timeout", "timeout télémétrie valide",
     )
 
     /**

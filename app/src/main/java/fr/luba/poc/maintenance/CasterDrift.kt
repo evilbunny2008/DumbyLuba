@@ -58,7 +58,9 @@ object CasterDrift {
      */
     class Detector {
         private var since = -1L
-        private var startHeading = 0.0
+        private var lastHeading = 0.0
+        /** Heading change since [since], unwrapped step by step: a loop past 180° stays a turn the way commanded. */
+        private var turned = 0.0
         private var sign = 0
         private var peakAngular = 0
         private var lastEpisode = -GAP_MS
@@ -69,9 +71,12 @@ object CasterDrift {
         fun update(now: Long, linear: Int, angular: Int, heading: Double?): Episode? {
             if (heading == null || !heading.isFinite() || linear < 0 || abs(angular) < MIN_ANGULAR) { reset(); return null }
             val s = angular.sign
-            if (since < 0 || s != sign) { since = now; startHeading = heading; sign = s; peakAngular = angular; return null }
+            if (since < 0 || s != sign) { since = now; lastHeading = heading; turned = 0.0; sign = s; peakAngular = angular; return null }
             if (abs(angular) > abs(peakAngular)) peakAngular = angular
-            val turned = ((heading - startHeading) % 360 + 540) % 360 - 180
+            // 2026-12-28: the whole change wrapped to ±180° read every U-turn loop past 180° as a 135–180° turn the
+            // wrong way (54 false episodes that morning). Steps between two reports are far below 180°.
+            turned += ((heading - lastHeading) % 360 + 540) % 360 - 180
+            lastHeading = heading
             val against = -s * turned
             if (now - since < MIN_MS || against < AGAINST_DEG || now - lastEpisode < GAP_MS) return null
             val episode = Episode(now, if (turned < 0) Side.RIGHT else Side.LEFT, against, now - since, peakAngular)

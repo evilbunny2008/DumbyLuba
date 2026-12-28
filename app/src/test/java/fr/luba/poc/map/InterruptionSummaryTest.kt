@@ -33,4 +33,10 @@ class InterruptionSummaryTest {
         assertEquals("Application fermée ou téléphone redémarré pendant la tonte", s.label)
         assertNull(s.detail)
     }
+
+    /** 2026-12-28: self-check 25 beyond the mapped zones is the robot's "outside the task area", not an obstacle. */
+    @Test fun outsideTheTaskAreaIsNotAnObstacle() {
+        assertEquals("Robot hors de sa zone cartographiée", InterruptionSummary.of("Trajet interrompu : Robot hors de son trajet au-delà " +
+            "des zones cartographiées (self-check 25) : robot outside its task area after the exit").label)
+    }
 }

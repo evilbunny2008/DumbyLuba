@@ -118,7 +118,9 @@ internal class MissionHosting(private val host: RobotBle) {
         val mirror = MissionMirror.Publisher()
         while (true) {
             delay(POLL_MS.milliseconds)
-            if (host.gatt == null) return
+            // Link down: over only once it is not coming back by itself and no automatic resume waits for it
+            // (2026-12-28 11:24: a radio stall closed this phone's loopback link and the mowing ended at once).
+            if (host.gatt == null && !host.linkRetryPending() && !host.routes.resumePending()) return
             // Progress, trail and history to the pilots now and then too: should this phone or its app stop, a pilot
             // resumes from close to where the mowing got to, not from the handover.
             if (Clock.now() - sentBackAt >= RETURN_PERIOD_MS) { sentBackAt = Clock.now(); quietly { sendBack() } }

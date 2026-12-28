@@ -16,6 +16,10 @@ class TransientResumeTest {
             "Route interrupted: Position missing or stale in automatic mode",
             "Caméra de la passerelle : aucune image depuis 2.5 s en roulant, robot arrêté",
             "Liaison fermée",
+            "FAILED — valid telemetry timeout",
+            "FAILED — timeout télémétrie valide",
+            "GATT write: 1",
+            "Écriture GATT : 1",
         ).forEach { assertTrue(it, TransientResume.transient(it)) }
     }
 

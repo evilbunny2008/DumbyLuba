@@ -27,6 +27,7 @@ import fr.luba.poc.alerts.*
 import fr.luba.poc.autonomy.AutonomySettings
 import fr.luba.poc.autonomy.LegFrames
 import fr.luba.poc.autonomy.LegTransport
+import fr.luba.poc.autonomy.ReportStall
 import fr.luba.poc.autonomy.RemoteLegs
 import fr.luba.poc.camera.CameraRobotObserver
 import fr.luba.poc.camera.CameraRobotState
@@ -1154,17 +1155,24 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                     // Mowing resumed in the field once the link is back ([TransientResume]): report held back and the alert
                     // deferred like a joystick drive's, raised only if the link stays lost ([RobotAlertCenter.linkStop]).
                     val passing = routes.passingFault(tr("Link closed", "Liaison fermée"))
-                    if (passing) taskHistory.holdReport = true
+                    // Watching a mowing run by the gateway: nothing stopped, the gateway goes on without this phone; only the
+                    // link alerts, held until every retry failed (2026-12-28 11:24: "Unexpected stop" and "Return to base
+                    // failed" posted while the gateway's Wi-Fi was out and the robot was still in its hands).
+                    val watched = handover.watching
+                    if (watched) status(tr("Gateway unreachable: the mowing goes on, run by the gateway, without this phone watching",
+                        "Passerelle injoignable : la tonte continue, menée par la passerelle, sans que ce téléphone la suive"))
+                    else if (passing) taskHistory.holdReport = true
                     else alerts.alertRouteFailure(tr("$lost: return / resume interrupted", "$lost : retour / reprise interrompu"))
                     // Any other route is not resumed after the reconnection: alerted at once. Joystick and supervised moves: only if
                     // the link stays lost ([RobotAlertCenter.linkStop]).
-                    if (passing) alerts.linkStop(tr("$lost: physical STOP not guaranteed", "$lost : STOP physique non garanti"))
+                    if (watched) Unit
+                    else if (passing) alerts.linkStop(tr("$lost: physical STOP not guaranteed", "$lost : STOP physique non garanti"))
                     else if (state.value.robotRoute.running) alerts.alert(AlertKind.UNEXPECTED_STOP, Severity.CRITICAL, tr("$lost: physical STOP not guaranteed", "$lost : STOP physique non garanti"))
                     else if (state.value.navTest.running || state.value.manualActive) alerts.linkStop(tr("$lost: physical STOP not guaranteed", "$lost : STOP physique non garanti"))
                     campaignFailure = tr("$lost unexpectedly ($code)", "$lost inattendue ($code)")
                     campaignFailure?.let { event("failure", it, mapOf("code" to code, "stopTransmitted" to false)) }
                     update { it.copy(interruptions = it.interruptions + 1) }
-                    status(tr("FAILED — $reason, STOP not guaranteed", "FAILED — $reason, STOP non garanti"))
+                    if (!watched) status(tr("FAILED — $reason, STOP not guaranteed", "FAILED — $reason, STOP non garanti"))
                 }
                 release()
         }
@@ -1206,7 +1214,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                     val since = now - if (lastTelemetry == 0L) started else lastTelemetry
                     update { it.copy(ageMs = if (lastTelemetry == 0L) null else since,
                         telemetry = it.telemetry.copy(positionRate = reducer.rate(now))) }
-                    if (!state.value.gatewayOutage && watchdog.expired(now, state.value.timeoutSeconds * 1000L)) { fail(tr("FAILED — valid telemetry timeout", "FAILED — timeout télémétrie valide")); break }
+                    if (!state.value.gatewayOutage && watchdog.expired(now, telemetryTimeoutMs())) { fail(tr("FAILED — valid telemetry timeout", "FAILED — timeout télémétrie valide")); break }
                     // Gateway Wi-Fi cut held (autonomous tracking, recharging): keep-alive suspended, resumed on reconnection.
                     val outage = state.value.gatewayOutage
                     if (!outage && now >= nextProduct && productAsks < 3 && reducer.value.productType == null) { send(commands.productModel(), "PRODUCT_MODEL"); productAsks++; nextProduct = now + 10_000 }
@@ -2173,6 +2181,17 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         status(if (reason == GatewayProtocol.RESTART_SHUTDOWN) tr("Gateway phone restarting: reconnecting when it is back", "Téléphone passerelle en redémarrage : reconnexion à son retour")
             else tr("Gateway being updated: reconnecting when it is back", "Passerelle en mise à jour : reconnexion à son retour"))
     }
+    /**
+     * Longest silence of the robot's reports before the link is failed. While the gateway tracks a leg, its own hold
+     * ([ReportStall]: robot stopped, reports waited for [ReportStall.MAX_HOLD_MS]) goes first. 2026-12-28 11:24: the
+     * gateway phone's radio stalled (Wi-Fi and Bluetooth together) and this 10 s watchdog closed the link two seconds
+     * before that hold would have ended, which ended the gateway-run mowing.
+     */
+    private fun telemetryTimeoutMs(): Long {
+        val base = state.value.timeoutSeconds * 1000L
+        return if (remoteLegActive) maxOf(base, ReportStall.MAX_HOLD_MS + LEG_HOLD_MARGIN_MS) else base
+    }
+
     /** Tries to restore the link alone (telemetry); no mission or command is resumed. */
     private fun scheduleReconnect(): Boolean {
         val device = state.value.selected ?: return false
@@ -3150,6 +3169,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         const val NATIVE_HANDOFF_APPROACH_M = OrphanDock.APPROACH_M
         /** Outside working hours, the robot is brought back only if it is farther than this from the base (m). */
         const val WORK_WINDOW_OUTSIDE_M = 1.0
+        /** Reports waited for beyond the gateway leg's own hold before the link is failed ([telemetryTimeoutMs]). */
+        const val LEG_HOLD_MARGIN_MS = 3_000L
         /** After a stop requested during autonomous tracking, how long a dropped Wi-Fi link is still re-established to deliver the order. */
         const val ABORT_HOLD_MS = 60_000L
     }
