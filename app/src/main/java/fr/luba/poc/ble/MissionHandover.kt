@@ -73,7 +73,7 @@ internal class MissionHandover(private val host: RobotBle) {
         if (job?.isActive == true || host.state.value.robotRoute.running || watching) return false
         val checkpoint = if (resume) host.state.value.missionCheckpoint?.takeIf { it.robotId == robot.address } ?: return false
             else host.routes.freshCheckpoint(engine, robot.address, RobotRoute.cuttingAllowed(engine.preview, cutting), heightMm, avoidance)
-        host.update { it.copy(missionCheckpoint = checkpoint) }
+        host.update { it.copy(missionCheckpoint = checkpoint, handingOver = true) }
         host.status(tr("Handing the mowing over to the gateway…", "Tonte confiée à la passerelle…"))
         val waiting = CompletableDeferred<String?>().also { answer = it }
         job = host.viewModelScope.launch {
@@ -92,7 +92,7 @@ internal class MissionHandover(private val host: RobotBle) {
                 // The plan is drawn as when this phone runs it: what is left of it from the checkpoint; the gateway's
                 // state then brings the progress and the trail ([MissionMirror]).
                 val left = engine.edges.drop(checkpoint.edge.coerceAtMost(engine.edges.size))
-                host.update { it.copy(robotRoute = RobotRouteUi(running = true, started = true, phase = RoutePhase.FOLLOWING, heightMm = checkpoint.heightMm,
+                host.update { it.copy(handingOver = false, robotRoute = RobotRouteUi(running = true, started = true, phase = RoutePhase.FOLLOWING, heightMm = checkpoint.heightMm,
                     returnPercent = checkpoint.returnPercent, resumePercent = checkpoint.resumePercent, count = left.size,
                     planned = if (left.isEmpty()) emptyList() else listOf(left.first().a) + left.map { e -> e.b },
                     status = tr("Mowing run by the gateway", "Tonte menée par la passerelle"))) }
@@ -102,7 +102,8 @@ internal class MissionHandover(private val host: RobotBle) {
             }
             host.event("mission_handover_refused", tr("Mowing not handed over to the gateway ($refusal): started on this phone",
                 "Tonte non confiée à la passerelle ($refusal) : démarrée sur ce téléphone"), mapOf("reason" to refusal))
-            if (!watching) host.routes.resumeRobotRoute(engine)
+            try { if (!watching) host.routes.resumeRobotRoute(engine) }
+            finally { host.update { it.copy(handingOver = false) } }
         }
         return true
     }

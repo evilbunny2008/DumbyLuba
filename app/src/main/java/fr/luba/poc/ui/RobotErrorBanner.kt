@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import fr.luba.poc.Clock
 import fr.luba.poc.i18n.tr
+import fr.luba.poc.protocol.RobotErrorCategory
 import fr.luba.poc.protocol.RobotErrorReport
 import fr.luba.poc.protocol.RobotErrorResponse
 import fr.luba.poc.ui.theme.Dimens
@@ -75,7 +76,13 @@ object RobotErrorShown {
     /** How long an error stays shown without being dismissed. */
     const val SHOWN_MS = 30 * 60_000L
 
-    /** [report] still to show at [nowMs]: not the one dismissed (by its reception time) and not [SHOWN_MS] old. */
+    /**
+     * [report] still to show at [nowMs]: not the one dismissed (by its reception time) and not [SHOWN_MS] old. Lift and
+     * tilt codes are left out: the lift handling ([fr.luba.poc.diagnostics.LiftGuard]) resumes by itself once the robot
+     * is back down, and only a lift it cannot clear reaches the user, through the held LIFTED alert and the resume panel
+     * (2026-12-26: momentary lifts showed as red banners while the mowing carried on).
+     */
     fun shown(report: RobotErrorReport?, dismissedReceivedAt: Long, nowMs: Long): Boolean =
-        report != null && report.receivedAt != dismissedReceivedAt && nowMs - report.happenedAt <= SHOWN_MS
+        report != null && report.info.category != RobotErrorCategory.LIFT &&
+            report.receivedAt != dismissedReceivedAt && nowMs - report.happenedAt <= SHOWN_MS
 }

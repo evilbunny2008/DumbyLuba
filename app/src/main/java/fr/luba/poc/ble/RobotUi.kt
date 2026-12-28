@@ -202,6 +202,8 @@ data class RobotUi(
     val obstaclePhoto: ObstaclePhotoUi = ObstaclePhotoUi(),
     /** Progress of the last unfinished local mowing (resume possible), for the selected robot. */
     val missionCheckpoint: MissionCheckpoint? = null, val checkpointSaveError: Boolean = false,
+    /** A new mowing is being handed over to the gateway: its checkpoint exists, but it is starting, not interrupted. */
+    val handingOver: Boolean = false,
     /** Move to a point in progress or interrupted (resume possible), for the selected robot. */
     val pointResume: PointResume? = null,
     val silenceTest: SilenceTestUi = SilenceTestUi(),

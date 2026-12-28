@@ -22,4 +22,10 @@ class RobotErrorShownTest {
         // Undated (instant error): when it was received.
         assertEquals(5_000L, RobotErrorReport(RobotErrorCatalog.describe(-1100), "toapp_err_code", null, 5_000L).happenedAt)
     }
+
+    /** 2026-12-26: a momentary lift is handled and resumed by the lift handling, so it gets no banner. */
+    @Test fun liftCodesGetNoBanner() {
+        val lift = RobotErrorReport(RobotErrorCatalog.describe(-1030), "toapp_err_code", null, 5_000L)
+        assertFalse(RobotErrorShown.shown(lift, 0L, 6_000L))
+    }
 }

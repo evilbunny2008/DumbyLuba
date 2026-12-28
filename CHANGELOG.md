@@ -4638,3 +4638,6 @@ Version 1.44.5: a re-synced area keeps its app name.
   "the channel already exists") after it had been driven in full.
 - 1.52.31: a mowing whose stripes are all done shows 100 % as soon as the robot heads home: it showed 99 % for the
   whole return, the progress only being completed at the base's approach point.
+- 1.52.32: pressing Mow while the mowing is handed over to the gateway shows "Starting the mowing" instead of the
+  interrupted-mowing panel ("App closed or phone restarted during mowing" with Resume) until the gateway answers; and
+  lift/tilt robot errors no longer show as a red error banner, since the lift handling resumes by itself.

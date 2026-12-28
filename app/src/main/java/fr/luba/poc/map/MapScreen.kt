@@ -662,11 +662,16 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
                     onClose = { args.onStopPointNavigation(); pointMove.pointMode = false; pointTarget.destination = null })
                 ManualAccessPanel(actions) { draft -> accesses = accesses + listOf(draft); baseStore.saveAccesses(accesses) }
                 val checkpoint = state.missionCheckpoint
-                val interruptedShown = checkpoint != null && !robotBlocked && !state.robotRoute.running && !mapView.demo && !args.cloud && !pointMove.pointMode && !actions.placingAccess && sim.engine == null
+                // Handing a new mowing over to the gateway (a few seconds, up to 3 min): starting, not interrupted.
+                val handingOver = state.handingOver && !state.robotRoute.running && !mapView.demo && !args.cloud
+                val interruptedShown = checkpoint != null && !handingOver && !robotBlocked && !state.robotRoute.running && !mapView.demo && !args.cloud && !pointMove.pointMode && !actions.placingAccess && sim.engine == null
                 // Incident panel (robot stuck, task interrupted): it carries the progress and the actions; the stopped mowing
                 // bar and the layer strip are hidden to keep the map visible (small Fold screen, 2026-10-16).
                 val problemShown = interruptedShown || (robotBlocked && !protection.noteOnly)
-                if (checkpoint != null && interruptedShown)
+                if (handingOver)
+                    MapPanel(tr("Starting the mowing", "Démarrage de la tonte"),
+                        subtitle = tr("Handing it over to the gateway…", "Transmission à la passerelle…")) {}
+                else if (checkpoint != null && interruptedShown)
                     InterruptedMowingPanel(checkpoint, map, state, actions.resumeBusy, actions.resumeError,
                         resumeEnabled = state.ready && mapBase != null && map.complete && !actions.resumeBusy && !prep.computing && !prep.simBuilding && !state.campaign.running &&
                             !state.navTest.running && !state.bladeTestActive && !state.teach.running && !state.mapLoading && !state.manualActive && !state.silenceTest.running &&
