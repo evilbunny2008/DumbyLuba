@@ -2024,3 +2024,15 @@ Version 1.22.0 (192): **Yuka mini (`Yuka-MN`) unlocked after model trial validat
   `ObstacleBypass.detourRefusal` now format numbers with `I18n.locale` instead of the JVM default locale, fixing
   `EdgeContactAcceptanceTest` failures on non-French hosts (reported in DumbyLuba#15) and matching the in-app
   language choice on devices with a different system locale.
+
+Unreleased:
+
+**Rename any area in the app; a remapped area keeps its name**. The robot only lets an app read its area names (no
+command sets one), so names chosen in the app are kept on the phone (`AreaNames`, `area-names.json`) and shown and used
+in place of the robot's: Map → Local corrections → Area names lists every area (robot, driven, drawn) with a Rename
+button. Every area of a complete map is remembered with its outline; a new area whose outline overlaps one that has
+disappeared (intersection over union at least 0.5, e.g. re-recorded in the Mammotion app) takes its name and keeps it
+as an app name, as does an area that appeared while an overlapping one still existed, once that one has gone. When the
+sync records a zone in place of a corrected one, it passes the name straight to the new zone before deleting the former
+one (`MapSyncPort.recordedInPlaceOf`, `AreaNames.transfer`). Areas never renamed in the app follow the robot's name;
+vanished areas are forgotten after 180 days. Tests: `AreaNamesTest`, `MapSyncRunnerTest`.
