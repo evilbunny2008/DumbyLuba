@@ -30,8 +30,11 @@ data class DockExitMemory(val point: Point, val restHeading: Double, val tracks:
 
     /** Exit [track] measured from a dock at [station] with [published] on it: kept with the last ones, or a fresh memory. */
     fun with(station: Point, published: Double, track: Double): DockExitMemory =
-        if (appliesTo(station, published)) copy(point = station, restHeading = published, tracks = (tracks + norm(track)).takeLast(KEEP))
+        if (appliesTo(station, published)) copy(point = station, restHeading = published, tracks = turned((tracks + norm(track)).takeLast(KEEP)))
         else DockExitMemory(station, published, listOf(norm(track)))
+
+    /** The dock turned away from the heading the robot publishes on it: degrees between them, or null under [TURNED_PROMPT_DEG]. */
+    fun turnedBy(): Double? = abs(RouteRecharge.headingError(restHeading, axis)).takeIf { it >= TURNED_PROMPT_DEG }
 
     fun encode(): String = listOf(point.x, point.y, restHeading).joinToString("|") + "|" + tracks.joinToString(",")
 
@@ -61,6 +64,20 @@ data class DockExitMemory(val point: Point, val restHeading: Double, val tracks:
             val far = trail.firstOrNull { it.distance(start) >= TRACK_M } ?: trail.lastOrNull()?.takeIf { it.distance(start) >= MIN_TRACK_M } ?: return null
             val direction = norm(Math.toDegrees(atan2(far.y - start.y, far.x - start.x)))
             return direction.takeIf { abs(RouteRecharge.headingError(published, it)) <= MAX_OFFSET_DEG }
+        }
+
+        /** Two exits this close to each other agree on a direction; further than [TURNED_DEG] from it, an older exit is from before the dock turned. */
+        const val AGREE_DEG = 4.0
+        const val TURNED_DEG = 5.0
+        /** Gap between the learned line and the published heading from which the user is asked to set the station again. */
+        const val TURNED_PROMPT_DEG = 12.0
+
+        /** [tracks] without the older ones once the last two agree on another direction: a turned dock is followed in two exits. */
+        internal fun turned(tracks: List<Double>): List<Double> {
+            val last = tracks.takeLast(2)
+            if (tracks.size <= 2 || abs(RouteRecharge.headingError(last[0], last[1])) > AGREE_DEG) return tracks
+            val now = mean(last)
+            return tracks.dropLast(2).filter { abs(RouteRecharge.headingError(now, it)) <= TURNED_DEG } + last
         }
 
         fun norm(degrees: Double): Double = ((degrees % 360.0) + 360.0) % 360.0

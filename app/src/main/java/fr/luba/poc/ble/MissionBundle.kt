@@ -30,18 +30,19 @@ object MissionBundle {
     /** Per-robot files named after a hash of the robot's id: map cache, checkpoint, trail. */
     private val PREFIXED = Regex("""(map|mission-checkpoint|mission-trail)-[0-9a-f]{64}\.(json|bin)""")
     /** Preference files the mowing reads. Not identity, relay, gateway pairing, theme, updates or local alert history. */
-    val PREFS = setOf("border-validations", "caster_drift", "difficulties", "gate-spots", "last_position_robot", "mammotion_map_selection",
+    val PREFS = setOf("border-validations", "caster_drift", "difficulties", "dock_exit", "gate-spots", "last_position_robot", "mammotion_map_selection",
         "map-bases", "map_layers", "motion_calibration", "mowing_task", "mowing_task_areas", "obstacle_photo", "planner", "relief",
         "return-lanes", "robot_product_type", "smart_features", "trajectory_speed", "wash-spots", "weather", "work_window", "zone-starts")
 
     /**
      * What a mowing run by the gateway learnt and did, sent back to the pilot when it ends: checkpoint, trail, history,
-     * difficulties, slides, zone orientations and the robot's calibration. Never what the user edits on the pilot
+     * difficulties, slides, zone orientations, the robot's calibration and the dock's exit line (2026-12-26 to 2027-01-01:
+     * each handover put the pilot's old line back, so every exit was averaged with the same two older ones). Never what the user edits on the pilot
      * (outlines, corrections, names, border marks, settings), which may have changed meanwhile.
      */
     val RETURN_FILES = setOf("difficulties.json", "slide-field.json", "zone-orientations.json", "mowing-history.json")
     private val RETURN_PREFIXED = Regex("""(mission-checkpoint|mission-trail)-[0-9a-f]{64}\.(json|bin)""")
-    val RETURN_PREFS = setOf("motion_calibration", "caster_drift", "last_position_robot")
+    val RETURN_PREFS = setOf("motion_calibration", "caster_drift", "last_position_robot", "dock_exit")
 
     /** Kind of bundle: the pilot's inputs ([collect]) or what the gateway's mowing sends back ([Kind.RETURN]). */
     enum class Kind(val files: (String) -> Boolean, val prefs: Set<String>) {

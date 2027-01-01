@@ -8,6 +8,7 @@ import fr.luba.poc.autonomy.LegObstacle
 import fr.luba.poc.autonomy.LegProgress
 import fr.luba.poc.autonomy.LegRunner
 import fr.luba.poc.autonomy.LegSpec
+import fr.luba.poc.autonomy.PileLeave
 import fr.luba.poc.autonomy.RemoteLegs
 import fr.luba.poc.diagnostics.*
 import fr.luba.poc.gateway.GatewayLink
@@ -32,6 +33,8 @@ internal data class DockExitResult(val viaGateway: Boolean, val headingJump: Dou
  */
 internal class DockExitRunner(private val host: RobotBle) {
     private fun event(kind: String, text: String, fields: Map<String, Any?> = emptyMap()) = host.event(kind, text, fields)
+    /** The firmware's own leave-dock was used in the current exit ([PileLeave]): its way out says nothing of the dock's axis. */
+    @Volatile var firmwareLeft = false
     private val calibration get() = host.calibration
     private val commands get() = host.commands
     private val gatt: RobotLink? get() = host.gatt
@@ -59,6 +62,7 @@ internal class DockExitRunner(private val host: RobotBle) {
             if (t.chargeState != null && t.chargeState != 0 && x != null && y != null && heading != null && heading.isFinite()) Point(x, y) to heading else null
         }?.takeIf { (p, _) -> p.distance(base) <= BaseDeparture.CHARGING_BASE_M }
         var failed = false
+        firmwareLeft = false
         try {
             return exitDock(base, approach, routes, heightMm, returnPercent, obstacles, live, onPosition, onGateway, stopLabel, navProgress, memory?.restHeading)
         } catch (failure: Exception) {
@@ -67,7 +71,8 @@ internal class DockExitRunner(private val host: RobotBle) {
         } finally {
             // A stopped exit teaches the line only while none is learned for this dock (a dock just moved): 2026-12-02 12:41,
             // an exit pushed round by the awning pole taught 170° and turned the learned 140° to 155°, towards the pole.
-            if (store != null && docked != null && (!failed || memory == null)) learn(store, memory, docked.first, docked.second)
+            // Nor an exit by the Mammotion leave-dock: it ends near the link point, on the axis already known.
+            if (store != null && docked != null && !firmwareLeft && (!failed || memory == null)) learn(store, memory, docked.first, docked.second)
         }
     }
 

@@ -61,4 +61,21 @@ class DockExitMemoryTest {
         val turned = base.copy(entryHeadingDegrees = 260.0)
         assertSame("dock turned", turned, BaseStore.learnedAxis(turned, memory))
     }
+
+    @Test fun aTurnedDockIsFollowedOnceTwoExitsAgree() {
+        // 2026-12-26 to 2027-01-01: exits at 174° then 176° averaged with two at 166.5° from before the dock turned.
+        var memory = DockExitMemory(dock, 155.9, listOf(166.5, 166.5))
+        memory = memory.with(dock, 155.9, 174.0)
+        assertEquals("one exit alone is averaged", 169.0, memory.axis, 0.1)
+        memory = memory.with(dock, 155.9, 176.0)
+        assertEquals(listOf(174.0, 176.0), memory.tracks)
+        assertEquals("across 0°", listOf(359.0, 1.0), DockExitMemory.turned(listOf(350.0, 359.0, 1.0)))
+        assertEquals("close to them: kept", 3, DockExitMemory.turned(listOf(172.0, 174.0, 176.0)).size)
+    }
+
+    @Test fun theDockIsSaidTurnedOnlyWellAwayFromThePublishedHeading() {
+        assertNull(DockExitMemory(dock, 156.0, listOf(166.0)).turnedBy())
+        assertEquals(20.0, DockExitMemory(dock, 156.0, listOf(176.0)).turnedBy()!!, 1e-6)
+        assertEquals("across 0°", 14.0, DockExitMemory(dock, 353.0, listOf(7.0)).turnedBy()!!, 1e-6)
+    }
 }

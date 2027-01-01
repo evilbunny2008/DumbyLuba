@@ -18,6 +18,7 @@ import fr.luba.poc.autonomy.LegOutcome
 import fr.luba.poc.autonomy.LegProgress
 import fr.luba.poc.autonomy.LegRunner
 import fr.luba.poc.autonomy.LegSpec
+import fr.luba.poc.autonomy.PileLeave
 import fr.luba.poc.autonomy.RemoteLegs
 import fr.luba.poc.autonomy.PivotStall
 import fr.luba.poc.autonomy.TurnStart
@@ -208,6 +209,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             override fun sample(sample: SignalSample) = signalSurveys.recordSurveySample(sample)
             override fun gatewayEvent(kind: String, text: String, fields: Map<String, Any?>) {
                 host.event("gateway_leg_$kind", text, fields)
+                if (kind == PileLeave.EVENT) host.dockExit.firmwareLeft = true
                 if (kind == GatewayDetachment.EVENT) handler.post { alerts.gatewayDetached(text, fields) }
                 if (kind == CasterDrift.EVENT) {
                     val side = CasterDrift.Side.entries.firstOrNull { it.name == fields["side"] }

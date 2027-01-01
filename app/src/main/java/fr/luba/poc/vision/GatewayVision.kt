@@ -298,8 +298,19 @@ object GatewayVision {
                 // The stop first; the photo (marked, kept here and sent to the pilot) after it, on the worker.
                 stop(VisionStopWire.obstacle(detection), decision.reason)
                 keep(context, jpeg, detection, now)
+                if (detection.label in SmallAnimal.LABELS) traceAnimal(detection, jpeg)
             }
         }
+    }
+
+    /** Size of the animal that just stopped the robot, and whether [SmallAnimal] would have let it pass (log only). */
+    private fun traceAnimal(detection: Detection, jpeg: ByteArray) {
+        val geometry = PhoneCamera.watchGeometry()
+        val aspect = PhoneCamera.jpegSize(jpeg)?.let { (w, h) -> w.toDouble() / h } ?: (4.0 / 3.0)
+        val size = SmallAnimal.size(detection, geometry, aspect)
+        trace("vision_animal_size", "Animal stop: size seen, nothing ignored", mapOf("label" to detection.label, "score" to detection.score,
+            "widthM" to size?.widthM, "heightM" to size?.heightM, "distanceM" to size?.distanceM, "measuredCamera" to geometry.calibrated,
+            "wouldIgnore" to SmallAnimal.tooSmall(detection, size)))
     }
 
     /** One more frame of [luma]: true once [DARK_FRAMES] dark frames in a row, once per arming. */

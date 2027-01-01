@@ -90,4 +90,17 @@ class MissionBundleTest {
         assertThrows(IllegalArgumentException::class.java) { MissionBundle.apply(bad, gateway) { _, _ -> } }
         assertEquals("kept", File(gateway, "obstacles.json").readText())
     }
+
+    /** 2026-12-26 to 2027-01-01: every handover put the pilot's old exit line back on the gateway. */
+    @Test fun theDockExitLearntByTheGatewayComesBackAndSurvivesTheNextHandover() {
+        val pilot = mutableMapOf<String, Map<String, Any>>("dock_exit" to mapOf("dock-exit" to "old"))
+        val gateway = mutableMapOf<String, Map<String, Any>>()
+        fun handOver() = MissionBundle.apply(MissionBundle.collect(folder(), { pilot[it].orEmpty() }, 1), folder()) { name, values -> gateway[name] = values }
+        handOver()
+        assertEquals(mapOf("dock-exit" to "old"), gateway["dock_exit"])
+        gateway["dock_exit"] = mapOf("dock-exit" to "learnt")
+        MissionBundle.apply(MissionBundle.collect(folder(), { gateway[it].orEmpty() }, 2, MissionBundle.Kind.RETURN), folder(), MissionBundle.Kind.RETURN) { name, values -> pilot[name] = values }
+        handOver()
+        assertEquals(mapOf("dock-exit" to "learnt"), gateway["dock_exit"])
+    }
 }

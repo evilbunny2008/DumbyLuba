@@ -655,6 +655,7 @@ private fun MapScreenContent(state: RobotUi, simulation: SimulationSession, args
                 RobotProtectionPanel(protection, state,
                     blockedCheckpoint = state.missionCheckpoint?.takeIf { !state.robotRoute.running && sim.engine == null && !pointMove.pointMode && !actions.placingAccess },
                     pointMode = pointMove.pointMode, onDiscard = { sheets.discardConfirm = true }, onUnlockRobot = args.onUnlockRobot)
+                if (!robotBlocked && !mapView.demo && !args.cloud) DockTurnedPanel(state, baseStore, mapBase, args.onSetStation)
                 // Travel speed during mowing: set in the details ("⋯" of the mowing bar), not on the map.
                 if (pointMove.pointMode) PointMovePanel(state, pointTarget.destination, pointTarget.pointPlan, pointMove.pointComputing, pointTarget.pointError, pointMove.pointAttempted, pointMove.pointConfirmed,
                     { pointMove.pointConfirmed = it }, pointIdle, args.onTrajectorySpeed, args.onStopPointNavigation,

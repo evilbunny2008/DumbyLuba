@@ -4666,3 +4666,13 @@ Version 1.44.5: a re-synced area keeps its app name.
   version check of another robot is never reused. On a model whose cutting height is set with a knob, the height commands
   themselves refuse, not only the screens. `RobotBleEssaisTest`, `RobotBleManuelTest`, `RobotBleHoldHeightTest`,
   `CloudRobotActionsTest`.
+
+Version 1.53.4: the dock's exit direction learnt on the gateway is kept. Each handover of a mowing put the pilot's older
+  copy back on the gateway, and nothing returned what the gateway had learnt: every exit was averaged with the same two
+  older ones. The line now has its own settings file (`dock_exit`), sent both ways with the mowing. Once two exits in a
+  row agree on a direction, the older ones from before the dock turned are dropped. An exit by the Mammotion leave-dock
+  teaches nothing. With the mower idle on its station, charging, the map offers "Set the station here" when its exits run
+  12° or more from the direction its map records; answered, it comes back only if the dock turns further.
+  A "dog" or "cat" that stops the robot has its size logged on the gateway, with whether a rule for small objects
+  (under 15 cm both ways, wholly in view, under 60 %) would have let it pass. Nothing is ignored yet.
+  `DockExitMemoryTest`, `DockExitKeptAcrossMapsTest`, `MissionBundleTest`, `SmallAnimalTest`.
