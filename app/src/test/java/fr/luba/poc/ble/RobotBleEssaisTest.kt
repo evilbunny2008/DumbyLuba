@@ -379,6 +379,25 @@ class RobotBleEssaisTest {
         assertTrue(bench.sim.position.y < 1.9)
     }
 
+    /** The back-off only checked the link and the robot state: after a STOP that keeps the link open it went on reversing. */
+    @Test fun `STOP during the collision unlock ends the back-off and frees the joystick`() {
+        connectedInZone()
+        bench.sim.selfCheck = 25
+        bench.sim.latchRelease = true
+        bench.sim.obstacle = Point(5.0, 2.5) to 0.1
+        bench.advance(2000)
+        bench.ble.unlockAfterStop()
+        bench.until(10_000, "reversing") { bench.sim.trace.any { it.second.startsWith("move -") } }
+        bench.ble.halt()
+        bench.until(3000, "STOP written") { !bench.ble.stopPending }
+        val stopped = bench.mark()
+        bench.advance(3000)
+        assertTrue(bench.labelsAfter(stopped).toString(), bench.labelsAfter(stopped).none { it.startsWith("move") })
+        assertEquals(0.0, bench.sim.speed, 0.005)
+        assertFalse(bench.state.unlockPending)
+        assertTrue(bench.dump(), bench.state.ready)
+    }
+
     @Test fun `back-off before resume, reversing to a safe position`() {
         bench.sim.place(Point(4.0, 0.55), 270.0)
         connectedInZone()

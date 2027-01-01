@@ -258,7 +258,7 @@ internal class RecoveryActions(private val host: RobotBle) {
         event("stop_unlock_start", tr("Releasing the collision lock with a back-off (self-check ${t.selfCheck})", "Déverrouillage du verrou de collision par un recul (self-check ${t.selfCheck})"), mapOf("selfCheck" to t.selfCheck,
             "robotState" to t.robotState, "sensorStatus" to t.sensorStatus, "mode" to "collision_back_off"))
         val heightMm = t.bladeHeightMm ?: bladeHeightRequest
-        host.viewModelScope.launch {
+        unlockJob = host.viewModelScope.launch {
             try {
                 check(NavSafety.automaticPositionFailure(SystemClock.elapsedRealtime() - positionPrevious, t.x, t.y) == null) { tr("Fresh position required", "Position fraîche obligatoire") }
                 val here = Point(requireNotNull(t.x), requireNotNull(t.y))
@@ -295,11 +295,26 @@ internal class RecoveryActions(private val host: RobotBle) {
                 update { it.copy(unlockPending = false, unlockStatus = tr("The robot stays locked (self-check ${state.value.telemetry.selfCheck ?: "missing"}): ", "Le robot reste verrouillé (self-check ${state.value.telemetry.selfCheck ?: "absent"}) : ") +
                     "$reason${if (reason.contains(StopUnlock.PROTECTION_PHYSICAL)) "" else ". ${StopUnlock.PROTECTION_PHYSICAL}"}.") }
                 event("stop_unlock_failed", tr("Unlock back-off impossible: $reason", "Recul de déverrouillage impossible : $reason"), mapOf("selfCheck" to state.value.telemetry.selfCheck))
-            }
+            } finally { unlockJob = null }
         }
     }
 
-    internal var backOffJob: Job? = null
+    /** Collision-lock back-off in progress ([unlockCollisionLatch]). */
+    private var unlockJob: Job? = null
+    private var backOffJob: Job? = null
+
+    /**
+     * Global stop ([RobotBle.requestStop]): the back-offs of this class end with it. Their loops only check the link
+     * and the robot state, so after a stop that keeps the link open the unlock went on reversing behind the STOP.
+     */
+    fun cancelMoves(reason: String) {
+        backOffJob?.cancel()
+        val unlock = unlockJob ?: return
+        unlockJob = null
+        unlock.cancel()
+        update { it.copy(unlockPending = false, unlockStatus = tr("Unlock back-off interrupted: $reason", "Recul de déverrouillage interrompu : $reason")) }
+        event("stop_unlock_interrupted", tr("Unlock back-off interrupted by a stop", "Recul de déverrouillage interrompu par un arrêt"), mapOf("reason" to reason))
+    }
 
     /**
      * "Unblock" from the interrupted-mowing panel: straight back-off of at most [ResumeBackOff.MAX_M], heading unchanged,

@@ -281,4 +281,19 @@ class RobotBleHoldHeightTest {
         assertEquals(heights.toString(), setOf(40), heights.toSet())
         assertEquals(40, bench.sim.heightMm)
     }
+
+    /** Height set with a knob on the robot: the height commands themselves refuse, not only the screens. */
+    @Test fun `motorised height refused on a model with a manual knob`() {
+        bench(name = "Yuka-MN-SIM01")
+        bench.connect()
+        val since = bench.now
+        bench.ble.setBladeHeight(50)
+        assertTrue(bench.state.bladeStatus, bench.state.bladeStatus.contains("molette"))
+        bench.ble.startHeightSequence(listOf(50, 60))
+        bench.advance(500)
+        assertFalse(bench.state.bladeHeightPending)
+        assertFalse(bench.state.heightSequence.running)
+        assertTrue(bench.state.heightSequence.status, bench.state.heightSequence.status.contains("molette"))
+        assertTrue(bench.labelsSince(since).toString(), bench.labelsSince(since).none { it.contains("height") || it == "manual" })
+    }
 }

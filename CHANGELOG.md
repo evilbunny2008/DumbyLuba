@@ -4660,3 +4660,9 @@ Version 1.44.5: a re-synced area keeps its app name.
   refused, and a refused frame gives its number to the next one (after a gap the robot ignores everything, STOP included).
   On the gateway too: its urgent stop (bumper, lift, error) survives a purge by the tracking, one at most waiting.
   `StopSequenceTest`, `RobotBleStopPathTest`, `GatewayTest`.
+- 1.53.3: remaining safety guards ported from upstream 1.20.0 and 1.22.0. A STOP that keeps the link open now ends the
+  back-off of the collision unlock, which went on reversing behind it. The joystick is refused while a back-off drives the
+  robot. A firmware update starts only with the robot ready or charging, from a state read less than 2 min ago, and the
+  version check of another robot is never reused. On a model whose cutting height is set with a knob, the height commands
+  themselves refuse, not only the screens. `RobotBleEssaisTest`, `RobotBleManuelTest`, `RobotBleHoldHeightTest`,
+  `CloudRobotActionsTest`.

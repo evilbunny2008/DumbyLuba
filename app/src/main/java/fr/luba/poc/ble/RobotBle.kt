@@ -2057,7 +2057,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         navBumperMode = false
         confirmedHeading = null
         routes.cancelRobotRoute(reason)
-        recovery.backOffJob?.cancel()
+        recovery.cancelMoves(reason)
         preparationJob?.cancel(); preparationJob = null
         if (state.value.manualActive && !intentional) manualDrive.manualFault(reason)
         stopManual(reason, sendStop = false)

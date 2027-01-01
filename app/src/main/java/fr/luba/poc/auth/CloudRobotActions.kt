@@ -1,5 +1,6 @@
 package fr.luba.poc.auth
 
+import fr.luba.poc.Clock
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.StationPresence
 import fr.luba.poc.protocol.ModelSupport
@@ -238,15 +239,23 @@ class FirmwareUpdateTracker(private val target: String?, private val startedAt: 
 }
 
 object FirmwareUpdatePolicy {
-    /** States where the robot is working or moving: no update (mowing, return, pause, corridor, update). */
-    private val BUSY = setOf(13, 14, 16, 19, 20, 39, 45, 46, 47)
+    /**
+     * States where an update may start: robot ready or charging. A list of the busy states let through an unknown
+     * state, the map recording states (the robot driving), erasing, map backup and restore, a locked robot or an error.
+     */
+    private val IDLE = setOf(11, 15)
+    /** A robot state older than this is not trusted: the robot may have started a task since it was read. */
+    const val STATE_MAX_AGE_MS = 2 * 60_000L
 
-    /** Reason for refusal, or null if the update can be started. */
-    fun refusal(check: FirmwareCheck?, details: RobotDetails): String? = when {
+    /** Reason for refusal, or null if the update can be started at [now] (wall clock, as [RobotDetails.statusAt]). */
+    fun refusal(check: FirmwareCheck?, details: RobotDetails, now: Long = Clock.now()): String? = when {
         check == null -> tr("Read the account first (Refresh from the account)", "Lisez d’abord le compte (Actualiser depuis le compte)")
         check.upgrading -> tr("An update is already in progress", "Une mise à jour est déjà en cours")
         !check.upgradeable || check.latest.isNullOrBlank() -> tr("No update available", "Aucune mise à jour disponible")
-        details.sysStatus in BUSY -> tr("Robot busy (${RobotStates.label(details.sysStatus, details.chargeState)}): wait for the task to finish", "Robot occupé (${RobotStates.label(details.sysStatus, details.chargeState)}) : attendre la fin de la tâche")
+        details.sysStatus == null || details.statusAt == null || now - details.statusAt !in 0..STATE_MAX_AGE_MS ->
+            tr("Robot state unknown or older than 2 min: refresh from the account first", "État du robot inconnu ou de plus de 2 min : actualisez d’abord depuis le compte")
+        details.sysStatus !in IDLE -> tr("Robot busy (${RobotStates.label(details.sysStatus, details.chargeState)}): an update starts with the robot ready or charging",
+            "Robot occupé (${RobotStates.label(details.sysStatus, details.chargeState)}) : une mise à jour démarre robot prêt ou en charge")
         else -> null
     }
 

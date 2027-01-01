@@ -185,7 +185,7 @@ class CloudViewModel internal constructor(app:Application,private val api:Mammot
         found.skipped.forEach { event("cloud_device_skipped",tr("Account device not recognized as a mower", "Appareil du compte non reconnu comme tondeuse"),it.fields) }
         val (robots,status)=if(found.total>0) found.robots to found.status else olderCloud(found)
         val selected=robots.firstOrNull { it.id == preferences.getString("robot",null) } ?: robots.firstOrNull()
-        mutable.value=mutable.value.copy(robots=robots,selected=selected,telemetry=Telemetry(),details=if(selected?.id==mutable.value.selected?.id) mutable.value.details else RobotDetails(),connected=true,map=selected?.let{cache.read(it.id)} ?: RobotMap(),lastKnown=selected?.let{positionStore.read(it.id)}); status(status)}
+        mutable.value=mutable.value.copy(robots=robots,selected=selected,telemetry=Telemetry(),details=if(selected?.id==mutable.value.selected?.id) mutable.value.details else RobotDetails(),firmwareCheck=if(selected?.id==mutable.value.selected?.id) mutable.value.firmwareCheck else null,connected=true,map=selected?.let{cache.read(it.id)} ?: RobotMap(),lastKnown=selected?.let{positionStore.read(it.id)}); status(status)}
     /**
      * Empty device page: the account's owned devices (read-only `device/list`, logged anonymously) tell whether a
      * robot is bound to the older Aliyun cloud, then the robots of that cloud are read ([AliyunCloud], DumbyLuba#3).

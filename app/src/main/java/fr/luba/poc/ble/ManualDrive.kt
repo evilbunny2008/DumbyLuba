@@ -298,6 +298,8 @@ internal class ManualDrive(private val host: RobotBle) {
             check(!state.value.taskStopPending && state.value.ready && !closing && log.healthy && !state.value.mowing.active &&
                 !state.value.navTest.running && !state.value.teach.running && !state.value.borderFrontal.running && !state.value.campaign.running &&
                 !state.value.bladeTestActive && !state.value.mapLoading && heightTarget == null &&
+                // A back-off ("Unblock", collision lock) drives the robot itself: the joystick would interleave its setpoints.
+                !state.value.backOffPending && !state.value.unlockPending &&
                 (!bladeMayBeOn || manualBladesOn) && !bladeOffPending) { tr("Finish the mission or test in progress", "Terminer la mission ou l'essai en cours") }
             val robotName = state.value.selected?.name
             check(ModelTrial.testAllowed(robotName, SystemClock.elapsedRealtime())) { tr("LUBA 2 required (or model trial armed)", "LUBA 2 requis (ou essai du modèle armé)") }
