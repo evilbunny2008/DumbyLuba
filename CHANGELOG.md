@@ -4654,3 +4654,9 @@ Version 1.44.5: a re-synced area keeps its app name.
   straight exit: the firmware can leave the robot turned about 90°, and the exit then drove out of its corridor and the
   mowing was interrupted. Within 20 cm of the link point the route now starts from where the robot stands; otherwise the
   usual tracking turns it and brings it there, bumper watched. `DockLeaveHandoverTest`.
+- 1.53.2: the STOP is always written (ported from upstream 1.20.0). After a failed, refused or timed-out Bluetooth write the
+  blades OFF and the STOP stayed behind it and were never sent; they are now tried right away. A purge no longer drops a
+  waiting STOP, which left every later stop of the connection without effect, a motion setpoint sent while a STOP waits is
+  refused, and a refused frame gives its number to the next one (after a gap the robot ignores everything, STOP included).
+  On the gateway too: its urgent stop (bumper, lift, error) survives a purge by the tracking, one at most waiting.
+  `StopSequenceTest`, `RobotBleStopPathTest`, `GatewayTest`.

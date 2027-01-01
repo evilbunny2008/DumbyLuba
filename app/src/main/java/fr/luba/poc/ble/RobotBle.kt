@@ -386,7 +386,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
 
     internal sealed interface Operation {
         data class Write(val bytes: ByteArray, val label: String, val batch: Long, val finalStop: Boolean = false, val queuedAt: Long = SystemClock.elapsedRealtime(),
-            val setpoint: MotionSetpoints.Setpoint? = null) : Operation
+            val setpoint: MotionSetpoints.Setpoint? = null, val stopSequence: Boolean = false) : Operation
         data object Rssi : Operation
     }
     internal fun update(block: (RobotUi) -> RobotUi) {
@@ -1247,11 +1247,15 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 operationTimeout?.cancel(); operationTimeout = null; current = null
                 val dropped = queue.count { it is Operation.Write }
                 queue.removeAll { it is Operation.Write }
+                stopPending = false
                 event("write_refused_watching", tr("Write refused by the gateway: this phone now only watches its mowing", "Écriture refusée par la passerelle : ce téléphone ne fait plus que suivre sa tonte"),
                     mapOf("label" to op.label, "statusCode" to code, "dropped" to dropped))
                 pump(); return@dispatch
             }
-            if (code != BluetoothGatt.GATT_SUCCESS) { fail(tr("GATT write: $code", "Écriture GATT : $code")); return@dispatch }
+            if (code != BluetoothGatt.GATT_SUCCESS) {
+                writeFailed(tr("GATT write: $code", "Écriture GATT : $code"), tr("${op.label} not written (GATT $code)", "${op.label} non écrit (GATT $code)"))
+                return@dispatch
+            }
             operationTimeout?.cancel(); operationTimeout = null; current = null
             update { it.copy(commandsSent = it.commandsSent + 1) }
             if (queue.none { it is Operation.Write && it.batch == op.batch }) {
@@ -1655,6 +1659,11 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         }
         // The lift guard counts setpoints actually written (onWritten), not those replaced in the queue.
         val setpoint = MotionSetpoints.of(payload)
+        if (StopSequence.refuses(stopQueued(), setpoint)) {
+            event("motion_refused_stop_pending", tr("Motion setpoint refused: a STOP is waiting to be written", "Consigne de mouvement refusée : un STOP attend d'être écrit"),
+                mapOf("label" to label))
+            return
+        }
         // Slow writes (gateway Wi-Fi): the new setpoint replaces the setpoints still pending.
         val activeBatch = (current as? Operation.Write)?.batch
         val batch = ++batchCounter
@@ -1681,7 +1690,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                 is Operation.Write -> {
                     val frame = blufi.forWrite(op.bytes)
                     event("ble_tx", op.label, mapOf("frameHex" to frame.hex(), "batchId" to op.batch, "queueWaitMs" to operationStarted - op.queuedAt))
-                    g.write(frame)
+                    // Refused by the stack, the frame never left: its BluFi sequence goes to the next frame (no gap).
+                    g.write(frame).also { if (!it) blufi.withdraw() }
                 }
                 Operation.Rssi -> g.readRssi()
             }
@@ -1707,18 +1717,26 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                         pump()
                         return@launch
                     }
-                    // Android may keep an operation busy: do not claim STOP can be sent.
+                    // Android may keep an operation busy: the STOP is still tried (refused at once if so), never claimed as sent.
                     val waited = tr("%s without confirmation in %.1f s", "%s sans confirmation en %.1f s").format(I18n.locale, (op as? Operation.Write)?.label ?: "RSSI",
                         (SystemClock.elapsedRealtime() - started) / 1000.0)
-                    if (closing) { status(tr("STOP not confirmed — GATT timeout ($waited); physical stop required", "STOP non confirmé — timeout GATT ($waited) ; arrêt physique requis")); release() }
-                    else fail(tr("FAILED — GATT timeout ($waited), STOP possibly unavailable", "FAILED — timeout GATT ($waited), STOP potentiellement indisponible"))
+                    writeFailed(tr("FAILED — GATT timeout ($waited), STOP possibly unavailable", "FAILED — timeout GATT ($waited), STOP potentiellement indisponible"),
+                        tr("STOP not confirmed — GATT timeout ($waited); physical stop required", "STOP non confirmé — timeout GATT ($waited) ; arrêt physique requis"))
                 }
             }
         } catch (error: Exception) {
-            if (closing) { status(tr("STOP not transmitted: ${error.javaClass.simpleName}", "STOP non transmis : ${error.javaClass.simpleName}")); release() }
-            else fail(tr("GATT: ${error.javaClass.simpleName}", "GATT : ${error.javaClass.simpleName}"))
+            writeFailed(tr("GATT: ${error.javaClass.simpleName}", "GATT : ${error.javaClass.simpleName}"),
+                tr("STOP not transmitted: ${error.javaClass.simpleName}", "STOP non transmis : ${error.javaClass.simpleName}"))
         }
     }
+    /** Unconfirmed write or read: slot freed so that the STOP queued by [fail], or the rest of a closing stop sequence, is still tried. */
+    private fun writeFailed(failure: String, stopFailure: String) {
+        operationTimeout?.cancel(); operationTimeout = null; current = null
+        if (!closing) { fail(failure); return }
+        status(stopFailure)
+        if (queue.isEmpty()) release() else pump()
+    }
+    private fun stopQueued(): Boolean = stopPending && StopSequence.queued(queue, current)
     /**
      * Pause of the mowing (map bar): robot and blades stopped like any stop, but the link stays up and the progress is
      * kept, so the resume panel continues the mowing where it stopped. [stop] remains the full STOP, link closed.
@@ -2000,8 +2018,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     }
     internal fun requestStop(close: Boolean, reason: String, intentional: Boolean = false, quiet: Boolean = false) {
         taskHistory.stopIntentional = intentional
-        if (stopPending) {
-            // A shutdown must still close a link whose non-closing STOP is already in flight.
+        if (stopQueued()) {
+            // A shutdown must still close a link whose non-closing STOP is already queued or in flight.
             if (close && !closing) {
                 closeAfterStop = true
                 closing = true
@@ -2013,7 +2031,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
                     if (gatt === stoppingGatt && gatt != null && closing) release()
                 }
             }
-            return
+            pump(); return // Slot freed by a failed write: the queued STOP is written now.
         }
         // Passing fault the mowing resumes from by itself ([TransientResume]): no report nor critical alert unless the
         // resume fails (2026-12-06, user: the report and critical notifications still showed although the mowing went
@@ -2062,11 +2080,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         if (close) { periodic?.cancel(); periodic = null }
         handshake?.cancel(); handshake = null
         // Finish the fragmented message already in flight; never append the STOP protobuf to it.
-        val continuation = (current as? Operation.Write)?.let { active ->
-            queue.filterIsInstance<Operation.Write>().filter { it.batch == active.batch }
-        }.orEmpty()
-        queue.clear()
-        queue.addAll(continuation)
+        purgeQueuedCommands()
         closeAfterStop = close
         if (close) { closing = true; update { it.copy(ready = false, connection = ConnectionState.Closing) } }
         status(tr("$reason — zero-speed STOP requested", "$reason — STOP vitesse nulle demandé"))
@@ -2075,25 +2089,20 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             if (close) release()
             return
         }
-        if (stopPending) return
+        if (stopQueued()) return // queued by a stop requested while cancelling the activities above
         stopPending = true
         // The TX sequence is assigned in pump(), after the purge, without creating a gap.
         if (bumperManualMode || bladeMayBeOn || (ModelTrial.testAllowed(state.value.selected?.name, SystemClock.elapsedRealtime()) && state.value.telemetry.sensorStatus?.let { ((it shr 9) and 7) != 0 } == true)) {
-            val offBatch = ++batchCounter
-            blufi.fragment(commands.manualBlades(false, stopHeightMm), state.value.mtu).forEach { queue.addLast(Operation.Write(it, "BLADES_OFF", offBatch)) }
+            queueStopMessage(commands.manualBlades(false, stopHeightMm), "BLADES_OFF")
         }
         // Docking of a route handed over to the Mammotion return (state 14): return cancelled before the STOP.
         if (external && state.value.telemetry.robotState == 14) {
-            val cancelBatch = ++batchCounter
-            blufi.fragment(commands.cancelReturnToDock(), state.value.mtu).forEach { queue.addLast(Operation.Write(it, "ROUTE_NATIVE_DOCK_CANCEL", cancelBatch)) }
+            queueStopMessage(commands.cancelReturnToDock(), "ROUTE_NATIVE_DOCK_CANCEL")
         }
         if (nativeMission || (external && state.value.telemetry.robotState == 14)) {
-            val pauseBatch = ++batchCounter
-            blufi.fragment(commands.taskControl(2), state.value.mtu).forEach { queue.addLast(Operation.Write(it, "MOW_EMERGENCY_PAUSE", pauseBatch)) }
+            queueStopMessage(commands.taskControl(2), "MOW_EMERGENCY_PAUSE")
         }
-        val frames = blufi.fragment(commands.stop(), state.value.mtu)
-        val batch = ++batchCounter
-        frames.forEachIndexed { index, frame -> queue.addLast(Operation.Write(frame, "STOP linear=0 angular=0", batch, index == frames.lastIndex)) }
+        queueStopMessage(commands.stop(), "STOP linear=0 angular=0", final = true)
         pump()
         val stoppingGatt = gatt
         if (close) viewModelScope.launch {
@@ -2104,6 +2113,10 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
             // The STOP ends the stream renewal; no automatic resume.
             update { it.copy(connection = ConnectionState.Receiving) }
         }
+    }
+    /** One message of the stop sequence ([StopSequence]); [final]: its last frame is the zero-speed STOP. */
+    private fun queueStopMessage(payload: ByteArray, label: String, final: Boolean = false) {
+        queue.addAll(StopSequence.message(blufi.fragment(payload, state.value.mtu), label, ++batchCounter, SystemClock.elapsedRealtime(), final))
     }
     /** Global stop already in progress: the test is closed without an extra STOP. */
     private fun abortSilenceTest(reason: String) {
@@ -2216,9 +2229,10 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    /** Drops queued commands, except the rest of the message being written and the stop sequence ([StopSequence]). */
     internal fun purgeQueuedCommands() {
-        val continuation = (current as? Operation.Write)?.let { active -> queue.filterIsInstance<Operation.Write>().filter { it.batch == active.batch } }.orEmpty()
-        queue.clear(); queue.addAll(continuation)
+        val active = (current as? Operation.Write)?.batch
+        queue.retainAll { StopSequence.keeps(it, active) }
     }
 
     internal var silenceJob: Job? = null

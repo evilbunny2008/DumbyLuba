@@ -1,5 +1,6 @@
 package fr.luba.poc.gateway
 
+import fr.luba.poc.ble.MotionSetpoints
 import fr.luba.poc.ble.RobotLink
 import fr.luba.poc.proto.LubaMsgProto.LubaMsg
 import fr.luba.poc.protocol.Blufi
@@ -20,8 +21,14 @@ class GatewayTest {
     private class FakeLink(val listener: RobotLink.Listener, val ack: Boolean = true) : RobotLink {
         val writes = CopyOnWriteArrayList<ByteArray>()
         @Volatile var closed = false
+        /** Next writes refused by the Bluetooth stack (false), then thrown at (frame not sent either way). */
+        @Volatile var refuse = 0
+        @Volatile var throwing = 0
+        @Volatile var notSent = 0
         override val description = "fake"
         override fun write(frame: ByteArray): Boolean {
+            if (refuse > 0) { refuse--; notSent++; return false }
+            if (throwing > 0) { throwing--; notSent++; error("link dead") }
             writes += frame.copyOf()
             if (ack) Thread { Thread.sleep(5); listener.onWritten(this, 0) }.start()
             return true
@@ -290,6 +297,44 @@ class GatewayTest {
         assertNull(shared.release())
         assertTrue(fake.closed)
         assertNull(shared.state.address)
+    }
+
+    /**
+     * A frame the Bluetooth stack refuses, or throws at, never left: its BluFi number goes to the next frame. The robot
+     * drops every frame after a gap, the safety STOP included.
+     */
+    @Test fun refusedWriteGivesItsSequenceNumberToTheNextFrame() {
+        val shared = robot(keepaliveMs = 100)
+        shared.connect("AA:BB:CC:DD:EE:FF", "Luba-VS123")
+        val fake = requireNotNull(links.poll(10, TimeUnit.SECONDS))
+        assertTrue(waitFor { fake.writes.size >= 1 })
+        fake.refuse = 1; fake.throwing = 1
+        assertTrue(waitFor { fake.notSent == 2 && fake.writes.size >= 4 })
+        val sequence = fake.writes.map { it[2].toInt() and 255 }
+        assertEquals(sequence.indices.toList(), sequence)
+        assertTrue(shared.state.ready)
+    }
+
+    /** Urgent stops asked while a write is in flight: a purge by the tracking keeps one, whatever their number. */
+    @Test fun urgentStopWaitingBehindAWriteSurvivesAPurgeWithoutPilingUp() {
+        val held = LinkedBlockingQueue<FakeLink>()
+        val shared = GatewayRobot({ _, listener -> FakeLink(listener, ack = false).also { link ->
+            held.offer(link)
+            Thread { Thread.sleep(20); listener.onDiscovering(link); listener.onReady(link, 247) }.start()
+        } }, { reports += it }, keepaliveMs = 100).also { robot = it }
+        shared.connect("AA:BB:CC:DD:EE:FF", "Luba-VS123")
+        val fake = requireNotNull(held.poll(10, TimeUnit.SECONDS))
+        assertTrue("a write in flight", waitFor { fake.writes.size == 1 })
+        val urgent = GatewayRobot::class.java.declaredMethods.first { it.name == "urgentStop" }.apply { isAccessible = true }
+        val purge = GatewayRobot::class.java.declaredMethods.first { it.name == "purgeOwnLocked" }.apply { isAccessible = true }
+        repeat(6) { urgent.invoke(shared, "essai", null) }
+        purge.invoke(shared)
+        val reader = Blufi()
+        // Every write confirmed in turn: the stop goes right after the one in flight, once.
+        repeat(3) { n -> fake.listener.onWritten(fake, 0); waitFor(300) { fake.writes.size > n + 1 } }
+        val stops = fake.writes.mapNotNull { reader.receive(it) }.map { MotionSetpoints.of(it) }
+        assertEquals("$stops", true, stops[1]?.zero)
+        assertEquals("$stops", 1, stops.count { it?.zero == true })
     }
 
     @Test fun successivePilotsShareLinkSequenceAndStartAtMessageBoundary() {

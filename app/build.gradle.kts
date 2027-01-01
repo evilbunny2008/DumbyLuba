@@ -32,8 +32,8 @@ android {
         applicationId = "fr.luba.poc"
         minSdk = 26
         targetSdk = 37
-        versionCode = 608
-        versionName = "1.53.1"
+        versionCode = 609
+        versionName = "1.53.2"
 
         testInstrumentationRunner = "fr.luba.poc.planning.PlannerDeviceBenchmark"
     }

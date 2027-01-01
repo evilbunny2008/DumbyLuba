@@ -284,8 +284,7 @@ internal class BladeController(private val host: RobotBle) {
             if (bladeTestId.isNotBlank()) recordBladeResult("OFF_UNCONFIRMED", tr("Link unavailable", "Liaison indisponible"))
             return
         }
-        val continuation = (current as? RobotBle.Operation.Write)?.let { active -> queue.filterIsInstance<RobotBle.Operation.Write>().filter { it.batch == active.batch } }.orEmpty()
-        queue.clear(); queue.addAll(continuation)
+        host.purgeQueuedCommands()
         host.send(commands.manualBlades(false, bladeHeightRequest), "BLADES_OFF")
         if (bladeAltUsed) host.send(commands.knifeControl(false), "BLADES_OFF_ALT_KNIFE")
         host.send(commands.stop(), "BLADE_TEST_ZERO linear=0 angular=0")

@@ -24,6 +24,9 @@ class Blufi {
         return template.copyOf().also { it[2] = tx.toByte() }
     }
 
+    /** The last frame numbered by [forWrite] never left (write refused): its number goes to the next one. */
+    fun withdraw() { tx = (tx - 1) and 255 }
+
     fun fragment(payload: ByteArray, mtu: Int): List<ByteArray> {
         require(payload.isNotEmpty() && payload.size <= 65535)
         val capacity = minOf(255, mtu - 7) // ATT 3 + BluFi 4

@@ -131,10 +131,13 @@ class GatewayRobot(
     /** Last safety stop written by the gateway, handed to the next pilot. */
     private class StopRecord(val at: Long, val outcome: String)
     private sealed class Op(val owner: GatewayPilot?, val done: LinkedBlockingQueue<Int>?) {
-        /** [label], [batch] and [last]: autonomous tracking writes (one message = several frames of the same batch). */
+        /**
+         * [label], [batch] and [last]: autonomous tracking writes (one message = several frames of the same batch).
+         * [stop]: urgent stop, kept by a purge of the tracking until it is written.
+         */
         class Write(val frame: ByteArray, owner: GatewayPilot?, done: LinkedBlockingQueue<Int>? = null,
             val label: String? = null, val batch: Int = 0, val last: Boolean = true,
-            val setpoint: MotionSetpoints.Setpoint? = null) : Op(owner, done)
+            val setpoint: MotionSetpoints.Setpoint? = null, val stop: Boolean = false) : Op(owner, done)
         class Rssi(owner: GatewayPilot?) : Op(owner, null)
     }
 
@@ -506,10 +509,10 @@ class GatewayRobot(
 
     private fun currentBatch(): Int = (inFlight as? Op.Write)?.batch ?: 0
 
-    /** Removes the tracking commands still pending, except the rest of the message being written. Under lock. */
+    /** Removes the tracking commands still pending, except the rest of the message being written and an urgent stop. Under lock. */
     private fun purgeOwnLocked() {
         val keep = currentBatch()
-        queue.removeAll { it is Op.Write && it.owner == null && it.done == null && !(keep != 0 && it.batch == keep) }
+        queue.removeAll { it is Op.Write && it.owner == null && it.done == null && !it.stop && !(keep != 0 && it.batch == keep) }
     }
 
     /** Writes a tracking command: contiguous frames of one batch, the latest motion setpoint replaces the previous ones. */
@@ -534,9 +537,18 @@ class GatewayRobot(
             startTrace?.let { it.note(monotonicMs(), "URGENT $reason"); flushTrace("urgent stop") }
             if (!ready || link == null) return
             purgeOwnLocked()
-            val payloads = if (contact != null) listOf(Commands().stop()) else (safety.emergencyPayloads() ?: listOf(Commands().stop()))
-            val keep = queue.count { it is Op.Write && it.batch != 0 && it.batch == currentBatch() }
-            queue.addAll(keep, payloads.flatMap { blufi.fragment(it, mtu) }.map { Op.Write(it, null) })
+            val full = if (contact != null) null else safety.emergencyPayloads()
+            // One urgent stop waiting at most: a plain STOP adds nothing to it (and must not replace its blades OFF),
+            // a full stop replaces it. Piled up, they would count as a saturated queue ([linkProblem]).
+            val waiting: (Op) -> Boolean = { it is Op.Write && it.stop && it.batch != currentBatch() }
+            if (full != null || queue.none(waiting)) {
+                queue.removeAll(waiting)
+                val keep = queue.count { it is Op.Write && it.batch != 0 && it.batch == currentBatch() }
+                queue.addAll(keep, (full ?: listOf(Commands().stop())).flatMap { payload ->
+                    val batch = ++batchCounter
+                    blufi.fragment(payload, mtu).map { Op.Write(it, null, batch = batch, stop = true) }
+                })
+            }
             pump()
         }
         report(tr("Immediate stop of autonomous tracking: ${GatewayWireText.display(reason)}", "Arrêt immédiat du suivi autonome : $reason"))
@@ -651,7 +663,12 @@ class GatewayRobot(
         inFlight = op; inFlightSince = Clock.now()
         val accepted = runCatching {
             when (op) {
-                is Op.Write -> { val frame = blufi.forWrite(op.frame); sent = frame; l.write(frame) }
+                is Op.Write -> {
+                    val frame = blufi.forWrite(op.frame); sent = frame
+                    // Refused by the stack, the frame never left: its sequence number goes to the next frame. After a
+                    // gap the robot drops every later frame of the link, the safety STOP included.
+                    runCatching { l.write(frame) }.getOrDefault(false).also { if (!it) blufi.withdraw() }
+                }
                 is Op.Rssi -> l.readRssi()
             }
         }.getOrDefault(false)
