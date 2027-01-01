@@ -4695,3 +4695,6 @@ Version 1.53.6: a back-off that gets no further for 5 s is given up and the robo
 Version 1.53.7: the gateway logs its Bluetooth link to the robot while driving (`gateway-log.jsonl`): every 5 s and at each
   stall, the write times, the queue, the signal, the longest silence of the robot and the connection interval, with the
   Wi-Fi channel and signal, the camera and the processor time at that moment. Logging only. `GattWatchTest`.
+
+Version 1.53.8: the gateway's Bluetooth link entries, and a copy of its Wi-Fi ones, go to `files/gateway/gateway-log.jsonl` in
+  the app's external folder, where adb can read them. 1.53.7 wrote them in the private folder, out of reach.

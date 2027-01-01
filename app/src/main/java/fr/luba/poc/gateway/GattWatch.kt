@@ -78,6 +78,7 @@ internal class GattWatch {
         const val EVENT = "gateway_ble_link"
         const val STALL_EVENT = "gateway_ble_stall"
         const val PARAMETERS_EVENT = "gatt_parameters"
+        val EVENTS = setOf(EVENT, STALL_EVENT, PARAMETERS_EVENT)
         const val WINDOW_MS = 5_000L
         /** As the tracking's own limit ([GatewayRobot.linkProblem]): more than 4 frames waiting. */
         const val STALL_QUEUE = 4

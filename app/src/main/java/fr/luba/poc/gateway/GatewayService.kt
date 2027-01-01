@@ -64,6 +64,8 @@ class GatewayService : Service() {
     /** mDNS announcement answered with the screen off: Android drops multicast to apps without this lock. */
     private var multicast: WifiManager.MulticastLock? = null
     private val log by lazy { GatewayLog(filesDir) }
+    /** Bluetooth link and Wi-Fi entries, in the external folder where adb can read them (`files/gateway`). */
+    private val linkLog by lazy { getExternalFilesDir("gateway")?.let { GatewayLog(it, GatewayLog.LINK_MAX_BYTES) } }
     /** Phone shutting down or restarting: the pilot is told the gateway will be back ([announceRestart]). */
     private val shutdownWatch = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) { announceRestart(GatewayProtocol.RESTART_SHUTDOWN) }
@@ -162,7 +164,7 @@ class GatewayService : Service() {
                 // Notification: robot state (connected over Bluetooth, controlled or not) visible without opening the app.
                 quietly { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(robotState.label)) }
             }, onRemember = { address, name -> GatewayConfig.saveRobot(this, address, name) }, hostCheck = { health()?.autonomyFailure() }, cuttingCheck = { health()?.cuttingFailure() }, tilt = { tilt?.current()?.first },
-                trace = { event, detail, fields -> log.write(event, detail, fields) }, slopeDir = filesDir, surroundings = ::surroundings,
+                trace = { event, detail, fields -> ((if (event in GattWatch.EVENTS) linkLog else null) ?: log).write(event, detail, fields) }, slopeDir = filesDir, surroundings = ::surroundings,
                 onMissionBundle = ::writeMissionBundle)
             robot = shared
             GatewayVision.autonomyRunning = { shared.autonomy.running }
@@ -356,6 +358,7 @@ class GatewayService : Service() {
         wifiSeen = sample
         wifiWatch.observe(Clock.now(), sample).forEach { entry ->
             log.write(entry.event, entry.detail, entry.fields)
+            linkLog?.write(entry.event, entry.detail, entry.fields)
             if (entry.event.startsWith("gateway_router")) report(entry.detail, persist = false)
         }
     }

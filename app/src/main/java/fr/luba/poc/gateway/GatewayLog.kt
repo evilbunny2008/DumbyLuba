@@ -32,7 +32,8 @@ class GatewayLog(private val dir: File, private val maxBytes: Long = MAX_BYTES, 
     companion object {
         const val NAME = "gateway-log.jsonl"
         const val PREVIOUS = "gateway-log.1.jsonl"
-        /** About 15 h of mowing with the Bluetooth summaries ([GattWatch]), twice that with the previous file. */
-        const val MAX_BYTES = 8L * 1024 * 1024
+        const val MAX_BYTES = 2L * 1024 * 1024
+        /** Bluetooth link entries ([GattWatch]), several hours of mowing. */
+        const val LINK_MAX_BYTES = 8L * 1024 * 1024
     }
 }
