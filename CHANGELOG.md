@@ -4650,3 +4650,7 @@ Version 1.44.5: a re-synced area keeps its app name.
   steering, self-check 25 beyond the mapped zones is labelled "Robot outside its mapped area", not an obstacle, and
   a refused Bluetooth write on the gateway's link ("GATT write") is a passing fault: the mowing resumes by itself once
   the link is back, where it used to end.
+- 1.53.1: after the Mammotion leave-dock (used when the charging robot ignores the exit), the app no longer carries on its
+  straight exit: the firmware can leave the robot turned about 90°, and the exit then drove out of its corridor and the
+  mowing was interrupted. Within 20 cm of the link point the route now starts from where the robot stands; otherwise the
+  usual tracking turns it and brings it there, bumper watched. `DockLeaveHandoverTest`.

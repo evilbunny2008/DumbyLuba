@@ -11,7 +11,7 @@ import fr.luba.poc.simulation.DockExit
  * 11:26:41, 11:28:01: "Station exit stuck"); fully charged (09:33) or not charging (11:00), the same exit drove off.
  * After [AFTER_MS] without the robot starting to move, still on its charging contact, the firmware's own leave-dock is
  * requested once; the app then writes nothing and waits for the robot to be off the contact, at least
- * [DockExit.STARTED_M] from where it stood and still for [SETTLE_MS], before carrying on with its straight exit.
+ * [DockExit.STARTED_M] from where it stood and still for [SETTLE_MS], before bringing it to the link point with the usual tracking.
  * It must not take longer than [TIMEOUT_MS] nor carry the robot further than [MAX_M].
  */
 class PileLeave(
@@ -68,6 +68,8 @@ class PileLeave(
         const val SETTLE_MS = 1500L
         const val MAX_M = 1.5
         const val STILL_M = 0.02
+        /** Distance to the link point under which the route starts straight from where the firmware left the robot. */
+        const val NEAR_M = 0.20
         /** Events relayed to the pilot (fields x, y, distanceM, durationMs). */
         const val EVENT = "dock_leave_pile"
     }
