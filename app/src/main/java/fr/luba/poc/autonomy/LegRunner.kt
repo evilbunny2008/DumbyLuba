@@ -351,6 +351,23 @@ class LegRunner(
                 obstacle.exclusionRadiusM, obstacle.planned, escaping)
         }
 
+    /** Pauses in the robot's reports during the range followed, for [checkTurning]. Out of [followPath], at its size limit (tools/check-dex-registers.py). */
+    private var rangeStall = ReportStall()
+    private fun reportCaster(e: CasterDrift.Episode, edge: Int, position: Point) {
+        env.event(CasterDrift.EVENT, tr("Robot turned %.0f° to the %s against its steering", "Robot tourné de %.0f° vers la %s contre sa direction")
+            .format(e.againstDeg, tr(e.side.en, e.side.fr)), mapOf("side" to e.side.name, "againstDeg" to e.againstDeg,
+            "durationMs" to e.durationMs, "angular" to e.angular, "edge" to edge, "x" to position.x, "y" to position.y))
+    }
+
+    private fun reportTurnRetry(edge: Int, position: Point, reportedHeading: Double, retried: Int) {
+        env.event("route_turn_retry", tr("No rotation for ${TurnStart.STALL_MS / 1000} s: spin asked again ($retried/${TurnStart.STALL_RETRIES})",
+            "Aucune rotation depuis ${TurnStart.STALL_MS / 1000} s : pivot redemandé ($retried/${TurnStart.STALL_RETRIES})"),
+            mapOf("edge" to edge, "x" to position.x, "y" to position.y, "heading" to reportedHeading))
+    }
+
+    private fun newStall() = ReportStall().also { rangeStall = it }
+    private fun checkTurning(bladeBits: Int) = check(bladeBits == 1) { rangeStall.bladesStopped(env.now()) }
+
     /** Follows path[from until to) with a single blade state, without STOP at aligned vertices. Returns the index reached. */
     private suspend fun followPath(from: Int, to: Int, lastArrivalM: Double?): Int {
         val heightMm = spec.heightMm
@@ -419,7 +436,7 @@ class LegRunner(
         // route tracking, the pilot writes nothing. Renewed from the start: the pilot's subscription expires 10 s after its last
         // renewal (up to 8 s before the launch), otherwise positions stop at the start of the tracking.
         var nextSync = begin; var nextReports = begin
-        val stall = ReportStall()
+        val stall = newStall()
         val heightSince = env.wall()
         val heightBudgetMs = HeightSequence.timeoutMs(env.view().telemetry.bladeHeightMm, heightMm)
         var heightReady = !blades || spec.fixedHeight
@@ -527,7 +544,7 @@ class LegRunner(
                         env.event("route_height", tr("Height $heightMm mm reported before cutting", "Hauteur $heightMm mm rapportée avant la coupe"), mapOf("waitMs" to now - begin))
                     } else {
                         check(now - begin < heightBudgetMs) { tr("Height $heightMm mm not reported (${live.bladeHeightMm ?: "—"} mm)", "Hauteur $heightMm mm non rapportée (${live.bladeHeightMm ?: "—"} mm)") }
-                        if (blades && bladeObserved) check(bladeBits == 1) { tr("Blade rotation interrupted", "Rotation des lames interrompue") }
+                        if (blades && bladeObserved) checkTurning(bladeBits)
                         if (spec.shown) env.progress(LegProgress(spec.legId, from + 1, path.size, tr("Height setting $heightMm mm · ${live.bladeHeightMm ?: "—"} mm reported", "Réglage hauteur $heightMm mm · ${live.bladeHeightMm ?: "—"} mm rapportés"), blades))
                         progressAt = now
                         env.delay(200); continue
@@ -537,7 +554,7 @@ class LegRunner(
                 if (blades && bladeObserved && bladeObservedAt == null) bladeObservedAt = now
                 if (BladeSpinUp.holding(blades, bladeObservedAt, now)) {
                     check(bladeObserved || now - begin < 5000) { tr("Blade rotation not confirmed", "Rotation lames non confirmée") }
-                    if (bladeObserved) check(bladeBits == 1) { tr("Blade rotation interrupted", "Rotation des lames interrompue") }
+                    if (bladeObserved) checkTurning(bladeBits)
                     if (spec.shown) env.progress(LegProgress(spec.legId, from + 1, path.size, tr("Blades spinning up", "Lancement des lames"), blades))
                     // Blade command renewed as while moving: without it the robot pips, then drops the start (1.28.3).
                     if (now >= keepalive) { env.send(commands.manualBlades(true, heightMm), "ROUTE_BLADES_KEEPALIVE"); keepalive = now + 600 }
@@ -550,7 +567,7 @@ class LegRunner(
                     env.purge(); env.send(commands.stop(), "ROUTE_LOW_BATTERY_STOP")
                     return follower.index
                 }
-                if (blades && bladeObserved) check(bladeBits == 1) { tr("Blade rotation interrupted", "Rotation des lames interrompue") }
+                if (blades && bladeObserved) checkTurning(bladeBits)
                 if (blades) check(bladeObserved || now - begin < 5000) { tr("Blade rotation not confirmed", "Rotation lames non confirmée") }
                 // Positions at 1 Hz: command on the predicted pose, checks on the measured pose.
                 // Published heading realigned on the travelled direction (the LUBA 2 may publish a wrong heading when stopped).
@@ -575,8 +592,7 @@ class LegRunner(
                 // Slope slow-down ([PathFollower.slopeSpeedLimit]) off since 1.49.49: in the field it slowed flat ground too
                 // (slip remembered there) and at about 0.15 m/s the heading swung about 27° every second, against about 7° at
                 // full speed. Kept in PathFollower for a later, narrower trigger.
-                val slopeLinear = setLinear
-                val linearLimit = if (!headingTrusted) minOf(slopeLinear, DeadReckoning.UNCONFIRMED_LINEAR) else reckoning.postPivotLinear(slopeLinear)
+                val linearLimit = if (!headingTrusted) minOf(setLinear, DeadReckoning.UNCONFIRMED_LINEAR) else reckoning.postPivotLinear(setLinear)
                 val command = follower.command(predicted.position, predicted.headingDegrees, linearLimit,
                     PathFollower.angularLimit(speedPercent).let { if (recording) minOf(it, fr.luba.poc.mapsync.MapSyncPlanner.TRACE_ANGULAR) else it },
                     reckoning.degreesPerUnit, reckoning.metersPerUnit,
@@ -636,9 +652,7 @@ class LegRunner(
                     PivotStall.Verdict.BLOCKED -> error(TurnStart.blocked(follower.index + 1))
                     PivotStall.Verdict.RETRY -> {
                         // Spin ignored for 3 s: stopped, then asked again from standstill (ramp restarted).
-                        env.event("route_turn_retry", tr("No rotation for ${TurnStart.STALL_MS / 1000} s: spin asked again (${pivotStall.retried}/${TurnStart.STALL_RETRIES})",
-                            "Aucune rotation depuis ${TurnStart.STALL_MS / 1000} s : pivot redemandé (${pivotStall.retried}/${TurnStart.STALL_RETRIES})"),
-                            mapOf("edge" to follower.index + 1, "x" to position.x, "y" to position.y, "heading" to reportedHeading))
+                        reportTurnRetry(follower.index + 1, position, reportedHeading, pivotStall.retried)
                         env.send(commands.movement(0, 0), "ROUTE_TURN_RETRY"); reckoning.sent(now, 0, 0); env.delay(TurnStart.STALL_PAUSE_MS)
                         motionStart = -1L; progressAt = env.now(); continue
                     }
@@ -700,11 +714,7 @@ class LegRunner(
                 synchronized(queuedMoves) { queuedMoves[moveLabel] = now; while (queuedMoves.size > 50) queuedMoves.remove(queuedMoves.keys.first()) }
                 env.send(commands.movement(linear, angular), moveLabel)
                 reckoning.sent(now, linear, angular)
-                casterDrift.update(now, linear, angular, reportedHeading)?.let { e ->
-                    env.event(CasterDrift.EVENT, tr("Robot turned %.0f° to the %s against its steering", "Robot tourné de %.0f° vers la %s contre sa direction")
-                        .format(e.againstDeg, tr(e.side.en, e.side.fr)), mapOf("side" to e.side.name, "againstDeg" to e.againstDeg,
-                        "durationMs" to e.durationMs, "angular" to e.angular, "edge" to follower.index + 1, "x" to position.x, "y" to position.y))
-                }
+                casterDrift.update(now, linear, angular, reportedHeading)?.let { reportCaster(it, follower.index + 1, position) }
                 env.delay(200)
             }
         } finally { env.armBypass(false); env.onWritten(null); env.confirmedHeading(null); slideMeter.flush()?.let(::reportSlide) }

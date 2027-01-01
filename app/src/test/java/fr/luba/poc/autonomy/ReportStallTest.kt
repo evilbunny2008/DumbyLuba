@@ -1,6 +1,7 @@
 package fr.luba.poc.autonomy
 
 import fr.luba.poc.autonomy.ReportStall.Step
+import fr.luba.poc.simulation.TransientResume
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -57,5 +58,14 @@ class ReportStallTest {
         assertEquals(Step.STOP, stall.step(0, true))
         assertEquals(Step.WAIT, stall.step(10_000, true))
         assertEquals(Step.RESUMED, stall.step(10_500, false))
+    }
+
+    /** 2027-01-01: the robot cut its blades 1 s after a 2 s gap, and the mowing stayed stopped. */
+    @Test fun bladesStoppedJustAfterAStallAreAPassingFaultOnly() {
+        val stall = ReportStall()
+        assertFalse("no stall", TransientResume.transient(stall.bladesStopped(0)))
+        stall.step(2_100, true); stall.step(2_300, false)
+        assertTrue(TransientResume.transient("Route interrupted: " + stall.bladesStopped(3_300)))
+        assertFalse("long after", TransientResume.transient(stall.bladesStopped(2_300 + ReportStall.AFTERMATH_MS + 1)))
     }
 }

@@ -1,10 +1,12 @@
 package fr.luba.poc.ble
 
+import fr.luba.poc.gateway.MissionControl
 import fr.luba.poc.map.Point
 import fr.luba.poc.simulation.RobotRouteUi
 import fr.luba.poc.simulation.RoutePhase
 import fr.luba.poc.vision.CameraCheck
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -46,5 +48,26 @@ class MissionMirrorTest {
         assertEquals(MissionMirror.MAX_POINTS + 100, MissionMirror.apply(late, increment).first.trail.size)
         val resync = MissionMirror.apply(late, requireNotNull(publisher.next(grown, null, now = 31_000))).first
         assertEquals(MissionMirror.MAX_POINTS, resync.trail.size)
+    }
+
+    /** 2027-01-01: a pilot restarted during a mowing never got the planned route. */
+    @Test fun aPilotWithAnotherPlannedRouteGetsTheGatewaysOne() {
+        val gateway = RobotRouteUi(running = true, planned = (0 until 3000).map { Point(it * 0.1234, -it * 0.0567) }, outside = listOf(trail(5), trail(7)))
+        val publisher = MissionMirror.Publisher()
+        val state = requireNotNull(publisher.next(gateway, null, now = 0))
+        val restarted = MissionMirror.apply(RobotRouteUi(), state).first
+        assertTrue("no route yet", MissionMirror.planDiffers(state, MissionMirror.planId(restarted)))
+
+        val pieces = MissionChunks.split(1, MissionMirror.encodePlan(gateway))
+        assertTrue(pieces.all { it.length < 16_000 })
+        val assembler = MissionChunks.Assembler()
+        val shown = MissionMirror.applyPlan(restarted, requireNotNull(pieces.map(assembler::add).last()))
+        assertEquals(3000, shown.planned.size); assertEquals(listOf(5, 7), shown.outside.map { it.size })
+        assertFalse("asked once only", MissionMirror.planDiffers(state, MissionMirror.planId(shown)))
+
+        val bypass = gateway.copy(planned = gateway.planned.drop(10))
+        assertTrue("route changed by the gateway", MissionMirror.planDiffers(requireNotNull(publisher.next(bypass, null, now = 1000)), MissionMirror.planId(shown)))
+        assertFalse("older gateway", MissionMirror.planDiffers("{}", 0))
+        assertTrue(MissionControl.known(MissionControl.PLAN))
     }
 }

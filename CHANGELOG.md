@@ -4676,3 +4676,22 @@ Version 1.53.4: the dock's exit direction learnt on the gateway is kept. Each ha
   A "dog" or "cat" that stops the robot has its size logged on the gateway, with whether a rule for small objects
   (under 15 cm both ways, wholly in view, under 60 %) would have let it pass. Nothing is ignored yet.
   `DockExitMemoryTest`, `DockExitKeptAcrossMapsTest`, `MissionBundleTest`, `SmallAnimalTest`.
+
+Version 1.53.5: a pilot phone is let back in when the gateway's own link drops during a mowing. That link came back as an
+  ordinary pilot, so the phone was refused as "busy with another pilot" and its Resume stayed greyed out until the
+  gateway's mowing ended. The gateway's own pilot now keeps the mowing when its link returns, and other phones watch it.
+  Blades found stopped within 5 s of a pause in the robot's reports are a passing fault: the mowing resumes by itself, as
+  for the pause. Blades stopped at any other time still wait for the user. The resumes allowed after a congested
+  Bluetooth link (8) or a tracking lost by the gateway (4) are counted in a row: 2 m away from the previous stop, the
+  count starts again. They were counted over the whole mowing.
+  A watching pilot shows the planned route the gateway follows: it was never sent, so a phone restarted during a mowing
+  drew an older one or none, and no bypass. The pilot now asks for it whenever its own differs.
+  `GatewayMissionTest`, `ReportStallTest`, `LinkStallTest`, `MissionMirrorTest`.
+
+Version 1.53.6: a back-off that gets no further for 5 s is given up and the robot goes forward to rejoin its route. On a
+  slope with a loose surface it crept back, slipped down again while straightening up, and kept at it: only 3 s without
+  any movement counted as blocked, and the recovery then planned another back-off first. `BackOffProgressTest`.
+
+Version 1.53.7: the gateway logs its Bluetooth link to the robot while driving (`gateway-log.jsonl`): every 5 s and at each
+  stall, the write times, the queue, the signal, the longest silence of the robot and the connection interval, with the
+  Wi-Fi channel and signal, the camera and the processor time at that moment. Logging only. `GattWatchTest`.

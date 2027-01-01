@@ -81,6 +81,8 @@ object GatewayProtocol {
     const val MISSION_REFUSED_EVENT = "mission_refused"
     const val MISSION_ENDED_EVENT = "mission_ended"
     const val MISSION_STATE_EVENT = "mission_state"
+    /** EVENTs to every pilot after a [MissionControl.PLAN]: the planned route, in pieces ([fr.luba.poc.ble.MissionMirror.encodePlan]). */
+    const val MISSION_PLAN_EVENT = "mission_plan"
     /** EVENTs to every pilot before [MISSION_ENDED_EVENT]: what the mowing learnt and did, in pieces ([fr.luba.poc.ble.MissionChunks]). */
     const val MISSION_RETURN_EVENT = "mission_return"
     /** EVENT to every pilot: a phone notification raised by the mowing run by the gateway ([fr.luba.poc.ble.MissionMirror.alert]). */
@@ -497,8 +499,10 @@ object MissionControl {
      * without it the watching pilot's "Gate open" did nothing, and only STOP was left.
      */
     const val GATE_OPEN = 7
+    /** The planned route shown here is not the one followed: asks for it ([GatewayProtocol.MISSION_PLAN_EVENT]). */
+    const val PLAN = 8
     /** Actions a watcher may send (HANDOVER is the holding pilot's only). */
-    fun known(action: Int) = action in STOP..CAMERA_ANSWER || action == GATE_OPEN
+    fun known(action: Int) = action in STOP..CAMERA_ANSWER || action == GATE_OPEN || action == PLAN
     fun frame(action: Int, argument: String = ""): ByteArray = byteArrayOf(action.toByte()) + argument.toByteArray(Charsets.UTF_8)
     /** Wire refusal sent to a watcher for any robot command ([GatewayWireText]). */
     const val WATCH_ONLY = "Tonte menée par la passerelle : commande refusée"

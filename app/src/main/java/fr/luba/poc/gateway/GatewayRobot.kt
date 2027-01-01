@@ -121,6 +121,8 @@ class GatewayRobot(
     private val tilt: () -> PhoneGravity? = { null },
     /** Gateway log only (not sent to the pilot): event, detail, fields ([StartTrace]). */
     private val trace: (String, String, Map<String, Any?>) -> Unit = { _, _, _ -> },
+    /** State of the phone beside the Bluetooth link (Wi-Fi, camera, load), added to the [GattWatch] entries. */
+    private val surroundings: () -> Map<String, Any?> = { emptyMap() },
     /** Automatic retries to the kept robot stop once the gateway has been unused (no pilot, no tracking) this long. */
     private val idleRetryMs: Long = IDLE_RETRY_MS,
     /** Folder keeping the slope knowledge across restarts ([fr.luba.poc.autonomy.SlopeStateStore]); null: memory only. */
@@ -182,6 +184,7 @@ class GatewayRobot(
     private val detachment = GatewayDetachment()
     /** Last own RSSI read requested ([monotonicMs]). */
     private var ownRssiAt = 0L
+    private val gattWatch = GattWatch()
 
     /** Autonomous tracking: route prepared by the pilot, run here, without depending on Wi-Fi during tracking. */
     val autonomy = GatewayAutonomy(LegHostImpl(), report,
@@ -591,7 +594,9 @@ class GatewayRobot(
         override fun linkHealthy(): Boolean = linkProblem() == null
         override fun linkProblem(): String? {
             val problem = synchronized(lock) {
-                linkProblem(ready && link != null, ownWriteFailedCode, queue.size, inFlight?.let { Clock.now() - inFlightSince }, ackTimeoutMs * 2)
+                val writing = inFlight?.let { Clock.now() - inFlightSince }
+                linkProblem(ready && link != null, ownWriteFailedCode, queue.size, writing, ackTimeoutMs * 2)
+                    ?.also { gattWatch.stall(monotonicMs(), queue.size, writing)?.let(::logLink) }
             } ?: return null
             // Link lost because the gateway fell off: the reason says so (with where to find it).
             return detached() ?: problem
@@ -627,6 +632,7 @@ class GatewayRobot(
         ready = false; mtu = 23; blufi = Blufi(); queue.clear(); inFlight = null
         observer = newObserver().also { fresh -> safety = GatewaySafety().also { it.onMessage = fresh::accept } }
         ownWriteFailedCode = null
+        gattWatch.opened()
         connectingSince = Clock.now()
         report(tr("Bluetooth connection to the robot ${name ?: target}…", "Connexion Bluetooth au robot ${name ?: target}…"))
         val opened = runCatching { links.open(target, Listener(gen)) }.getOrNull()
@@ -667,7 +673,7 @@ class GatewayRobot(
                     val frame = blufi.forWrite(op.frame); sent = frame
                     // Refused by the stack, the frame never left: its sequence number goes to the next frame. After a
                     // gap the robot drops every later frame of the link, the safety STOP included.
-                    runCatching { l.write(frame) }.getOrDefault(false).also { if (!it) blufi.withdraw() }
+                    runCatching { l.write(frame) }.getOrDefault(false).also { if (!it) { blufi.withdraw(); gattWatch.refused() } }
                 }
                 is Op.Rssi -> l.readRssi()
             }
@@ -679,6 +685,7 @@ class GatewayRobot(
         op.done?.offer(code)
         when (op) {
             is Op.Write -> {
+                gattWatch.wrote((Clock.now() - inFlightSince).toInt().coerceAtLeast(0), code == RobotLink.GATT_SUCCESS, op.setpoint != null)
                 startTrace?.let { t ->
                     val now = monotonicMs()
                     if (t.expired(now)) flushTrace("6 s")
@@ -693,6 +700,12 @@ class GatewayRobot(
             }
             is Op.Rssi -> if (op.owner != null) op.owner.rssi(rssi, code) else ownRssi(rssi, code)
         }
+    }
+
+    /** Link entry to the gateway log, written outside the lock. */
+    private fun logLink(entry: GattWatch.Entry) {
+        val robotWifi = observer.view.telemetry.wifiRssi
+        timer.execute { quietly { trace(entry.event, entry.detail, entry.fields + mapOf("robotWifiDbm" to robotWifi) + surroundings()) } }
     }
 
     /** Writes the start trace to the gateway log (under lock; written outside it). */
@@ -720,6 +733,7 @@ class GatewayRobot(
 
     /** Own RSSI reading during a route tracking (under lock): a gateway fallen off the robot stops it at once. */
     private fun ownRssi(rssi: Int, code: Int) {
+        if (code == RobotLink.GATT_SUCCESS) gattWatch.rssi(rssi)
         if (code != RobotLink.GATT_SUCCESS || !observer.active || detachment.verdict != null) return
         val verdict = detachment.reading(monotonicMs(), rssi, freshPosition()) ?: return
         // The robot would come back over the phone with its blades: stopped now, the route tracking ends on it at the next tick.
@@ -746,6 +760,7 @@ class GatewayRobot(
             publish()
         }
         if (link == null && address != null && retryAllowed && now - connectingSince > retryMs) open()
+        if (ready) gattWatch.tick(monotonicMs(), tracking, queue.size, inFlight?.let { now - inFlightSince }).forEach(::logLink)
         // Route tracking: own Bluetooth signal read every second, to notice a gateway fallen off the robot.
         val mono = monotonicMs()
         if (ready && link != null && observer.active && mono - ownRssiAt >= GatewayDetachment.READ_PERIOD_MS &&
@@ -813,6 +828,7 @@ class GatewayRobot(
             inFlight = null; complete(op, code, rssi); pump()
         }
         override fun onNotification(link: RobotLink, bytes: ByteArray) = live {
+            gattWatch.notified(monotonicMs())
             val boundary = !safety.incomingAssembling
             safety.notified(bytes)
             startTrace?.state(monotonicMs(), observer.view.telemetry.robotState)
@@ -826,6 +842,7 @@ class GatewayRobot(
             if (pilotSynced) p.notification(bytes)
         }
         override fun onEvent(link: RobotLink, kind: String, text: String, fields: Map<String, Any?>) = live {
+            if (kind == GattWatch.PARAMETERS_EVENT) { gattWatch.parameters(fields); timer.execute { quietly { trace(kind, text, fields) } }; return@live }
             pilot?.event(kind, text); watchers.keys.forEach { it.event(kind, text) }
         }
     }

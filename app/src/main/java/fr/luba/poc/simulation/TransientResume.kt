@@ -1,5 +1,7 @@
 package fr.luba.poc.simulation
 
+import fr.luba.poc.autonomy.ReportStall
+
 /**
  * Automatic resume of a mowing interrupted in the field by a passing fault, not by the robot or the ground: the gateway
  * camera's image lost for a few seconds, the link with the gateway closed then reopened, a write not confirmed in time,
@@ -57,6 +59,9 @@ object TransientResume {
         // No report at all for the watchdog's delay (2026-12-28 11:24: the gateway phone's radio stalled, Wi-Fi and
         // Bluetooth together; the link came back but the gateway-run mowing had ended).
         "valid telemetry timeout", "timeout télémétrie valide",
+        // Blades cut by the robot for want of commands during such a gap (2027-01-01: the mowing stayed stopped). Blades
+        // found stopped at any other time are not resumed.
+        ReportStall.AFTER_STALL, ReportStall.AFTER_STALL_FR,
     )
 
     /**

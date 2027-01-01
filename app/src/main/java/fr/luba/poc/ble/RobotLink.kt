@@ -97,6 +97,13 @@ class GattLink private constructor(private val listener: RobotLink.Listener) : R
             check(descriptor.uuid == RobotLink.CCC && code == BluetoothGatt.GATT_SUCCESS) { tr("Notification subscription: $code", "Abonnement notifications : $code") }
             listener.onReady(this@GattLink, mtu)
         }
+        /**
+         * Public since API 37.2; earlier versions have it hidden and may call it too: how often the robot and the phone talk ([interval] × 1.25 ms), how many of these turns the robot may skip, supervision timeout × 10 ms.
+         */
+        override fun onConnectionUpdated(g: BluetoothGatt, interval: Int, latency: Int, timeout: Int, code: Int) = guarded {
+            listener.onEvent(this@GattLink, "gatt_parameters", tr("Bluetooth connection parameters", "Paramètres de connexion Bluetooth"),
+                mapOf("intervalMs" to interval * 1.25, "latency" to latency, "timeoutMs" to timeout * 10, "parametersCode" to code))
+        }
         override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, code: Int) = guarded {
             if (characteristic.uuid == RobotLink.WRITE) listener.onWritten(this@GattLink, code)
         }

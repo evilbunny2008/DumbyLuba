@@ -152,6 +152,9 @@ internal class MissionHosting(private val host: RobotBle) {
             }
             MissionControl.RETURN -> engine?.let { e -> returnHome(e) }
             MissionControl.GATE_OPEN -> host.gateOpened()
+            MissionControl.PLAN -> quietly {
+                MissionChunks.split(Clock.now(), MissionMirror.encodePlan(host.state.value.robotRoute)).forEach { announce(GatewayProtocol.MISSION_PLAN_EVENT, it) }
+            }
             MissionControl.CAMERA_ANSWER -> argument.split('|').let { parts ->
                 runCatching { CameraCheck.Answer.valueOf(parts[0]) }.getOrNull()?.let { answer -> host.answerCameraCheck(answer, parts.getOrNull(1)?.toLongOrNull()) }
             }

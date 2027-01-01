@@ -3,6 +3,7 @@ package fr.luba.poc.simulation
 import fr.luba.poc.gateway.GatewayRobot
 import fr.luba.poc.i18n.AppLanguage
 import fr.luba.poc.i18n.I18n
+import fr.luba.poc.map.Point
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -32,5 +33,20 @@ class LinkStallTest {
         assertTrue(LinkStall.transient("BLE interrupted: write queue saturated (6 frames pending)"))
         assertFalse(LinkStall.transient(null))
         assertFalse(LinkStall.transient("Robot stop not confirmed by the gateway"))
+    }
+
+    /** 2027-01-01: eight congested stops in ten minutes, the mowing going on between them, and the ninth would have ended it. */
+    @Test fun stopsWithProgressBetweenThemNeverReachTheLimit() {
+        val streak = RecoveryStreak(LinkStall.MAX_RESUMES)
+        repeat(50) { assertTrue(streak.next(Point(it * RecoveryStreak.PROGRESS_M, 0.0))); assertEquals(1, streak.count) }
+    }
+
+    @Test fun stopsAtTheSamePlaceEndAtTheLimit() {
+        val streak = RecoveryStreak(3)
+        assertTrue(streak.next(Point(0.0, 0.0)))
+        assertTrue("backed off a little", streak.next(Point(0.3, 0.0)))
+        assertTrue("position unknown", streak.next(null))
+        assertFalse(streak.next(Point(0.6, 0.0)))
+        assertTrue("away at last", streak.next(Point(5.0, 0.0)))
     }
 }

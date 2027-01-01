@@ -203,4 +203,35 @@ class GatewayMissionTest {
         assertTrue(waitFor { admission.current == null })
         pilot.close()
     }
+
+    /** 2027-01-01: the controller's link closed and came back on the free place; the pilot phone was "busy" for two minutes. */
+    @Test fun theControllerBackAfterItsLinkClosedStillLetsThePilotWatch() {
+        val (pilot, _) = pilotWithRobot()
+        val host = hostTakesOver()
+        pilot.close(); host.close()
+        assertTrue("place freed", waitFor { admission.current == null && admission.watching().isEmpty() })
+        val back = open()
+        assertNull("the place was free", back.role)
+        // The phone comes back before the controller has said who it is.
+        val early = open()
+        assertEquals(GatewayProtocol.ROLE_WATCHER, early.role)
+        back.send(GatewayProtocol.MISSION_HOST)
+        assertEquals(GatewayProtocol.ROLE_CONTROLLER, back.event(GatewayProtocol.ROLE_EVENT))
+        val watcher = open()
+        assertEquals(GatewayProtocol.ROLE_WATCHER, watcher.role)
+        watcher.close(); early.close(); back.close()
+    }
+
+    @Test fun theMowingOverAPilotCannotTakeTheControllersPlace() {
+        val host = open().also { admission.expectHost(); it.send(GatewayProtocol.MISSION_HOST) }
+        assertEquals(GatewayProtocol.ROLE_CONTROLLER, host.event(GatewayProtocol.ROLE_EVENT))
+        admission.expectHost(false)
+        host.close()
+        assertTrue(waitFor { admission.current == null })
+        val pilot = open()
+        pilot.send(GatewayProtocol.MISSION_HOST)
+        assertEquals(MissionControl.WATCH_ONLY, pilot.event(GatewayProtocol.REFUSED_EVENT))
+        assertTrue(runCatching { open() }.exceptionOrNull() is GatewayDenied)
+        pilot.close()
+    }
 }

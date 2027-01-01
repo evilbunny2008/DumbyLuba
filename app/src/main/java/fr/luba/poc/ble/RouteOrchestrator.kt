@@ -2415,11 +2415,19 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 try { safetyTests.reverseStraight(position,target,heading,physical,heightMm,"ROUTE",recovering=true,degreesPerUnit=routeReckoning.degreesPerUnit) }
                 catch (spin: BackOffBlocked) {
                     // Wheels spinning in reverse (sand): forward, turning into the area, then the recovery planned again
-                    // from where the robot ends up, without counting it as one more trajectory exit.
+                    // from where the robot ends up, without counting it as one more trajectory exit. Never with another
+                    // back-off first (onLine): reversing has just failed on this ground. Chassis already on the safe
+                    // surface (2027-01-01, slid off its line down a slope): straight on to the link.
+                    val stood=freshState(contactLatch=true)
+                    if (physical.footprintSafe(RobotPose(Point(requireNotNull(stood.x),requireNotNull(stood.y)),routeReckoning.heading(requireNotNull(stood.heading))))) {
+                        event("route_back_off_given_up",tr("Back-off getting no further: going forward to the route", "Recul sans progression : rejoint le trajet en avant"),
+                            mapOf("reason" to spin.message,"x" to stood.x,"y" to stood.y,"heading" to stood.heading))
+                        return recoverDrift(drift,protection=true,onLine=true)
+                    }
                     val inside=PointPlanner.wellInside(state.value.robotMap,position) ?: throw spin
                     routeStatus(RoutePhase.FOLLOWING,tr("Back-off spinning: forward escape into the area · blades OFF", "Recul patinant : dégagement en avant vers la zone · lames OFF"))
                     if (!safetyTests.forwardEscape(inside,physical,heightMm,"ROUTE",routeReckoning.degreesPerUnit)) throw spin
-                    return recoverDrift(drift,protection=true)
+                    return recoverDrift(drift,protection=true,onLine=true)
                 }
                 catch (failure: IllegalStateException) {
                     // 2026-12-12: the robot raised 25 (outside its task area) during the back-off, after the stop; the
@@ -2510,8 +2518,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
         }
         /** Robot stopped and the mowing waiting before it resumes ([routeSettling]). */
         suspend fun settle(wait: suspend () -> Unit) { routeSettling=true; try { wait() } finally { routeSettling=false } }
-        var lostLegRecoveries=0
-        var linkStallRecoveries=0
+        val lostLegRecoveries=RecoveryStreak(MAX_LOST_LEG_RECOVERIES)
+        val linkStallRecoveries=RecoveryStreak(LinkStall.MAX_RESUMES)
         var cameraPauses=0
         /** Lost-image pauses in a row without [CameraStop.STALE_PROGRESS_M] of driving between them, and where the last was. */
         var staleStreak=0
@@ -2522,12 +2530,12 @@ internal class RouteOrchestrator(private val host: RobotBle) {
          * exit, from the real pose and without skipped cutting. Returns the resume edge.
          */
         suspend fun recoverLostLeg(lost: RouteLegLost): Int {
+            val here = state.value.telemetry.let { t -> t.x?.let { x -> t.y?.let { y -> Point(x, y) } } }
             if (lost.camera) {
                 // Lost image ([CameraStop.staleWaitMs]): its own budget, longer waits while it stays lost, given up only after
                 // [CameraStop.MAX_STALE_STREAK] in a row without progress. User 2026-12-07: wait longer or retry more
                 // on a lost image before failing.
                 val settleMs = if (lost.stale) {
-                    val here = state.value.telemetry.let { t -> t.x?.let { x -> t.y?.let { y -> Point(x, y) } } }
                     staleStreak = if (here != null && staleAt?.let { here.distance(it) >= CameraStop.STALE_PROGRESS_M } != false) 1 else staleStreak + 1
                     staleAt = here
                     check(staleStreak <= CameraStop.MAX_STALE_STREAK) { tr("${lost.message}: no camera image after ${CameraStop.MAX_STALE_STREAK} waits in a row", "${lost.message} : pas d'image caméra après ${CameraStop.MAX_STALE_STREAK} attentes de suite") }
@@ -2543,18 +2551,16 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     else tr("${lost.message} · resuming in ${settleMs / 1000} s", "${lost.message} · reprise dans ${settleMs / 1000} s"))
                 settle { delay(settleMs.milliseconds) }
             } else if (lost.stall) {
-                check(linkStallRecoveries < LinkStall.MAX_RESUMES) { tr("${lost.message}: ${LinkStall.MAX_RESUMES} resumes already done, link too unstable", "${lost.message} : ${LinkStall.MAX_RESUMES} reprises déjà faites, liaison trop instable") }
-                linkStallRecoveries++
+                check(linkStallRecoveries.next(here)) { tr("${lost.message}: ${LinkStall.MAX_RESUMES} resumes in a row without progress, link too unstable", "${lost.message} : ${LinkStall.MAX_RESUMES} reprises de suite sans progresser, liaison trop instable") }
                 event("route_link_stall_recovery",tr("Gateway Bluetooth congested, robot stopped: resuming from the robot's real position", "Bluetooth de la passerelle saturé, robot arrêté : reprise depuis la position réelle du robot"),
-                    mapOf("edge" to lost.index,"count" to linkStallRecoveries,"reason" to lost.message,"settleMs" to LinkStall.SETTLE_MS))
+                    mapOf("edge" to lost.index,"count" to linkStallRecoveries.count,"reason" to lost.message,"settleMs" to LinkStall.SETTLE_MS))
                 routeStatus(RoutePhase.FOLLOWING,tr("${lost.message} · robot stopped, resuming in ${LinkStall.SETTLE_MS / 1000} s", "${lost.message} · robot arrêté, reprise dans ${LinkStall.SETTLE_MS / 1000} s"))
                 // The gateway's write queue drains first: resuming at once would hit the same congestion.
                 settle { delay(LinkStall.SETTLE_MS.milliseconds) }
             } else {
-                check(lostLegRecoveries < MAX_LOST_LEG_RECOVERIES) { tr("${lost.message}: $MAX_LOST_LEG_RECOVERIES resumes already done, link too unstable", "${lost.message} : $MAX_LOST_LEG_RECOVERIES reprises déjà faites, liaison trop instable") }
-                lostLegRecoveries++
+                check(lostLegRecoveries.next(here)) { tr("${lost.message}: $MAX_LOST_LEG_RECOVERIES resumes in a row without progress, link too unstable", "${lost.message} : $MAX_LOST_LEG_RECOVERIES reprises de suite sans progresser, liaison trop instable") }
                 event("route_lost_leg_recovery",tr("Tracking lost by the gateway: resuming from the robot's real position", "Suivi perdu par la passerelle : reprise depuis la position réelle du robot"),
-                    mapOf("edge" to lost.index,"count" to lostLegRecoveries))
+                    mapOf("edge" to lost.index,"count" to lostLegRecoveries.count))
             }
             // Robot reports resumed after reconnection: waited for (10 s at most) before the confirmed stop and the link.
             val deadline=SystemClock.elapsedRealtime()+10_000

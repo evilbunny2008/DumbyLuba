@@ -31,6 +31,7 @@ class ReportStall(private val maxHoldMs: Long = MAX_HOLD_MS, private val maxHold
 
     private var since = -1L
     private var holds = 0
+    private var resumedAt = -1L
 
     /** Start of the hold in progress (-1 when none), for the events. */
     val holdingSince: Long get() = since
@@ -40,6 +41,7 @@ class ReportStall(private val maxHoldMs: Long = MAX_HOLD_MS, private val maxHold
         if (!stale) {
             if (since < 0) return Step.RUN
             since = -1L
+            resumedAt = now
             return Step.RESUMED
         }
         if (since < 0) {
@@ -51,7 +53,22 @@ class ReportStall(private val maxHoldMs: Long = MAX_HOLD_MS, private val maxHold
         return if (now - since > maxHoldMs) Step.FAIL else Step.WAIT
     }
 
+    /** The reports came back less than [AFTERMATH_MS] ago. */
+    fun justBefore(now: Long): Boolean = resumedAt >= 0 && now - resumedAt in 0..AFTERMATH_MS
+
+    /**
+     * Stop text of blades found stopped at [now]. Just after a stall the robot cut them for want of commands, which a
+     * resume settles ([fr.luba.poc.simulation.TransientResume]); otherwise something stopped them, and the user looks.
+     */
+    fun bladesStopped(now: Long): String = if (justBefore(now))
+        tr("Blade rotation interrupted $AFTER_STALL", "Rotation des lames interrompue $AFTER_STALL_FR")
+        else tr("Blade rotation interrupted", "Rotation des lames interrompue")
+
     companion object {
+        /** 2027-01-01: reports back after 2 s, the blades reported stopped 1 s later. */
+        const val AFTERMATH_MS = 5_000L
+        const val AFTER_STALL = "just after the robot's reports paused"
+        const val AFTER_STALL_FR = "juste après une interruption des rapports du robot"
         /** 2026-12-05 19:58, user: wait at least 10 s for a fresh position instead of failing at once. */
         const val MAX_HOLD_MS = 12_000L
         const val MAX_HOLDS = 3

@@ -146,6 +146,10 @@ internal class MissionHandover(private val host: RobotBle) {
                 val (route, question) = MissionMirror.apply(host.state.value.robotRoute, text)
                 host.update { it.copy(robotRoute = route) }
                 CameraCheck.mirror(question)
+                askPlan(text, route)
+            }
+            GatewayProtocol.MISSION_PLAN_EVENT -> if (watching) quietly {
+                planPieces.add(text)?.let { whole -> host.update { it.copy(robotRoute = MissionMirror.applyPlan(it.robotRoute, whole)) } }
             }
             GatewayProtocol.MISSION_ALERT_EVENT -> if (watching) host.alerts.mirrored(text)
             GatewayProtocol.MISSION_RETURN_EVENT -> received(text)
@@ -160,6 +164,18 @@ internal class MissionHandover(private val host: RobotBle) {
 
     /** A gate dialog mirrored from the gateway's mowing ([RobotAlertCenter.mirrored]) goes with it. */
     private fun gateDialogGone() { if (host.state.value.gateWaiting != null) host.update { it.copy(gateWaiting = null) } }
+
+    private val planPieces = MissionChunks.Assembler()
+    private val planShown = MissionMirror.PlanId()
+    private var planAskedAt = 0L
+
+    /** The gateway follows another route than the one drawn here (restart, reconnection, bypass): it is asked for it. */
+    private fun askPlan(state: String, shown: RobotRouteUi) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - planAskedAt < PLAN_ASK_MS || !MissionMirror.planDiffers(state, planShown.of(shown))) return
+        planAskedAt = now
+        control(MissionControl.PLAN)
+    }
 
     private val pieces = MissionChunks.Assembler()
 
@@ -198,5 +214,7 @@ internal class MissionHandover(private val host: RobotBle) {
     companion object {
         /** Bundle, plan prepared again on the gateway (about a minute for a large lawn), robot link and start. */
         const val ANSWER_S = 180
+        /** Between two requests for the planned route. */
+        const val PLAN_ASK_MS = 5_000L
     }
 }

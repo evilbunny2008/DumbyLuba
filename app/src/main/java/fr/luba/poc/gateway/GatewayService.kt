@@ -162,7 +162,7 @@ class GatewayService : Service() {
                 // Notification: robot state (connected over Bluetooth, controlled or not) visible without opening the app.
                 quietly { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(robotState.label)) }
             }, onRemember = { address, name -> GatewayConfig.saveRobot(this, address, name) }, hostCheck = { health()?.autonomyFailure() }, cuttingCheck = { health()?.cuttingFailure() }, tilt = { tilt?.current()?.first },
-                trace = { event, detail, fields -> log.write(event, detail, fields) }, slopeDir = filesDir,
+                trace = { event, detail, fields -> log.write(event, detail, fields) }, slopeDir = filesDir, surroundings = ::surroundings,
                 onMissionBundle = ::writeMissionBundle)
             robot = shared
             GatewayVision.autonomyRunning = { shared.autonomy.running }
@@ -353,10 +353,26 @@ class GatewayService : Service() {
         val sample = GatewayWifiSample(address != null, address, info?.rssi?.takeIf { it > -127 }, info?.linkSpeed?.takeIf { it > 0 },
             info?.frequency?.takeIf { it > 0 }, power.isInteractive, power.isDeviceIdleMode, server?.isClosed == false,
             admission.current != null, reachable, info?.bssid?.lowercase()?.takeUnless { it == HIDDEN_BSSID })
+        wifiSeen = sample
         wifiWatch.observe(Clock.now(), sample).forEach { entry ->
             log.write(entry.event, entry.detail, entry.fields)
             if (entry.event.startsWith("gateway_router")) report(entry.detail, persist = false)
         }
+    }
+
+    @Volatile private var wifiSeen: GatewayWifiSample? = null
+    private var cpuAt = 0L
+    private var cpuMs = 0L
+    /** What may disturb the Bluetooth link ([GattWatch]): Wi-Fi as last sampled, camera, processor time of this app. */
+    @Synchronized private fun surroundings(): Map<String, Any?> {
+        val now = SystemClock.elapsedRealtime(); val used = android.os.Process.getElapsedCpuTime()
+        // 100 = one core kept busy by this app since the previous entry.
+        val cpu = if (cpuAt == 0L || now <= cpuAt) null else (used - cpuMs) * 100 / (now - cpuAt)
+        cpuAt = now; cpuMs = used
+        val wifi = wifiSeen
+        return mapOf("wifiMhz" to wifi?.frequencyMhz, "wifiDbm" to wifi?.rssiDbm, "wifiMbps" to wifi?.linkMbps, "bssid" to wifi?.bssid,
+            "routerReachable" to wifi?.routerReachable, "cameraLive" to GatewayVision.status.value.live,
+            "inferenceMs" to GatewayVision.status.value.inferenceMs, "appCpuPercent" to cpu, "thermal" to health()?.thermalStatus)
     }
 
     private fun localAddress(): String? = runCatching {

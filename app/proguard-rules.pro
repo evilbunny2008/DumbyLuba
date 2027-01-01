@@ -17,3 +17,8 @@
 # Release builds skip R8's optimisation passes (shrinking stays) to build faster. AGP 9 refuses the old
 # proguard-android.txt, which did the same; AGP calls this a temporary measure, so a later version may warn about it.
 -dontoptimize
+
+# Called by Android under this name, hidden in the SDK before API 37.2: kept even when compiled against an older one.
+-keepclassmembers class * extends android.bluetooth.BluetoothGattCallback {
+    public void onConnectionUpdated(android.bluetooth.BluetoothGatt, int, int, int, int);
+}
