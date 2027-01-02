@@ -4730,3 +4730,7 @@ Version 1.53.12: in Sweep, straight passes are added across the join of two sele
   (`SweepJoins`). The route preview fills the lawn up to its real edge, paler, under the lines driven when mapping: areas
   that overlap there looked barely touching, unlike on the direction picker and the history. `SeamPassesTest`,
   `SweepJoinsTest`.
+
+Version 1.53.13: in Sweep, two selected areas that touch each keep their own best direction again. A sliver more grass left
+  at their join was enough to mow both in one direction, across the long side of one of them; now that passes cross the
+  join, only a real strip between the areas does that.

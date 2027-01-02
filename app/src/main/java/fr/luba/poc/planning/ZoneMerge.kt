@@ -25,8 +25,9 @@ internal object ZoneMerge {
     const val TOUCH_M = 0.05
     /** Ground on each side of a shared edge looked at by [seamUncutM2] (m). */
     const val SEAM_M = 0.2
-    /** Unmowed ground along the shared edges accepted beyond the joined plan's (m²). */
-    const val SEAM_TOLERANCE_M2 = 0.03
+    /** Ground the blades could reach left unmowed by the shared edges, accepted beyond the joined plan's (m²). 0.03 until
+     * 2027-01-02: a sliver more at the join gave a long area the other one's direction, across it. */
+    const val SEAM_TOLERANCE_M2 = 0.15
     /** Planned apart, how far a zone's passes may run over a shared edge: the pivot radius kept at pass ends, so that
      * both zones' passes reach the edge. Replayed on two touching areas: further over, the overlap mowed twice made the
      * plan dearer than one direction for both. */

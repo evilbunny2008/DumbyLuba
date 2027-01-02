@@ -47,4 +47,15 @@ class SeamPassesTest {
         assertSame(plan, SeamPasses.added(request(TurnStyle.LAWN), plan))
         assertSame(plan, SeamPasses.added(request(ids = listOf(1L)), plan))
     }
+
+    /** 2027-01-02: a sliver of grass left at the join had a long area mowed across instead of along. */
+    @Test fun `two long areas that touch each keep their own direction`() {
+        val tall = MapShape(1, 0, listOf(Point(0.0, 0.0), Point(3.0, 0.0), Point(3.0, 9.0), Point(0.0, 9.0)))
+        val wide = MapShape(2, 0, listOf(Point(3.0, 0.0), Point(12.0, 0.0), Point(12.0, 3.0), Point(4.0, 3.0), Point(3.0, 1.6)))
+        val request = request().copy(map = RobotMap(listOf(tall, wide), true, "test"))
+        val plan = RoutePlanning.coverage(request).preview
+        fun off(angle: Int, from: Int) = ((angle - from) % 180 + 180) % 180
+        fun near(angle: Int, to: Int) = minOf(off(angle, to), 180 - off(angle, to)) <= 15
+        assertTrue("${plan.zoneAngles}", near(plan.zoneAngles[0], 90) && near(plan.zoneAngles[1], 0))
+    }
 }

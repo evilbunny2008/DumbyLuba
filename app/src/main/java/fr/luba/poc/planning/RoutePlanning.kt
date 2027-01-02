@@ -49,9 +49,10 @@ object RoutePlanning {
                 val apart=if (!mode.usesOrientation || request.config.orientation!=OrientationMode.AUTOMATIC) null
                     else try { validated(ZoneMerge.overlapped(request,ZoneMerge.seamOverlapM(request.robot)) ?: request,mode,checkpoint).takeIf { !it.preview.localOnly }?.let { crossed(request,it) } } catch (_: IllegalArgumentException) { null }
                 progress(1,1,tr("Route computed", "Trajet calculé"))
-                // Sweep: never apart when that leaves a strip between the areas.
+                // Sweep: never apart when that leaves a strip between the areas, the passes across their join included
+                // ([SeamPasses]); a sliver more does not cost each area its own direction.
                 val strip=apart!=null && request.config.turnStyle==TurnStyle.SWEEP && runCatching {
-                    ZoneMerge.seamUncutM2(request,apart.preview)>ZoneMerge.seamUncutM2(request,restored.preview)+ZoneMerge.SEAM_TOLERANCE_M2 }.getOrDefault(true)
+                    SeamPasses.left(request,apart.preview).area>SeamPasses.left(request,restored.preview).area+ZoneMerge.SEAM_TOLERANCE_M2 }.getOrDefault(true)
                 return if (apart!=null && !strip && CoverageEngine.cheaperApart(apart.report?.selected,joined.report?.selected,request.config)) apart else restored
             }
         }
