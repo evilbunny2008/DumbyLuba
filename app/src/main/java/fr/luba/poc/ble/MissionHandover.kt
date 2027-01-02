@@ -15,6 +15,7 @@ import fr.luba.poc.gateway.MissionControl
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.quietly
 import fr.luba.poc.vision.CameraCheck
+import fr.luba.poc.vision.VisionPhotos
 import fr.luba.poc.relay.RobotLinkService
 import fr.luba.poc.simulation.MissionAvoidance
 import fr.luba.poc.simulation.MissionCheckpointStore
@@ -146,7 +147,7 @@ internal class MissionHandover(private val host: RobotBle) {
             GatewayProtocol.MISSION_STATE_EVENT -> if (watching) quietly {
                 val (route, question) = MissionMirror.apply(host.state.value.robotRoute, text)
                 host.update { it.copy(robotRoute = route) }
-                CameraCheck.mirror(question)
+                CameraCheck.mirror(question) { q -> VisionPhotos.store?.let { CameraCheck.frameOf(q, it.list()) } }?.let(host::cameraFrameShown)
                 askPlan(text, route)
             }
             GatewayProtocol.MISSION_PLAN_EVENT -> if (watching) quietly {

@@ -3032,9 +3032,11 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     private fun cameraPhoto(fields: Map<String, Any?>) {
         val name = fields["file"] as? String ?: return
         val photo = fr.luba.poc.vision.VisionPhotos.store?.list()?.firstOrNull { it.file.name == name } ?: return
-        val q = CameraCheck.attachPhoto(photo.file.absolutePath, photo.at) ?: return
-        alerts.alert(AlertKind.CAMERA_CHECK, Severity.CRITICAL, cameraCheckText(q), photo.file.absolutePath)
+        CameraCheck.attachPhoto(photo.file.absolutePath, photo.at)?.let(::cameraFrameShown)
     }
+
+    /** The notification of [q] again, with its frame. */
+    internal fun cameraFrameShown(q: CameraCheck.Question) = alerts.alert(AlertKind.CAMERA_CHECK, Severity.CRITICAL, cameraCheckText(q), q.photo)
 
     /** Answer to the camera question, from the notification or the app ([CameraCheck]). */
     fun answerCameraCheck(answer: CameraCheck.Answer, id: Long? = null) {

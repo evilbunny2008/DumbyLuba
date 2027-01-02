@@ -4734,3 +4734,7 @@ Version 1.53.12: in Sweep, straight passes are added across the join of two sele
 Version 1.53.13: in Sweep, two selected areas that touch each keep their own best direction again. A sliver more grass left
   at their join was enough to mow both in one direction, across the long side of one of them; now that passes cross the
   join, only a real strip between the areas does that.
+
+Version 1.53.14: the camera question of a mowing run by the gateway shows its frame again, in the dialog and in the
+  notification. The gateway's question takes the place of the pilot's a moment later, and the frame already received stayed
+  with the first one; it is now found among the frames kept (`CameraCheck.frameOf`). `CameraCheckTest`.

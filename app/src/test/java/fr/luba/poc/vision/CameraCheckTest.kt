@@ -50,4 +50,38 @@ class CameraCheckTest {
         assertNull(CameraCheck.attachPhoto("/old.jpg", 10_000L))
         assertEquals("/new.jpg", CameraCheck.attachPhoto("/new.jpg", 100_800L)?.photo)
     }
+
+    private fun photo(at: Long, label: String) = VisionStopPhoto(java.io.File("/$at.jpg"), at, label, 50, null, null)
+    private fun asked(at: Long, label: String = "potted plant") = CameraCheck.Question(at, label, 50, at, null)
+
+    /** 2027-01-02: the gateway's question replaced the pilot's, and the dialog lost the frame already received. */
+    @Test fun theGatewaysQuestionKeepsTheFrameAlreadyReceived() {
+        val photos = listOf(photo(100_000L, "potted plant"), photo(97_000L, "potted plant"), photo(100_030L, "person"))
+        CameraCheck.ask("potted plant", 50, null, null, now = 99_600L)
+        // A state sent before the gateway asked clears the pilot's question; the frame comes, then the gateway's question.
+        assertNull(CameraCheck.mirror(null))
+        assertNull(CameraCheck.attachPhoto("/100000.jpg", 100_000L))
+        assertEquals("/100000.jpg", CameraCheck.mirror(asked(100_031L)) { CameraCheck.frameOf(it, photos) }?.photo)
+        // The same question a second later changes nothing.
+        assertNull(CameraCheck.mirror(asked(100_031L)))
+        assertEquals("/100000.jpg", CameraCheck.pending.value?.photo)
+    }
+
+    @Test fun aFrameOfAnEarlierStopGivesWayToTheRightOne() {
+        CameraCheck.mirror(asked(100_000L)) { CameraCheck.frameOf(it, listOf(photo(96_000L, "potted plant"))) }
+        assertEquals("/right.jpg", CameraCheck.attachPhoto("/right.jpg", 99_970L)?.photo)
+        assertNull(CameraCheck.attachPhoto("/later.jpg", 104_000L))
+        assertNull(CameraCheck.frameOf(asked(200_000L), listOf(photo(100_000L, "potted plant"))))
+    }
+
+    @Test fun anAnsweredQuestionComesBackOnlyIfTheAnswerGotLost() {
+        val q = asked(100_000L)
+        CameraCheck.mirror(q)
+        CameraCheck.answer(CameraCheck.Answer.IGNORE, q.id)
+        val now = System.currentTimeMillis()
+        CameraCheck.mirror(q, now + 1_000L)
+        assertNull(CameraCheck.pending.value)
+        CameraCheck.mirror(q, now + 60_000L)
+        assertEquals(q, CameraCheck.pending.value)
+    }
 }

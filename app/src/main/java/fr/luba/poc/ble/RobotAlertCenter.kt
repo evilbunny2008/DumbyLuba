@@ -21,6 +21,7 @@ import fr.luba.poc.gateway.GatewayProtocol
 import fr.luba.poc.gateway.GatewayStartReport
 import fr.luba.poc.gateway.GatewayStopReport
 import fr.luba.poc.gateway.GatewayWireText
+import fr.luba.poc.vision.CameraCheck
 import fr.luba.poc.vision.VisionStopWire
 import fr.luba.poc.i18n.I18n
 import fr.luba.poc.i18n.tr
@@ -193,7 +194,8 @@ internal class RobotAlertCenter(private val host: RobotBle) {
         // ([RobotBle.gateOpened]).
         if (kind == AlertKind.GATE_OUT || kind == AlertKind.GATE_IN)
             update { it.copy(gateWaiting = if (kind == AlertKind.GATE_OUT) GateSide.INSIDE else GateSide.OUTSIDE) }
-        post(kind, severity, parts.getOrElse(2) { kind.title }, null)
+        // The camera question with its frame, when it is already here ([CameraCheck.mirror]).
+        post(kind, severity, parts.getOrElse(2) { kind.title }, if (kind == AlertKind.CAMERA_CHECK) CameraCheck.pending.value?.photo else null)
     }
 
     private fun post(kind: AlertKind, severity: Severity, detail: String, photo: String?) {

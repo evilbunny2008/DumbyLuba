@@ -13,7 +13,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 2027-01-02, user: gaps between two touching areas that more crossing over should fix ([SeamPasses]). */
+/** 2027-01-02: wedges left unmowed at the join of two touching areas ([SeamPasses]). */
 class SeamPassesTest {
     /** Two areas 6 m wide meeting at a neck 1.5 m high, at x = 6. */
     private val a = MapShape(1, 0, listOf(Point(0.0, 0.0), Point(5.0, 0.0), Point(6.0, 1.25), Point(6.0, 2.75), Point(5.0, 4.0), Point(0.0, 4.0)))

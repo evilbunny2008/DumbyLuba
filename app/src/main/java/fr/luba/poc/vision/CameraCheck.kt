@@ -3,6 +3,7 @@ package fr.luba.poc.vision
 import fr.luba.poc.Clock
 import fr.luba.poc.map.Point
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,7 +24,7 @@ object CameraCheck {
 
     /** [obstacle]: id of the obstacle saved from this detection, deleted when it is ignored. */
     data class Question(val id: Long, val label: String, val score: Int, val at: Long, val spot: Point?,
-                        val obstacle: String? = null, val photo: String? = null)
+                        val obstacle: String? = null, val photo: String? = null, val photoAt: Long = 0L)
 
     /** Spot where a kind of object was ignored, for the current task. */
     data class Ignored(val label: String, val x: Double, val y: Double)
@@ -32,10 +33,15 @@ object CameraCheck {
     const val IGNORE_RADIUS_M = 3.0
     /** A question explains a stop only this long after it was asked. */
     const val FRESH_MS = 20_000L
+    /** A kept frame is that of a question asked at most this long from it ([frameOf]). */
+    const val FRAME_MS = 5_000L
+    /** An answer is given this long to reach the gateway before its question is shown again. */
+    const val ANSWER_MS = 5_000L
 
     private val mutablePending = MutableStateFlow<Question?>(null)
     val pending: StateFlow<Question?> = mutablePending.asStateFlow()
     private val answers = MutableStateFlow<Pair<Long, Answer>?>(null)
+    private var answeredAt = 0L
     private val mutableIgnored = MutableStateFlow<List<Ignored>>(emptyList())
     val ignored: StateFlow<List<Ignored>> = mutableIgnored.asStateFlow()
 
@@ -45,14 +51,31 @@ object CameraCheck {
         return q
     }
 
-    /** Question pending on the gateway that runs the mowing, shown on the watching pilot ([fr.luba.poc.ble.MissionMirror]). */
-    @Synchronized fun mirror(q: Question?) { if (mutablePending.value?.id != q?.id) mutablePending.value = q }
+    /**
+     * Question pending on the gateway that runs the mowing, shown on the watching pilot ([fr.luba.poc.ble.MissionMirror]).
+     * It takes the place of the one the pilot asked itself, whose frame may already be here, or have come while neither was
+     * pending: [kept] finds it again (2027-01-02: the dialog waited for a frame already received). The question when it
+     * is new and has its frame, null otherwise.
+     */
+    @Synchronized fun mirror(q: Question?, now: Long = Clock.now(), kept: (Question) -> VisionStopPhoto? = { null }): Question? {
+        if (mutablePending.value?.id == q?.id) return null
+        // Sent before the gateway had the answer just given here: not asked again, unless the answer got lost.
+        if (q != null && answers.value?.first == q.id && now - answeredAt in 0..ANSWER_MS) return null
+        val photo = q?.let(kept)
+        mutablePending.value = if (photo == null) q else q.copy(photo = photo.file.absolutePath, photoAt = photo.at)
+        return mutablePending.value?.takeIf { it.photo != null }
+    }
+
+    /** Of the [photos] kept, the frame of [q], asked by the phone that dated them: same kind of object, closest in time. */
+    fun frameOf(q: Question, photos: List<VisionStopPhoto>): VisionStopPhoto? =
+        photos.filter { it.label == q.label.replace(Regex("[^A-Za-z0-9]+"), " ") && abs(it.at - q.at) <= FRAME_MS }.minByOrNull { abs(it.at - q.at) }
 
     /** The marked frame of the stop, when it arrives after the question. */
     @Synchronized fun attachPhoto(path: String, takenAt: Long): Question? {
         val q = mutablePending.value ?: return null
-        if (q.photo != null || kotlin.math.abs(takenAt - q.at) > FRESH_MS) return null
-        return q.copy(photo = path).also { mutablePending.value = it }
+        // A frame closer to the question replaces the one of an earlier stop.
+        if (abs(takenAt - q.at) > FRESH_MS || (q.photo != null && abs(takenAt - q.at) >= abs(q.photoAt - q.at))) return null
+        return q.copy(photo = path, photoAt = takenAt).also { mutablePending.value = it }
     }
 
     /** Question asked less than [FRESH_MS] ago and not answered yet. */
@@ -62,7 +85,7 @@ object CameraCheck {
         val q = mutablePending.value ?: return
         if (id != null && id != q.id) return
         if (answer == Answer.IGNORE) q.spot?.let { s -> mutableIgnored.value = mutableIgnored.value + Ignored(q.label, s.x, s.y) }
-        answers.value = q.id to answer
+        answers.value = q.id to answer; answeredAt = Clock.now()
         mutablePending.value = null
     }
 
