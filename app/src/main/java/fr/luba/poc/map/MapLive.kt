@@ -47,6 +47,9 @@ data class MapOverlay(val points: List<Point>, val color: Color, val widthDp: Fl
 
 private fun liveFit(all: List<Point>, width: Float, height: Float): MapProjection = fitProjection(all, width, height)
 
+/** Lawn beyond the lines driven when mapping ([MapLive]'s lawnEdge): paler than the zone itself. */
+private const val LAWN_EDGE_ALPHA = 0.55f
+
 /**
  * Read-only live map: boundaries, local obstacles, random walk trace, start point and robot position when telemetry
  * provides it ("if available"). Optional interactions: zoom, rotation and panning.
@@ -74,6 +77,8 @@ fun MapLive(
     cuttingPasses: List<List<Point>> = emptyList(),
     cutWidthM: Double = Geometry.CUT_WIDTH_M,
     cuttingZoneIds: Set<Long> = emptySet(),
+    /** Same map up to the lawn's edge ([PlacedOutlines.planning]), filled paler under [map] drawn as driven; null: [map] only. */
+    lawnEdge: RobotMap? = null,
     zoneOrder: List<Long> = emptyList(),
     obstacles: List<LocalObstacle> = emptyList(),
     empty: Color = MammotionColors.SurfaceMuted,
@@ -160,6 +165,8 @@ fun MapLive(
         val scale = fit.scale
         fun screen(p: Point) = fit.screen(p)
         val path = geometry::path
+        lawnEdge?.takeIf { it !== map }?.shapes?.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }?.forEach {
+            drawPath(path(it.points, true), if (cuttingZoneIds.isEmpty() || it.id in cuttingZoneIds) colors.ZoneFillSelected else colors.ZoneFill, alpha = LAWN_EDGE_ALPHA) }
         drawLawn(map, { cuttingZoneIds.isEmpty() || it.id in cuttingZoneIds }, path, 1.dp.toPx() / lineScale, colors)
         paintPieces.forEach { piece ->
             if (piece.size >= 3) drawPath(path(piece, true), colors.Warning, style = Stroke(2.dp.toPx() / lineScale, join = StrokeJoin.Round))

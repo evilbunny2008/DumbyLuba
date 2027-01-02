@@ -17,11 +17,15 @@ import kotlin.math.atan2
  * 2. the same path driven the other way;
  * 3. the next paths, up to [LOOKAHEAD] ahead, the ones in between left unmowed ([Result.skippedM]).
  *
+ * 4. without the previous path when it is a stub of at most [STUB_M] (2027-01-02: 30 cm of pass left at the end of a row, then
+ *    a half turn in place to the next one 10 cm aside).
+ *
  * Nothing reachable: the path is kept as planned, its link pivots (last resort, counted in [Result.pivotLinks]).
  */
 object SweepJoins {
     val ENTRY_OFFSETS_M = RobotRoute.ROLLING_ENTRY_OFFSETS_M
     const val LOOKAHEAD = 3
+    const val STUB_M = 0.6
 
     /** [paths] to mow in order, [indices] the planned path each one comes from. */
     data class Result(val paths: List<List<Point>>, val indices: List<Int>, val skippedM: Double, val shortenedM: Double,
@@ -37,6 +41,8 @@ object SweepJoins {
         var skipped = 0.0; var shortened = 0.0; var reversed = 0; var pivots = 0
         var position = start; var heading = startHeading
         var i = 0
+        var dropped: Pair<List<Point>, Int>? = null
+        var stub = -1
         while (i < paths.size) {
             val from = position; val fromHeading = heading
             var chosen: List<Point>? = null; var at = i
@@ -59,6 +65,17 @@ object SweepJoins {
                     }
                 }
             }
+            // From the end of a stub: tried again from the path before it; the stub comes back if that does not help.
+            if (chosen == null && stub < 0 && out.size >= 2 && length(out.last()) <= STUB_M) {
+                dropped = out.removeAt(out.lastIndex) to indices.removeAt(indices.lastIndex); stub = i
+                position = out.last().last(); heading = endHeading(out.last())
+                continue
+            }
+            if (chosen == null && stub == i) dropped?.let { (path, index) ->
+                out += path; indices += index; dropped = null
+                position = path.last(); heading = endHeading(path)
+            }
+            if (stub >= 0) { dropped?.let { skipped += length(it.first) }; dropped = null; stub = -1 }
             if (chosen == null) { chosen = paths[i]; at = i; pivots++ }
             for (k in i until at) skipped += length(paths[k])
             out += chosen; indices += at

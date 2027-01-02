@@ -37,7 +37,9 @@ fun MowingPreview(map: RobotMap, plan: Preview?, obstacles: List<LocalObstacle>,
     /** Start choice in progress: a tap on the map designates it. */
     onPickStart: ((Point) -> Unit)? = null,
     /** Part of the route of the mowing ([MowRange]), null for the whole route: the rest greyed ([RangePreview]). */
-    range: MowRange? = null) {
+    range: MowRange? = null,
+    /** [map] up to the lawn's edge, where the routes plan, under the lines driven when mapping. */
+    lawnEdge: RobotMap? = null) {
     val colors = MammotionColors
     // Camera handed to the map and read only when drawing: zooming neither recomposes the map nor rebuilds its
     // thousands of passes; stroke widths, comet and markers keep their on-screen size.
@@ -105,7 +107,7 @@ fun MowingPreview(map: RobotMap, plan: Preview?, obstacles: List<LocalObstacle>,
     Text(if (plan?.mode?.isSurvey == true) tr("White: grid and merged boundary · blades stopped", "Blanc : quadrillage et contour fusionné · lames arrêtées") else tr("White: passes and border loops (light edging) · Numbers: zone order", "Blanc : passes et tours de bordure (liseré clair) · Numéros : ordre des zones"),
         style = MaterialTheme.typography.labelSmall, color = colors.TextSecondary)
     Box(Modifier.fillMaxWidth().height(360.dp).clip(MaterialTheme.shapes.large).background(colors.MapBackground)) {
-        MapLive(map = map, cuttingZoneIds = zoneIds, zoneOrder = order, cuttingPasses = reveal?.runs ?: plan?.passes.orEmpty(), plannedBands = reveal?.runs ?: plan?.runs.orEmpty(),
+        MapLive(map = map, cuttingZoneIds = zoneIds, lawnEdge = lawnEdge, zoneOrder = order, cuttingPasses = reveal?.runs ?: plan?.passes.orEmpty(), plannedBands = reveal?.runs ?: plan?.runs.orEmpty(),
             plannedBorders = reveal?.borders ?: plan?.borders.orEmpty(), obstacles = obstacles,
             start = reveal?.tip,
             routeStart = part?.start ?: firstPass?.first(),

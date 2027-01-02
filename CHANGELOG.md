@@ -4723,3 +4723,10 @@ Version 1.53.11: a mowing finished by the gateway no longer stays "Mowing interr
   narrow to pivot, in a line with at most one gentle bend, instead of a much longer way round, turning only where the whole robot has room at either end; never
   beside a Danger border (`NarrowRunsTest`). Along level Wall borders the centre comes to 20 cm inside
   the line (31 cm before); Danger borders are unchanged. `ShownInsideTest`, `MissionResultsTest`, `GatewayMissionTest`, `RobotBleDockResumeTest`.
+
+Version 1.53.12: in Sweep, straight passes are added across the join of two selected areas that touch, where the border laps
+  turned back on each side and left wedges of grass (`SeamPasses`). Each one is reached and left by a rolling curve, never a
+  pivot; the ground too close to a border for that stays. A stub of pass is dropped rather than turned from in place
+  (`SweepJoins`). The route preview fills the lawn up to its real edge, paler, under the lines driven when mapping: areas
+  that overlap there looked barely touching, unlike on the direction picker and the history. `SeamPassesTest`,
+  `SweepJoinsTest`.

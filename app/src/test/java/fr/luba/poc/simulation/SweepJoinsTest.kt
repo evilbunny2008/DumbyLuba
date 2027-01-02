@@ -38,4 +38,16 @@ class SweepJoinsTest {
         val r = SweepJoins.arrange(listOf(a, b)) { _, _, _, _ -> false }
         assertEquals(listOf(a, b), r.paths); assertEquals(1, r.pivotLinks)
     }
+
+    /** 2027-01-02: 30 cm of pass left at the end of a row, then a half turn in place. */
+    @Test fun aStubIsDroppedRatherThanPivotedFrom() {
+        val stub = listOf(Point(10.5, 2.0), Point(10.8, 2.0))
+        val rolls = { from: Point, _: Double, _: Point, _: Double -> from.x < 10.5 }
+        val r = SweepJoins.arrange(listOf(a, stub, b), rolls = rolls)
+        assertEquals(listOf(a, b), r.paths); assertEquals(listOf(0, 2), r.indices)
+        assertEquals(0, r.pivotLinks); assertEquals(0.3, r.skippedM, 1e-9)
+        // No help from the path before it either: the plan is kept as it was.
+        val kept = SweepJoins.arrange(listOf(a, stub, b)) { from, _, to, _ -> from.x < 10.5 && to.x > 10.4 }
+        assertEquals(listOf(a, stub, b), kept.paths); assertEquals(1, kept.pivotLinks); assertEquals(0.0, kept.skippedM, 1e-9)
+    }
 }

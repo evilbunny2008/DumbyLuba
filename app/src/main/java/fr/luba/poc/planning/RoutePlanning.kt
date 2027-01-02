@@ -42,12 +42,12 @@ object RoutePlanning {
         ZoneMerge.merge(request)?.let { merged ->
             val joined=runCatching { validated(merged.request,mode,checkpoint) }.getOrNull()
             if (joined!=null && !joined.preview.localOnly) {
-                val restored=joined.copy(preview=ZoneMerge.restore(joined.preview,merged,request.zoneIds))
+                val restored=crossed(request,joined.copy(preview=ZoneMerge.restore(joined.preview,merged,request.zoneIds)))
                 // Automatic direction: the zones also planned apart, each in its own direction, and kept that way when
                 // the whole mission costs less (2026-12-12, user: long stretches rather than lots of turns; one
                 // direction across joined zones of different shapes can mean many short passes).
                 val apart=if (!mode.usesOrientation || request.config.orientation!=OrientationMode.AUTOMATIC) null
-                    else try { validated(ZoneMerge.overlapped(request,ZoneMerge.seamOverlapM(request.robot)) ?: request,mode,checkpoint).takeIf { !it.preview.localOnly } } catch (_: IllegalArgumentException) { null }
+                    else try { validated(ZoneMerge.overlapped(request,ZoneMerge.seamOverlapM(request.robot)) ?: request,mode,checkpoint).takeIf { !it.preview.localOnly }?.let { crossed(request,it) } } catch (_: IllegalArgumentException) { null }
                 progress(1,1,tr("Route computed", "Trajet calculé"))
                 // Sweep: never apart when that leaves a strip between the areas.
                 val strip=apart!=null && request.config.turnStyle==TurnStyle.SWEEP && runCatching {
@@ -55,8 +55,13 @@ object RoutePlanning {
                 return if (apart!=null && !strip && CoverageEngine.cheaperApart(apart.report?.selected,joined.report?.selected,request.config)) apart else restored
             }
         }
-        return validated(request,mode,checkpoint).also { progress(1,1,tr("Route computed", "Trajet calculé")) }
+        return crossed(request,validated(request,mode,checkpoint)).also { progress(1,1,tr("Route computed", "Trajet calculé")) }
     }
+
+    /** [plan] with passes across the edges its areas share, in Sweep ([SeamPasses]); as it is if they cannot be added. */
+    private fun crossed(request: PlanningRequest, plan: CoveragePlan): CoveragePlan = if (plan.preview.localOnly) plan else
+        plan.copy(preview=try { SeamPasses.added(request,plan.preview) } catch (_: IllegalArgumentException) { plan.preview }
+            catch (_: org.locationtech.jts.geom.TopologyException) { plan.preview })
 
     /** Plan of [request] (border strategy applied), published only if the whole mission is validated ([coverage]). */
     private fun validated(request: PlanningRequest, mode: CoverageMode, checkpoint: () -> Unit): CoveragePlan {

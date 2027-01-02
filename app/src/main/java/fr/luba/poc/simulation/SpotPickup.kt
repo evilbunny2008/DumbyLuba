@@ -47,7 +47,7 @@ object SpotPickup {
     /** Spacing of the passes over a gap, as a share of the cut width. */
     const val SPACING_SHARE = 0.8
     /** Radius of the rolling curves used to cost the order ([RollingLink.RADII], as [WeedSeek]). */
-    private const val ORDER_RADIUS_M = 0.6
+    internal const val ORDER_RADIUS_M = 0.6
 
     private val factory = GeometryFactory()
 

@@ -158,7 +158,7 @@ internal fun MowingTaskPages(
                 }
             }) {
             // Link preparation: state shown only once, in the bottom bar.
-            MowingPreview(previewMap, preview, localObstacles, prep.estimate, form.mowingSpeed,
+            MowingPreview(previewMap, preview, localObstacles, prep.estimate, form.mowingSpeed, lawnEdge = planningMap,
                 computing = prep.computing, validating = false, stage = if(prep.simBuilding) prep.simulationPreparationStage else prep.progress.third,
                 zoneIds = preview?.zoneIds?.takeIf { it.isNotEmpty() }?.toSet() ?: selected,
                 autonomyMinutes = form.autonomy, chargeMinutes = form.chargeTime, initialBattery = form.initialBattery,
