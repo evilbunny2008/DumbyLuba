@@ -94,6 +94,16 @@ object DifficultyClassifier {
     }
 
     /**
+     * Blockage noted only because the robot was off its line (footprint outside the corridor, route deviation, drift), which
+     * says nothing of the ground: not put on the map. 2026-12-28 to 2027-01-02: several beside a saved pole; they also made
+     * the bypasses and transits there dearer. The stretch is still deferred to the end of the mowing.
+     */
+    fun offCourse(kind: DifficultyKind, note: String): Boolean = kind == DifficultyKind.BLOCKED && OFF_COURSE.any { note.startsWith(it) }
+    private val OFF_COURSE = listOf("Robot envelope outside the safe corridor", "Enveloppe robot hors du couloir", "Route deviation", "Écart au trajet",
+        "Local obstacle inside the robot envelope", "Obstacle local dans l'enveloppe robot", "Pivot slide", "Glissement au pivot",
+        "Drift of", "Dérive de", "Slide of", "Glissement de")
+
+    /**
      * Stop reason of a move (text of the tracking checks) → difficulty, or null (stop requested, link, battery,
      * software check unrelated to the ground). Matches the French texts and their English translations.
      */
@@ -280,6 +290,12 @@ object DifficultyLog {
     /** Same difficulty within [DUPLICATE_M] and [DUPLICATE_MS]: a single event (linked stop and error). */
     const val DUPLICATE_M = 2.0
     const val DUPLICATE_MS = 30_000L
+
+    /** Log [returned] by the gateway after a mowing: what was dismissed (or restored) here meanwhile, in [here], stays so. */
+    fun keepDismissed(here: List<DifficultyEvent>, returned: List<DifficultyEvent>): List<DifficultyEvent> {
+        val known = here.associateBy { it.id }
+        return returned.map { e -> known[e.id]?.let { e.copy(dismissed = it.dismissed) } ?: e }
+    }
 
     fun duplicate(events: List<DifficultyEvent>, candidate: DifficultyEvent): Boolean = events.any {
         it.kind == candidate.kind && abs(it.atMs - candidate.atMs) <= DUPLICATE_MS &&

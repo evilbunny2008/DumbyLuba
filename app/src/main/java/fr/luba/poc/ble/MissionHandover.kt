@@ -6,6 +6,8 @@ import android.os.SystemClock
 import androidx.core.content.edit
 import androidx.lifecycle.viewModelScope
 import fr.luba.poc.Clock
+import fr.luba.poc.difficulty.DifficultyLog
+import fr.luba.poc.difficulty.DifficultyStore
 import fr.luba.poc.gateway.GatewayConfig
 import fr.luba.poc.gateway.GatewayLink
 import fr.luba.poc.gateway.GatewayMissionInputs
@@ -199,7 +201,10 @@ internal class MissionHandover(private val host: RobotBle) {
         host.viewModelScope.launch {
             try {
                 val applied = withContext(Dispatchers.IO) {
+                    // Difficulties dismissed here while the gateway mowed: its log does not bring them back.
+                    val store = DifficultyStore(app.filesDir); val here = store.load()
                     MissionBundle.apply(whole, app.filesDir, MissionBundle.Kind.RETURN, GatewayMissionInputs.prefsWriter(app))
+                        .also { store.load().let { back -> if (back.isNotEmpty()) store.save(DifficultyLog.keepDismissed(here, back)) } }
                 }
                 had.edit { putLong(RESULTS_ID, id) }
                 address?.let(host::reloadMowingInputs)

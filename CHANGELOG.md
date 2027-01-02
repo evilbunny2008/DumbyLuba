@@ -4738,3 +4738,8 @@ Version 1.53.13: in Sweep, two selected areas that touch each keep their own bes
 Version 1.53.14: the camera question of a mowing run by the gateway shows its frame again, in the dialog and in the
   notification. The gateway's question takes the place of the pilot's a moment later, and the frame already received stayed
   with the first one; it is now found among the frames kept (`CameraCheck.frameOf`). `CameraCheckTest`.
+
+Version 1.53.15: a robot off its line no longer leaves a "Blockage" on the map, and those already recorded go: they say
+  nothing of the ground, and made later bypasses and transits avoid the place. The stretch is still deferred to the end of
+  the mowing (`DifficultyClassifier.offCourse`). A difficulty dismissed on the pilot while the gateway mows no longer comes
+  back with its results (`DifficultyLog.keepDismissed`). `DifficultiesTest`, `DifficultyStoreTest`.

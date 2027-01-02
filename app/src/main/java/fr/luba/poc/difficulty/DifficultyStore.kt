@@ -62,6 +62,7 @@ class DifficultyStore(private val filesDir: File) {
     fun load(): List<DifficultyEvent> = try {
         val stored = file()
         if (!stored.exists() || stored.length() > 8L * 1024 * 1024) emptyList() else DifficultyJson.decode(stored.readText())
+            .filterNot { DifficultyClassifier.offCourse(it.kind, it.note) }
     } catch (_: Exception) {
         emptyList()
     }

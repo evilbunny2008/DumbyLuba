@@ -28,6 +28,14 @@ class DifficultyStoreTest {
         assertEquals(events.take(1), DifficultyStore(dir).load())
     }
 
+    @Test fun `blockages of a robot only off its line are not read back`() {
+        val dir = folder.newFolder()
+        val stuck = event("stuck", kind = DifficultyKind.BLOCKED).copy(note = "Presumed blockage: no translation for 3 s")
+        val off = event("off", kind = DifficultyKind.BLOCKED).copy(note = "Robot envelope outside the safe corridor: Exit #4 in a row at the same place")
+        DifficultyStore(dir).save(listOf(stuck, off))
+        assertEquals(listOf(stuck), DifficultyStore(dir).load())
+    }
+
     @Test fun `corrupted file, unknown version or too large, empty log without exception`() {
         val dir = folder.newFolder()
         val file = File(dir, "difficulties.json")

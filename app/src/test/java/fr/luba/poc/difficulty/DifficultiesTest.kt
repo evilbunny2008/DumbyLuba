@@ -247,4 +247,20 @@ class DifficultiesTest {
         // Duplicate of another difficulty: ignored as before.
         assertEquals(2, DifficultyLog.refine(listOf(first, slip), slip.copy(id = "s2", atMs = now + 2_000)).size)
     }
+
+    /** 2027-01-02: blockages piled up on the map beside a saved pole, where the robot only left its line. */
+    @Test fun `off course is not a blockage`() {
+        val corridor = "Robot envelope outside the safe corridor: Exit #4 in a row at the same place, stop kept"
+        assertTrue(DifficultyClassifier.offCourse(DifficultyKind.BLOCKED, corridor))
+        assertTrue(DifficultyClassifier.offCourse(DifficultyKind.BLOCKED, "Écart au trajet >30 cm (34 cm, arête 2)"))
+        for (real in listOf("Presumed blockage: no translation for 3 s, bumper contact not confirmed", "Robot error -1008 · The robot has been locked",
+            "Contact (collision lock): bypass impossible", "Wheels commanded without progress: 5 cm traveled for 23 cm expected"))
+            assertFalse(real, DifficultyClassifier.offCourse(DifficultyKind.BLOCKED, real))
+    }
+
+    @Test fun `dismissed here stays dismissed when the gateway's log comes back`() {
+        val a = contact("a", now, 1.0, 1.0); val b = contact("b", now, 3.0, 1.0); val fresh = contact("c", now, 5.0, 1.0)
+        val merged = DifficultyLog.keepDismissed(listOf(a.copy(dismissed = true), b), listOf(a, b, fresh))
+        assertEquals(listOf(true, false, false), merged.map { it.dismissed })
+    }
 }

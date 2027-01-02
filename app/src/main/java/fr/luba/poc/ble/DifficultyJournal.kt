@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import fr.luba.poc.Clock
 import fr.luba.poc.alerts.*
 import fr.luba.poc.diagnostics.*
+import fr.luba.poc.difficulty.DifficultyClassifier
 import fr.luba.poc.difficulty.DifficultyEvent
 import fr.luba.poc.difficulty.DifficultyField
 import fr.luba.poc.difficulty.DifficultyKind
@@ -131,7 +132,7 @@ internal class DifficultyJournal(private val host: RobotBle) {
     internal fun recordDifficulty(kind: DifficultyKind, note: String, position: Point? = null,
                                  code: Int? = null, heading: Double? = null, obstacle: Point? = null, contactAt: Long? = null,
                                  detour: BypassDetour? = null, source: String? = difficultySource()): String? {
-        if (source == null) return null
+        if (source == null || DifficultyClassifier.offCourse(kind, note)) return null
         val t = state.value.telemetry
         val p = position ?: if (t.x != null && t.y != null) Point(t.x, t.y) else return null
         if (!p.x.isFinite() || !p.y.isFinite()) return null
