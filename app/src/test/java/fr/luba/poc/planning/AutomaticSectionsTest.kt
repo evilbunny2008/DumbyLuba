@@ -81,6 +81,10 @@ class CheaperApartTest {
     @Test fun apartIsKeptWhenCheaperAndMowingNearlyAsMuchWithFewerTurns() {
         val config = PlanningConfig()
         assertTrue(CoverageEngine.cheaperApart(candidate(100.0, 97.0, 20), candidate(200.0, 98.0, 40), config))
+        // Sweep: the strip between the areas is not given up for fewer turns.
+        val sweep = config.copy(turnStyle = TurnStyle.SWEEP)
+        assertTrue(!CoverageEngine.cheaperApart(candidate(100.0, 97.0, 20), candidate(200.0, 98.0, 40), sweep))
+        assertTrue(CoverageEngine.cheaperApart(candidate(100.0, 98.0, 20), candidate(200.0, 98.0, 40), sweep))
         // More turns: only 0.2 point less grass allowed.
         assertTrue(!CoverageEngine.cheaperApart(candidate(100.0, 97.0, 50), candidate(200.0, 98.0, 40), config))
         // Dearer, or not validated: joined kept.

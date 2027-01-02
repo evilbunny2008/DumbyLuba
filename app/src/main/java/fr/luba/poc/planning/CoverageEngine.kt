@@ -207,13 +207,15 @@ object CoverageEngine {
     }
     /** Zones planned apart ([apart]) kept rather than joined ([joined], [ZoneMerge]): validated, a lower mission score with
      * the pivot duration measured on the robot, and as much grass mowed within 0.2 point, or within
-     * [TurnPreference.COVERAGE_TOLERANCE] with fewer pass turns (apart, the strip along the shared edge is left). */
+     * [TurnPreference.COVERAGE_TOLERANCE] with fewer pass turns (apart, the strip along the shared edge is left). In Sweep
+     * the 0.2 point always: 2027-01-02, two touching areas planned apart had no pass at all between them, a strip half a
+     * metre wide, given up for a few turns that do not pivot there anyway. */
     internal fun cheaperApart(apart: CandidateResult?,joined: CandidateResult?,config: PlanningConfig): Boolean {
         val a=apart?.metrics ?: return false
         if(!apart.valid) return false
         val b=joined?.metrics ?: return true
         if(!joined.valid) return true
-        val fewer=apart.preview!=null && joined.preview!=null && TurnPreference.fewer(apart.preview,joined.preview)
+        val fewer=config.turnStyle!=TurnStyle.SWEEP && apart.preview!=null && joined.preview!=null && TurnPreference.fewer(apart.preview,joined.preview)
         return robotScore(apart,config)<robotScore(joined,config)-1e-6 &&
             a.coveredAreaM2+1e-6>=b.coveredAreaM2-TurnPreference.tolerance(fewer)*b.targetAreaM2
     }

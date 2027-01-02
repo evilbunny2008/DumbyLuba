@@ -4698,3 +4698,9 @@ Version 1.53.7: the gateway logs its Bluetooth link to the robot while driving (
 
 Version 1.53.8: the gateway's Bluetooth link entries, and a copy of its Wi-Fi ones, go to `files/gateway/gateway-log.jsonl` in
   the app's external folder, where adb can read them. 1.53.7 wrote them in the private folder, out of reach.
+
+Version 1.53.9: driving by hand is no longer stopped when the wheels slip (long or wet grass): the status line says so, the
+  spot is noted as slipping, and the robot drives on. The lift sensors, the bumper and the collision lock still stop it, and
+  the autonomous routes are unchanged. In Sweep, two areas that touch are mowed as one when planning them apart would
+  leave grass between them: a few turns fewer used to be worth a strip without any pass along the shared edge.
+  `RobotBleManuelTest`, `CheaperApartTest`.

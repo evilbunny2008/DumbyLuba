@@ -1532,6 +1532,8 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
         val sensorLift = t.sensorStatus?.let { liftGuard.sensors(it, liftNow) }
         val wheelLift = if (message.sys.toappReportData.locationsCount > 0 && t.x != null && t.y != null)
             liftGuard.position(Point(t.x, t.y), liftNow) else null
+        // Driven by hand: wheels slipping (long or wet grass) are for the driver to judge, no stop ([ManualDrive.slipping]).
+        if (sensorLift == null && state.value.manualActive && !autonomousRunning()) { manualDrive.slipping(wheelLift, liftGuard.progressRatio); if (wheelLift != null) return }
         (sensorLift ?: wheelLift)?.let { liftDetected(it, if (sensorLift != null) "sensor_status" else "wheel_progress") }
         if (sensorLift == null && wheelLift == null && liftGuard.slipping) difficulties.recordDifficulty(DifficultyKind.SLIP,
             tr("Slipping: %.0f %% of the usual progress", "Patinage : %.0f %% de la progression habituelle").format(I18n.locale, (liftGuard.progressRatio ?: 0.0) * 100))

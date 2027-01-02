@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION")
 package fr.luba.poc.ble
 
+import fr.luba.poc.difficulty.DifficultyKind
 import fr.luba.poc.manual.SupervisionLease
 import android.annotation.SuppressLint
 import android.bluetooth.*
@@ -417,6 +418,28 @@ internal class ManualDrive(private val host: RobotBle) {
         difficulties.recordManualContact(null)
     }
 
+    /** Status shown before the wheels started slipping, put back once they grip. */
+    private var statusBeforeSlip: String? = null
+
+    /**
+     * Wheels turning without moving the robot forward while it is driven by hand ([reason], null: not the case): said in
+     * the status line, never a stop. 2027-01-01: on long grass the wheels slipped, and each time the joystick ended with
+     * a critical "lifted or stuck" alert. The robot's own lift sensors, the bumper and the collision lock still stop it.
+     */
+    fun slipping(reason: String?, progress: Double?) {
+        val before = statusBeforeSlip
+        if (reason == null) {
+            // No measure (joystick just pressed or reversed): nothing to say either way.
+            if (before != null && progress != null) { statusBeforeSlip = null; update { it.copy(manualStatus = before) } }
+            return
+        }
+        if (before != null) return
+        statusBeforeSlip = state.value.manualStatus
+        update { it.copy(manualStatus = tr("Wheels slipping: the robot hardly moves", "Roues qui patinent : le robot n'avance presque pas")) }
+        event("manual_slipping", reason, mapOf("x" to state.value.telemetry.x, "y" to state.value.telemetry.y))
+        difficulties.recordDifficulty(DifficultyKind.SLIP, reason)
+    }
+
     /** Joystick stopped by a fault: pop-up over the joysticks, the status note below them being out of sight (2026-12-01). */
     fun manualFault(reason: String, always: Boolean = false) { if (always || supervised()) update { it.copy(manualError = it.manualError ?: reason) } }
 
@@ -438,6 +461,7 @@ internal class ManualDrive(private val host: RobotBle) {
     fun stopManual(reason: String = tr("Joystick released", "Joystick relâché"), sendStop: Boolean = true, keepBlades: Boolean = false) {
         manualBlocked = true
         val active = state.value.manualActive
+        statusBeforeSlip = null
         manualJob?.cancel(); manualJob = null; manualCommand = 0 to 0; fr.luba.poc.camera.JoystickPath.curvature = null; retracing = false; retracePivoting = false
         // Blades on: the verified OFF (OFF, zero speed, fresh OFF state awaited, STOP if not confirmed within 5 s). Without
         // sendStop the caller's STOP already writes the blade OFF ([RobotBle.requestStop], bladeMayBeOn).

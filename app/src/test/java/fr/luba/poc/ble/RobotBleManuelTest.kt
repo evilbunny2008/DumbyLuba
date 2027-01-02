@@ -597,6 +597,25 @@ class RobotBleManuelTest {
         assertTrue("robot moved: ${bench.sim.position}", bench.sim.position.distance(start) > 0.3)
     }
 
+    /** 2027-01-01: wheels slipping on long grass ended the joystick with a critical "lifted or stuck" alert. */
+    @Test fun `wheels slipping while driving by hand, no stop nor alert`() {
+        bench.connect()
+        bench.advance(1500)
+        bench.ble.beginManualGesture()
+        val normal = bench.sim.friction
+        bench.sim.friction = 400
+        assertTrue(bench.state.manualStatus, hold(250, 0, 8_000))
+        assertTrue(bench.state.manualActive)
+        assertTrue(bench.state.manualStatus, bench.state.manualStatus.contains("patinent"))
+        assertFalse(bench.alerted(AlertKind.LIFTED))
+        // Grip back: it drives on with the same press.
+        bench.sim.friction = normal
+        val start = bench.sim.position
+        assertTrue(hold(250, 0, 6_000))
+        assertTrue("robot moved", bench.sim.position.distance(start) > 0.3)
+        assertFalse(bench.state.manualStatus, bench.state.manualStatus.contains("patinent"))
+    }
+
     /** 2026-10-22: contact while driving not detected: the 1014 is only given on a read of the error history. */
     @Test fun `contact while driving detected through the error history`() {
         bench.connect()
