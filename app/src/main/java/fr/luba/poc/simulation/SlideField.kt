@@ -37,6 +37,8 @@ data class SlideCell(val i: Int, val j: Int, val vx: Double, val vy: Double, val
 class SlideField(cells: Collection<SlideCell> = emptyList()) {
     companion object {
         const val CELL_M = 1.0
+        /** Slides known to this phone, for the margins of the passes ([fr.luba.poc.planning.LevelEdges]); set by [fr.luba.poc.ble.RobotBle]. */
+        @Volatile var current = SlideField()
         const val MAX_WEIGHT_S = 40.0
         const val MIN_WEIGHT_S = 3.0
         /** Maximum slide speed kept (2026-10-15: 3.5 cm/s on average, 7 cm/s on the worst pivots). */
@@ -113,6 +115,15 @@ class SlideField(cells: Collection<SlideCell> = emptyList()) {
         return Point(vx * scale, vy * scale)
     }
 
+    /** Pivot time measured around [p] (s), weighted as in [velocity]. */
+    fun measuredS(p: Point): Double {
+        if (cells.isEmpty() || !p.x.isFinite() || !p.y.isFinite()) return 0.0
+        val ci = cellOf(p.x); val cj = cellOf(p.y)
+        var sum = 0.0
+        for (di in -1..1) for (dj in -1..1) sum += (cells[(ci + di) to (cj + dj)]?.weightS ?: 0.0) * if (di == 0 && dj == 0) 1.0 else NEIGHBOR_WEIGHT
+        return sum
+    }
+
     /** Cells within [marginM] of [points] (route of a tracking handed to the gateway), the [maxCells] best measured. */
     fun around(points: List<Point>, marginM: Double = 2.0, maxCells: Int = MAX_CELLS): SlideField {
         if (cells.isEmpty() || points.isEmpty()) return SlideField()
@@ -140,6 +151,8 @@ class SlideField(cells: Collection<SlideCell> = emptyList()) {
 
     override fun equals(other: Any?) = other is SlideField && other.cells == cells
     override fun hashCode() = cells.hashCode()
+    /** Same text for the same cells: part of the planning request's hash. */
+    override fun toString() = "SlideField(${cells.size}, ${hashCode()})"
 }
 
 /**

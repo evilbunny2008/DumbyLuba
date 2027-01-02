@@ -3,6 +3,7 @@ package fr.luba.poc.planning
 import fr.luba.poc.difficulty.DifficultyUi
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.*
+import fr.luba.poc.map.TurnStyle
 import fr.luba.poc.obstacles.LocalObstacle
 import fr.luba.poc.obstacles.ObstacleDisc
 import fr.luba.poc.obstacles.RobotEnvelope
@@ -13,6 +14,7 @@ import fr.luba.poc.simulation.MowingSimulation
 import fr.luba.poc.simulation.ObstacleBypass
 import fr.luba.poc.simulation.PointPlanner
 import fr.luba.poc.simulation.SimConfig
+import fr.luba.poc.simulation.SlideField
 import fr.luba.poc.simulation.TrajectoryPlanner
 import kotlin.math.cos
 import kotlin.math.sin
@@ -47,7 +49,10 @@ object RoutePlanning {
                 val apart=if (!mode.usesOrientation || request.config.orientation!=OrientationMode.AUTOMATIC) null
                     else try { validated(ZoneMerge.overlapped(request,ZoneMerge.seamOverlapM(request.robot)) ?: request,mode,checkpoint).takeIf { !it.preview.localOnly } } catch (_: IllegalArgumentException) { null }
                 progress(1,1,tr("Route computed", "Trajet calculé"))
-                return if (apart!=null && CoverageEngine.cheaperApart(apart.report?.selected,joined.report?.selected,request.config)) apart else restored
+                // Sweep: never apart when that leaves a strip between the areas.
+                val strip=apart!=null && request.config.turnStyle==TurnStyle.SWEEP && runCatching {
+                    ZoneMerge.seamUncutM2(request,apart.preview)>ZoneMerge.seamUncutM2(request,restored.preview)+ZoneMerge.SEAM_TOLERANCE_M2 }.getOrDefault(true)
+                return if (apart!=null && !strip && CoverageEngine.cheaperApart(apart.report?.selected,joined.report?.selected,request.config)) apart else restored
             }
         }
         return validated(request,mode,checkpoint).also { progress(1,1,tr("Route computed", "Trajet calculé")) }
@@ -87,8 +92,9 @@ object RoutePlanning {
         val walls=request.wallLines ?: portions.filter { it.type==BorderType.WALL && it.points.size>=2 }.map { it.points }
         val moved=if(request.config.boundary==BoundaryMeaning.RECORDED_TRACE)
             ShownInside.map(BorderStrategy.effectiveMap(request.map,portions,request.config.outerOffsetM),
-                request.shownOutlines ?: PlacedOutlines.current,request.config.outerOffsetM) else request.map
-        return request.copy(dangerLines=danger,wallLines=walls,borders=emptyList(),shownOutlines=emptyMap(),map=moved,
+                request.shownOutlines ?: PlacedOutlines.current,request.config.outerOffsetM,
+                request.slides ?: SlideField.current,danger+walls+(if(request.borders==null) BorderTypeRepository.guardedLines(request.map) else emptyList()),request.robot.halfWidthM) else request.map
+        return request.copy(dangerLines=danger,wallLines=walls,borders=emptyList(),shownOutlines=emptyMap(),slides=SlideField(),map=moved,
             navigationMap=if(moved===request.map) request.navigationMap else request.navigationMap ?: request.map)
     }
 

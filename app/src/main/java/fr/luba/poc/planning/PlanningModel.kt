@@ -4,6 +4,7 @@ import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.*
 import fr.luba.poc.obstacles.RobotEnvelope
 import fr.luba.poc.simulation.MapBase
+import fr.luba.poc.simulation.SlideField
 import java.security.MessageDigest
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -91,6 +92,9 @@ data class PlanningRequest(val map: RobotMap, val zoneIds: List<Long>, val start
     /** Outlines shown on the map by zone id (placed points, [ShownInside]); null: those kept on the phone
      * ([PlacedOutlines.current]), applied by [RoutePlanning.coverage] (empty once applied). */
     val shownOutlines: Map<Long, List<Point>>? = null,
+    /** Slides measured on the ground, for the margin along level edges ([LevelEdges]); null: those of this phone
+     * ([SlideField.current]), applied by [RoutePlanning.coverage] (empty once applied). */
+    val slides: SlideField? = null,
     /** Directions last mowed per zone id, for [OrientationMode.EACH_SESSION] ([ZoneOrientationStore]). */
     val orientationMemory: Map<Long, ZoneOrientation> = emptyMap()) {
     /** Evaluated mission end point: the base, or the start if there is no distinct arrival. */

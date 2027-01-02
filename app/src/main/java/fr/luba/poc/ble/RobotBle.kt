@@ -699,6 +699,7 @@ class RobotBle(app: Application) : AndroidViewModel(app) {
     /** Pivot slides learned during mowings ([SlideField]), remembered from one mowing to the next. */
     internal val slideStore = SlideFieldStore(app.filesDir)
     @Volatile internal var slideField = SlideField()
+        set(value) { field = value; SlideField.current = value }
     internal val difficultyPrefs = app.getSharedPreferences("difficulties", Context.MODE_PRIVATE)
     internal val photoPrefs = app.getSharedPreferences("obstacle_photo", Context.MODE_PRIVATE)
     /** Obstacle photo: robot held still in front of a presumed obstacle while the camera page takes a picture, stored with the incident. */

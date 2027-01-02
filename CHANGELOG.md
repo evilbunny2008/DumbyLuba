@@ -4704,3 +4704,10 @@ Version 1.53.9: driving by hand is no longer stopped when the wheels slip (long 
   the autonomous routes are unchanged. In Sweep, two areas that touch are mowed as one when planning them apart would
   leave grass between them: a few turns fewer used to be worth a strip without any pass along the shared edge.
   `RobotBleManuelTest`, `CheaperApartTest`.
+
+Version 1.53.10: the outline laps and the passes come closer to the outline where the ground is level or falls away from it:
+  the robot's centre to 15 cm inside the line shown instead of a whole chassis side and 10 cm, which left a strip of grass
+  uncut all round. The edges the robot slides towards (slides measured during its pivots), those with too few measurements
+  and the Danger and Wall borders keep the previous margin; every border marked
+  Danger or Wall counts, even one no outline matches any more. In Sweep, touching areas are never planned apart when that
+  leaves more grass along their shared edge. `ShownInsideTest`, `ZoneMergeTest`.

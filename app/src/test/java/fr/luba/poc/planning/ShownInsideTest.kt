@@ -3,6 +3,8 @@ package fr.luba.poc.planning
 import fr.luba.poc.map.MapShape
 import fr.luba.poc.map.Point
 import fr.luba.poc.map.RobotMap
+import fr.luba.poc.simulation.SlideCell
+import fr.luba.poc.simulation.SlideField
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -49,6 +51,49 @@ class ShownInsideTest {
         // With the placed points alone the added metre is cut off again.
         val old = poly(ShownInside.map(planning, placed, outerOffsetM = 0.05).shapes.first { it.id == 1L }.points)
         assertEquals(3.95, old.envelopeInternal.maxY, 0.01)
+    }
+
+    /** Every cell of the test map measured, sliding at ([vx], [vy]) m/s. */
+    private fun slides(vx: Double, vy: Double, weight: Double = 40.0) =
+        SlideField((-2..12).flatMap { i -> (-2..6).map { j -> SlideCell(i, j, vx, vy, weight, 0L) } })
+    private fun bounds(slides: SlideField, keep: List<List<Point>> = emptyList()) =
+        ShownInside.map(map, placed, 0.05, slides, keep, halfWidthM = 0.2).shapes.map { poly(it.points).envelopeInternal }
+
+    @Test fun `level edges let the centre come to 15 cm inside`() {
+        // Chassis side 5 cm over the line (0.2 − 0.15), the lap margin of 0.05 taken by the planner.
+        val (a, b) = bounds(slides(0.0, 0.0))
+        assertEquals(-0.10, a.minX, 0.01); assertEquals(-0.10, a.minY, 0.01)
+        assertEquals(10.10, b.maxX, 0.01); assertEquals(4.10, b.maxY, 0.01)
+    }
+
+    /** 2027-01-02, user: the fence was crossed because the ground slopes towards it. */
+    @Test fun `an edge the robot slides towards keeps its margin`() {
+        val (a, b) = bounds(slides(0.0, 0.02))
+        assertEquals("downhill edge", 3.95, a.maxY, 0.01); assertEquals(3.95, b.maxY, 0.01)
+        assertEquals("uphill edge", -0.10, a.minY, 0.01)
+    }
+
+    /** An unmapped gap enclosed by the areas: its edges follow the same rule, seen from the lawn. */
+    @Test fun `round an enclosed gap, only the edges not slid towards`() {
+        val lawn = factory.createPolygon(factory.createLinearRing(poly(rect(0.0, 0.0, 10.0, 10.0)).coordinates),
+            arrayOf(factory.createLinearRing(poly(rect(3.0, 3.0, 7.0, 7.0)).coordinates)))
+        val field = SlideField((-2..12).flatMap { i -> (-2..12).map { j -> SlideCell(i, j, 0.0, 0.02, 40.0, 0L) } })
+        val gap = LevelEdges.stretches(lawn, field, emptyList()).filter { it.envelopeInternal.minX > 2.5 && it.envelopeInternal.maxX < 7.5 && it.envelopeInternal.minY > 2.5 }
+        // Sliding up the map: towards the gap from below it (y = 3), away from it above (y = 7).
+        assertTrue(gap.toString(), gap.isNotEmpty() && gap.all { it.envelopeInternal.minY > 3.4 })
+        assertTrue(gap.toString(), gap.any { it.envelopeInternal.maxY > 6.9 })
+    }
+
+    @Test fun `no measurement or too little, usual margin`() {
+        val usual = bounds(SlideField())
+        assertEquals(usual, bounds(slides(0.0, 0.0, weight = 0.5)))
+        assertEquals(0.05, usual[0].minX, 0.01)
+    }
+
+    @Test fun `Danger and Wall borders keep their margin`() {
+        val (a, b) = bounds(slides(0.0, 0.0), listOf(listOf(Point(-0.2, -0.2), Point(10.2, -0.2))))
+        assertEquals(0.05, a.minY, 0.01); assertEquals(0.05, b.minY, 0.01)
+        assertEquals(4.10, a.maxY, 0.01)
     }
 
     @Test fun `a zone missing from the drawn map keeps its placed points`() {

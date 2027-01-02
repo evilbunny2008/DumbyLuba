@@ -39,4 +39,15 @@ class ZoneMergeTest {
         val apart = RoutePlanning.coverage(request.copy(zoneIds = listOf(1L))).preview.runs.size + RoutePlanning.coverage(request.copy(zoneIds = listOf(2L), start = Point(6.0, 1.0))).preview.runs.size
         assertTrue("joined ${joined.runs.size} passes, apart $apart", joined.runs.size * 3 < apart * 2)
     }
+
+    /** 2027-01-02, user: no pass between two selected areas that touch. */
+    @Test fun `the strip left along a shared edge is measured`() {
+        val a = fr.luba.poc.map.MapShape(1, 0, listOf(Point(0.0, 0.0), Point(4.0, 0.0), Point(4.0, 3.0), Point(0.0, 3.0)))
+        val b = fr.luba.poc.map.MapShape(2, 0, listOf(Point(4.0, 0.0), Point(8.0, 0.0), Point(8.0, 3.0), Point(4.0, 3.0)))
+        val request = PlanningRequest(fr.luba.poc.map.RobotMap(listOf(a, b), true, "test"), listOf(1L, 2L), Point(1.0, 1.0), config = PlanningConfig(cutWidthM = 0.2))
+        fun rows(vararg x: Pair<Double, Double>) = fr.luba.poc.map.Preview((0..29).flatMap { k -> x.map { (p, q) -> listOf(Point(p, 0.05 + k * 0.1), Point(q, 0.05 + k * 0.1)) } }, 0.0, 0, 0)
+        org.junit.Assert.assertEquals(0.0, ZoneMerge.seamUncutM2(request, rows(0.1 to 7.9)), 0.02)
+        // Stopped 20 cm short on each side, the blades reaching 10 cm further: 20 cm × 3 m.
+        org.junit.Assert.assertEquals(0.6, ZoneMerge.seamUncutM2(request, rows(0.1 to 3.8, 4.2 to 7.9)), 0.08)
+    }
 }

@@ -23,6 +23,10 @@ import org.locationtech.jts.operation.union.UnaryUnionOp
 internal object ZoneMerge {
     /** Zones at most this far apart count as adjacent (recorded outlines of a shared edge rarely coincide exactly). */
     const val TOUCH_M = 0.05
+    /** Ground on each side of a shared edge looked at by [seamUncutM2] (m). */
+    const val SEAM_M = 0.2
+    /** Unmowed ground along the shared edges accepted beyond the joined plan's (m²). */
+    const val SEAM_TOLERANCE_M2 = 0.03
     /** Planned apart, how far a zone's passes may run over a shared edge: the pivot radius kept at pass ends, so that
      * both zones' passes reach the edge. Replayed on two touching areas: further over, the overlap mowed twice made the
      * plan dearer than one direction for both. */
@@ -91,6 +95,24 @@ internal object ZoneMerge {
         if (grown.isEmpty()) return null
         return request.copy(map = request.map.copy(shapes = request.map.shapes.map { grown[it.id] ?: it }),
             navigationMap = request.navigationMap ?: request.map)
+    }
+
+    /**
+     * Ground left unmowed by [preview] along the edges the selected zones of [request] share (m²), [SEAM_M] on each side.
+     * 2027-01-02, user: no pass at all between two selected areas; planned apart the strip is too small a share of the
+     * whole to weigh in the coverage.
+     */
+    fun seamUncutM2(request: PlanningRequest, preview: Preview): Double {
+        val zones = request.zoneIds.mapNotNull { id -> request.map.shapes.singleOrNull { it.id == id && it.kind == ShapeKind.ZONE } }
+        val polygons = zones.map { polygon(it.points).buffer(0.0) }
+        val seams = polygons.indices.flatMap { i -> (i + 1 until polygons.size).filter { polygons[i].distance(polygons[it]) <= TOUCH_M }
+            .map { j -> polygons[i].buffer(SEAM_M, 4).intersection(polygons[j].buffer(SEAM_M, 4)) } }.filterNot { it.isEmpty }
+        if (seams.isEmpty()) return 0.0
+        val seam = UnaryUnionOp.union(seams).intersection(UnaryUnionOp.union(polygons))
+        val reach = seam.envelopeInternal.also { it.expandBy(request.config.cutWidthM) }
+        val mowed = preview.cuttingPaths.filter { it.size >= 2 }.map { p -> factory.createLineString(p.map { Coordinate(it.x, it.y) }.toTypedArray()) }
+            .filter { it.envelopeInternal.intersects(reach) }.map { it.buffer(request.config.cutWidthM / 2, 4) }
+        return if (mowed.isEmpty()) seam.area else seam.difference(UnaryUnionOp.union(mowed)).area
     }
 
     /** [preview] planned on the joined outlines, with the selected zones' ids back ([Preview.zoneIds], [Preview.zoneAngles]). */
