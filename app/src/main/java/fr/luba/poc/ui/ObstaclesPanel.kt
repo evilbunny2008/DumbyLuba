@@ -46,6 +46,7 @@ import java.util.Date
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import fr.luba.poc.map.ObstacleRadiusRow
 import fr.luba.poc.map.ObstacleSelection
 
 /** Tabs of Service → Obstacle tests: bumper, learning, real bypass, border (the list has its own page). */
@@ -262,7 +263,7 @@ private fun ProposalEditor(robot: RobotBle, state: RobotUi, proposal: TeachPropo
     SettingsGroup(title = tr("Proposal to check", "Proposition à vérifier")) {
         ObstacleMap(state, state.obstacles + draft, planned = listOf(Point(proposal.contact.x, proposal.contact.y), estimated), height = 240)
         ChipChoice(ObstacleKind.entries.map { it to it.label }, kind, { kind = it; resize(it.defaultRadiusM.toFloat()) })
-        SliderRow(tr("Obstacle radius", "Rayon de l'obstacle"), radius, { resize(it) }, 0.05f..2f, valueLabel = "${Format.num(radius.toDouble(), 2)} m", steps = 38)
+        ObstacleRadiusRow(tr("Obstacle radius", "Rayon de l'obstacle"), radius, { resize(it) })
         SliderRow(tr("Safety margin", "Marge de sécurité"), margin, { margin = it }, 0f..2f, valueLabel = "${Format.num(margin.toDouble(), 2)} m", steps = 39)
         if (proposal.aheadM != null) SliderRow(tr("Center distance in front of the robot", "Distance du centre devant le robot"), ahead, { ahead = it; aheadSet = true },
             ManualContact.AHEAD_RANGE_M.start.toFloat()..ManualContact.AHEAD_RANGE_M.endInclusive.toFloat(), valueLabel = "${Format.num(ahead.toDouble(), 2)} m", steps = 79)
@@ -412,7 +413,7 @@ private fun ObstacleEditor(obstacle: LocalObstacle, onDismiss: () -> Unit, onSav
         SliderRow(tr("East offset (+x)", "Décalage Est (+x)"), dx, { dx = it }, -5f..5f, valueLabel = "${Format.num(dx.toDouble(), 2)} m", steps = 99)
         SliderRow(tr("North offset (+y)", "Décalage Nord (+y)"), dy, { dy = it }, -5f..5f, valueLabel = "${Format.num(dy.toDouble(), 2)} m", steps = 99)
         KeyValueRow(tr("New position", "Nouvelle position"), "${Format.num(obstacle.x + dx, 2)} / ${Format.num(obstacle.y + dy, 2)} m")
-        SliderRow(tr("Obstacle radius", "Rayon de l'obstacle"), radius, { radius = it }, 0.05f..2f, valueLabel = "${Format.num(radius.toDouble(), 2)} m", steps = 38)
+        ObstacleRadiusRow(tr("Obstacle radius", "Rayon de l'obstacle"), radius, { radius = it })
         SliderRow(tr("Safety margin", "Marge de sécurité"), margin, { margin = it }, 0f..2f, valueLabel = "${Format.num(margin.toDouble(), 2)} m", steps = 39)
         KeyValueRow(tr("Gap kept", "Écart gardé"), ObstacleSelection.gapLabel(radius.toDouble(), margin.toDouble()))
     }, footer = {

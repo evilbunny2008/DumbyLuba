@@ -143,4 +143,18 @@ class ObstacleSelectionTest {
             assertNull(MapExtraLayers.openedPresumed.value)
         } finally { MapExtraLayers.close(); MapExtraLayers.latest = DifficultyUi() }
     }
+
+    /** Small posts set to the centimetre; a size saved between two stops keeps its place on the slider. */
+    @Test fun radiusSliderIsFineForSmallObjects() {
+        val stops = ObstacleSelection.RADIUS_STOPS_M
+        assertEquals(LocalObstacle.MIN_RADIUS_M, stops.first(), 1e-9); assertEquals(LocalObstacle.MAX_RADIUS_M, stops.last(), 1e-9)
+        for (cm in 2..20) assertTrue(stops.any { kotlin.math.abs(it - cm / 100.0) < 1e-9 })
+        stops.forEachIndexed { i, r ->
+            assertEquals(i.toFloat(), ObstacleSelection.radiusToSlider(r), 1e-3f)
+            assertEquals(r, ObstacleSelection.sliderToRadius(i.toFloat()), 1e-9)
+            assertEquals(r, ObstacleSelection.clampRadius(r.toFloat().toDouble()), 1e-9)
+        }
+        val saved = ObstacleSelection.radiusToSlider(0.48)
+        assertTrue(saved > stops.indexOfFirst { it > 0.44 } && saved < stops.indexOfFirst { it > 0.49 })
+    }
 }

@@ -117,6 +117,7 @@ internal class MissionHosting(private val host: RobotBle) {
         var quietSince = 0L
         var sentBackAt = Clock.now()
         val mirror = MissionMirror.Publisher()
+        var restBack = false
         while (true) {
             delay(POLL_MS.milliseconds)
             // Link down: over only once it is not coming back by itself and no automatic resume waits for it
@@ -130,6 +131,9 @@ internal class MissionHosting(private val host: RobotBle) {
             // STOP from a watching pilot: the robot goes back to the pilots as soon as the route has stopped.
             if (released && !host.state.value.robotRoute.running) return
             val now = Clock.now()
+            // At rest (finished, paused): sent back at once, a poll later for the progress file to be written. Without it the
+            // pilot showed a finished mowing as interrupted, at the last periodic send, until [QUIET_MS] had passed.
+            if (busy) restBack = false else if (quietSince != 0L && !restBack) { restBack = true; sentBackAt = now; quietly { sendBack() } }
             if (busy) quietSince = 0L else if (quietSince == 0L) quietSince = now else if (now - quietSince >= QUIET_MS) return
         }
     }

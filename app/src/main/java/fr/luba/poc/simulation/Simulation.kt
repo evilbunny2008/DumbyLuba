@@ -29,7 +29,10 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
     /** WALL boundary portions ([fr.luba.poc.map.BorderType.WALL], polylines): a robot with front casters keeps its
      * transits [WALL_TRANSIT_MARGIN_M] further from them when the detour stays small ([casterBetween]); never an
      * exclusion, the passes and the checks are unchanged. */
-    private val wallLines: List<List<Point>> = emptyList()) {
+    private val wallLines: List<List<Point>> = emptyList(),
+    /** Holes ([holes]) the tracking may enter down to a smaller outline: obstacle with its buffer → outline of
+     * [guardSurface]. The routes keep out of the whole hole; the buffer is the room left to drift off the line. */
+    private val guardHoles: Map<List<Point>, List<Point>> = emptyMap()) {
     companion object {
         private val surfaceCache = object : LinkedHashMap<Any,Surfaces>(8,0.75f,true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any,Surfaces>?) = size > 6
@@ -110,7 +113,7 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
         fun withDock(map: RobotMap, margin: Double, holes: List<List<Point>>, accesses: List<List<Point>>, base: Point,
                      heading: Double?, distance: Double, robot: RobotEnvelope = RobotEnvelope.active, recordedBoundary: Boolean = false,
                      avoidAreas: List<List<Point>> = emptyList(), dangerLines: List<List<Point>> = emptyList(),
-                     wallLines: List<List<Point>> = emptyList()): TrajectoryPlanner {
+                     wallLines: List<List<Point>> = emptyList(), guardHoles: Map<List<Point>, List<Point>> = emptyMap()): TrajectoryPlanner {
             val dock = heading?.let {
                 val angle = Math.toRadians(it)
                 listOf(base, Point(base.x-cos(angle)*distance, base.y-sin(angle)*distance))
@@ -119,7 +122,7 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
             // base through the approach point, in front of it, then reverses into the corridor.
             val safety = heading?.let { baseSafetyZone(base, it, distance, robot) }
             return TrajectoryPlanner(map, margin, holes, accesses + listOfNotNull(dock), robot, recordedBoundary,
-                routingExclusions = listOfNotNull(safety), dockLine = dock, avoidAreas = avoidAreas, dangerLines = dangerLines, wallLines = wallLines)
+                routingExclusions = listOfNotNull(safety), dockLine = dock, avoidAreas = avoidAreas, dangerLines = dangerLines, wallLines = wallLines, guardHoles = guardHoles)
         }
         /** Safety zone radius: the pivot at the approach point stays just outside. */
         fun baseSafetyRadius(approachDistance: Double, robot: RobotEnvelope = RobotEnvelope.active): Double =
@@ -246,20 +249,25 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
     private fun polygon(p: List<Point>) = factory.createPolygon((p + p.first()).map { Coordinate(it.x, it.y) }.toTypedArray())
     private val surfaces = cachedSurfaces(SurfaceKey(map.shapes,margin,holes,accesses,robot,recordedBoundary,
         limitCenter,limitRadius,curveSegments,routingExclusions,avoidAreas,dangerLines,wallLines)) { buildSurfaces() }
-    private fun buildSurfaces(): Surfaces {
-        require(margin.isFinite() && margin >= 0) { tr("Invalid margin", "Marge invalide") }
-        val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
-        require(zones.isNotEmpty()) { tr("No mapped zone", "Aucune zone cartographiée") }
-        val passages = map.shapes.filter { it.kind == ShapeKind.PASSAGE }.map { it.points }
-        val corridors = (passages + accesses).filter { it.size >= 2 }.map { path ->
-            factory.createLineString(path.map { Coordinate(it.x,it.y) }.toTypedArray()).buffer(margin + 0.4)
-        }
+    private fun physicalZones() = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
+    private fun corridors() = (map.shapes.filter { it.kind == ShapeKind.PASSAGE }.map { it.points } + accesses).filter { it.size >= 2 }.map { path ->
+        factory.createLineString(path.map { Coordinate(it.x,it.y) }.toTypedArray()).buffer(margin + 0.4)
+    }
+    /** Zones and corridors less [cut] (no-go zones, obstacles): ground the whole footprint may cover. */
+    private fun physicalArea(zones: List<MapShape>, corridors: List<org.locationtech.jts.geom.Geometry>, cut: List<List<Point>>): org.locationtech.jts.geom.Geometry {
         var area = UnaryUnionOp.union(zones.map { if (recordedBoundary) RecordedBoundary.physicalArea(it.points, robot) else polygon(it.points) } + corridors)
         val taughtNoGo = map.shapes.filter { it.kind == ShapeKind.NO_GO }.map { it.points }.toSet()
-        holes.filter { it.size >= 3 }.forEach {
+        cut.filter { it.size >= 3 }.forEach {
             area = area.difference(if (recordedBoundary && it in taughtNoGo) RecordedBoundary.forbiddenArea(it,robot) else polygon(it))
         }
-        val physicalFree = area
+        return area
+    }
+    private fun buildSurfaces(): Surfaces {
+        require(margin.isFinite() && margin >= 0) { tr("Invalid margin", "Marge invalide") }
+        val zones = physicalZones()
+        require(zones.isNotEmpty()) { tr("No mapped zone", "Aucune zone cartographiée") }
+        val corridors = corridors()
+        val physicalFree = physicalArea(zones, corridors, holes)
         // Drawn outline (outer side of the chassis for a recorded outline), exclusions subtracted; the centre
         // stays half a width from the physical surface.
         var drawn = physicalFree
@@ -325,7 +333,7 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
      */
     fun withHoles(extra: List<List<Point>>): TrajectoryPlanner = if (extra.isEmpty()) this else
         TrajectoryPlanner(map, margin, holes + extra, accesses, robot, recordedBoundary, limitCenter, limitRadius,
-            curveSegments, routingExclusions, dockLine, avoidAreas, dangerLines, wallLines)
+            curveSegments, routingExclusions, dockLine, avoidAreas, dangerLines, wallLines, guardHoles)
     private val physicalFree get() = surfaces.physicalFree
     private val envelope get() = surfaces.envelope
     private val free get() = surfaces.free
@@ -555,8 +563,21 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
         return envelope.motionCollision(from, to)
     }
     val speedZones: SpeedZones get() = surfaces.speedZones
-    /** Free physical surface (centre + footprint): everything the on-board tracking needs for the envelope checks. */
+    /** Free physical surface (centre + footprint), obstacles with their whole buffer: ground of the routes. */
     val physicalSurface: org.locationtech.jts.geom.Geometry get() = physicalFree
+    /**
+     * Surface the tracking checks the chassis on: [physicalSurface] with the buffer of the obstacles given back
+     * ([guardHoles]). Checked on the routes' own surface, a robot a few centimetres off a line planned against the
+     * buffer stopped the mowing, whatever the size of the buffer.
+     */
+    val guardSurface: org.locationtech.jts.geom.Geometry by lazy {
+        if (guardHoles.isEmpty()) physicalFree else physicalArea(physicalZones(), corridors(), holes.map { guardHoles[it] ?: it })
+    }
+    private val guardEnvelope by lazy { if (guardHoles.isEmpty()) envelope else TrajectoryEnvelope(guardSurface, robot) }
+    /** [motionCollision], [bodySafe] and [leavesStraight] of the tracking, on [guardSurface]. */
+    fun guardCollision(from: RobotPose, to: RobotPose): EnvelopeCollision? = guardEnvelope.motionCollision(from, to)
+    fun guardBodySafe(center: Point): Boolean = guardEnvelope.bodySafe(center)
+    fun guardLeavesStraight(from: Point, to: Point, heading: Double): Boolean = guardEnvelope.leavesStraight(from, to, heading)
 
     // Immutable terrain: the same link without heading always gives the same result.
     // Synchronised caches (parallel preparation), computation outside the lock: a possible

@@ -182,4 +182,36 @@ class RoutePlanningTest {
             RoutePlanning.point(input.map,start,Point(10.0,10.0),emptyList())
         }
     }
+
+    /** Obstacle buffer: kept by the routes, left to the tracking as room to drift; the object itself (or margin − 15 cm) still stops. */
+    @Test fun obstacleMarginIsRoomToDriftForTheTracking() {
+        val robot=fr.luba.poc.obstacles.RobotEnvelope.active
+        val zone=listOf(Point(0.0,0.0),Point(20.0,0.0),Point(20.0,20.0),Point(0.0,20.0))
+        val map=RobotMap(listOf(MapShape(1,0,zone)),true,"test")
+        fun routes(radius: Double,margin: Double)=RoutePlanning.mission(map,listOf(fr.luba.poc.obstacles.LocalObstacle("pole",
+            fr.luba.poc.obstacles.ObstacleKind.POLE,10.0,10.0,radius,margin)),emptyList(),MapBase(Point(2.0,2.0),"test"),dangerLines=emptyList(),wallLines=emptyList())
+        // Straight pass beside the pole, chassis side at [gap] from its centre.
+        fun TrajectoryPlanner.stops(gap: Double,tracking: Boolean=true): Boolean {
+            val y=10.0+gap+robot.halfWidthM
+            val from=RobotPose(Point(9.9,y),0.0); val to=RobotPose(Point(10.15,y),0.0)
+            return (if(tracking) guardCollision(from,to) else motionCollision(from,to))!=null
+        }
+        val buffered=routes(0.03,0.10)
+        assertFalse(buffered.stops(0.14,tracking=false))
+        // 7 cm off the line: inside the buffer, refused to the routes, accepted from the tracking.
+        assertTrue(buffered.stops(0.07,tracking=false)); assertFalse(buffered.stops(0.07))
+        assertTrue(buffered.stops(0.02))
+        // Same with an obstacle found during the mowing, which keeps its own outline.
+        val more=buffered.withHoles(listOf(ObstacleBypass.circle(Point(5.0,5.0),0.3)))
+        assertFalse(more.stops(0.07)); assertTrue(more.stops(0.02))
+        assertNotNull(more.guardCollision(RobotPose(Point(4.9,5.0),0.0),RobotPose(Point(5.1,5.0),0.0)))
+        // Large margin: 15 cm of it at most.
+        val wide=routes(0.10,0.50)
+        assertFalse(wide.stops(0.47)); assertTrue(wide.stops(0.43))
+        // No margin: nothing given back. The zone's own edge is unchanged.
+        val bare=routes(0.07,0.0)
+        assertSame(bare.physicalSurface,bare.guardSurface); assertTrue(bare.stops(0.06)); assertFalse(bare.stops(0.08))
+        val edge=RobotPose(Point(10.0,0.0),0.0)
+        assertNotNull(buffered.guardCollision(edge,edge))
+    }
 }

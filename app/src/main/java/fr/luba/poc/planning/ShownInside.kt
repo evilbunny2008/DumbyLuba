@@ -12,6 +12,7 @@ import kotlin.math.hypot
 import org.locationtech.jts.geom.Coordinate
 import org.locationtech.jts.geom.Geometry as JtsGeometry
 import org.locationtech.jts.geom.GeometryFactory
+import org.locationtech.jts.geom.LineString
 import org.locationtech.jts.geom.Polygon
 import org.locationtech.jts.operation.union.UnaryUnionOp
 
@@ -33,16 +34,23 @@ import org.locationtech.jts.operation.union.UnaryUnionOp
  * its middle ([lanes]), the centre never outside the lines; before, the narrow end of an area was not mowed at all.
  *
  * Along level edges ([LevelEdges]) the centre comes to [CENTRE_M] inside instead ([WALL_CENTRE_M] along a Wall border): the chassis side a little over the shown
- * line, still [CENTRE_M] short of where it was when the outline was driven with the centre on it. Danger borders,
- * edges the robot slides towards or without measurements, and zones without placed points keep [SIDE_M].
+ * line, still [CENTRE_M] short of where it was when the outline was driven with the centre on it. A Wall border slid towards or
+ * without measurements takes [WALL_SLOPE_CENTRE_M]. Danger borders, other edges the robot slides towards or without
+ * measurements, and zones without placed points keep [SIDE_M].
  */
 internal object ShownInside {
     /** Chassis side at least this far inside the shown outlines (m). */
     const val SIDE_M = 0.10
     /** Along a level edge, the robot's centre at least this far inside the shown outlines (m). */
     const val CENTRE_M = 0.15
-    /** The same along a level Wall border (m). */
-    const val WALL_CENTRE_M = 0.20
+    /**
+     * The same along a level Wall border (m). The laps left a wide strip along retaining blocks.
+     * The line was driven with at least 5 cm between the chassis and the wall: [WALL_CENTRE_M] more leaves 10 cm, for
+     * laps that leave their line by up to 7 cm there.
+     */
+    const val WALL_CENTRE_M = 0.05
+    /** Along a Wall border slid towards, or without measurements (m). */
+    const val WALL_SLOPE_CENTRE_M = 0.15
     /** Narrow ground: centre this far inside the lines at least, the first of these that leaves a lane (m). */
     private val LANE_M = listOf(0.25, 0.20, 0.15, 0.10)
     /** Shortest lane kept: less is the tip of a corner (m). */
@@ -54,6 +62,9 @@ internal object ShownInside {
     /** A zone cut to less than this share of its area keeps its outline (a placed outline that does not match). */
     const val MIN_KEPT = 0.5
 
+    /** Whether the outer lap margin [outerOffsetM] leaves anything to move in ([map]). */
+    fun moves(outerOffsetM: Double): Boolean = SIDE_M - outerOffsetM > 0.005
+
     /**
      * [map] with its zones cut to the shown outlines ([kept] placed points, the zone's own outline elsewhere) moved in by
      * [SIDE_M] − [outerOffsetM]; [map] itself when nothing is placed or the margin already covers it. [slides], [keepLines]
@@ -62,8 +73,8 @@ internal object ShownInside {
     fun map(map: RobotMap, kept: Map<Long, List<Point>>, outerOffsetM: Double, slides: SlideField = SlideField(),
             keepLines: List<List<Point>> = emptyList(), halfWidthM: Double = RobotEnvelope.active.halfWidthM,
             wallLines: List<List<Point>> = emptyList()): RobotMap {
+        if (!moves(outerOffsetM)) return map
         val shrink = SIDE_M - outerOffsetM
-        if (shrink <= 0.005) return map
         val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
         if (zones.none { kept[it.id]?.size ?: 0 >= 3 }) return map
         val shown = runCatching {
@@ -74,9 +85,14 @@ internal object ShownInside {
                     val danger = lines(keepLines); val keep = danger + unplaced
                     val outline = wide.buffer(-GAP_M, 4)
                     val reach = halfWidthM + outerOffsetM
-                    val walls = runCatching { closer(outline, inner, reach - WALL_CENTRE_M, shrink, slides, keep) }.getOrDefault(inner)
-                    val level = runCatching { closer(outline, walls, reach - CENTRE_M, shrink, slides, keep + lines(wallLines)) }.getOrDefault(walls)
-                    runCatching { lanes(outline, level, reach, danger) }.getOrDefault(level)
+                    val walls = lines(wallLines)
+                    // From the widest margin to the smallest: each step only adds ground.
+                    fun step(from: JtsGeometry, centreM: Double, along: List<JtsGeometry>?, away: List<JtsGeometry>, anySlope: Boolean = false) =
+                        runCatching { closer(outline, from, reach - centreM, shrink, LevelEdges.stretches(outline, slides, away, along, anySlope)) }.getOrDefault(from)
+                    val level = step(inner, CENTRE_M, null, keep + walls)
+                    val close = if (walls.isEmpty()) level else
+                        step(step(level, WALL_SLOPE_CENTRE_M, walls, keep, anySlope = true), WALL_CENTRE_M, walls, keep)
+                    runCatching { lanes(outline, close, reach, danger) }.getOrDefault(close)
                 }
         }.getOrNull()?.takeUnless { it.isEmpty } ?: return map
         var changed = false
@@ -124,11 +140,9 @@ internal object ShownInside {
         return if (added.isEmpty()) region else UnaryUnionOp.union(added.map { it.buffer(reachM, 4) } + region)
     }
 
-    /** [inner] grown to [overM] beyond [outline] along its level edges; [inner] itself without any. */
-    private fun closer(outline: JtsGeometry, inner: JtsGeometry, overM: Double, shrink: Double, slides: SlideField, keep: List<JtsGeometry>): JtsGeometry {
-        if (overM <= -shrink) return inner
-        val level = LevelEdges.stretches(outline, slides, keep)
-        if (level.isEmpty()) return inner
+    /** [inner] grown to [overM] beyond [outline] along [level], stretches of its edges; [inner] itself without any. */
+    private fun closer(outline: JtsGeometry, inner: JtsGeometry, overM: Double, shrink: Double, level: List<LineString>): JtsGeometry {
+        if (overM <= -shrink || level.isEmpty()) return inner
         val limit = outline.buffer(overM, 4)
         val bands = level.map { LevelEdges.band(it, maxOf(abs(overM), shrink) + 0.02).intersection(limit) }
         // The steps between the two margins smoothed, never below the usual one.

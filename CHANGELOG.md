@@ -4743,3 +4743,17 @@ Version 1.53.15: a robot off its line no longer leaves a "Blockage" on the map, 
   nothing of the ground, and made later bypasses and transits avoid the place. The stretch is still deferred to the end of
   the mowing (`DifficultyClassifier.offCourse`). A difficulty dismissed on the pilot while the gateway mows no longer comes
   back with its results (`DifficultyLog.keepDismissed`). `DifficultiesTest`, `DifficultyStoreTest`.
+
+Version 1.53.16: the margin of an obstacle is now real room to drift. The routes still keep the whole chassis out of it, but
+  the "outside the safe corridor" stop of a mowing was checked against that same edge, so a robot a few centimetres off a
+  line beside an obstacle stopped whatever the margin. It now stops at the object itself, or 15 cm inside a larger margin,
+  like the obstacle check (`TrajectoryPlanner.guardSurface`). A 0 margin is unchanged. The obstacle radius is set in steps
+  of 1 cm up to 20 cm (5 cm before). `RoutePlanningTest`, `ObstacleSelectionTest`.
+
+Version 1.53.17: laps come closer to Wall borders (retaining blocks): the robot's centre from 5 cm inside the line driven
+  when mapping instead of 20 cm, never beyond the robot's own outline, and 15 cm instead of about 30 where the ground
+  falls towards the wall or was not measured. This also mows the wedge left where two areas meet along a wall. Danger
+  borders, unmarked edges and turns are unchanged (`ShownInside`, `LevelEdges`). Two touching areas keep their own
+  directions in Sweep for up to 0.5 % of grass more left (0.2 % before). A mowing run by the gateway sends its results to
+  the pilot as soon as it is at rest: for two minutes after docking, the pilot could show a finished mowing as
+  interrupted. `ShownInsideTest`.

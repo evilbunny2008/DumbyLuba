@@ -1441,7 +1441,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 // Return to base: drift tolerated up to 1 m, chassis within the safe surface and outside the base zone.
                 val sliding = routeSlide.update(follower.pivoting,position,follower.deviation(position))
                 ReturnDrift.failure(follower.deviation(position),follower.index,follower.index>=returnFrom,position,routeBaseZone,sliding) { p ->
-                    missionRoutes.bodySafe(p) }?.let { if (DriftRecovery.recoverable(it)) throw RouteDrift(follower.index,it) else error(it) }
+                    missionRoutes.guardBodySafe(p) }?.let { if (DriftRecovery.recoverable(it)) throw RouteDrift(follower.index,it) else error(it) }
                 if (signalSurveys.surveyContours.isNotEmpty() && shown && edge.cutting && state.value.robotRoute.phase == RoutePhase.FOLLOWING) {
                     Clock.now().let { now -> SignalCoverage.sample(live,now,signalSurveys.surveyContours,RobotTilt.current(now)) }
                         ?.let(signalSurveys::recordSurveySample)
@@ -1507,7 +1507,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 val intruding = hits(escapeLatch.update(escapeEdge) { hits(false).isNotEmpty() })
                 // Stroke of a multi-point turn without room (obstacle, edge of the zone): this turn pivots in place, as before.
                 if (follower.rockingNow && (intruding.isNotEmpty() || routeBaseZone?.tooCloseToTurn(position)==true ||
-                        (headingTrusted && missionRoutes.motionCollision(RobotPose(position,heading),next)!=null))) {
+                        (headingTrusted && missionRoutes.guardCollision(RobotPose(position,heading),next)!=null))) {
                     follower.noRoom(); continue }
                 // Obstacle added during the mission (absent from the prepared route): bypass.
                 val added = intruding.filter { it.id !in plannedObstacles }
@@ -1518,8 +1518,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 val envelopeRoutes = if (escapeEdge) routePhysicalRoutes ?: missionRoutes else missionRoutes
                 // Oriented envelope only with a confirmed heading; otherwise slow advance, centre and deviation checked.
                 // Escape in a straight line of a chassis already overlapping an edge: allowed while it only moves away.
-                val leaving = escapeEdge && next.position != position && envelopeRoutes.leavesStraight(position,next.position,heading)
-                if (headingTrusted && !leaving && envelopeRoutes.motionCollision(RobotPose(position,heading),next)!=null)
+                val leaving = escapeEdge && next.position != position && envelopeRoutes.guardLeavesStraight(position,next.position,heading)
+                if (headingTrusted && !leaving && envelopeRoutes.guardCollision(RobotPose(position,heading),next)!=null)
                     throw RouteDrift(follower.index,tr("Robot envelope outside the safe corridor", "Enveloppe robot hors du couloir sûr"))
                 if (blades && now>=keepalive) { host.send(commands.manualBlades(true,heightMm),"ROUTE_BLADES_KEEPALIVE"); keepalive=now+600 }
                 if (!blades && bumperWatch && now>=keepalive) { host.send(commands.manualMow(1,0,heightMm),"ROUTE_BUMPER_KEEPALIVE_OFF"); keepalive=now+500 }
@@ -1573,8 +1573,8 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                 attempt++
                 try {
                     val routeId = legs.ensureRoute(path)
-                    val guardId = legs.ensureGuard(missionRoutes.physicalSurface)
-                    val physicalId = (routePhysicalRoutes ?: missionRoutes).let { if (it === missionRoutes) guardId else legs.ensureGuard(it.physicalSurface) }
+                    val guardId = legs.ensureGuard(missionRoutes.guardSurface)
+                    val physicalId = (routePhysicalRoutes ?: missionRoutes).let { if (it === missionRoutes) guardId else legs.ensureGuard(it.guardSurface) }
                     val spec = LegSpec(legs.nextLegId(), routeId, from, cutting, shown, watchBattery, departure, lastArrivalM,
                         heightMm, state.value.trajectorySpeedPercent.coerceIn(10, 100), if (watchBattery) { calibrateReturn(); batteryWatch() } else lowWatch, engine.baseApproach, guardId, physicalId,
                         calibration.saved(), knownObstacles(), sampling = shown && signalSurveys.surveyContours.isNotEmpty(), baseZone = routeBaseZone,
@@ -2614,7 +2614,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             if (initiallyDocked) {
                 // Nothing to send ahead for "Leave the station" (no edges): heightSegment requires one (2026-12-03 22:14,
                 // the exit through the gateway failed at once with "Failed requirement.").
-                if (host.autonomousLegsAvailable() && routeEdges.isNotEmpty()) legs.prefetch(host.viewModelScope, listOf(RobotRoute.heightSegment(routeEdges, 0, heightMm, cutting)), listOf(missionRoutes.physicalSurface, (routePhysicalRoutes ?: missionRoutes).physicalSurface))
+                if (host.autonomousLegsAvailable() && routeEdges.isNotEmpty()) legs.prefetch(host.viewModelScope, listOf(RobotRoute.heightSegment(routeEdges, 0, heightMm, cutting)), listOf(missionRoutes.guardSurface, (routePhysicalRoutes ?: missionRoutes).guardSurface))
                 bladesOff()
                 // Leave the base for any route started while charging (mowing, survey, painted-zone or border debug mowing):
                 // immediately if the battery is enough, after recharging otherwise.

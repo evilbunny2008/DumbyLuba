@@ -208,8 +208,8 @@ object CoverageEngine {
     /** Zones planned apart ([apart]) kept rather than joined ([joined], [ZoneMerge]): validated, a lower mission score with
      * the pivot duration measured on the robot, and as much grass mowed within 0.2 point, or within
      * [TurnPreference.COVERAGE_TOLERANCE] with fewer pass turns (apart, the strip along the shared edge is left). In Sweep
-     * the 0.2 point always: 2027-01-02, two touching areas planned apart had no pass at all between them, a strip half a
-     * metre wide, given up for a few turns that do not pivot there anyway. */
+     * [SWEEP_APART_TOLERANCE] whatever the turns: the strip along the shared edge is checked on its own ([SeamPasses.left]);
+     * at 0.2 point, 9 dm² of 35 m² cost a long area its own direction, a dearer plan with a turn in place. */
     internal fun cheaperApart(apart: CandidateResult?,joined: CandidateResult?,config: PlanningConfig): Boolean {
         val a=apart?.metrics ?: return false
         if(!apart.valid) return false
@@ -217,8 +217,10 @@ object CoverageEngine {
         if(!joined.valid) return true
         val fewer=config.turnStyle!=TurnStyle.SWEEP && apart.preview!=null && joined.preview!=null && TurnPreference.fewer(apart.preview,joined.preview)
         return robotScore(apart,config)<robotScore(joined,config)-1e-6 &&
-            a.coveredAreaM2+1e-6>=b.coveredAreaM2-TurnPreference.tolerance(fewer)*b.targetAreaM2
+            a.coveredAreaM2+1e-6>=b.coveredAreaM2-(if(config.turnStyle==TurnStyle.SWEEP) SWEEP_APART_TOLERANCE else TurnPreference.tolerance(fewer))*b.targetAreaM2
     }
+    /** Share of the target touching zones may leave, each in its own direction, beyond one direction for both (Sweep). */
+    private const val SWEEP_APART_TOLERANCE = 0.005
     /** The mixed plan [a] sweeps at least the area of the simple plan [b], within 0.2 point of its target. */
     private fun coversAsMuch(a: CandidateResult,b: CandidateResult): Boolean {
         val mixed=a.metrics ?: return false

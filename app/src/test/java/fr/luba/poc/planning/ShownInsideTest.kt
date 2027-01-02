@@ -90,14 +90,17 @@ class ShownInsideTest {
         assertEquals(0.05, usual[0].minX, 0.01)
     }
 
-    @Test fun `a Danger border keeps its margin, a level Wall lets the centre come to 20 cm`() {
+    @Test fun `a Danger border keeps its margin, a Wall lets the centre come to 5 cm, 15 cm when slid towards`() {
         val low = listOf(listOf(Point(-0.2, -0.2), Point(10.2, -0.2)))
         val (a, b) = bounds(slides(0.0, 0.0), keep = low)
         assertEquals(0.05, a.minY, 0.01); assertEquals(0.05, b.minY, 0.01)
         assertEquals(4.10, a.maxY, 0.01)
         val (c, _) = bounds(slides(0.0, 0.0), walls = low)
-        assertEquals(-0.05, c.minY, 0.01); assertEquals(4.10, c.maxY, 0.01)
-        assertEquals("slid towards", 0.05, bounds(slides(0.0, -0.02), walls = low)[0].minY, 0.01)
+        assertEquals(-0.20, c.minY, 0.01); assertEquals(4.10, c.maxY, 0.01)
+        assertEquals("slid towards", -0.10, bounds(slides(0.0, -0.02), walls = low)[0].minY, 0.01)
+        assertEquals("not measured", -0.10, bounds(SlideField(), walls = low)[0].minY, 0.01)
+        // The other edges keep theirs.
+        assertEquals(0.05, bounds(SlideField(), walls = low)[0].minX, 0.01)
     }
 
     /** 2027-01-02, user: the narrow part of an area looks blocked, though the centre was driven along both its sides. */

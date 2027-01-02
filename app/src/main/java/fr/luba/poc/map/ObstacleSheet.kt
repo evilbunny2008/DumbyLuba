@@ -54,7 +54,7 @@ sealed interface MapPick {
  * without going through Service → Obstacles.
  */
 object ObstacleSelection {
-    /** Step of the size sliders (5 cm). */
+    /** Rounding of a saved size (1 cm). */
     const val STEP_M = 0.01
 
     /**
@@ -105,6 +105,19 @@ object ObstacleSelection {
     fun defaultRadius(event: DifficultyEvent, presumed: List<LocalObstacle>): Double =
         clampRadius(presumedFor(event, presumed)?.radiusM ?: ObstacleBypass.CONTACT_RADIUS_M)
 
+    /** Radii offered by the slider: every cm up to 20 cm (posts, pipes), then every 5 cm up to 1 m, then every 10 cm. */
+    val RADIUS_STOPS_M: List<Double> = ((2..20) + (25..100 step 5) + (110..200 step 10)).map { it / 100.0 }
+
+    /** Place of [radiusM] on the radius slider, in stops; between two of them for a radius saved otherwise. */
+    fun radiusToSlider(radiusM: Double): Float {
+        val r = radiusM.coerceIn(RADIUS_STOPS_M.first(), RADIUS_STOPS_M.last())
+        val next = RADIUS_STOPS_M.indexOfFirst { it >= r - 1e-6 }.coerceAtLeast(1)
+        val (a, b) = RADIUS_STOPS_M[next - 1] to RADIUS_STOPS_M[next]
+        return (next - 1 + (r - a) / (b - a)).toFloat()
+    }
+
+    fun sliderToRadius(place: Float): Double = RADIUS_STOPS_M[place.roundToInt().coerceIn(RADIUS_STOPS_M.indices)]
+
     fun clampRadius(r: Double): Double = snap(r.coerceIn(LocalObstacle.MIN_RADIUS_M, LocalObstacle.MAX_RADIUS_M))
     fun clampMargin(m: Double): Double = snap(m.coerceIn(0.0, LocalObstacle.MAX_MARGIN_M))
     private fun snap(v: Double): Double = (v / STEP_M).roundToInt() * STEP_M
@@ -126,6 +139,14 @@ object ObstacleSelection {
     }
 }
 
+/** Radius of an obstacle, finer for the small ones ([ObstacleSelection.RADIUS_STOPS_M]). */
+@Composable
+fun ObstacleRadiusRow(label: String, radius: Float, onRadius: (Float) -> Unit) {
+    val stops = ObstacleSelection.RADIUS_STOPS_M
+    SliderRow(label, ObstacleSelection.radiusToSlider(radius.toDouble()), { onRadius(ObstacleSelection.sliderToRadius(it).toFloat()) },
+        0f..stops.lastIndex.toFloat(), valueLabel = "${Format.num(radius.toDouble(), 2)} m", steps = stops.size - 2)
+}
+
 /**
  * Type, object radius and margin around it: size of an obstacle's exclusion zone. The type offers its usual radius
  * (post 0.10 m, tree 0.30 m…), adjustable afterwards.
@@ -134,8 +155,7 @@ object ObstacleSelection {
 fun ColumnScope.ObstacleSizeEditor(kind: ObstacleKind, onKind: (ObstacleKind) -> Unit, radius: Float, onRadius: (Float) -> Unit,
                                    margin: Float, onMargin: (Float) -> Unit) {
     ChipChoice(ObstacleKind.entries.map { it to it.label }, kind, { onKind(it); onRadius(it.defaultRadiusM.toFloat()) })
-    SliderRow(tr("Object radius", "Rayon de l'objet"), radius, onRadius, LocalObstacle.MIN_RADIUS_M.toFloat()..LocalObstacle.MAX_RADIUS_M.toFloat(),
-        valueLabel = "${Format.num(radius.toDouble(), 2)} m", steps = 38)
+    ObstacleRadiusRow(tr("Object radius", "Rayon de l'objet"), radius, onRadius)
     SliderRow(tr("Margin around the object", "Marge autour de l'objet"), margin, onMargin, 0f..LocalObstacle.MAX_MARGIN_M.toFloat(),
         valueLabel = "${Format.num(margin.toDouble(), 2)} m", steps = 39)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

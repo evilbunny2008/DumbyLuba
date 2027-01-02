@@ -4,6 +4,7 @@ import fr.luba.poc.difficulty.DifficultyUi
 import fr.luba.poc.i18n.tr
 import fr.luba.poc.map.*
 import fr.luba.poc.map.TurnStyle
+import fr.luba.poc.obstacles.FollowObstacleGuard
 import fr.luba.poc.obstacles.LocalObstacle
 import fr.luba.poc.obstacles.ObstacleDisc
 import fr.luba.poc.obstacles.RobotEnvelope
@@ -100,9 +101,12 @@ object RoutePlanning {
         val portions=request.borders ?: BorderTypeRepository.portions(request.map)
         val danger=request.dangerLines ?: portions.filter { it.type==BorderType.DANGER && it.points.size>=2 }.map { it.points }
         val walls=request.wallLines ?: portions.filter { it.type==BorderType.WALL && it.points.size>=2 }.map { it.points }
+        val shown=request.shownOutlines ?: PlacedOutlines.current
+        // Along the walls of an area with placed points, [ShownInside] sets the margin from the line driven there.
+        val strategy=portions.filterNot { it.type==BorderType.WALL && ShownInside.moves(request.config.outerOffsetM) && (shown[it.shapeId]?.size ?: 0)>=3 }
         val moved=if(request.config.boundary==BoundaryMeaning.RECORDED_TRACE)
-            ShownInside.map(BorderStrategy.effectiveMap(request.map,portions,request.config.outerOffsetM),
-                request.shownOutlines ?: PlacedOutlines.current,request.config.outerOffsetM,
+            ShownInside.map(BorderStrategy.effectiveMap(request.map,strategy,request.config.outerOffsetM),
+                shown,request.config.outerOffsetM,
                 request.slides ?: SlideField.current,danger+marked(request,BorderType.DANGER),request.robot.halfWidthM,walls+marked(request,BorderType.WALL)) else request.map
         return request.copy(dangerLines=danger,wallLines=walls,borders=emptyList(),shownOutlines=emptyMap(),slides=SlideField(),map=moved,
             navigationMap=if(moved===request.map) request.navigationMap else request.navigationMap ?: request.map)
@@ -160,14 +164,14 @@ object RoutePlanning {
         robot: RobotEnvelope = RobotEnvelope.active,recordedBoundary: Boolean = false,
         limitCenter: Point? = null,limitRadius: Double? = null,curveSegments: Int = 8,
         avoidAreas: List<List<Point>> = emptyList(),dangerLines: List<List<Point>> = emptyList(),
-        wallLines: List<List<Point>> = emptyList()): TrajectoryPlanner {
+        wallLines: List<List<Point>> = emptyList(),guardHoles: Map<List<Point>,List<Point>> = emptyMap()): TrajectoryPlanner {
         if(base!=null) {
             require(limitCenter==null && limitRadius==null && curveSegments==8)
             return TrajectoryPlanner.withDock(map,margin,holes,accesses,base.point,
-                base.entryHeadingDegrees,base.approachDistanceM,robot,recordedBoundary,avoidAreas,dangerLines,wallLines)
+                base.entryHeadingDegrees,base.approachDistanceM,robot,recordedBoundary,avoidAreas,dangerLines,wallLines,guardHoles)
         }
         return TrajectoryPlanner(map,margin,holes,accesses,robot,recordedBoundary,
-            limitCenter,limitRadius,curveSegments,avoidAreas=avoidAreas,dangerLines=dangerLines,wallLines=wallLines)
+            limitCenter,limitRadius,curveSegments,avoidAreas=avoidAreas,dangerLines=dangerLines,wallLines=wallLines,guardHoles=guardHoles)
     }
 
     /**
@@ -201,16 +205,21 @@ object RoutePlanning {
         dangerLines: List<List<Point>> = BorderTypeRepository.dangerLines(map),
         wallLines: List<List<Point>> = BorderTypeRepository.wallLines(map)): TrajectoryPlanner {
         DockClearance.requireReachable(obstacles,base)
-        val obstacleHoles=DockClearance.fit(obstacles,base).map { obstacle ->
-            (0 until 64).map { i ->
-                val a=i*Math.PI*2/64
-                val radius=obstacle.exclusionRadiusM/cos(Math.PI/64)
-                Point(obstacle.x+radius*cos(a),obstacle.y+radius*sin(a))
-            }
+        fun disc(obstacle: LocalObstacle,radiusM: Double)=(0 until 64).map { i ->
+            val a=i*Math.PI*2/64
+            val radius=radiusM/cos(Math.PI/64)
+            Point(obstacle.x+radius*cos(a),obstacle.y+radius*sin(a))
         }
+        val fitted=DockClearance.fit(obstacles,base)
+        val obstacleHoles=fitted.map { disc(it,it.exclusionRadiusM) }
+        // Buffer: planned round in full, left to the tracking as room to drift ([FollowObstacleGuard.trackedRadiusM]).
+        val guardHoles=fitted.zip(obstacleHoles).mapNotNull { (obstacle,hole) ->
+            val tracked=FollowObstacleGuard.trackedRadiusM(obstacle.radiusM,obstacle.exclusionRadiusM)
+            if(tracked<obstacle.exclusionRadiusM) hole to disc(obstacle,tracked) else null
+        }.toMap()
         return navigation(map,RobotEnvelope.active.halfWidthM+0.05,
             map.shapes.filter { it.excludes }.map { it.points }+obstacleHoles,
-            accesses,base=base,recordedBoundary=recordedBoundary,avoidAreas=avoidAreas,dangerLines=dangerLines,wallLines=wallLines)
+            accesses,base=base,recordedBoundary=recordedBoundary,avoidAreas=avoidAreas,dangerLines=dangerLines,wallLines=wallLines,guardHoles=guardHoles)
     }
 
     /** Physical navigation for escapes and back-offs: no-go zones and learnt obstacles at their physical radius

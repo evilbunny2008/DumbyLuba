@@ -33,14 +33,20 @@ internal object LevelEdges {
     /** Edges this close to a kept line ([stretches]) are not level ones (m). */
     const val KEEP_AWAY_M = 0.6
 
+    /** An edge runs along a marked line this close to it: the line is marked on the chassis side, half a chassis out (m). */
+    const val ALONG_M = 0.45
+
     private val factory = GeometryFactory()
 
-    /** Level stretches of the rings of [outline], those round an unmapped gap between the areas included; none within [KEEP_AWAY_M] of [keep] (Danger and Wall borders…). */
-    fun stretches(outline: JtsGeometry, slides: SlideField, keep: List<JtsGeometry>): List<LineString> {
-        if (slides.isEmpty) return emptyList()
+    /** Level stretches of the rings of [outline], those round an unmapped gap between the areas included; none within [KEEP_AWAY_M] of [keep] (Danger and Wall borders…).
+     * [along]: only those beside these lines (Wall borders); [anySlope]: whether level or not. */
+    fun stretches(outline: JtsGeometry, slides: SlideField, keep: List<JtsGeometry>, along: List<JtsGeometry>? = null, anySlope: Boolean = false): List<LineString> {
+        if (slides.isEmpty && !anySlope) return emptyList()
+        val used = { s: Sample -> (anySlope || level(s, slides)) && factory.createPoint(s.at).let { p ->
+            keep.none { it.distance(p) < KEEP_AWAY_M } && along?.any { it.distance(p) < ALONG_M } != false } }
         return (0 until outline.numGeometries).mapNotNull { outline.getGeometryN(it) as? Polygon }.flatMap { p ->
-            ring(p.exteriorRing.coordinates, false, slides, keep) +
-                (0 until p.numInteriorRing).flatMap { ring(p.getInteriorRingN(it).coordinates, true, slides, keep) }
+            ring(p.exteriorRing.coordinates, false, used) +
+                (0 until p.numInteriorRing).flatMap { ring(p.getInteriorRingN(it).coordinates, true, used) }
         }
     }
 
@@ -49,7 +55,7 @@ internal object LevelEdges {
 
     private class Sample(val at: Coordinate, val nx: Double, val ny: Double)
 
-    private fun ring(ring: Array<Coordinate>, hole: Boolean, slides: SlideField, keep: List<JtsGeometry>): List<LineString> {
+    private fun ring(ring: Array<Coordinate>, hole: Boolean, used: (Sample) -> Boolean): List<LineString> {
         // Away from the lawn: on the right of a counter-clockwise outer ring, on its left round a gap.
         val side = if (Orientation.isCCW(ring) != hole) 1.0 else -1.0
         val samples = ArrayList<Sample>()
@@ -63,7 +69,7 @@ internal object LevelEdges {
         }
         val count = samples.size
         if (count < 3) return emptyList()
-        val level = BooleanArray(count) { level(samples[it], slides) && keep.none { g -> g.distance(factory.createPoint(samples[it].at)) < KEEP_AWAY_M } }
+        val level = BooleanArray(count) { used(samples[it]) }
         val guard = (GUARD_M / STEP_M).roundToInt()
         val kept = BooleanArray(count) { i -> (-guard..guard).all { level[Math.floorMod(i + it, count)] } }
         if (kept.all { it }) return listOf(factory.createLineString((samples.map { it.at } + samples.first().at).toTypedArray()))

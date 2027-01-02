@@ -309,7 +309,7 @@ class ObstacleEncounterSimulation(
         val f = follower ?: run { startRange(); return }
         val deviation = f.deviation(measured)
         worstDeviationM = max(worstDeviationM, deviation)
-        ReturnDrift.failure(deviation, f.index, f.index >= returnFrom, measured, baseZone, slide.update(f.pivoting, measured, deviation)) { missionRoutes.bodySafe(it) }
+        ReturnDrift.failure(deviation, f.index, f.index >= returnFrom, measured, baseZone, slide.update(f.pivoting, measured, deviation)) { missionRoutes.guardBodySafe(it) }
             ?.let { return halt(it) }
         val predicted = reckoning.predict(ms) ?: RobotPose(measured, pose.headingDegrees)
         // Adaptive speed of the actual tracking on the slowed stretches (RTK not simulated: always FIX here).
@@ -335,7 +335,7 @@ class ObstacleEncounterSimulation(
             val next = if (c.linear == 0) RobotPose(measured, heading + if (c.angular > 0) 6.0 else -6.0)
                 else RobotPose(Point(measured.x + reach * cos(rad), measured.y + reach * sin(rad)), heading)
             val guard = if (edges[f.index].escape) missionPhysical else missionRoutes
-            if (guard.motionCollision(RobotPose(measured, heading), next) != null) return halt(tr("Robot envelope outside the safe corridor", "Enveloppe robot hors du couloir sûr"))
+            if (guard.guardCollision(RobotPose(measured, heading), next) != null) return halt(tr("Robot envelope outside the safe corridor", "Enveloppe robot hors du couloir sûr"))
         }
         drive(c.linear, c.angular)
     }

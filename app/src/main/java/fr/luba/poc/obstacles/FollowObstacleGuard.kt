@@ -24,6 +24,9 @@ import kotlin.math.min
 object FollowObstacleGuard {
     const val PLANNED_TOLERANCE_M = 0.15
 
+    /** Obstacle radius the tracking keeps the chassis out of: the margin less [PLANNED_TOLERANCE_M], never the object itself. */
+    fun trackedRadiusM(radiusM: Double, exclusionRadiusM: Double): Double = max(radiusM, exclusionRadiusM - PLANNED_TOLERANCE_M)
+
     /**
      * Escape rules kept after the escape edge until the robot is out of the tracking reserve. 2026-12-01 at 00:55: start
      * 0.47 m from the clothes line pole (margin just raised to 0.4 m), escape of 0.75 m ending 0.74 m from it, inside the
@@ -53,12 +56,12 @@ object FollowObstacleGuard {
      */
     fun passReachM(radiusM: Double, exclusionRadiusM: Double, robot: RobotEnvelope = RobotEnvelope.active): Double =
         min(reachM(radiusM, exclusionRadiusM, planned = true, escaping = false, robot = robot),
-            robot.halfWidthM + SIDE_GAP_M + max(radiusM, exclusionRadiusM - PLANNED_TOLERANCE_M))
+            robot.halfWidthM + SIDE_GAP_M + trackedRadiusM(radiusM, exclusionRadiusM))
 
     fun reachM(radiusM: Double, exclusionRadiusM: Double, planned: Boolean, escaping: Boolean,
                robot: RobotEnvelope = RobotEnvelope.active): Double = robot.turnClearanceM + when {
         escaping -> radiusM
-        planned -> max(radiusM, exclusionRadiusM - PLANNED_TOLERANCE_M)
+        planned -> trackedRadiusM(radiusM, exclusionRadiusM)
         else -> exclusionRadiusM
     }
 
