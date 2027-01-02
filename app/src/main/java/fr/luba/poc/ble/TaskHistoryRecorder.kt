@@ -190,10 +190,11 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
         val startedAt = checkpoint?.startedAt ?: Clock.now()
         val id = "$robotId-$startedAt"
         val history = state.value.mowingHistory
-        val record = if (resumed && checkpoint != null) history.firstOrNull { it.id == id }?.let { r -> r.copy(outcome = MowingOutcome.RUNNING,
+        // A mowing handed over to the gateway starts there as a resume, without a record (2026-12-20 to 2027-01-02: none was
+        // kept, so neither history nor real coverage, and no missed spot was ever found).
+        val record = history.takeIf { resumed && checkpoint != null }?.firstOrNull { it.id == id }?.let { r -> checkNotNull(checkpoint); r.copy(outcome = MowingOutcome.RUNNING,
             reason = null, endedAt = null, resumes = checkpoint.resumes, heightMm = checkpoint.heightMm, doneMeters = checkpoint.doneMeters,
-            links = r.links + host.trackingLink()) } ?: return
-        else {
+            links = r.links + host.trackingLink()) } ?: run {
             val c = engine.config
             val zones = engine.map.shapes.filter { it.kind == ShapeKind.ZONE && it.id in engine.preview.zoneIds }
             val forecast = runCatching { MowingForecaster.forecast(engine.preview.meters, c.speedMps, c.autonomyMinutes,
@@ -209,8 +210,8 @@ internal class TaskHistoryRecorder(private val host: RobotBle) {
                 doneMeters = checkpoint?.doneMeters ?: 0.0, forecast = forecast, batteryStart = battery, batteryEnd = battery, kind = kind,
                 links = setOf(host.trackingLink()),
                 // Part of the route only ([fr.luba.poc.simulation.MowRange]): its duration is not that of the whole plan
-                // forecast here, so it stays out of the estimates unless the user puts it back.
-                excluded = (checkpoint?.skippedMeters ?: 0.0) > 0.0)
+                // forecast here (nor that of a mowing begun before this record), so it stays out of the estimates unless the user puts it back.
+                excluded = (checkpoint?.skippedMeters ?: 0.0) > 0.0 || (resumed && (checkpoint?.doneMeters ?: 0.0) > UNTRACKED_M))
         }
         orientationPlan = if (kind == TaskKind.MOW) engine.preview to engine.map else null
         trackBegin(id, engine, kind == TaskKind.MOW)
@@ -574,3 +575,5 @@ internal class TrackWrite(val id: String, val samples: List<TrackSample> = empty
 
 /** Hold of the report of a mowing interrupted by a fault ([TaskHistoryRecorder] graceReport). */
 private const val REPORT_GRACE_MS = 20_000L
+/** A record begun this far into the mowing (m) covers only part of it. */
+private const val UNTRACKED_M = 5.0

@@ -8,6 +8,7 @@ import fr.luba.poc.map.kind
 import fr.luba.poc.obstacles.RobotEnvelope
 import fr.luba.poc.simulation.SlideField
 import kotlin.math.abs
+import kotlin.math.hypot
 import org.locationtech.jts.geom.Coordinate
 import org.locationtech.jts.geom.Geometry as JtsGeometry
 import org.locationtech.jts.geom.GeometryFactory
@@ -27,8 +28,12 @@ import org.locationtech.jts.operation.union.UnaryUnionOp
  * transits keep the whole surface ([PlanningRequest.navigationMap]): a strip or junction that only the widened
  * outlines join stays drivable.
  *
- * Along level edges ([LevelEdges]) the centre comes to [CENTRE_M] inside instead: the chassis side a little over the shown
- * line, still [CENTRE_M] short of where it was when the outline was driven with the centre on it. Danger and Wall borders,
+ * 2027-01-02, user: too conservative; the lines were driven with the centre on them and at least 5 cm to spare beside the
+ * chassis, so the ground is clear half a chassis and 5 cm beyond them. Ground too narrow for the margin gets a lane along
+ * its middle ([lanes]), the centre never outside the lines; before, the narrow end of an area was not mowed at all.
+ *
+ * Along level edges ([LevelEdges]) the centre comes to [CENTRE_M] inside instead ([WALL_CENTRE_M] along a Wall border): the chassis side a little over the shown
+ * line, still [CENTRE_M] short of where it was when the outline was driven with the centre on it. Danger borders,
  * edges the robot slides towards or without measurements, and zones without placed points keep [SIDE_M].
  */
 internal object ShownInside {
@@ -36,6 +41,12 @@ internal object ShownInside {
     const val SIDE_M = 0.10
     /** Along a level edge, the robot's centre at least this far inside the shown outlines (m). */
     const val CENTRE_M = 0.15
+    /** The same along a level Wall border (m). */
+    const val WALL_CENTRE_M = 0.20
+    /** Narrow ground: centre this far inside the lines at least, the first of these that leaves a lane (m). */
+    private val LANE_M = listOf(0.25, 0.20, 0.15, 0.10)
+    /** Shortest lane kept: less is the tip of a corner (m). */
+    const val MIN_LANE_M = 1.0
     /** Steps between the two margins narrower than twice this are smoothed away (m). */
     private const val SMOOTH_M = 0.15
     /** Gaps between neighbouring shown outlines closed before moving them in (m). */
@@ -46,10 +57,11 @@ internal object ShownInside {
     /**
      * [map] with its zones cut to the shown outlines ([kept] placed points, the zone's own outline elsewhere) moved in by
      * [SIDE_M] − [outerOffsetM]; [map] itself when nothing is placed or the margin already covers it. [slides], [keepLines]
-     * (Danger and Wall borders) and [halfWidthM] (robot): level edges, at [CENTRE_M].
+     * (Danger borders), [wallLines] and [halfWidthM] (robot): level edges, at [CENTRE_M] or [WALL_CENTRE_M], and [lanes].
      */
     fun map(map: RobotMap, kept: Map<Long, List<Point>>, outerOffsetM: Double, slides: SlideField = SlideField(),
-            keepLines: List<List<Point>> = emptyList(), halfWidthM: Double = RobotEnvelope.active.halfWidthM): RobotMap {
+            keepLines: List<List<Point>> = emptyList(), halfWidthM: Double = RobotEnvelope.active.halfWidthM,
+            wallLines: List<List<Point>> = emptyList()): RobotMap {
         val shrink = SIDE_M - outerOffsetM
         if (shrink <= 0.005) return map
         val zones = map.shapes.filter { it.kind == ShapeKind.ZONE && it.points.size >= 3 }
@@ -59,8 +71,12 @@ internal object ShownInside {
                 .buffer(GAP_M, 4).let { wide ->
                     val inner = wide.buffer(-GAP_M - shrink, 4)
                     val unplaced = zones.filter { (kept[it.id]?.size ?: 0) < 3 }.map { polygon(it.points) }
-                    val keep = keepLines.filter { it.size >= 2 }.map { l -> factory.createLineString(l.map { Coordinate(it.x, it.y) }.toTypedArray()) } + unplaced
-                    runCatching { closer(wide.buffer(-GAP_M, 4), inner, LEVEL_OVER + halfWidthM + outerOffsetM, shrink, slides, keep) }.getOrDefault(inner)
+                    val danger = lines(keepLines); val keep = danger + unplaced
+                    val outline = wide.buffer(-GAP_M, 4)
+                    val reach = halfWidthM + outerOffsetM
+                    val walls = runCatching { closer(outline, inner, reach - WALL_CENTRE_M, shrink, slides, keep) }.getOrDefault(inner)
+                    val level = runCatching { closer(outline, walls, reach - CENTRE_M, shrink, slides, keep + lines(wallLines)) }.getOrDefault(walls)
+                    runCatching { lanes(outline, level, reach, danger) }.getOrDefault(level)
                 }
         }.getOrNull()?.takeUnless { it.isEmpty } ?: return map
         var changed = false
@@ -82,8 +98,31 @@ internal object ShownInside {
         return placed.mapValues { (id, points) -> drawn[id] ?: points }
     }
 
-    private const val LEVEL_OVER = -CENTRE_M
     private val factory = GeometryFactory()
+    private fun lines(list: List<List<Point>>): List<JtsGeometry> =
+        list.filter { it.size >= 2 }.map { l -> factory.createLineString(l.map { Coordinate(it.x, it.y) }.toTypedArray()) }
+
+    /**
+     * [region] (chassis side, its centre [reachM] further in) with a lane wherever [outline] is too narrow for its margin:
+     * the centre as far inside the lines as the width allows ([LANE_M]), not within the usual margin of [danger].
+     */
+    private fun lanes(outline: JtsGeometry, region: JtsGeometry, reachM: Double, danger: List<JtsGeometry>): JtsGeometry {
+        val usual = SIDE_M + reachM
+        var centres = region.buffer(-reachM, 4)
+        val kept = danger.takeIf { it.isNotEmpty() }?.let { UnaryUnionOp.union(it).buffer(usual, 4) }
+        val added = ArrayList<JtsGeometry>()
+        for (inside in LANE_M) {
+            val here = outline.buffer(-inside, 4).let { g -> kept?.let(g::difference) ?: g }
+            // What the centre already reaches, and the ring between the two margins around it, is no lane.
+            val narrow = here.difference(centres.buffer((usual - inside) * 1.5, 4))
+            val found = (0 until narrow.numGeometries).map { narrow.getGeometryN(it) }.filter { g -> g.envelopeInternal.let { hypot(it.width, it.height) } >= MIN_LANE_M }
+            if (found.isEmpty()) continue
+            // Carried on to the ground already reached, so that the lane is not cut off from it.
+            val lane = UnaryUnionOp.union(found).buffer(usual * 2, 4).intersection(here)
+            added += lane; centres = centres.union(lane)
+        }
+        return if (added.isEmpty()) region else UnaryUnionOp.union(added.map { it.buffer(reachM, 4) } + region)
+    }
 
     /** [inner] grown to [overM] beyond [outline] along its level edges; [inner] itself without any. */
     private fun closer(outline: JtsGeometry, inner: JtsGeometry, overM: Double, shrink: Double, slides: SlideField, keep: List<JtsGeometry>): JtsGeometry {

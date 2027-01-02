@@ -3,6 +3,7 @@ package fr.luba.poc.ble
 import android.app.Application
 import android.content.Context
 import android.os.SystemClock
+import androidx.core.content.edit
 import androidx.lifecycle.viewModelScope
 import fr.luba.poc.Clock
 import fr.luba.poc.gateway.GatewayConfig
@@ -153,6 +154,7 @@ internal class MissionHandover(private val host: RobotBle) {
             }
             GatewayProtocol.MISSION_ALERT_EVENT -> if (watching) host.alerts.mirrored(text)
             GatewayProtocol.MISSION_RETURN_EVENT -> received(text)
+            GatewayProtocol.MISSION_RESULTS_EVENT -> received(text, again = true)
             GatewayProtocol.MISSION_STARTED_EVENT -> answer?.complete(null)
             GatewayProtocol.MISSION_REFUSED_EVENT -> answer?.complete(text.ifBlank { tr("refused", "refusée") })
             GatewayProtocol.MISSION_ENDED_EVENT -> {
@@ -179,26 +181,38 @@ internal class MissionHandover(private val host: RobotBle) {
 
     private val pieces = MissionChunks.Assembler()
 
-    /** A piece of what the gateway's mowing sends back ([MissionBundle.Kind.RETURN]); applied here once whole. */
-    private fun received(text: String) {
+    /**
+     * A piece of what the gateway's mowing sends back ([MissionBundle.Kind.RETURN]); applied here once whole. [again]: the
+     * final results, sent again as no pilot had confirmed them ([MissionResults]).
+     */
+    private fun received(text: String, again: Boolean = false) {
         val app = host.getApplication<Application>()
         if (GatewayConfig.read(app).role == GatewayRole.GATEWAY) return
         val whole = try { pieces.add(text) } catch (error: Exception) { null } ?: return
         val address = host.state.value.selected?.address
+        val id = MissionResults.idOf(text) ?: return
+        val had = app.getSharedPreferences(RESULTS_PREFS, Context.MODE_PRIVATE)
+        if (again && !MissionResults.wanted(id, had.getLong(RESULTS_ID, 0L), host.state.value.robotRoute.running, host.state.value.missionCheckpoint?.updatedAt)) {
+            confirm(id); return
+        }
         host.viewModelScope.launch {
             try {
                 val applied = withContext(Dispatchers.IO) {
                     MissionBundle.apply(whole, app.filesDir, MissionBundle.Kind.RETURN, GatewayMissionInputs.prefsWriter(app))
                 }
+                had.edit { putLong(RESULTS_ID, id) }
                 address?.let(host::reloadMowingInputs)
+                confirm(id)
                 host.event("mission_return_applied", tr("Mowing results received from the gateway", "Résultats de la tonte reçus de la passerelle"),
-                    mapOf("files" to applied.files, "bytes" to applied.bytes))
+                    mapOf("files" to applied.files, "bytes" to applied.bytes, "again" to again))
             } catch (cancel: CancellationException) { throw cancel }
             catch (error: Exception) {
                 host.event("mission_return_failed", tr("Mowing results from the gateway not written: ${error.message}", "Résultats de la tonte de la passerelle non écrits : ${error.message}"))
             }
         }
     }
+
+    private fun confirm(id: Long) { (host.gatt as? GatewayLink)?.missionControl(MissionControl.RESULTS_WRITTEN, id.toString()) }
 
     /** STOP pressed while watching: the gateway stops the robot itself first, then its mowing ([MissionControl.STOP]). */
     fun stop(): Boolean = control(MissionControl.STOP)
@@ -212,6 +226,9 @@ internal class MissionHandover(private val host: RobotBle) {
     }
 
     companion object {
+        /** Last results written here ([MissionResults]): this phone only, never in a bundle. */
+        private const val RESULTS_PREFS = "mission_results"
+        private const val RESULTS_ID = "id"
         /** Bundle, plan prepared again on the gateway (about a minute for a large lawn), robot link and start. */
         const val ANSWER_S = 180
         /** Between two requests for the planned route. */

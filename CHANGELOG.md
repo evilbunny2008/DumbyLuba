@@ -4711,3 +4711,15 @@ Version 1.53.10: the outline laps and the passes come closer to the outline wher
   and the Danger and Wall borders keep the previous margin; every border marked
   Danger or Wall counts, even one no outline matches any more. In Sweep, touching areas are never planned apart when that
   leaves more grass along their shared edge. `ShownInsideTest`, `ZoneMergeTest`.
+
+Version 1.53.11: a mowing finished by the gateway no longer stays "Mowing interrupted, 99 %" on the pilot. Its final results
+  were sent once, just as the link closed, and could be lost: the gateway now keeps them until the pilot has written them,
+  even across a restart, and sends them again when the pilot opens the robot link; the link is also closed without cutting
+  off the last messages. Mowings run by the gateway are recorded again in the history (none was since 2026-12-20), with
+  their real coverage, so that missed spots are found and picked up at the end; not when only part of the mowing was
+  measured. Parts of an area too narrow for the margin of the passes are no longer cut out of the plan: they keep a
+  lane along their middle, the robot's centre inside the lines driven when mapping. Straight ones open at both ends can be
+  mowed; an arm that ends blind or bends still gets no pass. Transits go through a part too
+  narrow to pivot, in a line with at most one gentle bend, instead of a much longer way round, turning only where the whole robot has room at either end; never
+  beside a Danger border (`NarrowRunsTest`). Along level Wall borders the centre comes to 20 cm inside
+  the line (31 cm before); Danger borders are unchanged. `ShownInsideTest`, `MissionResultsTest`, `GatewayMissionTest`, `RobotBleDockResumeTest`.

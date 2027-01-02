@@ -80,6 +80,10 @@ object RoutePlanning {
         return CoveragePlan(preview.copy(localOnly=!ready,plannerLabel="Automatique",links=links),result)
     }
 
+    /** Every border of the phone marked [type], even one no outline matches any more; none when the request brings its own. */
+    private fun marked(request: PlanningRequest, type: BorderType): List<List<Point>> =
+        if (request.borders==null) BorderTypeRepository.guardedLines(request.map,setOf(type)) else emptyList()
+
     /**
      * Border types of the request ([PlanningRequest.borders], or those annotated on the phone): DANGER portions kept
      * away from the links like the mission transits ([PlanningRequest.dangerLines]), and, for a recorded boundary,
@@ -93,7 +97,7 @@ object RoutePlanning {
         val moved=if(request.config.boundary==BoundaryMeaning.RECORDED_TRACE)
             ShownInside.map(BorderStrategy.effectiveMap(request.map,portions,request.config.outerOffsetM),
                 request.shownOutlines ?: PlacedOutlines.current,request.config.outerOffsetM,
-                request.slides ?: SlideField.current,danger+walls+(if(request.borders==null) BorderTypeRepository.guardedLines(request.map) else emptyList()),request.robot.halfWidthM) else request.map
+                request.slides ?: SlideField.current,danger+marked(request,BorderType.DANGER),request.robot.halfWidthM,walls+marked(request,BorderType.WALL)) else request.map
         return request.copy(dangerLines=danger,wallLines=walls,borders=emptyList(),shownOutlines=emptyMap(),slides=SlideField(),map=moved,
             navigationMap=if(moved===request.map) request.navigationMap else request.navigationMap ?: request.map)
     }

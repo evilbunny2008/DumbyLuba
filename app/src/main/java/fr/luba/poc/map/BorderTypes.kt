@@ -457,11 +457,10 @@ object BorderTypeRepository {
     fun wallLines(map: RobotMap): List<List<Point>> = lines(map, BorderType.WALL)
 
     /**
-     * Danger and Wall borders for a margin that must never be relaxed along them ([fr.luba.poc.planning.LevelEdges]): the
+     * Borders of [types] (Danger, Wall) for a margin that follows them ([fr.luba.poc.planning.LevelEdges]): the
      * resolved portions, and every mark as it was drawn, even one that no outline matches any more.
      */
-    fun guardedLines(map: RobotMap): List<List<Point>> {
-        val types = setOf(BorderType.DANGER, BorderType.WALL)
+    fun guardedLines(map: RobotMap, types: Set<BorderType>): List<List<Point>> {
         return types.flatMap { lines(map, it) } + annotations.filter { it.type in types && it.points.size >= 2 }.map { it.points }
     }
 

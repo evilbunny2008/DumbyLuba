@@ -119,7 +119,7 @@ class GatewaySession(
         when (frame.type) {
             GatewayProtocol.PING -> GatewayProtocol.pingTime(frame)?.let { PilotClock.sample(it) }
             GatewayProtocol.CLOSE -> return false
-            GatewayProtocol.MISSION_CONTROL -> if (!robot.missionControl(pilot, frame.payload)) refuseCommand()
+            GatewayProtocol.MISSION_CONTROL -> if (!resultsWritten(frame) && !robot.missionControl(pilot, frame.payload)) refuseCommand()
             GatewayProtocol.MISSION_HOST -> takeControl()
             // Search: the robot the gateway holds, then the end of the search, never a Bluetooth search. 2026-12-23: a pilot
             // restarted away from home searched before connecting; refused, it waited out every search with no robot ("does
@@ -137,6 +137,13 @@ class GatewaySession(
             LegFrames.LEG_HELLO -> Unit
             else -> refuseCommand()
         }
+        return true
+    }
+
+    /** [MissionControl.RESULTS_WRITTEN]: taken from a watcher or the pilot holding the robot; false for any other action. */
+    private fun resultsWritten(frame: Frame): Boolean {
+        if (frame.payload.firstOrNull()?.toInt() != MissionControl.RESULTS_WRITTEN) return false
+        frame.payload.copyOfRange(1, frame.payload.size).toString(Charsets.UTF_8).toLongOrNull()?.let { robot.resultsWritten(it) }
         return true
     }
 
@@ -206,7 +213,10 @@ class GatewaySession(
                     GatewayProtocol.OPEN -> {
                         val (address, name) = GatewayProtocol.parseOpen(frame)
                         val refused = if (attached) "Liaison robot déjà ouverte" else robot.attach(pilot, address, name)
-                        if (refused != null) send(GatewayProtocol.FAILURE, refused.toByteArray(Charsets.UTF_8)) else attached = true
+                        if (refused != null) send(GatewayProtocol.FAILURE, refused.toByteArray(Charsets.UTF_8)) else {
+                            attached = true
+                            if (!controller) robot.pendingResults().forEach { pilot.event(GatewayProtocol.MISSION_RESULTS_EVENT, it) }
+                        }
                     }
                     GatewayProtocol.WRITE -> robot.write(pilot, frame.payload)
                     GatewayProtocol.RSSI -> robot.readRssi(pilot)
@@ -215,7 +225,7 @@ class GatewaySession(
                     LegFrames.LEG_HELLO -> legPilot = true
                     // Mowing frames from the usual pilot: refused, never a reason to end the session (safety stop), except
                     // handing the mowing over to the gateway while it holds the robot.
-                    GatewayProtocol.MISSION_CONTROL -> if (attached && frame.payload.firstOrNull()?.toInt() == MissionControl.HANDOVER)
+                    GatewayProtocol.MISSION_CONTROL -> if (resultsWritten(frame)) Unit else if (attached && frame.payload.firstOrNull()?.toInt() == MissionControl.HANDOVER)
                         handover(frame.payload.copyOfRange(1, frame.payload.size).toString(Charsets.UTF_8)) else refuseCommand()
                     // The gateway's own pilot back on a free place after its link closed: the mowing is still its own.
                     GatewayProtocol.MISSION_HOST -> takeControl()
@@ -289,7 +299,17 @@ class GatewaySession(
             while (true) {
                 val frame = outbox.poll(GatewayProtocol.PING_MS, TimeUnit.MILLISECONDS)
                 if (frame?.type == -1) return
-                if (frame?.type == CLOSE_AFTER_FLUSH) { quietly { socket.close() }; return }
+                if (frame?.type == CLOSE_AFTER_FLUSH) {
+                    // Closed with frames of the pilot still unread, the connection is reset and the last frames sent may be
+                    // lost: our side is closed first, the pilot then closes its own.
+                    quietly {
+                        socket.shutdownOutput()
+                        // The reading side ends ([run], -1 queued) as soon as the pilot has closed.
+                        val until = Clock.now() + CLOSE_WAIT_MS
+                        while (Clock.now() < until) if (outbox.poll(100, TimeUnit.MILLISECONDS)?.type == -1) break
+                    }
+                    quietly { socket.close() }; return
+                }
                 val now = Clock.now()
                 if (health != null && now - lastHealth >= healthMs) {
                     val read = health
@@ -330,6 +350,8 @@ class GatewaySession(
     private companion object {
         /** Internal marker of the send queue: close the socket once the previous frames are sent. */
         const val CLOSE_AFTER_FLUSH = -2
+        /** Time left to the pilot to read the last frames before the socket is closed. */
+        const val CLOSE_WAIT_MS = 1500L
     }
 }
 

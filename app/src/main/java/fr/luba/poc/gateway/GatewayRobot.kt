@@ -434,6 +434,11 @@ class GatewayRobot(
 
     fun unwatch(watcher: GatewayPilot) = synchronized(lock) { if (watchers.remove(watcher) != null) publish() }
 
+    /** Results of the last mowing run here that no pilot has confirmed yet ([fr.luba.poc.ble.MissionResults]). */
+    @Volatile var pendingResults: () -> List<String> = { emptyList() }
+    /** A pilot wrote the results of this id. */
+    @Volatile var resultsWritten: (Long) -> Unit = {}
+
     fun watcherCount(): Int = synchronized(lock) { watchers.size }
     /** EVENT to the pilot holding the robot and every watcher (mowing run by the gateway: started, state, ended). */
     fun announce(kind: String, text: String) = audience().forEach { it.event(kind, text) }

@@ -56,8 +56,8 @@ class ShownInsideTest {
     /** Every cell of the test map measured, sliding at ([vx], [vy]) m/s. */
     private fun slides(vx: Double, vy: Double, weight: Double = 40.0) =
         SlideField((-2..12).flatMap { i -> (-2..6).map { j -> SlideCell(i, j, vx, vy, weight, 0L) } })
-    private fun bounds(slides: SlideField, keep: List<List<Point>> = emptyList()) =
-        ShownInside.map(map, placed, 0.05, slides, keep, halfWidthM = 0.2).shapes.map { poly(it.points).envelopeInternal }
+    private fun bounds(slides: SlideField, keep: List<List<Point>> = emptyList(), walls: List<List<Point>> = emptyList()) =
+        ShownInside.map(map, placed, 0.05, slides, keep, halfWidthM = 0.2, wallLines = walls).shapes.map { poly(it.points).envelopeInternal }
 
     @Test fun `level edges let the centre come to 15 cm inside`() {
         // Chassis side 5 cm over the line (0.2 − 0.15), the lap margin of 0.05 taken by the planner.
@@ -90,10 +90,30 @@ class ShownInsideTest {
         assertEquals(0.05, usual[0].minX, 0.01)
     }
 
-    @Test fun `Danger and Wall borders keep their margin`() {
-        val (a, b) = bounds(slides(0.0, 0.0), listOf(listOf(Point(-0.2, -0.2), Point(10.2, -0.2))))
+    @Test fun `a Danger border keeps its margin, a level Wall lets the centre come to 20 cm`() {
+        val low = listOf(listOf(Point(-0.2, -0.2), Point(10.2, -0.2)))
+        val (a, b) = bounds(slides(0.0, 0.0), keep = low)
         assertEquals(0.05, a.minY, 0.01); assertEquals(0.05, b.minY, 0.01)
         assertEquals(4.10, a.maxY, 0.01)
+        val (c, _) = bounds(slides(0.0, 0.0), walls = low)
+        assertEquals(-0.05, c.minY, 0.01); assertEquals(4.10, c.maxY, 0.01)
+        assertEquals("slid towards", 0.05, bounds(slides(0.0, -0.02), walls = low)[0].minY, 0.01)
+    }
+
+    /** 2027-01-02, user: the narrow part of an area looks blocked, though the centre was driven along both its sides. */
+    @Test fun `ground too narrow for the margin gets a lane inside the lines`() {
+        // A 4 × 4 m area with an arm 0.5 m wide and 3 m long; planning outline 0.2 m wider.
+        val lines = mapOf(1L to listOf(Point(0.0, 0.0), Point(4.0, 0.0), Point(4.0, 1.75), Point(7.0, 1.75), Point(7.0, 2.25), Point(4.0, 2.25), Point(4.0, 4.0), Point(0.0, 4.0)))
+        val wide = RobotMap(listOf(MapShape(1, 0, listOf(Point(-0.2, -0.2), Point(4.2, -0.2), Point(4.2, 1.55), Point(7.2, 1.55), Point(7.2, 2.45),
+            Point(4.2, 2.45), Point(4.2, 4.2), Point(-0.2, 4.2)))), true, "BLE")
+        fun centres(danger: List<List<Point>>) = poly(ShownInside.map(wide, lines, 0.05, keepLines = danger, halfWidthM = 0.2).shapes.single().points).buffer(-0.249)
+        val open = centres(emptyList())
+        assertTrue("arm: ${open.envelopeInternal}", open.envelopeInternal.maxX > 6.7)
+        assertTrue("one piece", open.numGeometries == 1)
+        // Never outside the lines, nor closer to them than 10 cm.
+        assertTrue(poly(lines.getValue(1L)).buffer(-0.09).contains(open))
+        val danger = listOf(listOf(Point(4.0, 1.75), Point(7.0, 1.75)), listOf(Point(4.0, 2.25), Point(7.0, 2.25)))
+        assertTrue("Danger along the arm", centres(danger).envelopeInternal.maxX < 4.5)
     }
 
     @Test fun `a zone missing from the drawn map keeps its placed points`() {

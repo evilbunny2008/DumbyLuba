@@ -85,6 +85,8 @@ object GatewayProtocol {
     const val MISSION_PLAN_EVENT = "mission_plan"
     /** EVENTs to every pilot before [MISSION_ENDED_EVENT]: what the mowing learnt and did, in pieces ([fr.luba.poc.ble.MissionChunks]). */
     const val MISSION_RETURN_EVENT = "mission_return"
+    /** EVENTs to a pilot opening the robot link: final results no pilot confirmed ([MissionControl.RESULTS_WRITTEN]), in the same pieces. */
+    const val MISSION_RESULTS_EVENT = "mission_results"
     /** EVENT to every pilot: a phone notification raised by the mowing run by the gateway ([fr.luba.poc.ble.MissionMirror.alert]). */
     const val MISSION_ALERT_EVENT = "mission_alert"
     const val VISION_STOP_EVENT = "vision_stop"
@@ -501,6 +503,8 @@ object MissionControl {
     const val GATE_OPEN = 7
     /** The planned route shown here is not the one followed: asks for it ([GatewayProtocol.MISSION_PLAN_EVENT]). */
     const val PLAN = 8
+    /** The mowing's results are written here; argument = their id ([fr.luba.poc.ble.MissionResults]). Any pilot. */
+    const val RESULTS_WRITTEN = 9
     /** Actions a watcher may send (HANDOVER is the holding pilot's only). */
     fun known(action: Int) = action in STOP..CAMERA_ANSWER || action == GATE_OPEN || action == PLAN
     fun frame(action: Int, argument: String = ""): ByteArray = byteArrayOf(action.toByte()) + argument.toByteArray(Charsets.UTF_8)

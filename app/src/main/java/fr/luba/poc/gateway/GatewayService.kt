@@ -28,6 +28,7 @@ import fr.luba.poc.Clock
 import fr.luba.poc.MainActivity
 import androidx.lifecycle.ViewModelProvider
 import fr.luba.poc.ble.GattLink
+import fr.luba.poc.ble.MissionResults
 import fr.luba.poc.ble.RobotBle
 import fr.luba.poc.relay.RelayApplication
 import fr.luba.poc.i18n.I18n
@@ -167,6 +168,8 @@ class GatewayService : Service() {
                 trace = { event, detail, fields -> ((if (event in GattWatch.EVENTS) linkLog else null) ?: log).write(event, detail, fields) }, slopeDir = filesDir, surroundings = ::surroundings,
                 onMissionBundle = ::writeMissionBundle)
             robot = shared
+            val results = MissionResults(filesDir)
+            shared.pendingResults = results::pieces; shared.resultsWritten = results::received
             GatewayVision.autonomyRunning = { shared.autonomy.running }
             GatewayVision.stopper = shared::visionStop
             GatewayVision.photoSender = shared::visionPhoto

@@ -69,4 +69,24 @@ class RobotBleDockResumeTest {
         bench.until(60_000, "mowing resumed in the field") { bench.state.robotRoute.running }
         assertEquals(1, bench.state.missionCheckpoint?.resumes)
     }
+
+    /** 2027-01-02: a mowing handed to the gateway starts there as a resume; without a record nothing was measured. */
+    @Test fun `a resume without a record starts one`() {
+        bench.sim.placeDocked(RobotBench.BASE, RobotBench.DOCKED_HEADING)
+        bench.sim.battery = 90.0
+        bench.installMap()
+        bench.connect()
+        bench.ble.routes.dockResumeAnyLink = true
+        val engine = bench.mowingEngine()
+        assertTrue(bench.dump(), bench.ble.startRobotRoute(engine, cutting = true, heightMm = 60))
+        bench.until(5 * 60_000, "cutting in progress") { bench.sim.bladesOn && bench.state.robotRoute.phase == RoutePhase.FOLLOWING }
+        bench.link.drop(-2)
+        bench.until(5000, "mowing interrupted") { !bench.state.robotRoute.running }
+        bench.ble.update { it.copy(mowingHistory = emptyList(), mowingRecord = null) }
+        bench.until(60_000, "mowing resumed in the field") { bench.state.robotRoute.running }
+        bench.advance(5000)
+        assertNotNull(bench.state.mowingRecord)
+        assertEquals(1, bench.state.mowingHistory.size)
+        assertNotNull(bench.ble.taskHistory.liveCoverage())
+    }
 }

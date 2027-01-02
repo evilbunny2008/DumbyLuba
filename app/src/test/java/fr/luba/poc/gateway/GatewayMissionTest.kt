@@ -234,4 +234,31 @@ class GatewayMissionTest {
         assertTrue(runCatching { open() }.exceptionOrNull() is GatewayDenied)
         pilot.close()
     }
+
+    /** 2027-01-02: the results of a finished mowing never reached the pilot, whose screen stayed at 99 %. */
+    @Test fun resultsNoPilotConfirmedAreSentAgainWhenTheRobotLinkOpens() {
+        val confirmed = CopyOnWriteArrayList<Long>()
+        robot.pendingResults = { if (confirmed.isEmpty()) listOf("5 0 1 AAAA") else emptyList() }
+        robot.resultsWritten = { confirmed += it }
+        val pilot = open()
+        pilot.send(GatewayProtocol.OPEN, "AA:BB:CC:DD:EE:FF".toByteArray())
+        assertEquals("5 0 1 AAAA", pilot.event(GatewayProtocol.MISSION_RESULTS_EVENT))
+        pilot.send(GatewayProtocol.MISSION_CONTROL, MissionControl.frame(MissionControl.RESULTS_WRITTEN, "5"))
+        assertTrue(waitFor { confirmed.toList() == listOf(5L) })
+        pilot.close()
+    }
+
+    /** The last frames reach a watcher whose own frames were still unread when the mowing ended. */
+    @Test fun lastEventsReachTheWatcherWhenTheMowingEnds() {
+        val (pilot, _) = pilotWithRobot()
+        val host = hostTakesOver()
+        assertEquals(GatewayProtocol.ROLE_WATCHER, pilot.event(GatewayProtocol.ROLE_EVENT))
+        repeat(7) { robot.announce(GatewayProtocol.MISSION_RETURN_EVENT, "1 $it 7 " + "A".repeat(13_000)) }
+        robot.announce(GatewayProtocol.MISSION_ENDED_EVENT, "mowing over")
+        admission.expectHost(false)
+        host.close()
+        repeat(20) { runCatching { pilot.send(GatewayProtocol.PING) } }
+        assertEquals("mowing over", pilot.event(GatewayProtocol.MISSION_ENDED_EVENT))
+        pilot.close()
+    }
 }

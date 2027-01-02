@@ -79,6 +79,10 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
         /** Ground narrower than this for the centre: a transit keeps to its middle ([centredInNarrow]). */
         const val NARROW_CENTRE_M = 0.6
         const val NARROW_STEP_M = 0.25
+        /** A straight run through a narrow part is taken when the usual way is longer than this × its length + [NARROW_GAIN_M]. */
+        const val NARROW_GAIN_FACTOR = 1.25
+        const val NARROW_GAIN_M = 2.0
+        const val NARROW_TRIES = 4
         const val NARROW_PROBE_M = 0.01
         const val NARROW_SHIFT_M = 0.02
         const val NARROW_SIMPLIFY_M = 0.015
@@ -143,7 +147,11 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
                             /** Band kept from the DANGER portions in transit (robot centre), or null. */
                             private val danger: org.locationtech.jts.geom.Geometry? = null,
                             /** Band kept from the WALL portions in transit by a caster robot (centre), or null. */
-                            private val walls: org.locationtech.jts.geom.Geometry? = null) {
+                            private val walls: org.locationtech.jts.geom.Geometry? = null,
+                            /** Zones less the exclusions, as recorded: ground a pivot is checked on ([NarrowRuns]). */
+                            private val ground: org.locationtech.jts.geom.Geometry? = null) {
+        /** Straight runs through the parts too narrow to pivot ([NarrowRuns]). Lazy: only for a long way round. */
+        val narrowRuns: List<NarrowRuns.Run> by lazy { ground?.let { NarrowRuns.of(it, free, robot) }.orEmpty() }
         val envelope = TrajectoryEnvelope(physicalFree, robot)
         /** Physical surface shrunk by the tracking tolerance ([FOLLOW_TOLERANCE_M]): check of tight detours. */
         val followEnvelope by lazy { TrajectoryEnvelope(physicalFree.buffer(-FOLLOW_TOLERANCE_M, curveSegments), robot) }
@@ -255,6 +263,7 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
         // Drawn outline (outer side of the chassis for a recorded outline), exclusions subtracted; the centre
         // stays half a width from the physical surface.
         var drawn = physicalFree
+        var ground: org.locationtech.jts.geom.Geometry? = null
         val free = (if (recordedBoundary) {
             val zoneShapes = map.shapes.filter { it.kind == ShapeKind.ZONE }.map { polygon(it.points) }
             val centerCorridors = (map.shapes.filter { it.kind == ShapeKind.PASSAGE }.map { it.points } + accesses)
@@ -262,6 +271,7 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
             var centerArea = UnaryUnionOp.union(zoneShapes + centerCorridors)
             holes.filter { it.size >= 3 }.forEach { centerArea = centerArea.difference(polygon(it)) }
             drawn = centerArea
+            ground = UnaryUnionOp.union(zoneShapes).let { g -> holes.filter { it.size >= 3 }.fold(g) { left, hole -> left.difference(polygon(hole)) } }
             // Centre at least half a width from the outlines (outer side of the chassis): strict drawn surface, without
             // the overhang tolerated in manoeuvres by the physical surface.
             var strict = UnaryUnionOp.union(zoneShapes + corridors)
@@ -287,7 +297,7 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
                 factory.createLineString(line.map { Coordinate(it.x, it.y) }.toTypedArray()).buffer(robot.halfWidthM + WALL_TRANSIT_MARGIN_M, 8)
             }) }.getOrNull()?.takeIf { !it.isEmpty }
         }
-        return Surfaces(physicalFree,routed,robot,margin,curveSegments,free,drawn,avoid,danger,walls)
+        return Surfaces(physicalFree,routed,robot,margin,curveSegments,free,drawn,avoid,danger,walls,ground)
     }
     /**
      * [free] without the ground where the chassis would come within [DANGER_HARD_MARGIN_M] of a DANGER portion, and
@@ -879,8 +889,25 @@ class TrajectoryPlanner(private val map: RobotMap, private val margin: Double, p
     private fun unconstrainedBetween(start: Point, end: Point): List<Point> {
         require(safe(start,start) && safe(end,end)) { tr("Base or route outside the reachable surface: place the base inside a zone or draw its access.",
             "Base ou trajet hors de la surface accessible : placez la base dans une zone ou tracez son accès.") }
-        val path = preferredBetween(start,end) ?: shortest.between(start,end)
-        return centredInNarrow(path)
+        val path = usualWay(start,end)
+        return throughNarrow(start,end,path) ?: path
+    }
+    private fun usualWay(start: Point, end: Point): List<Point> = centredInNarrow(preferredBetween(start,end) ?: shortest.between(start,end))
+    /**
+     * Way through a part too narrow to pivot ([NarrowRuns]) when it saves much on [usual] ([NARROW_GAIN_FACTOR] ×, plus
+     * [NARROW_GAIN_M]): the usual way to one end of the run, the run, the usual way on. Never in the band of a
+     * DANGER portion. Null: [usual] stays.
+     */
+    private fun throughNarrow(start: Point, end: Point, usual: List<Point>): List<Point>? {
+        val longest = (usual.length() - NARROW_GAIN_M) / NARROW_GAIN_FACTOR
+        if (longest <= start.distance(end)) return null
+        val runs = surfaces.narrowRuns.flatMap { listOf(it.path, it.path.reversed()) }
+            .map { run -> run to start.distance(run.first()) + run.length() + run.last().distance(end) }.filter { it.second < longest }.sortedBy { it.second }
+        return runs.take(NARROW_TRIES).mapNotNull { (run, _) ->
+            if (dangerLines.isNotEmpty() && samples(run).any { dangerClearance(it) < 0.0 }) return@mapNotNull null
+            val path = try { (usualWay(start, run.first()) + run + usualWay(run.last(), end)).distinctConsecutive() } catch (_: IllegalArgumentException) { return@mapNotNull null }
+            path.takeIf { it.length() < longest && it.zipWithNext().all { (p, q) -> safe(p, q) } && envelope.pathCollision(it) == null }
+        }.minByOrNull { it.length() }
     }
     /**
      * [path] moved to the middle of the ground where the centre has less than [NARROW_CENTRE_M] across it, each point

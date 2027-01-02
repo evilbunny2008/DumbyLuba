@@ -2015,8 +2015,10 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val live=freshState()
             val here=Point(requireNotNull(live.x),requireNotNull(live.y)); val heading=requireNotNull(live.heading)
             val routesNow=missionRoutes
-            val coverage=if (cutting && SmartFeatures.spotPickup) host.taskHistory.liveCoverage() else null
             val record=state.value.mowingRecord
+            // Part of the mowing only was tracked (or planned): the rest would count as missed.
+            val whole=record!=null && !record.excluded
+            val coverage=if (cutting && whole && SmartFeatures.spotPickup) host.taskHistory.liveCoverage() else null
             val perMeter=record?.let { r -> runCatching { val (autonomy,factor)=MowingCalibration.finishModel(r)
                 (FinishPolicy.neededPercent(FinishPolicy.restSeconds(100.0,r.speedMps,factor),autonomy)-
                     FinishPolicy.neededPercent(FinishPolicy.restSeconds(0.0,r.speedMps,factor),autonomy))/100.0 }.getOrNull() }
@@ -2035,7 +2037,7 @@ internal class RouteOrchestrator(private val host: RobotBle) {
                     "Oublis : %d passe(s) sur %d de %d trou(s), %.1f sur %.1f m², %.0f m parcourus".format(Locale.ROOT,chosen.cuts.size,chosen.gaps,chosen.gapsFound,chosen.areaM2,chosen.gapsM2,chosen.driveM))
                 else tr("Missed spots: none worth the battery, going home", "Oublis : aucun ne vaut la batterie, retour à la base"),
                 mapOf("gaps" to gaps.size,"gapsM2" to gaps.sumOf { it.areaM2 },"budgetM" to budget,"battery" to battery,"passes" to plan?.cuts?.size,
-                    "areaM2" to plan?.areaM2,"driveM" to plan?.driveM,"enabled" to SmartFeatures.spotPickup,"cutting" to cutting))
+                    "areaM2" to plan?.areaM2,"driveM" to plan?.driveM,"enabled" to SmartFeatures.spotPickup,"cutting" to cutting,"measured" to (coverage!=null),"whole" to whole))
             if (next!=null) {
                 finishCheckpoint(tr("Mowing finished: all edges covered", "Tonte terminée : toutes les arêtes parcourues"))
                 taskHistory.historyEnd(tr("Mowing finished · ${next.preview.runs.size} missed spot pass(es) to mow", "Tonte terminée · ${next.preview.runs.size} passe(s) d'oublis à tondre"), completed = true)

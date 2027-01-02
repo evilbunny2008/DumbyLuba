@@ -66,6 +66,7 @@ internal class MissionHosting(private val host: RobotBle) {
         if (active) { refuse(tr("a mowing is already run here", "une tonte est déjà menée ici")); return }
         released = false
         if (host.gatt != null) { refuse(tr("this phone already has a robot link", "ce téléphone a déjà une liaison robot")); return }
+        quietly { results().clear() }
         host.reloadMowingInputs(request.address)
         val checkpoint = host.state.value.missionCheckpoint?.takeIf { it.robotId == request.address }
             ?: run { refuse(tr("no mowing to run in the inputs received", "aucune tonte à mener dans les données reçues")); return }
@@ -179,19 +180,23 @@ internal class MissionHosting(private val host: RobotBle) {
     }
 
     /** What the mowing learnt and did, to every pilot ([MissionBundle.Kind.RETURN]), ahead of the end. */
-    private fun sendBack() {
+    private fun sendBack(last: Boolean = false) {
         val app = host.getApplication<Application>()
-        val back = MissionBundle.collect(app.filesDir, { name -> app.getSharedPreferences(name, Context.MODE_PRIVATE).all }, Clock.now(), MissionBundle.Kind.RETURN)
-        MissionChunks.split(Clock.now(), back).forEach { announce(GatewayProtocol.MISSION_RETURN_EVENT, it) }
+        val id = Clock.now()
+        val back = MissionBundle.collect(app.filesDir, { name -> app.getSharedPreferences(name, Context.MODE_PRIVATE).all }, id, MissionBundle.Kind.RETURN)
+        if (last) quietly { results().keep(id, back) }
+        MissionChunks.split(id, back).forEach { announce(GatewayProtocol.MISSION_RETURN_EVENT, it) }
         host.event("mission_host_return", tr("Mowing results sent to the pilot", "Résultats de la tonte envoyés au pilote"), mapOf("bytes" to back.size))
     }
+
+    private fun results() = MissionResults(host.getApplication<Application>().filesDir)
 
     private fun finish(how: String) {
         if (!active) return
         active = false
         expectHost(false)
         host.linkFactory = null
-        if (started) quietly { sendBack() }
+        if (started) quietly { sendBack(last = true) }
         started = false; engine = null
         announce(GatewayProtocol.MISSION_ENDED_EVENT, how)
         host.event("mission_host_end", tr("Mowing run by the gateway ended: $how", "Fin de la tonte menée par la passerelle : $how"))
