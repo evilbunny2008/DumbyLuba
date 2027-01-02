@@ -55,4 +55,38 @@ class SpotPickupTest {
         assertEquals(SpotPickup.UNMEASURED_DRIVE_M, SpotPickup.budgetM(null, null, 15, 20, null), 1e-9)
         assertEquals(0.0, SpotPickup.budgetM(18, null, 15, 20, null), 1e-9)                // below the low threshold
     }
+
+    /** 2027-01-02: three passes planned, one with no way to it, and the robot went home without mowing any. */
+    @Test fun aPassTheRobotCannotGetToIsLeftOutOfThePickup() {
+        val plan = SpotPickup.plan(listOf(gap(1.0, -0.1, 3.0, 0.05), gap(5.0, -0.1, 7.0, 0.05), gap(9.0, -0.1, 11.0, 0.05)),
+            Point(0.0, 0.0), 0.0, 200.0, 0.16, 0.2, open)
+        assertEquals(3, plan.cuts.size)
+        val blocked = plan.cuts[1]
+        fun route(cuts: List<List<Point>>): Int { require(blocked !in cuts) { "Chassis collision" }; return cuts.size }
+        val (kept, route) = SpotPickup.prepared(plan.cuts, ::route)
+        assertEquals(listOf(plan.cuts[0], plan.cuts[2]), kept)
+        assertEquals(2, route)
+        val left = plan.only(kept)
+        assertEquals(2, left.gaps)
+        assertEquals(plan.areaM2 - plan.steps[1].areaM2, left.areaM2, 1e-9)
+        // Nothing refused: one preparation, every pass kept.
+        var tries = 0
+        assertEquals(plan.cuts, SpotPickup.prepared(plan.cuts) { tries++ }.first)
+        assertEquals(1, tries)
+        assertTrue(runCatching { SpotPickup.prepared(listOf(blocked), ::route) }.exceptionOrNull()?.message == "Chassis collision")
+    }
+
+    /** Sweep: no turn in place to get to a missed spot, nor one more than going home at once would take. */
+    @Test fun aMissedSpotReachedOrLeftByAPivotIsRefusedInSweep() {
+        fun edge(x0: Double, y0: Double, x1: Double, y1: Double, cutting: Boolean = false) = SimEdge(Point(x0, y0), Point(x1, y1), cutting)
+        fun refusal(edges: List<SimEdge>, mowingTo: Int, home: List<SimEdge>) =
+            runCatching { SpotPickup.requireRolling(MissionEdges(edges, 1, mowingTo, 0), 0.0, home) }.exceptionOrNull()?.message
+        val pass = edge(1.0, 0.0, 2.0, 0.0, cutting = true)
+        val straightHome = listOf(edge(0.0, 0.0, 9.0, 0.0)); val pivotHome = listOf(edge(0.0, 0.0, -9.0, 0.0))
+        assertEquals(null, refusal(listOf(edge(0.0, 0.0, 1.0, 0.0), pass, edge(2.0, 0.0, 9.0, 0.0)), 2, straightHome))
+        assertEquals("Missed spot only reached by a pivot", refusal(listOf(edge(0.0, 0.0, 0.0, 1.0), edge(0.0, 1.0, 1.0, 1.0, true)), 2, pivotHome))
+        val turned = listOf(edge(0.0, 0.0, 1.0, 0.0), pass, edge(2.0, 0.0, -9.0, 0.0))
+        assertEquals("Missed spot only left by a pivot", refusal(turned, 2, straightHome))
+        assertEquals(null, refusal(turned, 2, pivotHome))
+    }
 }

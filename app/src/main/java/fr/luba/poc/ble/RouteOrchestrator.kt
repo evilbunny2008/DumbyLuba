@@ -2029,14 +2029,17 @@ internal class RouteOrchestrator(private val host: RobotBle) {
             val plan=if (gaps.isEmpty() || budget<=0.0) null else withContext(Dispatchers.Default) { runCatching {
                 SpotPickup.plan(gaps,here,heading,budget,cutWidth*SpotPickup.SPACING_SHARE,cutWidth) { a,b -> routesNow.safe(a,b) }
             }.onFailure { error -> event("spot_pickup_failed",tr("Missed spots: pickup impossible to plan", "Oublis : reprise impossible à planifier"),mapOf("reason" to error.message)) }.getOrNull() }
-            val next=plan?.takeIf { it.cuts.isNotEmpty() }?.let { p -> withContext(Dispatchers.Default) { runCatching {
-                MowingSimulation(engine.routes,engine.base,SpotPickup.preview(p.cuts,engine.preview),engine.map,engine.config)
+            val ready=plan?.takeIf { it.cuts.isNotEmpty() }?.let { p -> withContext(Dispatchers.Default) { runCatching {
+                val home=if (engine.preview.rollingLinks) RobotRoute.homeEdges(engine,routesNow,here,heading,returnLanes) else emptyList()
+                SpotPickup.prepared(p.cuts) { cuts -> MowingSimulation(engine.routes,engine.base,SpotPickup.preview(cuts,engine.preview),engine.map,engine.config).also { next ->
+                    if (engine.preview.rollingLinks) SpotPickup.requireRolling(RobotRoute.missionEdges(next,here,heading,routePhysicalRoutes ?: physicalRoutes,lanes=returnLanes),heading,home) } }
             }.onFailure { error -> event("spot_pickup_failed",tr("Missed spots: pickup route impossible to prepare", "Oublis : trajet de reprise impossible à préparer"),mapOf("reason" to error.message)) }.getOrNull() } }
-            val chosen=plan?.takeIf { next!=null }
+            val next=ready?.second
+            val chosen=ready?.let { plan?.only(it.first) }
             event("spot_pickup_plan",if (chosen!=null) tr("Missed spots: %d pass(es) over %d of %d gap(s), %.1f of %.1f m², %.0f m driven".format(Locale.ROOT,chosen.cuts.size,chosen.gaps,chosen.gapsFound,chosen.areaM2,chosen.gapsM2,chosen.driveM),
                     "Oublis : %d passe(s) sur %d de %d trou(s), %.1f sur %.1f m², %.0f m parcourus".format(Locale.ROOT,chosen.cuts.size,chosen.gaps,chosen.gapsFound,chosen.areaM2,chosen.gapsM2,chosen.driveM))
                 else tr("Missed spots: none worth the battery, going home", "Oublis : aucun ne vaut la batterie, retour à la base"),
-                mapOf("gaps" to gaps.size,"gapsM2" to gaps.sumOf { it.areaM2 },"budgetM" to budget,"battery" to battery,"passes" to plan?.cuts?.size,
+                mapOf("gaps" to gaps.size,"gapsM2" to gaps.sumOf { it.areaM2 },"budgetM" to budget,"battery" to battery,"passes" to plan?.cuts?.size,"reachable" to (ready?.first?.size ?: 0),
                     "areaM2" to plan?.areaM2,"driveM" to plan?.driveM,"enabled" to SmartFeatures.spotPickup,"cutting" to cutting,"measured" to (coverage!=null),"whole" to whole))
             if (next!=null) {
                 finishCheckpoint(tr("Mowing finished: all edges covered", "Tonte terminée : toutes les arêtes parcourues"))

@@ -4,6 +4,7 @@ import fr.luba.poc.history.CoverageGap
 import fr.luba.poc.map.CoverageMode
 import fr.luba.poc.map.Point
 import fr.luba.poc.map.Preview
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -49,14 +50,28 @@ object SpotPickup {
     /** Radius of the rolling curves used to cost the order ([RollingLink.RADII], as [WeedSeek]). */
     internal const val ORDER_RADIUS_M = 0.6
 
+    /** Passes tried one by one once their route together is refused ([prepared]). */
+    const val MAX_PREPARED = 12
+
     private val factory = GeometryFactory()
 
     data class Pass(val points: List<Point>, val areaM2: Double, val gap: Int) {
         val meters: Double get() = points[0].distance(points[1])
     }
 
-    /** Pickup chosen: [cuts] in order, [areaM2] they mow, [driveM] driven (curves + passes), [gaps] visited of [gapsFound]. */
-    data class Plan(val cuts: List<List<Point>>, val areaM2: Double, val driveM: Double, val gaps: Int, val gapsFound: Int, val gapsM2: Double)
+    /** One pass of the pickup: [cut] as driven, [areaM2] it mows, [driveM] with the curve to it, over gap [gap]. */
+    data class Step(val cut: List<Point>, val areaM2: Double, val driveM: Double, val gap: Int)
+
+    /** Pickup chosen: [steps] in order, out of [gapsFound] gaps of [gapsM2]. */
+    data class Plan(val steps: List<Step>, val gapsFound: Int, val gapsM2: Double) {
+        val cuts: List<List<Point>> get() = steps.map { it.cut }
+        val areaM2: Double get() = steps.sumOf { it.areaM2 }
+        val driveM: Double get() = steps.sumOf { it.driveM }
+        /** Gaps visited. */
+        val gaps: Int get() = steps.map { it.gap }.distinct().size
+        /** Only the passes [kept] ([prepared]). */
+        fun only(kept: List<List<Point>>): Plan = copy(steps = steps.filter { it.cut in kept })
+    }
 
     fun isPickup(preview: Preview): Boolean = preview.plannerLabel == LABEL
 
@@ -125,10 +140,9 @@ object SpotPickup {
     fun plan(gaps: List<CoverageGap>, start: Point, headingDeg: Double, budgetM: Double, spacingM: Double, cutWidthM: Double,
              safe: (Point, Point) -> Boolean): Plan {
         val left = gaps.flatMapIndexed { i, gap -> passes(gap, i, spacingM, cutWidthM, safe) }.toMutableList()
-        val cuts = ArrayList<List<Point>>()
+        val steps = ArrayList<Step>()
         var here = start; var heading = headingDeg
-        var driven = 0.0; var mowed = 0.0
-        val visited = HashSet<Int>()
+        var driven = 0.0
         while (left.isNotEmpty()) {
             var best: Triple<Int, List<Point>, Double>? = null
             var bestDensity = 0.0
@@ -141,10 +155,10 @@ object SpotPickup {
             if (best == null || bestDensity < MIN_M2_PER_M) break
             val (i, cut, cost) = best
             val pass = left.removeAt(i)
-            cuts += cut; driven += cost; mowed += pass.areaM2; visited += pass.gap
+            steps += Step(cut, pass.areaM2, cost, pass.gap); driven += cost
             here = cut[1]; heading = headingOf(cut)
         }
-        return Plan(cuts, mowed, driven, visited.size, gaps.size, gaps.sumOf { it.areaM2 })
+        return Plan(steps, gaps.size, gaps.sumOf { it.areaM2 })
     }
 
     /**
@@ -159,6 +173,39 @@ object SpotPickup {
         if (percentPerMeter == null || !(percentPerMeter > 0)) return UNMEASURED_DRIVE_M
         return (spare / percentPerMeter).coerceIn(0.0, MAX_DRIVE_M)
     }
+
+    /**
+     * Route of the pickup made by [prepare], and the passes it mows. 2027-01-02: one pass the robot could not get to cost
+     * the whole pickup, and it went home past the spots it could reach. When all the [cuts] together are refused, they are
+     * added one at a time, in their order, and those refused are left out ([MAX_PREPARED] tried at most). Throws the first
+     * failure when none can be mowed.
+     */
+    fun <T> prepared(cuts: List<List<Point>>, prepare: (List<List<Point>>) -> T): Pair<List<List<Point>>, T> {
+        val all = runCatching { prepare(cuts) }
+        all.getOrNull()?.let { return cuts to it }
+        var kept: Pair<List<List<Point>>, T>? = null
+        if (cuts.size > 1) for (cut in cuts.take(MAX_PREPARED)) {
+            val tried = kept?.first.orEmpty() + listOf(cut)
+            runCatching { prepare(tried) }.onSuccess { kept = tried to it }
+        }
+        return kept ?: throw requireNotNull(all.exceptionOrNull())
+    }
+
+    /**
+     * Pickup refused in Sweep when its [mission] from [heading] turns in place on the way to a pass, between two, or more often on
+     * the way home than going home at once ([home]). 2027-01-02: the passes in a corner were reached and left by pivots.
+     */
+    fun requireRolling(mission: MissionEdges, heading: Double, home: List<SimEdge>) {
+        val mowing = mission.edges.take(mission.mowingTo)
+        require(pivots(mowing, heading) == 0) { "Missed spot only reached by a pivot" }
+        val back = mission.edges.drop((mission.mowingTo - 1).coerceAtLeast(0))
+        require(pivots(back, back.firstOrNull()?.let(::directionOf) ?: heading) <= pivots(home, heading)) { "Missed spot only left by a pivot" }
+    }
+
+    /** Turns in place of [path] started heading [heading]. */
+    internal fun pivots(path: List<SimEdge>, heading: Double): Int = (listOf(heading) + path.filter { it.meters > 1e-6 }.map(::directionOf))
+        .zipWithNext().count { (a, b) -> abs(((b - a) % 360 + 540) % 360 - 180) > PathFollower.CORNER_DEGREES }
+    private fun directionOf(e: SimEdge) = Math.toDegrees(atan2(e.b.y - e.a.y, e.b.x - e.a.x))
 
     /** Preview of the pickup: the [cuts] as passes joined by rolling curves, inside the mowing's zones. */
     fun preview(cuts: List<List<Point>>, mowing: Preview): Preview =

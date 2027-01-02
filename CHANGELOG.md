@@ -4757,3 +4757,9 @@ Version 1.53.17: laps come closer to Wall borders (retaining blocks): the robot'
   directions in Sweep for up to 0.5 % of grass more left (0.2 % before). A mowing run by the gateway sends its results to
   the pilot as soon as it is at rest: for two minutes after docking, the pilot could show a finished mowing as
   interrupted. `ShownInsideTest`.
+
+Version 1.53.18: the pickup of missed spots at the end of a mowing no longer gives up on all of them when the robot cannot
+  get to one. The route over the chosen passes was prepared as a whole: a single pass the chassis could not reach
+  refused it, and the robot went home without mowing any. The passes are then tried one by one and only those refused are
+  left out (`SpotPickup.prepared`); the log gives how many could be reached. In Sweep, a missed spot that can only be
+  reached or left by turning on the spot is no longer picked up (`SpotPickup.requireRolling`). `SpotPickupTest`.
